@@ -318,6 +318,7 @@ interface Rect {
     hideUpsell?: boolean;
     focusMode?: boolean;
     rareChime?: boolean;
+    previewChime?(kind?: string): void;
     fastFirstPress?: boolean;
     overnight?: boolean;
     dispatch?(fact: SessionFact): ReduceResult;

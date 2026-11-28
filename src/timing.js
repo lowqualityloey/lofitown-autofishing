@@ -720,17 +720,120 @@
       else { removed++; if (areas[id] > maxRemoved) maxRemoved = areas[id]; }
     }
 
+    for (let p = 0; p < n; p++) {
+      const id = comp[p];
+      if (!id || keep[id]) continue;
+      const i = p * 4;
+      d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
+    }
+
+    // A sparkle can touch the card border and still be one alpha component. Erode the
+    // solid card by two pixels; what survives as a small, warm, edge-adjacent island is FX,
+    // not card art. The threshold is deliberately tiny so fins and card trim stay intact.
+    let edgeSpecks = 0, edgePixels = 0;
+    const coreR = 2;
+    const edgeMax = 256;
+    const core = new Uint8Array(n);
+    const coreAt = new Int32Array(n);
+    const coreAreas = [0];
+    for (let y = coreR; y < h - coreR; y++) {
+      for (let x = coreR; x < w - coreR; x++) {
+        const p = y * w + x;
+        if (d[p * 4 + 3] <= minAlpha) continue;
+        let solid = true;
+        for (let dy = -coreR; dy <= coreR && solid; dy++) {
+          for (let dx = -coreR; dx <= coreR; dx++) {
+            if (d[(p + dy * w + dx) * 4 + 3] <= minAlpha) { solid = false; break; }
+          }
+        }
+        if (solid) core[p] = 1;
+      }
+    }
+    let largestCore = 0;
+    for (let p = 0; p < n; p++) {
+      if (coreAt[p] || !core[p]) continue;
+      const id = coreAreas.length;
+      coreAreas.push(0);
+      coreAt[p] = id;
+      let head = 0, tail = 1;
+      stack[0] = p;
+      while (head < tail) {
+        const at = stack[head++];
+        const x = at % w, y = (at - x) / w;
+        coreAreas[id]++;
+        if (x > 0) { const q = at - 1; if (!coreAt[q] && core[q]) { coreAt[q] = id; stack[tail++] = q; } }
+        if (x + 1 < w) { const q = at + 1; if (!coreAt[q] && core[q]) { coreAt[q] = id; stack[tail++] = q; } }
+        if (y > 0) { const q = at - w; if (!coreAt[q] && core[q]) { coreAt[q] = id; stack[tail++] = q; } }
+        if (y + 1 < h) { const q = at + w; if (!coreAt[q] && core[q]) { coreAt[q] = id; stack[tail++] = q; } }
+      }
+      if (coreAreas[id] > coreAreas[largestCore]) largestCore = id;
+    }
+
+    if (largestCore) {
+      const body = new Uint8Array(n);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (coreAt[y * w + x] !== largestCore) continue;
+          for (let dy = -coreR; dy <= coreR; dy++) {
+            for (let dx = -coreR; dx <= coreR; dx++) {
+              const nx = x + dx, ny = y + dy;
+              if (nx >= 0 && nx < w && ny >= 0 && ny < h) body[ny * w + nx] = 1;
+            }
+          }
+        }
+      }
+
+      const warmAt = new Int32Array(n);
+      const warm = new Uint8Array(n);
+      for (let p = 0; p < n; p++) {
+        if (d[p * 4 + 3] <= minAlpha) continue;
+        const r = d[p * 4], g = d[p * 4 + 1], b = d[p * 4 + 2];
+        if (r >= 200 && g >= 50 && g <= 180 && b < 130 && r - g >= 60 && g - b >= 15 && r - b >= 100) warm[p] = 1;
+      }
+      let warmCount = 0;
+      for (let p0 = 0; p0 < n; p0++) {
+        if (warmAt[p0] || !warm[p0]) continue;
+        const id = ++warmCount;
+        let area = 0, outside = 0, main = 0, touches = false;
+        let head = 0, tail = 1;
+        warmAt[p0] = id;
+        stack[0] = p0;
+        while (head < tail) {
+          const at = stack[head++];
+          const x = at % w, y = (at - x) / w;
+          area++;
+          if (!body[at]) outside++;
+          if (comp[at] === largest) main++;
+          if (!touches) {
+            for (let dy = -1; dy <= 1 && !touches; dy++) {
+              for (let dx = -1; dx <= 1; dx++) {
+                const nx = x + dx, ny = y + dy;
+                if (nx < 0 || nx >= w || ny < 0 || ny >= h || d[(ny * w + nx) * 4 + 3] <= minAlpha) { touches = true; break; }
+              }
+            }
+          }
+          if (x > 0) { const q = at - 1; if (!warmAt[q] && warm[q]) { warmAt[q] = id; stack[tail++] = q; } }
+          if (x + 1 < w) { const q = at + 1; if (!warmAt[q] && warm[q]) { warmAt[q] = id; stack[tail++] = q; } }
+          if (y > 0) { const q = at - w; if (!warmAt[q] && warm[q]) { warmAt[q] = id; stack[tail++] = q; } }
+          if (y + 1 < h) { const q = at + w; if (!warmAt[q] && warm[q]) { warmAt[q] = id; stack[tail++] = q; } }
+        }
+        if (area <= edgeMax && main === area && outside * 5 >= area && touches) {
+          edgeSpecks++;
+          edgePixels += area;
+          // The BFS stack still holds exactly this component's pixels.
+          for (let k = 0; k < tail; k++) {
+            const i = stack[k] * 4;
+            d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
+          }
+        }
+      }
+    }
+
     let minX = w, minY = h, maxX = -1, maxY = -1;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const p = y * w + x;
-        const id = comp[p];
-        if (!id) continue;
-        if (!keep[id]) {
-          const i = p * 4;
-          d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
-          continue;
-        }
+        if (d[p * 4 + 3] <= 0) continue;
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -752,7 +855,7 @@
     return {
       d: out, w: cw, h: ch,
       crop: { x: cx, y: cy, w: cw, h: ch },
-      stats: { components: areas.length - 1, kept, removed, largest: largestArea, maxRemoved, minFrac },
+      stats: { components: areas.length - 1, kept, removed, largest: largestArea, maxRemoved, minFrac, edgeSpecks, edgePixels },
     };
   }
 

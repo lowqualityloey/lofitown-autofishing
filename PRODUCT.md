@@ -22,7 +22,7 @@ A **single-file, zero-server-required** userscript (`dist/autofish.user.js`) who
 
 ## Operating Context
 
-- **Primary HUD (`panel.js`)**: Closed Shadow DOM floating overlay (`264 px` wide card, collapsible to a `48 px` `🎣` pill) on `https://app.lofi.town/`. Supports Flow nonstop fishing and Timed/budgeted schedules, per-profile local ledgers, optional Web Audio rare chimes, 24h IndexedDB cropped trophy cards (`LEG`/`SEC`/`shiny·golden`), 6h-cached Tampermonkey release checks, and 1-click `↓ CSV` export.
+- **Primary HUD (`panel.js`)**: Closed Shadow DOM floating overlay (`264 px` wide card, collapsible to a `48 px` `🎣` pill) on `https://app.lofi.town/`. Supports Flow nonstop fishing and Timed/budgeted schedules, per-profile local ledgers, optional tiered Web Audio catch chimes (Epic, Legendary, Secret, Golden, Shiny, HAL/CHR; plain Rare silent), 24h IndexedDB cropped trophy cards (`LEG`/`SEC`/`shiny·golden`), a glass panel surface with auto-hiding lightbox chrome, inline Material Symbols action icons with no icon font/CDN, 6h-cached Tampermonkey release checks, and 1-click CSV export.
 - **Local Capture Server (`fishserve.js` + `dashboard.html` + `install.html`)**: Optional companion Node HTTP server on `127.0.0.1:8731` streaming `catches.csv` rows, `sessions.csv` rows, `shots/diag/` diagnostics, and 5-minute `data/runs/` snapshots (`14` days / `1,000` files pruning, `<24h` protected), plus the `GET /dashboard` overnight analytics view.
 
 ## Capabilities and Constraints

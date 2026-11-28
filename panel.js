@@ -38,6 +38,8 @@
   var TROPHY_TTL_MS = 24 * 60 * 60 * 1000;
   var TROPHY_CAP = 40;
   var TICK_MS = 1000;
+  var LB_IDLE_MS = 5000;
+  var LB_BLUR_MS = 1500;
 
   /** @type {SessionState} */
   var state = /** @type {any} */ (null);
@@ -78,6 +80,8 @@
   var trophyLightboxReturnEl = null;
   /** @type {number | null} */
   var trophyStatusTimer = null;
+  /** @type {number | null} */
+  var trophyLbIdleTimer = null;
   var cleanConfirmUntil = 0;
   /** @type {number | null} */
   var cleanConfirmTimer = null;
@@ -885,15 +889,54 @@
     }
   }
 
-  /* ---------------------------------------------- Web Audio rare catch chime ---- */
+  /* ---------------------------------------------- Web Audio catch chimes ---- */
+  /**
+   * One short, soft motif per tier. The old gate sounded on plain Rare and missed Epic; the
+   * optional bass/shimmer layers are deliberately quiet. The compressor below is the ceiling,
+   * not a loudness feature. Event motifs keep their original notes; step/tail are seconds.
+   * @type {Record<string, {
+   *   wave: OscillatorType, notes: number[], step: number, tail: number, gain: number,
+   *   cutoff?: number, detune?: number,
+   *   bass?: { freq: number, gain: number },
+   *   shimmer?: { freq: number, at: number, gain: number },
+   *   echo?: { detune: number, gain: number }
+   * }>}
+   */
+  var CHIME_PROFILES = {
+    epic:      { wave: 'triangle', notes: [659.25, 987.77], step: 0.10, tail: 0.38, gain: 0.052, cutoff: 5200, shimmer: { freq: 1318.51, at: 0.04, gain: 0.010 } },
+    legendary: { wave: 'triangle', notes: [880.00, 1108.73, 1318.51], step: 0.085, tail: 0.55, gain: 0.058, cutoff: 5000, bass: { freq: 440.00, gain: 0.018 } },
+    secret:    { wave: 'sine', notes: [587.33, 698.46, 880.00, 1046.50], step: 0.095, tail: 0.50, gain: 0.050, cutoff: 4600 },
+    golden:    { wave: 'triangle', notes: [783.99, 987.77, 1174.66], step: 0.075, tail: 0.62, gain: 0.052, cutoff: 5000, bass: { freq: 392.00, gain: 0.018 } },
+    shiny:     { wave: 'sine', notes: [1174.66, 1760.00], step: 0.09, tail: 0.30, gain: 0.038, cutoff: 7000, detune: 5, echo: { detune: -5, gain: 0.012 } },
+    halloween: { wave: 'triangle', notes: [659.25, 523.25, 440.00], step: 0.11, tail: 0.40, gain: 0.052, cutoff: 4200 },
+    christmas: { wave: 'sine', notes: [523.25, 659.25, 783.99, 1046.50], step: 0.08, tail: 0.45, gain: 0.050, cutoff: 5200 }
+  };
 
   function isEventRarity(rarity) {
     return rarity === 'Halloween' || rarity === 'Christmas';
   }
 
-  function isRareChimeRow(row) {
+  /**
+   * Which motif a catch earns. Golden and shiny are evaluated before the base tier: the variant
+   * is the rare part. Plain Rare/Uncommon/Common stay silent by design.
+   * @returns {string | null}
+   */
+  function chimeKindFor(row) {
+    if (!row) return null;
+    if (row.golden) return 'golden';
+    if (row.rarity === 'Secret') return 'secret';
+    if (row.rarity === 'Legendary') return 'legendary';
+    if (row.rarity === 'Halloween') return 'halloween';
+    if (row.rarity === 'Christmas') return 'christmas';
+    if (row.shiny) return 'shiny';
+    if (row.rarity === 'Epic') return 'epic';
+    return null;
+  }
+
+  /** Eviction protection is deliberately narrower than the chime gate: Epics may evict first. */
+  function isProtectedTrophyRow(row) {
     if (!row) return false;
-    return row.rarity === 'Rare' || row.rarity === 'Legendary' || row.rarity === 'Secret' ||
+    return row.rarity === 'Legendary' || row.rarity === 'Secret' ||
       isEventRarity(row.rarity) || !!row.shiny || !!row.golden;
   }
 
@@ -913,28 +956,113 @@
     } catch (e) { return null; }
   }
 
-  function playRareChime(row) {
-    if (!rareChimePref) return;
+  /** @type {GainNode | null} */
+  var chimeBus = null;
+
+  /**
+   * A single soft ceiling for every motif: a gentle compressor after a master gain. It keeps a
+   * four-note Golden chord from clipping without making the single-note tiers feel quiet.
+   * @param {AudioContext} ctx
+   * @returns {AudioNode}
+   */
+  function chimeOutput(ctx) {
+    if (chimeBus) return chimeBus;
+    try {
+      var master = ctx.createGain();
+      master.gain.setValueAtTime(0.72, ctx.currentTime);
+      try {
+        var comp = ctx.createDynamicsCompressor();
+        comp.threshold.setValueAtTime(-20, ctx.currentTime);
+        comp.knee.setValueAtTime(18, ctx.currentTime);
+        comp.ratio.setValueAtTime(3, ctx.currentTime);
+        comp.attack.setValueAtTime(0.005, ctx.currentTime);
+        comp.release.setValueAtTime(0.15, ctx.currentTime);
+        master.connect(comp);
+        comp.connect(ctx.destination);
+      } catch (e) {
+        master.connect(ctx.destination);
+      }
+      chimeBus = master;
+      return master;
+    } catch (e) {
+      return ctx.destination;
+    }
+  }
+
+  /**
+   * @param {AudioContext} ctx
+   * @param {AudioNode} out
+   * @param {number} freq
+   * @param {number} at
+   * @param {{ wave: OscillatorType, tail: number, gain: number, cutoff?: number, detune?: number }} opts
+   */
+  function playChimeTone(ctx, out, freq, at, opts) {
+    var osc = ctx.createOscillator();
+    var gain = ctx.createGain();
+    osc.type = opts.wave;
+    if (opts.detune) osc.detune.setValueAtTime(opts.detune, at);
+    osc.frequency.setValueAtTime(freq, at);
+    /** @type {AudioNode} */
+    var source = osc;
+    if (opts.cutoff) {
+      try {
+        var filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(opts.cutoff, at);
+        filter.Q.setValueAtTime(0.7, at);
+        source.connect(filter);
+        source = filter;
+      } catch (e) {}
+    }
+    source.connect(gain);
+    gain.connect(out);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, opts.gain), at + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + opts.tail);
+    osc.start(at);
+    osc.stop(at + opts.tail + 0.03);
+  }
+
+  /**
+   * @param {string} kind
+   * @param {boolean} [force] previews may play before the toggle has been enabled
+   */
+  function playCatchChime(kind, force) {
+    if (!rareChimePref && !force) return;
+    var profile = CHIME_PROFILES[kind];
+    if (!profile) return;
     var ctx = unlockAudio();
     if (!ctx) return;
     try {
-      var notes = (row && row.rarity === 'Secret') ? [1046.5, 1318.5, 1567.98]
-        : (row && row.rarity === 'Legendary') ? [880, 1108.73, 1318.51]
-          : [783.99, 987.77];
       var t = ctx.currentTime;
-      notes.forEach(function (freq, idx) {
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, t + idx * 0.08);
-        gain.gain.setValueAtTime(0.0001, t + idx * 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.08, t + idx * 0.08 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + idx * 0.08 + 0.38);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t + idx * 0.08);
-        osc.stop(t + idx * 0.08 + 0.4);
+      var out = chimeOutput(ctx);
+      profile.notes.forEach(function (freq, idx) {
+        playChimeTone(ctx, out, freq, t + idx * profile.step, {
+          wave: profile.wave, tail: profile.tail, gain: profile.gain,
+          cutoff: profile.cutoff, detune: profile.detune
+        });
       });
+      var echo = profile.echo;
+      if (echo) {
+        var echoGain = echo.gain;
+        var echoDetune = echo.detune;
+        profile.notes.forEach(function (freq, idx) {
+          playChimeTone(ctx, out, freq, t + idx * profile.step + 0.008, {
+            wave: profile.wave, tail: profile.tail, gain: echoGain,
+            cutoff: profile.cutoff, detune: echoDetune
+          });
+        });
+      }
+      if (profile.bass) {
+        playChimeTone(ctx, out, profile.bass.freq, t, {
+          wave: 'sine', tail: profile.tail + 0.08, gain: profile.bass.gain, cutoff: 1600
+        });
+      }
+      if (profile.shimmer) {
+        playChimeTone(ctx, out, profile.shimmer.freq, t + profile.shimmer.at, {
+          wave: 'sine', tail: 0.24, gain: profile.shimmer.gain, cutoff: 7000
+        });
+      }
     } catch (e) {}
   }
 
@@ -1010,7 +1138,7 @@
   /** kept cards leave the 24h TTL alone; the hard cap still applies. */
   function trophyEvictionRank(rec) {
     if (rec && rec.keep) return 2;
-    return rec && isRareChimeRow(rec) ? 1 : 0;
+    return rec && isProtectedTrophyRow(rec) ? 1 : 0;
   }
 
   function trophyEvictionOrder(a, b) {
@@ -1240,7 +1368,7 @@
       var frame = ctx.getImageData(0, 0, w, h);
       var cleaned = timing.stripCardSpecks({ d: frame.data, w: w, h: h }, { pad: 8, minFrac: 0.01 });
       if (!cleaned || !cleaned.d || !cleaned.w || !cleaned.h) return null;
-      if (!cleaned.stats || !cleaned.stats.removed) return { skipped: true, stats: cleaned.stats || null };
+      if (!cleaned.stats || (!cleaned.stats.removed && !cleaned.stats.edgeSpecks)) return { skipped: true, stats: cleaned.stats || null };
       var out = document.createElement('canvas');
       out.width = cleaned.w;
       out.height = cleaned.h;
@@ -1261,13 +1389,20 @@
     }
   }
 
+  /** Cards never cleaned, or cleaned before the attached-edge pass, need one run. */
+  function needsTrophyClean(rec) {
+    return !!(rec && rec.blob && (!rec.cleanedAt || !rec.cleanStats || rec.cleanStats.edgeSpecks == null));
+  }
+
   async function cleanSavedTrophies(prof) {
     if (trophyCleanBusy) return;
     trophyCleanBusy = true;
     if (ui.trophyClean) ui.trophyClean.disabled = true;
     try {
       var rows = await listTrophyCards(prof);
-      var targets = rows.filter(function (r) { return r.blob && !r.cleanedAt; });
+      // Cards cleaned before the attached-edge pass have stats without edgeSpecks. Include
+      // them so the fix can reach the existing store; new-version cleans skip normally.
+      var targets = rows.filter(needsTrophyClean);
       if (!targets.length) {
         showTrophyStatus('No saved cards need cleaning.', 4000);
         return;
@@ -1565,8 +1700,57 @@
     return cropAtlasEntry(cacheKey, hit);
   }
 
+  function clearTrophyLbIdle() {
+    if (trophyLbIdleTimer) {
+      clearTimeout(trophyLbIdleTimer);
+      trophyLbIdleTimer = null;
+    }
+  }
+
+  /** Hide only the chrome; the card, dialog and Escape path stay active. */
+  function setTrophyLbChromeHidden(hidden) {
+    if (!ui.trophyLightbox) return;
+    if (hidden) {
+      var active = (root && root.activeElement) || document.activeElement;
+      if (active && (active === ui.trophyLbPrev || active === ui.trophyLbNext ||
+        active === ui.trophyLbKeep || active === ui.trophyLbClose ||
+        (ui.trophyLbFoot && ui.trophyLbFoot.contains(active)))) {
+        try { ui.trophyLightbox.focus(); } catch (e) {}
+      }
+    }
+    ui.trophyLightbox.classList.toggle('chrome-idle', hidden);
+    if (ui.trophyLbPrev) ui.trophyLbPrev.setAttribute('aria-hidden', hidden ? 'true' : 'false');
+    if (ui.trophyLbNext) ui.trophyLbNext.setAttribute('aria-hidden', hidden ? 'true' : 'false');
+    if (ui.trophyLbFoot) ui.trophyLbFoot.setAttribute('aria-hidden', hidden ? 'true' : 'false');
+  }
+
+  function armTrophyLbIdle(ms) {
+    clearTrophyLbIdle();
+    if (!trophyLightboxOpen) return;
+    trophyLbIdleTimer = setTimeout(function () {
+      trophyLbIdleTimer = null;
+      if (trophyLightboxOpen) setTrophyLbChromeHidden(true);
+    }, ms);
+  }
+
+  function showTrophyLbChrome() {
+    if (!trophyLightboxOpen) return;
+    setTrophyLbChromeHidden(false);
+    armTrophyLbIdle(LB_IDLE_MS);
+  }
+
+  function onPanelBlur() {
+    if (trophyLightboxOpen) armTrophyLbIdle(LB_BLUR_MS);
+  }
+
+  function onPanelFocus() {
+    if (trophyLightboxOpen) showTrophyLbChrome();
+  }
+
   function closeTrophyLightbox() {
     trophyLightboxOpen = false;
+    clearTrophyLbIdle();
+    setTrophyLbChromeHidden(false);
     revokeLightboxUrl();
     if (ui.trophyLightbox) ui.trophyLightbox.classList.add('hide');
     if (ui.trophyLbStage) ui.trophyLbStage.textContent = '';
@@ -1600,7 +1784,9 @@
   function trophyMissingThumb(thumb, rec, note) {
     var detail = trophyMissingDetails(rec, note);
     thumb.textContent = '';
-    thumb.appendChild(el('span', 'trophy-none', '▧'));
+    var miss = msIcon('image_not_supported', 'sm');
+    miss.classList.add('trophy-none');
+    thumb.appendChild(miss);
     thumb.title = detail.note + (detail.why ? ' · ' + detail.why : '');
   }
 
@@ -1693,8 +1879,10 @@
     trophyLightboxOpen = true;
     trophyLightboxReturnEl = trigger || null;
     ui.trophyLightbox.classList.remove('hide');
+    setTrophyLbChromeHidden(false);
     renderTrophyLightbox();
     try { ui.trophyLightbox.focus(); } catch (e) {}
+    showTrophyLbChrome();
   }
 
   function closeTrophyPop() {
@@ -1864,7 +2052,7 @@
         (info.missing ? ' · ' + info.missing + ' missing screenshot' + (info.missing === 1 ? '' : 's') : '');
     }
     if (ui.trophyClean) {
-      var cleanable = allForProf.filter(function (r) { return r.blob && !r.cleanedAt; }).length;
+      var cleanable = allForProf.filter(needsTrophyClean).length;
       ui.trophyClean.disabled = trophyCleanBusy || !cleanable;
       ui.trophyClean.title = cleanable
         ? 'clean ' + cleanable + ' saved card image' + (cleanable === 1 ? '' : 's') + '; originals are kept for restore'
@@ -2198,11 +2386,67 @@
     return node;
   }
 
+  // Material Symbols by Google LLC, Apache-2.0. The 24px paths are inlined so the userscript
+  // keeps its offline, zero-dependency contract: no Iconify runtime, icon font or CDN request.
+  // https://github.com/google/material-design-icons/blob/master/LICENSE
+  var MS_ICONS = {
+    play_arrow: 'M8 19V5l11 7z',
+    pause: 'M14 19V5h4v14zm-8 0V5h4v14z',
+    stop: 'M6 18V6h12v12z',
+    refresh: 'M12 20q-3.35 0-5.675-2.325T4 12t2.325-5.675T12 4q1.725 0 3.3.712T18 6.75V4h2v7h-7V9h4.2q-.8-1.4-2.187-2.2T12 6Q9.5 6 7.75 7.75T6 12t1.75 4.25T12 18q1.925 0 3.475-1.1T17.65 14h2.1q-.7 2.65-2.85 4.325T12 20',
+    schedule: 'm15.3 16.7l1.4-1.4l-3.7-3.7V7h-2v5.4zM12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22',
+    trophy: 'M7 21v-2h4v-3.1q-1.225-.275-2.187-1.037T7.4 12.95q-1.875-.225-3.137-1.637T3 8V7q0-.825.588-1.412T5 5h2V3h10v2h2q.825 0 1.413.588T21 7v1q0 1.9-1.263 3.313T16.6 12.95q-.45 1.15-1.412 1.913T13 15.9V19h4v2zm0-10.2V7H5v1q0 .95.55 1.713T7 10.8m10 0q.9-.325 1.45-1.088T19 8V7h-2z',
+    download: 'm12 16l-5-5l1.4-1.45l2.6 2.6V4h2v8.15l2.6-2.6L17 11zm-6 4q-.825 0-1.412-.587T4 18v-3h2v3h12v-3h2v3q0 .825-.587 1.413T18 20z',
+    tune: 'M11 21v-6h2v2h8v2h-8v2zm-8-2v-2h6v2zm4-4v-2H3v-2h4V9h2v6zm4-2v-2h10v2zm4-4V3h2v2h4v2h-4v2zM3 7V5h10v2z',
+    monitor_heart: 'M4 20q-.825 0-1.412-.587T2 18v-5h5.375L9.1 16.45q.125.275.375.413T10 17t.525-.137t.375-.413l3.1-6.2l1.1 2.2q.125.275.375.413T16 13h6v5q0 .825-.587 1.413T20 20zm-2-9V6q0-.825.588-1.412T4 4h16q.825 0 1.413.588T22 6v5h-5.375L14.9 7.55q-.125-.275-.375-.387T14 7.05t-.525.113t-.375.387l-3.1 6.2l-1.1-2.2q-.125-.275-.375-.413T8 11z',
+    flag: 'M5 21V4h9l.4 2H20v10h-7l-.4-2H7v7z',
+    chevron_right: 'M12.6 12L8 7.4L9.4 6l6 6l-6 6L8 16.6z',
+    chevron_left: 'm14 18l-6-6l6-6l1.4 1.4l-4.6 4.6l4.6 4.6z',
+    close: 'M6.4 19L5 17.6l5.6-5.6L5 6.4L6.4 5l5.6 5.6L17.6 5L19 6.4L13.4 12l5.6 5.6l-1.4 1.4l-5.6-5.6z',
+    remove: 'M5 11h14v2H5z',
+    image_not_supported: 'M21 5v6.59l-3-3.01-4 4.01-4-4-4 4-3-3.01V5c0-1.1.9-2 2-2h14c1.1 0 2 .9 2 2zm-3 6.42l3 3.01V19c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2v-6.58l3 2.99 4-4 4 4 4-3.99z'
+  };
+
+  /**
+   * @param {string} name
+   * @param {string} [cls]
+   */
+  function msIcon(name, cls) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    svg.setAttribute('class', 'msi' + (cls ? ' ' + cls : ''));
+    if (MS_ICONS[name]) {
+      var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', MS_ICONS[name]);
+      path.setAttribute('fill', 'currentColor');
+      svg.appendChild(path);
+    }
+    return svg;
+  }
+
+  /**
+   * @param {HTMLElement | null} btn
+   * @param {string} iconName
+   * @param {string} label
+   */
+  function setButtonAction(btn, iconName, label) {
+    if (!btn) return;
+    var icon = btn.querySelector('.msi');
+    if (icon && MS_ICONS[iconName]) {
+      var path = /** @type {Element | null} */ (icon.firstChild);
+      if (path) path.setAttribute('d', MS_ICONS[iconName]);
+    }
+    var lab = btn.querySelector('.btn-label');
+    if (lab) lab.textContent = label;
+  }
+
   var CSS = [
-    ':host{all:initial;--af-bg:rgba(18,22,28,.95);--af-surface:rgba(255,255,255,.05);--af-surface-hi:rgba(255,255,255,.10);--af-border:rgba(255,255,255,.10);--af-text:#e8ecef;--af-muted:#9aa4ae;--af-dim:#8b95a0;--af-accent:#5ad18b;--af-warn:#f2c14e;--af-bad:#ff8fa3;--af-gold:#ffd970;--af-sky:#8be9fd}',
+    ':host{all:initial;--af-bg:rgba(17,23,28,.82);--af-glass-strong:rgba(17,23,28,.94);--af-stroke:rgba(255,255,255,.16);--af-surface:rgba(255,255,255,.06);--af-surface-hi:rgba(255,255,255,.11);--af-text:#f0f4f7;--af-muted:#aab6c1;--af-dim:#94a1ac;--af-accent:#5ad18b;--af-warn:#f2c14e;--af-bad:#ff8fa3;--af-gold:#ffd970;--af-sky:#8be9fd}',
     '.wrap{position:relative;font:12px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--af-text);user-select:none;-webkit-user-select:none}',
-    '.card{position:relative;width:264px;max-width:calc(100vw - 24px);background:var(--af-bg);border:1px solid var(--af-border);border-radius:14px;box-shadow:0 10px 34px rgba(0,0,0,.45);backdrop-filter:blur(10px);overflow:hidden}',
-    '.head{display:flex;align-items:center;gap:8px;padding:9px 10px;background:rgba(255,255,255,.04);cursor:grab}',
+    '.card{position:relative;width:264px;max-width:calc(100vw - 24px);background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 38%,transparent 62%),var(--af-bg);border:1px solid var(--af-stroke);border-radius:16px;box-shadow:0 18px 48px rgba(0,0,0,.50),inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);overflow:hidden}',
+    '.head{display:flex;align-items:center;gap:8px;padding:9px 10px;background:rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.06);cursor:grab}',
     '.head:active{cursor:grabbing}',
     '.dot{width:8px;height:8px;border-radius:50%;background:#5a6470;flex:none}',
     '.dot.running{background:var(--af-accent);box-shadow:0 0 0 3px rgba(90,209,139,.18)}',
@@ -2213,7 +2457,11 @@
     '.ver.update:hover{background:rgba(90,209,139,.24)}',
     '.ver:empty{display:none}',
     '.chip{font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#aab4bf;border:1px solid rgba(255,255,255,.12);border-radius:99px;padding:1px 7px}',
-    '.icon{border:0;background:transparent;color:var(--af-muted);font-size:13px;cursor:pointer;padding:2px 6px;min-height:24px;min-width:24px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center}',
+    '.icon{border:0;background:transparent;color:var(--af-muted);font-size:13px;cursor:pointer;padding:2px 6px;min-height:24px;min-width:24px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;gap:3px}',
+    '.msi{width:14px;height:14px;flex:none;fill:currentColor;display:block}',
+    '.msi.sm{width:12px;height:12px}',
+    '.msi.lg{width:18px;height:18px}',
+    '.btn-label{min-width:0}',
     '.icon:hover{background:rgba(255,255,255,.08);color:var(--af-text)}',
     'button:focus-visible,.pill:focus-visible,[role="button"]:focus-visible,.sel:focus-visible{outline:2px solid #5ad18b;outline-offset:2px;border-radius:6px}',
     '.body{padding:10px;display:flex;flex-direction:column;gap:9px;max-height:calc(100vh - 70px);overflow-y:auto}',
@@ -2242,10 +2490,10 @@
     '.m{display:flex;justify-content:space-between;color:#9aa4ae}',
     '.m b{color:#e8ecef;font-weight:600;font-variant-numeric:tabular-nums}',
     '.actions{display:flex;gap:6px}',
-    '.primary{flex:1;border:0;border-radius:10px;padding:9px;font:inherit;font-weight:600;cursor:pointer;background:#2f7d5a;color:#eafff2}',
+    '.primary{flex:1;border:0;border-radius:10px;padding:9px;font:inherit;font-weight:600;cursor:pointer;background:#2f7d5a;color:#eafff2;display:inline-flex;align-items:center;justify-content:center;gap:6px}',
     '.primary.stop{background:#a33a3a;color:#ffecec}',
     '.primary:disabled{opacity:.45;cursor:default}',
-    '.secondary{flex:none;border:0;border-radius:10px;padding:9px 10px;font:inherit;font-weight:600;cursor:pointer;background:rgba(255,255,255,.10);color:#dfe5ea}',
+    '.secondary{flex:none;border:0;border-radius:10px;padding:9px 10px;font:inherit;font-weight:600;cursor:pointer;background:rgba(255,255,255,.10);color:#dfe5ea;display:inline-flex;align-items:center;justify-content:center;gap:6px}',
     '.secondary:hover{background:rgba(255,255,255,.16)}',
     '.secondary:disabled{opacity:.45;cursor:default}',
     '.banner{font-size:11px;color:#f2c14e;background:rgba(242,193,78,.10);border-bottom:1px solid rgba(242,193,78,.22);padding:6px 10px}',
@@ -2275,7 +2523,7 @@
     '.tier.clickable{padding:0}',
     '.tier.clickable span{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}',
     '.logmeta.clickable:hover,.tier.clickable:hover{background:rgba(255,255,255,.10)}',
-    '.icon.csv{font-size:10px;font-weight:600;padding:3px 7px;color:#b8c2cc}',
+    '.icon.csv{font-size:10px;font-weight:600;padding:3px 7px;color:#b8c2cc;gap:4px}',
     '.icon.danger{font-size:10px;font-weight:600;color:var(--af-bad);padding:2px 6px}.icon.danger:disabled{opacity:.35;cursor:default}.icon.danger.armed{background:rgba(255,107,107,.16);color:#ffb3b3}',
     '.strip{display:flex;gap:4px}',
     '.tier{flex:1;display:flex;flex-direction:column;align-items:center;line-height:1.25}',
@@ -2312,8 +2560,8 @@
     '.missions-status.claimable{color:#5ad18b;font-weight:700}',
     '.missions-reward{flex:none;color:#e8c766}',
     '.missions-empty{font-size:11px;color:#8b95a0}',
-    '.pill{width:48px;height:48px;padding:0;color:#e8ecef;border-radius:14px;background:rgba(18,22,28,.94);border:1px solid rgba(255,255,255,.10);box-shadow:0 8px 24px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px}',
-    '.trophy-pop{position:absolute;inset:0;z-index:10;background:#12161c;min-height:280px;max-height:440px;display:flex;flex-direction:column;gap:6px;padding:10px}',
+    '.pill{width:48px;height:48px;padding:0;color:var(--af-text);border-radius:14px;background:var(--af-bg);border:1px solid var(--af-stroke);box-shadow:0 10px 28px rgba(0,0,0,.44),inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px}',
+    '.trophy-pop{position:absolute;inset:0;z-index:10;background:var(--af-glass-strong);min-height:280px;max-height:440px;display:flex;flex-direction:column;gap:6px;padding:10px}',
     '.card.pop-open .body,.card.pop-open .banner{display:none!important}',
     '.card.pop-open .trophy-pop{position:relative;inset:auto}',
     '.trophy-status{font-size:10.5px;color:#5ad18b;padding:2px 0}',
@@ -2341,15 +2589,15 @@
     '.trophy-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}',
     '.trophy-sprite{image-rendering:pixelated}',
     '.trophy-lb-img.trophy-sprite{min-width:140px;min-height:140px}',
-    '.trophy-none{font-size:16px;opacity:.55}',
+    '.trophy-none{opacity:.55}',
     '.trophy-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}',
     '.trophy-name{font-size:11.5px;font-weight:600;color:#e8ecef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.trophy-badges{display:flex;flex-wrap:wrap;gap:3px}',
     '.trophy-badge{font-size:9px;font-weight:600;letter-spacing:.2px;padding:0 5px;border-radius:99px;border:1px solid;background:rgba(255,255,255,.04);line-height:1.45}',
     '.trophy-sub{font-size:10px;color:#9aa4ae;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.trophy-empty{font-size:11px;color:#8b95a0;text-align:center;padding:24px 8px}',
-    '.trophy-lightbox{position:fixed;inset:0;z-index:20;background:rgba(9,12,17,.74);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:24px;cursor:pointer;font:12px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--af-text);user-select:none;-webkit-user-select:none}',
-    '.trophy-lb-shell{display:flex;flex-direction:column;align-items:center;gap:10px;width:min(92vw,560px);max-height:92vh}',
+    '.trophy-lightbox{position:fixed;inset:0;z-index:20;background:rgba(6,10,14,.56);backdrop-filter:blur(8px) saturate(1.08);-webkit-backdrop-filter:blur(8px) saturate(1.08);display:flex;align-items:center;justify-content:center;padding:24px;cursor:pointer;font:12px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--af-text);user-select:none;-webkit-user-select:none}',
+    '.trophy-lb-shell{display:flex;flex-direction:column;align-items:center;gap:10px;width:min(92vw,560px);max-height:92vh;cursor:default}',
     '.trophy-lb-row{display:flex;align-items:center;gap:12px;width:100%}',
     '.trophy-lb-stage{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;max-width:82vw;max-height:76vh}',
     '.trophy-lb-img{max-width:100%;max-height:74vh;width:auto;height:auto;object-fit:contain;display:block;filter:drop-shadow(0 18px 36px rgba(0,0,0,.7))}',
@@ -2357,23 +2605,27 @@
     '.trophy-lb-img.rare-sec{filter:drop-shadow(0 14px 28px rgba(255,143,163,.26)) drop-shadow(0 18px 36px rgba(0,0,0,.7))}',
     '.trophy-lb-img.rare-gold{filter:drop-shadow(0 14px 28px rgba(255,217,112,.30)) drop-shadow(0 18px 36px rgba(0,0,0,.7))}',
     '.trophy-lb-img.trophy-sprite{min-width:160px;min-height:160px}',
-    '.trophy-lb-nav{width:34px;height:34px;border-radius:99px;border:1px solid rgba(255,255,255,.18);background:rgba(18,22,28,.82);color:var(--af-text);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;transition:background-color .14s ease}',
+    '.trophy-lb-nav{width:34px;height:34px;border-radius:99px;border:1px solid var(--af-stroke);background:var(--af-glass-strong);color:var(--af-text);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;opacity:1;transition:background-color .14s ease,opacity .18s ease,transform .18s ease,visibility 0s}',
     '.trophy-lb-nav:hover{background:rgba(255,255,255,.18)}',
     '.trophy-lb-nav.hide{display:none}',
-    '.trophy-lb-foot{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:100%;min-width:0}',
-    '.trophy-lb-meta{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:6px;max-width:calc(100% - 32px);box-sizing:border-box;padding:6px 12px;border-radius:99px;background:rgba(18,22,28,.86);border:1px solid rgba(255,255,255,.14);font-size:11.5px;color:#dfe5ea;font-variant-numeric:tabular-nums;cursor:default}',
+    '.trophy-lb-foot{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:100%;min-width:0;opacity:1;transition:opacity .18s ease,transform .18s ease,visibility 0s}',
+    '.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-foot{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,transform .18s ease,visibility 0s linear .18s}',
+    '.trophy-lightbox.chrome-idle .trophy-lb-nav{transform:scale(.92)}',
+    '.trophy-lightbox.chrome-idle .trophy-lb-foot{transform:translateY(6px)}',
+    '.trophy-lb-meta{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:6px;max-width:calc(100% - 32px);box-sizing:border-box;padding:6px 12px;border-radius:99px;background:var(--af-glass-strong);border:1px solid var(--af-stroke);font-size:11.5px;color:#dfe5ea;font-variant-numeric:tabular-nums;cursor:default}',
     '.trophy-lb-meta b{min-width:0;overflow-wrap:anywhere}',
     '.trophy-lb-meta .trophy-badges{gap:4px}',
     '.trophy-lb-sep{color:var(--af-dim)}',
     '.trophy-lb-keep{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:#cfd6dd;min-height:24px;padding:2px 8px;border-radius:99px;font:inherit;font-size:10px;cursor:pointer;flex:none}',
     '.trophy-lb-keep[aria-pressed="true"]{background:rgba(90,209,139,.18);border-color:rgba(90,209,139,.45);color:#5ad18b}',
-    '.trophy-lb-close{border:0;background:rgba(255,255,255,.10);color:#cfd6dd;width:24px;height:24px;border-radius:99px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:2px}',
+    '.trophy-lb-close{border:0;background:rgba(255,255,255,.10);color:var(--af-muted);width:24px;height:24px;border-radius:99px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:2px}',
     '.trophy-lb-close:hover{background:rgba(255,255,255,.22);color:var(--af-text)}',
     '.trophy-lb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(76vw,300px);aspect-ratio:4/5;padding:24px;box-sizing:border-box;text-align:center;color:#cfd6dd;background:linear-gradient(160deg,rgba(34,39,47,.96),rgba(18,22,28,.96));border:2px dashed rgba(255,255,255,.18);border-radius:14px;box-shadow:0 18px 36px rgba(0,0,0,.55)}',
     '.trophy-lb-missing-label{font-size:15px;font-weight:600;color:#e8ecef;overflow-wrap:anywhere}',
     '.trophy-lb-missing-note{font-size:11.5px;color:#aab4bf}',
     '.trophy-lb-missing-why{font-size:10px;color:#8b95a0;overflow-wrap:anywhere}',
-    '@media (prefers-reduced-motion:reduce){.chev,.trophy-lb-img,.trophy-lb-nav{transition:none!important}}',
+    '@media (prefers-reduced-motion:reduce){.chev,.trophy-lb-img,.trophy-lb-nav,.trophy-lb-foot{transition:none!important}}',
+    '@supports not (backdrop-filter: blur(1px)){.card{background:rgba(18,22,28,.97);backdrop-filter:none}.pill,.trophy-lightbox{backdrop-filter:none}}',
     '.trophy-lightbox.hide{display:none}',
     '.hide{display:none}'
   ].join('\n');
@@ -2408,8 +2660,9 @@
     var ver = el('div', 'ver', versionLabel());
     ver.title = 'build ' + ((fish() && fish().version) || 'unknown');
     var chip = el('div', 'chip', 'idle');
-    var min = el('button', 'icon', '–');
+    var min = el('button', 'icon');
     min.type = 'button';
+    min.appendChild(msIcon('remove', 'sm'));
     min.title = 'collapse';
     min.setAttribute('aria-label', 'Collapse AutoFish panel');
     head.append(dot, title, ver, chip, min);
@@ -2419,11 +2672,11 @@
     // Two tiers. A running session asks one question at a glance - is it working, and how much
     // budget is left - so the counters, the ledger and the Start/Pause pair stay on the surface,
     // while everything decided once (lengths, guards, profile, frame report) folds away below.
-    var setSec = section('Session & guards');
-    var diagSec = section('Diagnostics');
+    var setSec = section('Session & guards', 'tune');
+    var diagSec = section('Diagnostics', 'monitor_heart');
     // D1: read-only mission awareness. Collapsed by default like every tier-2 fold; the
     // reader never clicks anything in the game (HARD-2) and never claims (D2 stays out).
-    var missionsSec = section('Missions');
+    var missionsSec = section('Missions', 'flag');
     ui.missionsRows = el('div', 'missions-body');
     missionsSec.body.appendChild(ui.missionsRows);
 
@@ -2514,7 +2767,7 @@
     var chimeLabel = el('div', 'label', 'Rare catch chime');
     var chimeToggle = el('button', 'icon', rareChimePref ? 'on' : 'off');
     chimeToggle.type = 'button';
-    chimeToggle.title = 'play a gentle Web Audio chime on Legendary, Secret, Shiny, or Golden catches';
+    chimeToggle.title = 'play a short Web Audio motif for Epic, Legendary, Secret, Golden, Shiny, or HAL/CHR catches; plain Rare is silent';
     chimeRow.append(chimeLabel, chimeToggle);
     setSec.body.appendChild(chimeRow);
 
@@ -2594,10 +2847,12 @@
     // Pause/Resume is the primary action while a session is alive; Stop is separate because it is
     // the one that starts the cooldown. Putting it ahead of Catch history keeps the main control
     // in one steady place at the top of the card.
-    var primary = el('button', 'primary', 'Start');
+    var primary = el('button', 'primary');
     primary.type = 'button';
-    var secondary = el('button', 'secondary hide', 'Stop');
+    primary.append(msIcon('play_arrow'), el('span', 'btn-label', 'Start'));
+    var secondary = el('button', 'secondary hide');
     secondary.type = 'button';
+    secondary.append(msIcon('stop'), el('span', 'btn-label', 'Stop'));
     var actions = el('div', 'actions');
     actions.append(primary, secondary);
     body.appendChild(actions);
@@ -2630,12 +2885,17 @@
     tierCells.push({ name: 'Unknown', num: unknownNum, cell: unknownCell });
     var logHead = el('div', 'loghead');
     var logLabel = el('div', 'label', 'Catch history');
-    var logTrophiesBtn = el('button', 'icon csv', 'Trophies');
+    var logTrophiesBtn = el('button', 'icon csv');
     logTrophiesBtn.type = 'button';
-    logTrophiesBtn.title = 'view saved Legendary, Secret, Shiny, and Golden catch cards (kept 24h)';
+    logTrophiesBtn.appendChild(msIcon('trophy', 'sm'));
+    var logTrophiesLabel = el('span', 'btn-label');
+    logTrophiesBtn.appendChild(logTrophiesLabel);
+    logTrophiesBtn.title = 'view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards (kept 24h)';
     logTrophiesBtn.setAttribute('aria-label', 'View 24-hour trophy cards');
-    var logCsvBtn = el('button', 'icon csv', '↓ CSV');
+    var logCsvBtn = el('button', 'icon csv');
     logCsvBtn.type = 'button';
+    logCsvBtn.appendChild(msIcon('download', 'sm'));
+    logCsvBtn.appendChild(el('span', 'btn-label', 'CSV'));
     logCsvBtn.title = 'download catch history as CSV';
     logCsvBtn.setAttribute('aria-label', 'Download catch history as CSV');
     var logToggle = el('button', 'icon', 'all');
@@ -2682,8 +2942,9 @@
     trophyPop.tabIndex = -1;
     var trophyHead = el('div', 'trophy-head');
     var trophyTitle = el('div', 'trophy-title', 'Trophy cards (24h)');
-    var trophyClose = el('button', 'icon', '×');
+    var trophyClose = el('button', 'icon');
     trophyClose.type = 'button';
+    trophyClose.appendChild(msIcon('close', 'sm'));
     trophyClose.setAttribute('aria-label', 'Close trophy viewer');
     trophyClose.title = 'close trophy viewer (Esc)';
     trophyHead.append(trophyTitle, trophyClose);
@@ -2779,13 +3040,15 @@
     trophyLightbox.tabIndex = -1;
     var trophyLbShell = el('div', 'trophy-lb-shell');
     var trophyLbRow = el('div', 'trophy-lb-row');
-    var trophyLbPrev = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-nav', '‹'));
+    var trophyLbPrev = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-nav'));
     trophyLbPrev.type = 'button';
+    trophyLbPrev.appendChild(msIcon('chevron_left', 'lg'));
     trophyLbPrev.setAttribute('aria-label', 'Previous trophy card');
     trophyLbPrev.title = 'Previous (Left arrow)';
     var trophyLbStage = el('div', 'trophy-lb-stage');
-    var trophyLbNext = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-nav', '›'));
+    var trophyLbNext = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-nav'));
     trophyLbNext.type = 'button';
+    trophyLbNext.appendChild(msIcon('chevron_right', 'lg'));
     trophyLbNext.setAttribute('aria-label', 'Next trophy card');
     trophyLbNext.title = 'Next (Right arrow)';
     var trophyLbMeta = el('div', 'trophy-lb-meta');
@@ -2793,8 +3056,9 @@
     trophyLbKeep.type = 'button';
     trophyLbKeep.setAttribute('aria-label', 'Keep this trophy card past 24h expiry');
     trophyLbKeep.setAttribute('aria-pressed', 'false');
-    var trophyLbClose = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-close', '×'));
+    var trophyLbClose = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-close'));
     trophyLbClose.type = 'button';
+    trophyLbClose.appendChild(msIcon('close', 'sm'));
     trophyLbClose.setAttribute('aria-label', 'Close trophy preview');
     trophyLbClose.title = 'Close (Esc)';
     var trophyLbFoot = el('div', 'trophy-lb-foot');
@@ -2821,11 +3085,11 @@
       profile: profSel, profileAdd: profAdd, profileReset: profReset,
       primary: primary, secondary: secondary, banner: bannerEl, pill: pill,
       tierCells: tierCells, unknownCell: unknownCell, lastCatch: lastCatch,
-      logTrophiesBtn: logTrophiesBtn, logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
+      logTrophiesBtn: logTrophiesBtn, logTrophiesLabel: logTrophiesLabel, logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
       trophyPop: trophyPop, trophyTitle: trophyTitle, trophyStatus: trophyStatus, trophyTabs: trophyTabs, trophyList: trophyList, trophyHint: trophyHint,
       trophySearch: trophySearch, trophySortSel: trophySortSel,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
-      trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbClose: trophyLbClose,
+      trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbClose: trophyLbClose,
       perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, perfJson: perfJson
     });
 
@@ -2952,7 +3216,7 @@
       savePrefs();
       if (rareChimePref) {
         unlockAudio();
-        playRareChime({ rarity: 'Legendary' });
+        playCatchChime('legendary');
       }
       render();
     });
@@ -3088,6 +3352,13 @@
       renderTrophyPop();
     });
     trophyLbMeta.addEventListener('click', function (e) { e.stopPropagation(); });
+    trophyLightbox.addEventListener('pointermove', function () { showTrophyLbChrome(); });
+    trophyLightbox.addEventListener('pointerdown', function () { showTrophyLbChrome(); });
+    trophyLightbox.addEventListener('wheel', function () { showTrophyLbChrome(); }, { passive: true });
+    trophyLightbox.addEventListener('focusin', function () { showTrophyLbChrome(); });
+    trophyLightbox.addEventListener('pointerleave', function () {
+      if (trophyLightboxOpen) armTrophyLbIdle(LB_BLUR_MS);
+    });
     trophyLbKeep.addEventListener('click', function (e) {
       e.stopPropagation();
       var rec = trophyCurrentRows[trophyLightboxIdx];
@@ -3107,11 +3378,16 @@
       e.stopPropagation();
       closeTrophyLightbox();
     });
-    trophyLightbox.addEventListener('click', function () {
+    trophyLightbox.addEventListener('click', function (e) {
+      if (e.target !== trophyLightbox) {
+        showTrophyLbChrome();
+        return;
+      }
       closeTrophyLightbox();
     });
     trophyLightbox.addEventListener('keydown', function (e) {
       if (!trophyLightboxOpen) return;
+      showTrophyLbChrome();
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
         e.stopPropagation();
@@ -3135,7 +3411,10 @@
       if (e.key === 'Tab') {
         var lbFocusables = Array.prototype.filter.call(
           trophyLightbox.querySelectorAll('button:not(:disabled)'),
-          function (b) { return !b.classList.contains('hide') && b.offsetParent !== null; }
+          function (b) {
+            return !b.classList.contains('hide') && b.offsetParent !== null &&
+              window.getComputedStyle(b).visibility !== 'hidden';
+          }
         );
         if (!lbFocusables.length) {
           e.preventDefault();
@@ -3236,12 +3515,18 @@
   /** @type {Array<{ box: HTMLElement, rows: HTMLElement, toggle: HTMLElement }>} */
   var accordionSections = [];
 
-  function section(title) {
+  /**
+   * @param {string} title
+   * @param {string} [iconName]
+   */
+  function section(title, iconName) {
     var box = el('div', 'sec');
     var toggle = el('button', 'sechead');
-    var chev = el('span', 'chev', '\u25B8');
+    var chev = msIcon('chevron_right', 'chev');
     var name = el('span', null, title);
-    toggle.append(chev, name);
+    toggle.append(chev);
+    if (iconName) toggle.append(msIcon(iconName, 'sm'));
+    toggle.append(name);
     toggle.setAttribute('aria-expanded', 'false');
     var rows = el('div', 'secbody hide');
     var entry = { box: box, rows: rows, toggle: toggle };
@@ -3540,8 +3825,9 @@
     if (ui.unknownCell) ui.unknownCell.title = unknownTitle(book && book.worklist);
     if (ui.logTrophiesBtn) {
       var missingCards = trophyCounts.missing || 0;
-      ui.logTrophiesBtn.textContent = trophyCounts.total ? 'Trophies (' + trophyCounts.total + ')' : 'Trophies';
+      if (ui.logTrophiesLabel) ui.logTrophiesLabel.textContent = String(trophyCounts.total || 0);
       ui.logTrophiesBtn.style.color = trophyCounts.total ? '#5ad18b' : '#b8c2cc';
+      ui.logTrophiesBtn.setAttribute('aria-label', 'View 24-hour trophy cards (' + (trophyCounts.total || 0) + ' saved)');
       ui.logTrophiesBtn.title = 'view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards (kept 24h)' +
         (missingCards ? ' · ' + missingCards + ' missing screenshot' + (missingCards === 1 ? '' : 's') : '');
     }
@@ -3781,38 +4067,38 @@
     primary.title = '';
     secondary.title = '';
     if (phase === 'running') {
-      primary.textContent = 'Pause';
+      setButtonAction(primary, 'pause', 'Pause');
       primary.title = 'hold this session without ending it' + (flow ? '' : ' or starting the cooldown');
-      secondary.textContent = 'Stop';
+      setButtonAction(secondary, 'stop', 'Stop');
       secondary.className = 'secondary';
       secondary.title = flow ? 'end the session' : 'end the session and start the cooldown';
     } else if (phase === 'paused') {
-      secondary.textContent = 'Stop';
+      setButtonAction(secondary, 'stop', 'Stop');
       secondary.className = 'secondary';
       secondary.title = flow ? 'end the session' : 'end the session and start the cooldown';
       if (resultMissing) {
-        primary.textContent = 'Reload game';
+        setButtonAction(primary, 'refresh', 'Reload game');
         primary.title = 'reload the game tab to clear its waiting-for-result lock';
       } else {
-        primary.textContent = 'Resume';
+        setButtonAction(primary, 'play_arrow', 'Resume');
         primary.title = 'continue the same session, with its remaining time';
       }
     } else if (phase === 'waiting') {
-      primary.textContent = 'Stop';
+      setButtonAction(primary, 'stop', 'Stop');
       primary.className = 'primary stop';
       primary.title = 'stop waiting for the clock window';
     } else if (phase === 'cooldown') {
       var left = state.cooldownUntil ? state.cooldownUntil - Date.now() : 0;
-      primary.textContent = left > 0 ? 'Cooling down ' + minutesText(left) : 'Start';
+      setButtonAction(primary, 'schedule', left > 0 ? 'Cooling down ' + minutesText(left) : 'Start');
       primary.disabled = left > 0;
       if (left > 0) {
         primary.title = 'the cooldown is self-imposed; use Start now to skip it';
-        secondary.textContent = 'Start now';
+        setButtonAction(secondary, 'play_arrow', 'Start now');
         secondary.className = 'secondary';
         secondary.title = 'skip the rest of the cooldown and start fishing';
       }
     } else {
-      primary.textContent = 'Start';
+      setButtonAction(primary, 'play_arrow', 'Start');
       primary.title = 'start a session';
     }
 
@@ -4429,6 +4715,8 @@
     guardTimer = setInterval(health, TICK_GUARD_MS);
     placeTimer = setInterval(place, 250);
     window.addEventListener('resize', place);
+    window.addEventListener('blur', onPanelBlur);
+    window.addEventListener('focus', onPanelFocus);
     hiddenAt = document.visibilityState === 'hidden' ? Date.now() : null;
     document.addEventListener('visibilitychange', onVisible);
 
@@ -4444,12 +4732,14 @@
     window.__panel.armOvernight = armOvernight;
     window.__panel.openTrophies = openTrophyPop;
     window.__panel.checkUpdate = checkForUpdate;
+    window.__panel.previewChime = function (kind) { playCatchChime(String(kind || 'legendary'), true); };
     if (fish()) {
       fish().exportDiag = exportDiag;
       fish().exportMissions = exportMissions;
       fish().exportClaimState = exportClaimState;
       fish().onCatch = function (row) {
-        if (isRareChimeRow(row)) playRareChime(row);
+        var kind = chimeKindFor(row);
+        if (kind) playCatchChime(kind);
       };
       fish().onTrophy = function (row, blob, reason) {
         saveTrophyCard(row, blob, reason);
@@ -4504,6 +4794,8 @@
     if (/** @type {any} */ (mount).timer) clearInterval(/** @type {any} */ (mount).timer);
 
     window.removeEventListener('resize', place);
+    window.removeEventListener('blur', onPanelBlur);
+    window.removeEventListener('focus', onPanelFocus);
     document.removeEventListener('visibilitychange', onVisible);
     hiddenAt = null;
     releaseWakeLock();

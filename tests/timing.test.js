@@ -835,7 +835,7 @@ test('stripCardSpecks keeps the card and large detached art but removes sparkle-
 
   const out = T.stripCardSpecks({ d, w: W, h: H }, { pad: 10, minFrac: 0.01 });
   assert.ok(out, 'a card with specks still produces a clean card');
-  assert.deepEqual(out.stats, { components: 3, kept: 2, removed: 1, largest: 400, maxRemoved: 1, minFrac: 0.01 });
+  assert.deepEqual(out.stats, { components: 3, kept: 2, removed: 1, largest: 400, maxRemoved: 1, minFrac: 0.01, edgeSpecks: 0, edgePixels: 0 });
   assert.deepEqual([out.w, out.h], [40, 40], 'pad keeps the full painted bounds');
   const alpha = (x, y) => out.d[(y * out.w + x) * 4 + 3];
   assert.equal(alpha(2, 2), 0, 'sparkle component is cleared');
@@ -858,4 +858,39 @@ test('stripCardSpecks keeps the card and large detached art but removes sparkle-
   assert.match(SRC, /trophy capture failed/, 'capture failures are logged with a reason');
   assert.match(SRC, /F\.onTrophy\(row, blob, why\)/, 'the reason reaches the panel');
   assert.match(SRC, /row\.rarity === 'Halloween' \|\| row\.rarity === 'Christmas'/, 'event fish are trophy catches');
+});
+
+test('stripCardSpecks removes a warm sparkle that touches the card but keeps internal warm art', () => {
+  const W = 60, H = 60;
+  const d = new Uint8ClampedArray(W * H * 4);
+  function paint(x0, y0, pw, ph, color) {
+    for (let y = y0; y < y0 + ph; y++) {
+      for (let x = x0; x < x0 + pw; x++) {
+        const i = (y * W + x) * 4;
+        d[i] = color[0]; d[i + 1] = color[1]; d[i + 2] = color[2]; d[i + 3] = 255;
+      }
+    }
+  }
+  const orange = [246, 126, 74], cream = [200, 190, 160];
+  paint(15, 15, 30, 30, cream);
+  // A 9x9 plus is directly adjacent to the left edge; it is one alpha component with the card.
+  paint(11, 20, 3, 9, orange);
+  paint(6, 23, 9, 3, orange);
+  // The same FX at the lower-right edge, partially overlapping the card's silhouette.
+  paint(50, 36, 3, 9, orange);
+  paint(45, 39, 9, 3, orange);
+  // A warm patch inside the card is real card art, not an edge sparkle.
+  paint(25, 25, 5, 5, orange);
+
+  const out = T.stripCardSpecks({ d, w: W, h: H }, { pad: 4, minFrac: 0.01 });
+  assert.ok(out, 'the card still produces a cleaned result');
+  assert.equal(out.stats.components, 1, 'the edge FX is connected to the card, not a detached component');
+  assert.equal(out.stats.removed, 0, 'component cleanup alone removes nothing');
+  assert.equal(out.stats.edgeSpecks, 2, 'both attached sparkles are found');
+  assert.equal(out.stats.edgePixels, 90, 'both 45-pixel sparkles are cleared');
+  const at = (x, y) => Array.from(out.d.slice(((y - out.crop.y) * out.w + (x - out.crop.x)) * 4, ((y - out.crop.y) * out.w + (x - out.crop.x)) * 4 + 4));
+  assert.deepEqual(at(12, 24), [0, 0, 0, 0], 'left sparkle is cleared');
+  assert.deepEqual(at(51, 40), [0, 0, 0, 0], 'lower-right sparkle is cleared');
+  assert.deepEqual(at(20, 20), [200, 190, 160, 255], 'card body stays intact');
+  assert.deepEqual(at(27, 27), [246, 126, 74, 255], 'internal warm art is preserved');
 });

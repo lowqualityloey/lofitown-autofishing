@@ -117,7 +117,7 @@ test('the panel names the state and makes it observable', () => {
   assert.match(PANEL, /'no fishing result — the game is input-locked/);
   assert.match(PANEL, /banner\.result/);
   assert.match(PANEL, /a\.reason === 'result-missing'/);
-  assert.match(PANEL, /primary\.textContent = 'Reload game'/);
+  assert.match(PANEL, /setButtonAction\(primary, 'refresh', 'Reload game'\)/);
   assert.match(PANEL, /if \(resultMissingNow\(\)\)[\s\S]{0,180}window\.location\.reload\(\)/);
   assert.match(PANEL, /function resultMissingNow\(\)/);
   assert.match(PANEL, /host\.dataset\.resultMissing = '1'/);

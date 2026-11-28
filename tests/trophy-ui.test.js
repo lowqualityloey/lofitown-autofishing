@@ -16,7 +16,7 @@ function retentionHelpers() {
   const sandbox = {
     TROPHY_TTL_MS: TTL,
     TROPHY_CAP: CAP,
-    isRareChimeRow: (row) => row && (row.rarity === 'Legendary' || row.rarity === 'Secret' ||
+    isProtectedTrophyRow: (row) => row && (row.rarity === 'Legendary' || row.rarity === 'Secret' ||
       row.rarity === 'Halloween' || row.rarity === 'Christmas' || !!row.shiny || !!row.golden),
   };
   vm.runInNewContext(src.slice(start, end) + '\nthis.api = { trophyEvictionRank, trophyEvictionOrder, trophyRetention, trophySpan, trophyRetentionText };', sandbox);
@@ -109,12 +109,16 @@ test('saved-card cleanup is opt-in, backed up and reversible', () => {
   const fn = src.slice(src.indexOf('async function cleanSavedTrophies'), src.indexOf('async function restoreTrophyOriginals'));
   assert.ok(fn.includes('trophyCleanBusy'), 'one cleanup run at a time');
   assert.ok(fn.includes('cleaning ') && fn.includes('targets.length'), 'progress names each card');
+  assert.match(src, /function needsTrophyClean\(rec\)[\s\S]{0,180}edgeSpecks == null/, 'old cleans are reprocessed once for the attached-edge pass');
+  assert.ok(fn.includes('rows.filter(needsTrophyClean)'), 'the cleanup targets the shared eligibility check');
+  assert.ok(src.includes('var cleanable = allForProf.filter(needsTrophyClean).length'), 'the clean control is enabled for legacy cleaned cards');
   assert.ok(fn.includes('if (!result) { failed++; continue; }'), 'a failed decode leaves the saved blob untouched');
   assert.ok(fn.includes('backupBlob: rec.backupBlob || rec.blob'), 'the original PNG is retained before replacement');
   assert.ok(fn.includes('cleanedAt: Date.now()'), 'cleaned cards are not reprocessed');
   assert.ok(fn.includes('cleanStats: finished.stats'), 'the cleanup stats are retained with the record');
   const imageFn = src.slice(src.indexOf('async function cleanTrophyBlob'), src.indexOf('async function cleanSavedTrophies'));
   assert.match(imageFn, /stripCardSpecks\(\{ d: frame\.data, w: w, h: h \}, \{ pad: 8, minFrac: 0\.01 \}\)/, 'the saved-card pass uses the capture cleanup');
+  assert.match(imageFn, /!cleaned\.stats\.removed && !cleaned\.stats\.edgeSpecks/, 'edge-only cleanup still saves the new PNG');
   assert.ok(fn.includes('already clean'), 'clean cards are reported separately');
   const restore = src.slice(src.indexOf('async function restoreTrophyOriginals'), src.indexOf('async function refreshTrophyCounts'));
   assert.ok(restore.includes('r.backupBlob'), 'restore selects only backed-up cards');

@@ -341,7 +341,7 @@ test('the panel separates all-time totals from today and lets a profile be clear
 
 test('the panel has a real pause, a separate stop, and typed time fields', () => {
   // The single Stop button made every interruption cost a cooldown. Pause holds; Stop rests.
-  assert.ok(src.includes("var secondary = el('button', 'secondary hide', 'Stop')"), 'Stop is a separate control');
+  assert.ok(src.includes("secondary.append(msIcon('stop'), el('span', 'btn-label', 'Stop'))"), 'Stop is a separate icon+label control');
   const primary = src.slice(src.indexOf("primary.addEventListener('click'"), src.indexOf("winToggle.addEventListener('click'"));
   assert.ok(primary.includes("type: 'pause'"), 'the primary control pauses while running');
   assert.ok(primary.includes("type: 'resume'"), 'and resumes while paused');
@@ -526,11 +526,11 @@ test('the panel says why and when a run paused', () => {
 
 test('panel includes rare chime, IndexedDB trophy viewer, update badge, CSV export, dashboard link, and bounded auto-reload', () => {
   assert.ok(src.includes("'Rare catch chime'"), 'rare catch chime toggle exists in Settings');
-  assert.ok(src.includes('function playRareChime('), 'Web Audio rare chime generator exists');
+  assert.ok(src.includes('function playCatchChime('), 'Web Audio catch chime generator exists');
   assert.ok(src.includes("var TROPHY_DB = 'autofish:trophies:v1'"), 'trophy cards use IndexedDB, never localStorage');
   assert.ok(src.includes('function openTrophyPop(') && src.includes('trophy-pop'), 'clickable trophy popover exists');
   assert.ok(src.includes('function checkForUpdate(') && src.includes('UPDATE_CHECK_URL'), 'cached GitHub update check exists');
-  assert.ok(src.includes('function downloadLedgerCsv(') && src.includes("'↓ CSV'"), 'one-click ledger CSV export exists');
+  assert.ok(src.includes('function downloadLedgerCsv(') && src.includes("msIcon('download'"), 'one-click ledger CSV export exists');
   assert.ok(src.includes("captureServer() + '/dashboard'"), 'healthy green capture line opens local dashboard');
   assert.ok(src.includes('function maybeAutoReloadResultMissing(') && src.includes('reloadGate'), 'result-missing auto-reload uses bounded reloadGate');
   assert.ok(src.includes('autoReload: true') && src.includes('!live.autoReload'), 'bounded auto-reload resumes cleanly while user pauses stay paused');
@@ -540,7 +540,7 @@ test('panel UI polish: semantic pill, global focus-visible, Escape dialog, Troph
   assert.ok(src.includes("var pill = el('button', 'pill hide', '🎣')"), 'collapsed pill is a focusable <button>');
   assert.ok(src.includes('button:focus-visible,.pill:focus-visible,[role="button"]:focus-visible'), 'global green :focus-visible outline exists');
   assert.ok(src.includes("e.key === 'Escape' && trophyPopOpen") && src.includes("'role', 'dialog'"), 'trophy viewer supports dialog semantics and Escape close');
-  assert.ok(src.includes("'Trophies'") && src.includes('Trophies ('), 'explicit Trophies button sits beside CSV and scope toggles');
+  assert.ok(src.includes("msIcon('trophy'") && src.includes('logTrophiesLabel'), 'explicit trophy button sits beside CSV and scope toggles');
   assert.ok(src.includes("chainToggle.style.color = state.chain ? '#5ad18b'"), 'chainToggle renders green active color when on');
   assert.ok(src.includes("daysKept === 1 ? ' day kept' : ' days kept'"), 'singular day pluralization fixed');
   assert.ok(src.includes("'confirm?'") && src.includes("clearConfirmUntil"), 'destructive trophy clear requires 2-step confirmation');
@@ -573,7 +573,7 @@ test('panel clears stale reload/info banners on start, resume, user stop, and se
   assert.ok(src.includes("showTempBanner(interruptedNotice, 'success', 8000)"), 'auto-resumed reload notice expires automatically instead of pinning forever');
   const p = src.slice(src.indexOf('function postSessionRow'), src.indexOf('function captureDiag'));
   assert.ok(p.includes("else if (banner === 'session log offline"), 'successful session POST clears a prior session-log-offline banner');
-  assert.ok(src.includes("{ id: 'Epic', label: 'EPI' }") && src.includes('function isRareChimeRow('), 'Epic cards are saved and filterable without triggering the rare catch chime');
+  assert.ok(src.includes("{ id: 'Epic', label: 'EPI' }") && src.includes('function chimeKindFor('), 'Epic cards are saved, filterable, and now trigger the chime');
   assert.ok(src.includes('FISH_ATLAS_PACKS') && src.includes('function resolveTrophySprite(') && src.includes('image-rendering:pixelated'), 'trophy rows resolve crisp Base/Shiny pixel-art sprites from lofi.town texture packs with clean lightbox preview');
   assert.ok(!src.includes('Save image') && !src.includes('lofi-card'), 'lightbox keeps Photo-3 card-only preview without Next/Save buttons or HTML mock cards');
 });
@@ -588,11 +588,42 @@ test('Phase 2 impeccable polish: tokens, bottomInset, accordion, inline prompts,
   assert.ok(src.includes('prefers-reduced-motion:reduce'), 'panel respects reduced-motion preferences');
 });
 
-test('chime and trophy predicates differ: Rare and event fish chime, plain Rare is not saved, Event is tab-only', () => {
-  const chime = src.slice(src.indexOf('function isRareChimeRow('), src.indexOf('function isTrophyCatchRow('));
+test('chime tiers: Epic+ and variants sound, plain Rare is silent, eviction protection stays narrower', () => {
+  const start = src.indexOf('var CHIME_PROFILES');
+  const end = src.indexOf('function isTrophyCatchRow(');
+  assert.ok(start > 0 && end > start, 'chime helpers have stable boundaries');
+  const sandbox = {};
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = { CHIME_PROFILES, chimeKindFor, isProtectedTrophyRow };', sandbox);
+  const api = sandbox.api;
+
+  assert.equal(api.chimeKindFor(null), null);
+  for (const rarity of ['Rare', 'Uncommon', 'Common', 'Unknown']) {
+    assert.equal(api.chimeKindFor({ rarity }), null, rarity + ' is silent');
+  }
+  assert.equal(api.chimeKindFor({ rarity: 'Epic' }), 'epic');
+  assert.equal(api.chimeKindFor({ rarity: 'Legendary' }), 'legendary');
+  assert.equal(api.chimeKindFor({ rarity: 'Secret' }), 'secret');
+  assert.equal(api.chimeKindFor({ rarity: 'Halloween' }), 'halloween');
+  assert.equal(api.chimeKindFor({ rarity: 'Christmas' }), 'christmas');
+  assert.equal(api.chimeKindFor({ rarity: 'Rare', shiny: true }), 'shiny', 'a shiny Rare is still a variant');
+  assert.equal(api.chimeKindFor({ rarity: 'Epic', golden: true }), 'golden');
+  assert.equal(api.chimeKindFor({ rarity: 'Legendary', shiny: true }), 'legendary', 'a higher base tier keeps its motif');
+  assert.equal(api.chimeKindFor({ rarity: 'Christmas', shiny: true }), 'christmas');
+
+  assert.equal(api.isProtectedTrophyRow({ rarity: 'Epic' }), false, 'ordinary Epics still evict first');
+  assert.equal(api.isProtectedTrophyRow({ rarity: 'Legendary' }), true);
+  assert.equal(api.isProtectedTrophyRow({ rarity: 'Rare', shiny: true }), true);
+
+  const motifs = Object.keys(api.CHIME_PROFILES).map((key) => api.CHIME_PROFILES[key].notes.join(','));
+  assert.equal(new Set(motifs).size, motifs.length, 'every tier has a distinct motif');
+  assert.deepEqual(Object.keys(api.CHIME_PROFILES).sort(),
+    ['christmas', 'epic', 'golden', 'halloween', 'legendary', 'secret', 'shiny']);
+
+  assert.match(src, /var kind = chimeKindFor\(row\);\s*if \(kind\) playCatchChime\(kind\)/, 'onCatch uses the tier gate');
+  assert.ok(src.includes('window.__panel.previewChime ='), 'each motif can be auditioned');
+  assert.ok(src.includes("playCatchChime('legendary')"), 'enabling the toggle previews Legendary');
+
   const card = src.slice(src.indexOf('function isTrophyCatchRow('), src.indexOf('function unlockAudio('));
-  assert.match(chime, /row\.rarity === 'Rare'/, 'plain Rare chimes');
-  assert.match(chime, /isEventRarity\(row\.rarity\)/, 'Halloween/Christmas chime');
   assert.doesNotMatch(card, /row\.rarity === 'Rare'/, 'plain Rare is not a saved trophy card');
   assert.match(card, /isEventRarity\(row\.rarity\)/, 'event fish are saved as trophy cards');
   assert.ok(src.includes("{ id: 'event', label: 'HAL/CHR' }"), 'one combined event tab exists');
@@ -600,6 +631,74 @@ test('chime and trophy predicates differ: Rare and event fish chime, plain Rare 
   const tierBlock = src.slice(src.indexOf('tierCells.forEach(function (cell)'), src.indexOf('logMeta.classList.add'));
   assert.ok(tierBlock.includes("cell.name !== 'Epic' && cell.name !== 'Legendary' && cell.name !== 'Secret'"), 'only EPI/LEG/SEC cells open trophy filters');
   assert.ok(!tierBlock.includes('Halloween'), 'HAL/CHR stay out of the strip; Event is tab-only');
+});
+
+test('lightbox chrome auto-hides without hiding or closing the card', () => {
+  assert.ok(src.includes('var LB_IDLE_MS = 5000;'), 'the idle window is five seconds');
+  assert.ok(src.includes('var LB_BLUR_MS = 1500;'), 'unfocus has a short grace period');
+  assert.match(src, /function armTrophyLbIdle\(/, 'the idle timer is a named helper');
+  assert.match(src, /function showTrophyLbChrome\(/, 'the reveal path is a named helper');
+  assert.match(src, /classList\.toggle\('chrome-idle', hidden\)/, 'one class owns the hidden chrome state');
+  assert.ok(src.includes('.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-foot'), 'nav and the foot share the idle rule');
+  assert.ok(src.includes('visibility:hidden;pointer-events:none'), 'hidden chrome cannot be clicked or focused');
+  assert.match(src, /getComputedStyle\(b\)\.visibility !== 'hidden'/, 'the Tab trap skips hidden chrome');
+  assert.match(src, /if \(e\.target !== trophyLightbox\)/, 'only the backdrop closes the lightbox');
+  assert.ok(src.includes('trophyLbFoot: trophyLbFoot'), 'the auto-hide owns the foot reference');
+  assert.match(src, /window\.addEventListener\('blur', onPanelBlur\)/, 'window blur starts the short hide timer');
+  assert.match(src, /window\.removeEventListener\('blur', onPanelBlur\)/, 'unmount removes the blur listener');
+});
+
+test('chime voices stay soft, short, distinct and filtered', () => {
+  const start = src.indexOf('var CHIME_PROFILES');
+  const end = src.indexOf('function isTrophyCatchRow(');
+  assert.ok(start > 0 && end > start, 'chime profiles have stable boundaries');
+  const sandbox = {};
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = CHIME_PROFILES;', sandbox);
+  const profiles = sandbox.api;
+  for (const [kind, p] of Object.entries(profiles)) {
+    assert.ok(['sine', 'triangle'].includes(p.wave), kind + ' avoids harsh waveforms');
+    assert.ok(p.notes.every((f) => f >= 300 && f <= 2000), kind + ' stays in a comfortable register');
+    assert.ok(p.step > 0 && p.tail > 0.2 && p.tail <= 0.7, kind + ' stays short');
+    assert.ok(p.gain <= 0.06, kind + ' is quiet enough to layer');
+    assert.ok(p.cutoff > 0 && p.cutoff <= 8000, kind + ' has a low-pass ceiling');
+  }
+  assert.ok(profiles.shiny.echo && profiles.shiny.echo.detune < 0, 'Shiny has a quiet detuned second voice');
+  assert.match(src, /ctx\.createDynamicsCompressor\(\)/, 'all motifs share a compressor ceiling');
+  assert.match(src, /filter\.type = 'lowpass'/, 'notes are low-passed');
+  assert.ok(!/type = 'square'|type = 'sawtooth'/.test(src), 'no harsh oscillator type is introduced');
+});
+
+test('glass tokens keep the panel translucent with a readable fallback', () => {
+  assert.ok(src.includes('--af-bg:rgba(17,23,28,.82)'), 'the ordinary glass token exists');
+  assert.ok(src.includes('--af-glass-strong:rgba(17,23,28,.94)'), 'the readable chrome token exists');
+  assert.ok(src.includes('--af-stroke:rgba(255,255,255,.16)'), 'glass surfaces share a hairline');
+  assert.ok(src.includes('backdrop-filter:blur(16px) saturate(1.15)'), 'the card gets a real glass blur');
+  assert.ok(src.includes('@supports not (backdrop-filter: blur(1px))'), 'unsupported browsers get an opaque fallback');
+  assert.ok(!src.includes('transition:all'), 'motion stays compositor-friendly');
+});
+
+test('Material Symbols are inlined and used without a CDN or icon font', () => {
+  const start = src.indexOf('var MS_ICONS = {');
+  const end = src.indexOf('function msIcon(');
+  assert.ok(start > 0 && end > start, 'the icon map has stable boundaries');
+  const sandbox = {};
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = MS_ICONS;', sandbox);
+  const icons = sandbox.api;
+
+  const used = Array.from(src.matchAll(/msIcon\('([^']+)'/g), (m) => m[1]);
+  assert.ok(used.length >= 10, 'the panel uses the icon set');
+  used.forEach((name) => assert.ok(icons[name], 'missing Material Symbols path: ' + name));
+  for (const name of ['play_arrow', 'pause', 'stop', 'refresh', 'schedule', 'trophy', 'download',
+    'tune', 'monitor_heart', 'flag', 'chevron_right', 'chevron_left', 'close',
+    'remove', 'image_not_supported']) {
+    assert.ok(icons[name], 'badge action icon exists: ' + name);
+  }
+  assert.ok(src.includes("min.appendChild(msIcon('remove', 'sm'))"), 'collapse uses a minimize icon');
+  assert.ok(src.includes("msIcon('image_not_supported', 'sm')"), 'missing thumbnails use an inline icon');
+  assert.match(src, /logTrophiesLabel\.textContent = String\(trophyCounts\.total \|\| 0\)/, 'the trophy count is visible at zero');
+  assert.ok(src.includes("document.createElementNS('http://www.w3.org/2000/svg', 'svg')"), 'icons are real inline SVG');
+  assert.ok(src.includes("setAttribute('aria-hidden', 'true')"), 'decorative icons are hidden from screen readers');
+  assert.ok(!/https?:\/\/(api\.iconify\.design|fonts\.googleapis\.com)/.test(src), 'no runtime icon network request');
 });
 
 test('missing trophy cards get a card-shaped placeholder and a stored reason, never an atlas sprite fallback', () => {
