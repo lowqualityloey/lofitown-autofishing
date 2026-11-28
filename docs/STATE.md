@@ -4,7 +4,7 @@
 ## 1. Executive Summary & Current Position
 - **Project Name**: lofitown-autofishing (autofish 3.9.77: lightbox chrome auto-hide, glass panel, and chime polish)
 - **Current Milestone / Epic**: Milestone 2 — trustworthy accuracy and seat-aware sessions; Milestone 1 (in-game panel) & Milestone 3 (self-updating distribution) closed.
-- **Overall Status**: ACTIVE — **v3.9.77** is built and verified locally (`561,136` bytes; `502/502` tests; `tsc --noEmit` exit `0`); it is not tagged or published. **v3.9.76** is also local-only. **v3.9.75** remains the current public release (source and mirror assets identical at 542,296 bytes / sha256 `dd6e0ad209c7e300949591945ca567fd5fcee04254f394f9d8d4e9fb9205690f`; stable install URL verified anonymously at HTTP `200`, `@version 3.9.75`). **v3.9.74** remains published at 511,263 bytes / sha256 `3302b35b5340`.
+- **Overall Status**: ACTIVE — **v3.9.77** is built and verified locally (`561,393` bytes; `503/503` tests; `tsc --noEmit` exit `0`); it is not tagged or published. **v3.9.76** is also local-only. **v3.9.75** remains the current public release (source and mirror assets identical at 542,296 bytes / sha256 `dd6e0ad209c7e300949591945ca567fd5fcee04254f394f9d8d4e9fb9205690f`; stable install URL verified anonymously at HTTP `200`, `@version 3.9.75`). **v3.9.74** remains published at 511,263 bytes / sha256 `3302b35b5340`.
 - **Current Working Branch**: `main` (pre-existing CRLF/mode diffs remain untouched on `run.sh`, `docs/releases/3.9.{51,56}.md`, and `docs/reviews/2026-11-23-catch-and-focus-live.md`).
 - **Last Updated**: 2026-11-29
 - **Engine Version**: v2.7.0 @ unknown

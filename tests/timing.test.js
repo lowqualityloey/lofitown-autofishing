@@ -894,3 +894,37 @@ test('stripCardSpecks removes a warm sparkle that touches the card but keeps int
   assert.deepEqual(at(20, 20), [200, 190, 160, 255], 'card body stays intact');
   assert.deepEqual(at(27, 27), [246, 126, 74, 255], 'internal warm art is preserved');
 });
+
+test('stripCardSpecks classifies every warm component before clearing a diagonal neighbour', () => {
+  const W = 32, H = 32;
+  const d = new Uint8ClampedArray(W * H * 4);
+  function paint(x0, y0, pw, ph, color) {
+    for (let y = y0; y < y0 + ph; y++) {
+      for (let x = x0; x < x0 + pw; x++) {
+        const i = (y * W + x) * 4;
+        d[i] = color[0]; d[i + 1] = color[1]; d[i + 2] = color[2]; d[i + 3] = 255;
+      }
+    }
+  }
+  const orange = [246, 126, 74], cream = [200, 190, 160];
+  paint(4, 4, 16, 16, cream);
+  // A 4x4 cream tab is attached by a one-pixel L-shaped bridge, so it has no solid 5x5 core.
+  paint(19, 19, 3, 1, cream);
+  paint(21, 20, 1, 3, cream);
+  paint(22, 22, 4, 4, cream);
+  // The sparkle sits at the tab's corner. The 2x2 warm detail is diagonally adjacent
+  // but otherwise surrounded by opaque cream, so it must be classified before the clear.
+  paint(22, 22, 1, 1, orange);
+  paint(23, 23, 2, 2, orange);
+
+  const out = T.stripCardSpecks({ d, w: W, h: H }, { pad: 0, minFrac: 0.01 });
+  assert.ok(out, 'the card still produces a cleaned result');
+  assert.equal(out.stats.components, 1, 'the tab is connected to the card');
+  assert.equal(out.stats.removed, 0, 'component cleanup alone removes nothing');
+  assert.equal(out.stats.edgeSpecks, 1, 'only the corner sparkle is an edge speck');
+  assert.equal(out.stats.edgePixels, 1, 'the one-pixel sparkle is cleared');
+  const at = (x, y) => Array.from(out.d.slice(((y - out.crop.y) * out.w + (x - out.crop.x)) * 4, ((y - out.crop.y) * out.w + (x - out.crop.x)) * 4 + 4));
+  assert.deepEqual(at(22, 22), [0, 0, 0, 0], 'the corner sparkle is cleared');
+  assert.deepEqual(at(23, 23), [246, 126, 74, 255], 'the diagonally adjacent card detail survives');
+  assert.deepEqual(at(24, 24), [246, 126, 74, 255], 'the whole detail survives');
+});

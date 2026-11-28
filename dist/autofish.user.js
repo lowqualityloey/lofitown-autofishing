@@ -1867,6 +1867,7 @@ const SPECIES = [
       }
 
       const warmAt = new Int32Array(n);
+      const warmClear = new Uint8Array(n + 1);
       const warm = new Uint8Array(n);
       for (let p = 0; p < n; p++) {
         if (d[p * 4 + 3] <= minAlpha) continue;
@@ -1901,13 +1902,18 @@ const SPECIES = [
           if (y + 1 < h) { const q = at + w; if (!warmAt[q] && warm[q]) { warmAt[q] = id; stack[tail++] = q; } }
         }
         if (area <= edgeMax && main === area && outside * 5 >= area && touches) {
+          warmClear[id] = 1;
           edgeSpecks++;
           edgePixels += area;
-          // The BFS stack still holds exactly this component's pixels.
-          for (let k = 0; k < tail; k++) {
-            const i = stack[k] * 4;
-            d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
-          }
+        }
+      }
+      // Classify every warm component before clearing any. Clearing a sparkle first can
+      // expose a diagonally adjacent card detail that was opaque during classification.
+      if (edgeSpecks) {
+        for (let p = 0; p < n; p++) {
+          if (!warmAt[p] || !warmClear[warmAt[p]]) continue;
+          const i = p * 4;
+          d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
         }
       }
     }
