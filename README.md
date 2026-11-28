@@ -1,29 +1,40 @@
+<div align="center">
+
 # lofi.town AutoFish
+
+**A single-file AutoFish userscript for [lofi.town](https://app.lofi.town/): it casts, reels, presses the dial, and keeps a local catch ledger.**
+
+[![Latest release](https://img.shields.io/github/v/release/lowqualityloey/lofitown-autofishing-dist?label=release&style=flat-square&color=5ad18b)](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest)
+[![Single-file userscript](https://img.shields.io/badge/userscript-single--file-5ad18b?style=flat-square)](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js)
+[![Desktop only](https://img.shields.io/badge/platform-desktop%20Chrome%20%7C%20Edge%20%7C%20Firefox-9aa4ae?style=flat-square)](#limits-and-requirements)
+
+[Why AutoFish](#why-autofish) · [Install](#install-and-first-catch) · [Troubleshooting](#nothing-happened) · [How it works](#how-it-works) · [Limits](#limits-and-requirements) · [Local capture](#optional-local-capture) · [Development](#development) · [Documentation](#documentation)
+
+<img src="docs/images/in-game-3.9.77.jpg" alt="AutoFish 3.9.77 running in lofi.town with the Trophy cards drawer open" width="100%" />
+
+</div>
 
 A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no build step, and no console paste to install. Install it in Tampermonkey and press **Start**.
 
-![AutoFish running in lofi.town with Flow mode and Local capture](docs/images/in-game.jpg)
-
 ## Status
 
-**Actively maintained.** Current release **3.9.77** ([notes](docs/releases/3.9.77.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.77)) · source/mirror SHA-256 `86da6b5c…` · stable URL verified HTTP `200` · **full test suite passing** on 2026-11-29 · [MIT](LICENSE)
+**Current release:** [3.9.77](docs/releases/3.9.77.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.77) · stable URL verified HTTP `200` · source/mirror SHA-256 `86da6b5c…` · **full test suite passing**.
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
 
-## Why this one
+## Why AutoFish
 
 - **One file, no server to fish.** The userscript contains the bot, panel, session clock, ledger and settings. `fishserve` is optional and only adds overnight capture.
-- **It installs from a fixed, public URL.** The recommended userscript install needs no build step, no bookmarklet and no GitHub account; Tampermonkey checks the release URL and keeps your settings.
+- **It installs from a fixed, public URL.** The recommended install needs no build step, no bookmarklet and no GitHub account; Tampermonkey checks the release URL and keeps your settings.
 - **It pauses instead of pretending.** A hidden tab or a standing character pauses the session; after the hidden-tab limit (2 minutes by default) the session ends. The banner names the reason and the next step, and after three minutes with no prompt or dial on a visible page it says to reload the game tab and sit by the water. The diagnostics panel reports what the bot can see.
 - **The evidence stays local.** Catch history, profiles and daily time budgets live in your browser. The optional server receives snapshots, not gameplay control.
 
 The obvious alternatives are doing the loop manually or using another lofi.town automation bot. AutoFish is for a desktop browser you can leave visible: it adds a panel and local ledger, keeps the bot in one userscript, and needs no server or build step. Use manual fishing or another tool if you need mobile or headless operation, cannot leave the window uncovered, or do not want to take the automation risk.
 
-**Fit:** this is a JavaScript browser userscript, not a library or SDK, for desktop Chrome, Edge or Firefox with Tampermonkey. The code is MIT-licensed. It does not support mobile or headless operation.
-
 ## Install and first catch
 
-**You need:** a desktop browser, Tampermonkey, the game open at <https://app.lofi.town/>, and a character you can seat. Phones are not supported.
+> [!IMPORTANT]
+> AutoFish needs a desktop browser with Tampermonkey, the game open at <https://app.lofi.town/>, and a character you can seat. Phones are not supported.
 
 1. Install Tampermonkey and pin it to the toolbar.
 2. In Chrome 138 and later, open `chrome://extensions`, open Tampermonkey's **Details**, and turn on **Allow User Scripts**. Without this step Tampermonkey installs the script but the page cannot run it.
@@ -33,9 +44,7 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
    ```
 
-   Use this stable `releases/latest/download/` URL, not a versioned
-   `releases/download/v3.9.75/autofish.user.js` asset: Tampermonkey stores the URL it installed
-   from as its Update URL, so a versioned install stops finding later releases.
+   Use this stable `releases/latest/download/` URL, not a versioned asset such as `releases/download/v3.9.75/autofish.user.js`: Tampermonkey stores the URL it installed from as its **Update URL**, so a versioned install stops finding later releases.
 
 4. Reload the game with **F5**. The AutoFish panel appears in a free corner, usually top-left.
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
@@ -61,17 +70,24 @@ __fish.version
 | Banner: *detector blind for 3 min — reload the game tab, then sit on a chair by the water* | No CAST!/REEL! prompt or dial has been seen for three minutes on a visible page. Reload the game tab once, then sit by the water; the next prompt or dial clears the warning. |
 | Badge says RUNNING but the timer is not moving | The watchdog revives a stopped core on its own. If it keeps happening, reload the game tab. After three revives in ten minutes the run stops instead of looping, and the session row records the guard diagnostics. |
 
-## What is AutoFish?
+## How it works
 
 The bot reads the game's rendered frames to find the **CAST!** and **REEL!** prompts, then presses the spinning reel dial at the moment the wedge crosses the pin. It uses a predicted crossing, re-arms after a proven new triangle, and falls back to a full-surface search if its remembered dial is wrong. Detection runs inside a wrapper around the renderer, because the prompts are painted into the game's canvas.
 
-The panel keeps everyday controls on its surface (`Start / Pause`, `Stop`, elapsed/remaining timer, catches, presses, today's time) plus **Catch history** with clickable `LEG` / `SEC` / `shiny·golden` trophy card previews (saved for 24h in IndexedDB) and 1-click **`CSV`** export. The panel header also checks GitHub Releases every 6 hours and turns green when an update is available (click to update in Tampermonkey). **Session & guards** holds **Mode (`Flow` / `Timed`)**, **Stop when hidden**, **Cozier popup**, **Pause in focus sessions**, **Resume after reload** (also enabling bounded <=2/h recovery from `waiting-for-result` game locks), **Rare catch chime** (a distinct Web Audio motif for Epic, Legendary, Secret, Golden, Shiny, and HAL/CHR catches; plain Rare is silent), **Local capture**, and **Profile**. (Console power users can still toggle `fastFirstPress` via `__fish.tune({ fastFirstPress: true })`.)
+The panel has four surfaces:
 
-The main actions use a small inline Material Symbols set; the icons ship inside the userscript, so there is no icon font, Iconify runtime, or CDN request. The trophy lightbox keeps its card visible while the arrows and metadata bar fade after five idle seconds; moving the pointer or pressing a key brings them back.
+- **Main controls** - `Start / Pause`, `Stop`, elapsed/remaining timer, catches, presses and today's time.
+- **Catch history** - clickable `LEG` / `SEC` / `shiny·golden` trophy cards saved for 24h in IndexedDB, 1-click `CSV` export, and a header update check every 6 hours.
+- **Session & guards** - `Mode` (`Flow` / `Timed`), `Stop when hidden`, `Cozier popup`, `Pause in focus sessions`, `Resume after reload` (also enabling bounded <=2/h recovery from `waiting-for-result` game locks), `Rare catch chime` (Epic, Legendary, Secret, Golden, Shiny and HAL/CHR; plain Rare is silent), `Local capture` and `Profile`.
+- **Diagnostics** - fps, frame times, accuracy and detector cost. Drag the header to move it; the `-` control collapses the panel to a small pill.
 
-**Diagnostics** shows fps, frame times, accuracy, and detector cost. Drag the header to move it; the **-** control collapses it to a small pill.
+The panel header turns green when an update is available (click to update in Tampermonkey). Console power users can still toggle `fastFirstPress` via `__fish.tune({ fastFirstPress: true })`. The main actions use a small inline Material Symbols set; the icons ship inside the userscript, so there is no icon font, Iconify runtime, or CDN request. The trophy lightbox keeps its card visible while the arrows and metadata bar fade after five idle seconds; moving the pointer or pressing a key brings them back.
 
-![The AutoFish panel showing Flow mode, Local capture, and live diagnostics](docs/images/panel.jpg)
+<p align="center">
+  <img src="docs/images/panel-3.9.77.jpg" alt="The full AutoFish 3.9.77 main panel showing the live timer, catch history, Flow mode, session guards and diagnostics" width="290" />
+  <br />
+  <sub>The full 3.9.77 main panel: timer, catch history, Flow mode, guards and diagnostics.</sub>
+</p>
 
 The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for 3.9.77. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).
 
@@ -84,14 +100,17 @@ The local ledger tracks per-species counts and best weights, rarity totals, 60 d
 - **The game can still win.** Legendary and secret fish need several presses inside a tight timer; a missed click costs the previous gain and zeroes the streak bonus.
 - **One tab, one copy.** Loading the script twice mounts two panels.
 - **Overnight capture needs the optional server.** Fishing works without it; the night simply is not recorded.
-- **Automation can violate the game's terms.** This is not affiliated with lofi.town. Your account, your risk.
 - **Desktop is the supported setup.** Phones are not supported or tested.
 
-## Optional: local capture (no server needed to fish)
+> [!WARNING]
+> Automation can violate the game's terms. AutoFish is not affiliated with lofi.town. Your account, your risk.
 
-**Skip this section if you just want to fish** — leave **Local capture** `off`. Your **Catch history**, rarity counts, and daily totals already save locally in your browser.
+## Optional local capture
 
-Only turn **Local capture** on if you run the optional local Node server (`fishserve.js`) to stream raw `catches.csv` rows and 5-minute `data/runs/` snapshots (since the page ring only keeps the last 250 attempts):
+> [!NOTE]
+> You do not need `fishserve` to fish. Your **Catch history**, rarity counts, and daily totals already save locally in your browser. The server only adds raw `catches.csv` rows and periodic run snapshots.
+
+Only turn **Local capture** on if you run the optional local Node server (`fishserve.js`) to stream raw `catches.csv` rows and 5-minute `data/runs/` snapshots (the page ring only keeps the last 250 attempts):
 
 ```bash
 node fishserve.js
@@ -111,7 +130,7 @@ It reports catch rate, width bands, losses, gaps, doctor verdicts and whether th
 
 ## Development
 
-Zero runtime dependencies — `dist/autofish.user.js` remains a single self-contained Tampermonkey script. Node.js is used for tests, building the bundle, dev-only JSDoc type-checking (`typescript@7.0.2`), and the optional capture server.
+Zero runtime dependencies - `dist/autofish.user.js` remains a single self-contained Tampermonkey script. Node.js is used for tests, building the bundle, dev-only JSDoc type-checking (`typescript@7.0.2`), and the optional capture server.
 
 ```bash
 npm ci                      # installs dev-only typescript for static type-checking
@@ -124,13 +143,17 @@ node scripts/release.js --check
 
 The committed `dist/autofish.user.js` is checked against `package.json`; rebuild it before committing browser changes. Shared domain logic lives under `src/` (`diagnostics.js`, `ledger.js`, `vision.js`, `timing.js`, `loop.js`) and is assembled alongside `autofish.js`, `session.js`, `layout.js`, and `panel.js`. The design record, measurements and every fix are in [AUTOFISH.md](AUTOFISH.md). Current position, specs and verification history are in [docs/STATE.md](docs/STATE.md).
 
-## Documentation and licence
+## Documentation
 
 - [AUTOFISH.md](AUTOFISH.md) - design record, measurements and known regressions.
 - [docs/README.md](docs/README.md) - index of specs, reviews, tasks, and release notes.
 - [docs/STATE.md](docs/STATE.md) - current position, decisions and next actions.
 - [docs/specs/](docs/specs/) - approved feature contracts.
 - [docs/reviews/](docs/reviews/) - live verification records.
+- [install.html](install.html) - standalone install page served by fishserve.
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) - inline icon attribution.
 - [scripts/release.js](scripts/release.js) - the release check and mirror publish path.
 
-MIT - see [LICENSE](LICENSE). Not affiliated with lofi.town.
+---
+
+[MIT](LICENSE)-licensed. Not affiliated with lofi.town. Use at your own risk.
