@@ -40,7 +40,7 @@ A **single-file, zero-server-required** userscript (`dist/autofish.user.js`) who
 
 ## Evidence on Hand
 
-- Live browser screenshots and documentation in [README.md](README.md), [AUTOFISH.md](AUTOFISH.md), `docs/images/in-game.jpg`, and `docs/images/panel.jpg`.
+- Live browser screenshots and documentation in [README.md](README.md), [AUTOFISH.md](AUTOFISH.md), `docs/images/in-game-3.9.77.jpg`, and `docs/images/panel-3.9.77.jpg`.
 - Architecture specs, release notes, and living state tracker in [docs/STATE.md](docs/STATE.md) and `docs/specs/`.
 - Live soak telemetry & test suite (`446/446` `node --test` passing; `v3.9.65` Flow live soak `81/82` caught `98.8%`; overnight `147/151` `97.4%` observed in `/dashboard`).
 - **Absences not to fabricate**: Do not invent external user testimonials, server uptime promises, ban immunity claims, or mobile support.
