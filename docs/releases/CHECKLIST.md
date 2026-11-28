@@ -1,0 +1,34 @@
+# AutoFish release checklist
+
+The stable install URL is the only public install path:
+
+`https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js`
+
+Copy this list into the release task and tick every item before and after publishing.
+
+## Before the tag
+
+- [ ] `package.json`, the `dist/autofish.user.js` header and the core `F.version` report the same version.
+- [ ] `npm run typecheck`, `node --test` and `node build-userscript.js` pass; the committed `dist/` matches a fresh build.
+- [ ] `README.md`, `AUTOFISH.md`, `install.html` and the new release notes link the stable URL. No public install uses a `releases/download/v<version>/...` asset.
+- [ ] The release commit carries a `HeyLoey-Milestone:` trailer, the tag is on that commit, and CI is green.
+
+## Publish
+
+- [ ] Create the source release with `dist/autofish.user.js`.
+- [ ] `node scripts/release.js` publishes the mirror and prints `latest URL ... match (anonymous)`.
+- [ ] `node scripts/release.js --check` is green.
+
+## Stable install (blocking)
+
+- [ ] In a fresh Tampermonkey profile, open the stable URL above - not a versioned asset - and let Tampermonkey install it.
+- [ ] The Tampermonkey dashboard lists the new version, and the script's **Update URL** field is the stable URL above.
+- [ ] A separate `app.lofi.town` tab mounts the new panel version; the panel header and `__fish.version` agree with it.
+- [ ] A versioned asset is never offered as an install link. Tampermonkey stores the install URL as its Update URL, so a `.../releases/download/v<old>/autofish.user.js` install stays pinned and can answer "No update found" after a newer release.
+
+## After publishing
+
+- [ ] The release notes record the publish time, asset size/SHA-256 and the stable-install result.
+- [ ] `README.md` names the new version and notes, and `docs/STATE.md` records the release.
+
+**3.9.77 result (2026-11-29):** the blocking fresh stable-install check above was **not run** for this release. The evidence is an **update-path check**: Tampermonkey 5.5.1 started from the versioned 3.9.75 asset, whose stored Update URL was that versioned asset and which answered "No update found, sry!"; changing the stored Update URL to the stable path found 3.9.77 (dashboard and editor header), and a separate `app.lofi.town` tab mounted the 3.9.77 panel. A fresh install from the stable URL still needs to be recorded on the next release.

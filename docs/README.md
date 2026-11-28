@@ -43,6 +43,7 @@
 
 | File | What it is |
 | :--- | :--- |
+| [releases/CHECKLIST.md](releases/CHECKLIST.md) | Release checklist: pre-tag, publish, the blocking fresh stable-install check, and the 3.9.77 update-path result (fresh install still open). |
 | [releases/3.9.77.md](releases/3.9.77.md) | 3.9.77: Auto-hiding trophy lightbox chrome, glass panel surface, refined tier chimes, and icon/count polish. |
 | [releases/3.9.76.md](releases/3.9.76.md) | 3.9.76: Tiered catch chimes (Epic, Legendary, Secret, Golden, Shiny, HAL/CHR; plain Rare silent) and inline Material Symbols action icons. |
 | [releases/3.9.75.md](releases/3.9.75.md) | 3.9.75: Trophy retention/Keep, reversible saved-card cleanup, filter counts, species search/sort/grouping, visible-weight group ordering, and stale/unreadable card resilience. |

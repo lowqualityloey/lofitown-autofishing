@@ -32,15 +32,19 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
    ```
 
+   Use this stable `releases/latest/download/` URL, not a versioned
+   `releases/download/v3.9.75/autofish.user.js` asset: Tampermonkey stores the URL it installed
+   from as its Update URL, so a versioned install stops finding later releases.
+
 3. Reload the game with **F5**. The AutoFish panel appears in a free corner, usually top-left.
 4. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 5. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 2 is the URL. After installation, verify it with the panel header (`v3.9.75`) or this browser-console command:
+There is no shell command for the basic install; step 2 is the URL. After installation, verify it with the panel header (`v3.9.77`) or this browser-console command:
 
 ```js
 __fish.version
-// 3.9.75
+// 3.9.77
 ```
 
 ### Nothing happened?
@@ -68,7 +72,7 @@ The main actions use a small inline Material Symbols set; the icons ship inside 
 
 ![The AutoFish panel showing Flow mode, Local capture, and live diagnostics](docs/images/panel.jpg)
 
-The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for 3.9.75. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).
+The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for 3.9.77. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).
 
 ## Limits and requirements
 
