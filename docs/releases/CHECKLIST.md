@@ -23,6 +23,7 @@ Copy this list into the release task and tick every item before and after publis
 
 - [ ] In a fresh Tampermonkey profile, open the stable URL above - not a versioned asset - and let Tampermonkey install it.
 - [ ] The Tampermonkey dashboard lists the new version, and the script's **Update URL** field is the stable URL above.
+- [ ] In Chrome 138+, enable **Allow User Scripts** for Tampermonkey in `chrome://extensions` before the panel check.
 - [ ] A separate `app.lofi.town` tab mounts the new panel version; the panel header and `__fish.version` agree with it.
 - [ ] A versioned asset is never offered as an install link. Tampermonkey stores the install URL as its Update URL, so a `.../releases/download/v<old>/autofish.user.js` install stays pinned and can answer "No update found" after a newer release.
 
@@ -31,4 +32,4 @@ Copy this list into the release task and tick every item before and after publis
 - [ ] The release notes record the publish time, asset size/SHA-256 and the stable-install result.
 - [ ] `README.md` names the new version and notes, and `docs/STATE.md` records the release.
 
-**3.9.77 result (2026-11-29):** the blocking fresh stable-install check above was **not run** for this release. The evidence is an **update-path check**: Tampermonkey 5.5.1 started from the versioned 3.9.75 asset, whose stored Update URL was that versioned asset and which answered "No update found, sry!"; changing the stored Update URL to the stable path found 3.9.77 (dashboard and editor header), and a separate `app.lofi.town` tab mounted the 3.9.77 panel. A fresh install from the stable URL still needs to be recorded on the next release.
+**3.9.77 result (2026-11-29):** this pass covers the **installed version and stored Update URL only**. In a brand-new isolated Chrome for Testing `158.0.8127.88` profile with Tampermonkey `5.5.1`, opening the stable URL installed **3.9.77**; the dashboard listed `3.9.77 / 561 KB`, and the editor's **Settings → Updates → Update URL** stored the stable URL above. The panel was **not** run in that profile; its 3.9.77 smoke remains separate evidence, so this result does not verify a fresh-profile panel mount. The earlier update-path check still reproduces the versioned-asset failure: the 3.9.75 asset stored its own versioned URL and answered "No update found, sry!" until changed to the stable path.

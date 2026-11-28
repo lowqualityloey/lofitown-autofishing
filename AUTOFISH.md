@@ -203,7 +203,9 @@ The easiest path by a wide margin: **one file, and the whole HUD is inside it**.
 session rules (length / cooldown / daily cap / clock window), the catch list and the fishing core are
 all inlined in `dist/autofish.user.js`; no local server, no bookmarklet, no console.
 
-1. Install Tampermonkey (or Violentmonkey) in the browser that plays lofi.town.
+1. Install Tampermonkey (or Violentmonkey) in the browser that plays lofi.town. In Chrome 138+,
+   open `chrome://extensions`, open Tampermonkey's **Details**, and enable **Allow User Scripts**;
+   without it the script installs but cannot run.
 2. Open <https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js>
    and let Tampermonkey install it (if the browser downloads the file instead, import it from
    Tampermonkey's **Utilities** tab). That fixed URL serves the newest build, and Tampermonkey checks it for

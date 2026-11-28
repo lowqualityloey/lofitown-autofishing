@@ -26,7 +26,8 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 **You need:** a desktop browser, Tampermonkey, the game open at <https://app.lofi.town/>, and a character you can seat. Phones are not supported.
 
 1. Install Tampermonkey and pin it to the toolbar.
-2. Open the stable release URL and let Tampermonkey install it:
+2. In Chrome 138 and later, open `chrome://extensions`, open Tampermonkey's **Details**, and turn on **Allow User Scripts**. Without this step Tampermonkey installs the script but the page cannot run it.
+3. Open the stable release URL and let Tampermonkey install it:
 
    ```text
    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -36,11 +37,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
    `releases/download/v3.9.75/autofish.user.js` asset: Tampermonkey stores the URL it installed
    from as its Update URL, so a versioned install stops finding later releases.
 
-3. Reload the game with **F5**. The AutoFish panel appears in a free corner, usually top-left.
-4. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
-5. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
+4. Reload the game with **F5**. The AutoFish panel appears in a free corner, usually top-left.
+5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
+6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 2 is the URL. After installation, verify it with the panel header (`v3.9.77`) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.77`) or this browser-console command:
 
 ```js
 __fish.version
