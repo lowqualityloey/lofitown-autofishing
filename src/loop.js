@@ -702,9 +702,9 @@
       if (idle > seatWatch) {
         // A 30-press miss can leave the game silent for ~2 min while the character is still
         // seated (live 2026-11-29: 8 cast retries and the first probe unanswered, then a prompt
-        // from the next probe). Ask the game first: a verified seat keeps retrying casts and never
-        // pauses; a standing avatar is claimed at once; an unreadable game needs two probe windows
-        // before the chair is called missing.
+        // from the next probe). A verified seat keeps retrying casts and never pauses; anything
+        // else, including a game that cannot be read, gets one probe window and only a second
+        // silent window claims the chair.
         const seat = o.seatState ? o.seatState() : (F.seatState ? F.seatState() : null);
         if (seat === true) {
           F.seatGraceAt = t;
@@ -713,9 +713,6 @@
             F.seatProofLogged = true;
             L('seat verified', { idleMs: Math.round(idle) });
           }
-        } else if (seat === false) {
-          F.needsSeat = true;
-          L('needs a seat', { idleMs: Math.round(idle), why: 'the avatar is standing' });
         } else if (!F.seatProbeAt) {
           F.seatProbeAt = t;
           F.seatGraceAt = t;

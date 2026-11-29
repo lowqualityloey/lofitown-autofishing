@@ -887,62 +887,36 @@
     } catch (e) { return false; }
   };
 
-  /** The game's own seat state for the watchdog: a silent game is not a lost chair. Best-effort and
-   * cached - the game object lives in a React hook ref, so this is a hint, never a gate. Returns
-   * true when the local player has a current seat or a sit animation, false when the avatar is
-   * demonstrably standing, and null when the game is not readable yet. Verified live 2026-11-29:
-   * a seated player reports animationState "sit_right" and currentSeatId "x440y336". */
+  /** Best-effort read of the game's own seat state: true only when the local player is
+   * demonstrably seated (a seat id or a sit animation), null otherwise - including when the React
+   * fiber tree or the game object cannot be read. The watchdog treats anything but true as
+   * unknown, so this can delay a seat hold, never cause one. Verified live 2026-11-29: seated
+   * reports animationState "sit_right" and currentSeatId "x440y336". */
   F.seatState = function () {
     try {
-      if (typeof document === 'undefined' || !document.body) return null;
-      var g = /** @type {any} */ (F._seatGame);
-      if (!g || !g.localPlayer) {
-        g = null;
-        var body = document.body;
-        var rk = /** @type {any} */ (null), ks = Object.keys(body);
-        for (var i = 0; i < ks.length; i++) {
-          if (ks[i].indexOf('__reactFiber$') === 0) { rk = ks[i]; break; }
-        }
-        if (!rk) return null;
-        var root = /** @type {any} */ (body[rk]), up = 0;
-        while (root && root.return && up++ < 100) root = root.return;
-        var seen = /** @type {any} */ (typeof WeakSet === 'function' ? new WeakSet() : null);
-        /** @param {any} o */
-        function isGame(o) {
-          try { return !!(o && typeof o === 'object' && 'localPlayer' in o && 'seats' in o); }
-          catch (e) { return false; }
-        }
-        /** @param {any} f @param {number} depth */
-        function scan(f, depth) {
-          if (!f || g || depth > 200 || (seen && seen.has(f))) return;
-          if (seen) seen.add(f);
-          var h = /** @type {any} */ (null);
-          try { h = f.memoizedState; } catch (e) {}
-          var d = 0;
-          while (h && typeof h === 'object' && d++ < 40 && h.next !== undefined) {
-            var s = /** @type {any} */ (null);
-            try { s = h.memoizedState; } catch (e) { break; }
-            if (isGame(s)) { g = s; break; }
-            if (s && typeof s === 'object') {
-              try { if (isGame(s.current)) { g = s.current; break; } } catch (e) {}
-            }
-            h = h.next;
-          }
-          scan(f.child, depth + 1);
-          scan(f.sibling, depth + 1);
-        }
-        scan(root, 0);
-        if (!g) return null;
-        F._seatGame = g;
+      var body = document.body;
+      if (!body) return null;
+      var key = /** @type {any} */ (null), ks = Object.keys(body);
+      for (var i = 0; i < ks.length; i++) {
+        if (ks[i].indexOf('__reactFiber$') === 0) { key = ks[i]; break; }
       }
-      var lp = g.localPlayer;
-      if (!lp) { F._seatGame = null; return null; }
-      if (lp.currentSeatId) return true;
-      var anim = String(lp.animationState || '');
-      if (/^sit/i.test(anim)) return true;
-      if (anim) return false;
-      return null;
-    } catch (e) { F._seatGame = null; return null; }
+      if (!key) return null;
+      var root = /** @type {any} */ (body[key]), up = 0;
+      while (root && root.return && up++ < 100) root = root.return;
+      var stack = root ? [root] : [], n = 0, game = /** @type {any} */ (null);
+      while (stack.length && !game && n++ < 5000) {
+        var f = stack.pop();
+        if (f.child) stack.push(f.child);
+        if (f.sibling) stack.push(f.sibling);
+        for (var h = f.memoizedState, j = 0; h && j < 40; h = h.next, j++) {
+          var s = h.memoizedState;
+          var o = s && typeof s === 'object' && s.current ? s.current : s;
+          if (o && typeof o === 'object' && o.localPlayer) { game = o; break; }
+        }
+      }
+      var lp = game && game.localPlayer;
+      return lp && (lp.currentSeatId || /^sit/i.test(String(lp.animationState || ''))) ? true : null;
+    } catch (e) { return null; }
   };
 
   /** Close the game's message log when its own close button is on screen. Escape does not close it
@@ -2408,7 +2382,7 @@
     F.pend = null; F.outcomes = []; F.sweep = {}; F.bands = {}; F.dialLastPress = null;
     F.bubbleMiss = 0; F.stallRetry = 0; F.lastSpaceTry = 0; F.lastCastTry = 0; F.needsSeat = false;
     F.typing = false; F.typingAt = 0; F.seatGraceAt = 0; F.lastChatClose = 0; F.lossCardAt = 0;
-    F.seatProbeAt = 0; F.seatProofLogged = false; F._seatGame = null;
+    F.seatProbeAt = 0; F.seatProofLogged = false;
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;

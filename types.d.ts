@@ -506,7 +506,7 @@ interface Rect {
     tryEscapeProfile(t: number): void;
     typingFocus?(): boolean;
     closeChat?(t: number): boolean;
-    seatState?(): boolean | null;
+    seatState?(): true | null;
     log(msg: string, extra?: Record<string, any>): void;
     noteBubbleTap?(t: number): void;
     bubbleConfirmed?(b: any, t: number): boolean;

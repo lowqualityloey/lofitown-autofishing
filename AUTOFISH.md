@@ -14,12 +14,14 @@
   when it does not`, suppresses the seat warning, and sets `data-typing="1"`. The once-a-minute seat
   probe clicks the message log's own close button so a real hold is not stuck behind it.
 - **Seat watchdog verifies the chair (same build).** A 45 s silence no longer pauses on its own.
-  The watchdog first asks the game's own `localPlayer`: a seat (`currentSeatId` or a `sit`
-  animation) logs `seat verified`, resets the window and keeps the 5 s cast retries running with no
-  session pause; a demonstrably standing avatar is claimed at once; an unreadable game gets one
-  probe window and only a second silent window sets `needsSeat`. Live 2026-11-29 on 3.9.81 with the
-  window temporarily at 3 s: `seat verified` at `idleMs: 5011`, `needsSeat: false`, panel `running`.
-  Pinned by simulator 10 (the live 30-press silence), 11 (two probe windows) and 12 (standing).
+  The watchdog asks the game's own `localPlayer`; a seat (`currentSeatId` or a `sit` animation)
+  logs `seat verified`, resets the window and keeps the 5 s cast retries running with no session
+  pause. Anything else - including a game that cannot be read - gets one probe window, and only a
+  second silent window sets `needsSeat`. The lookup only ever answers seated or unknown, so a
+  transition can delay the hold but never cause one, and losing the React internals costs nothing
+  but the shortcut. Live 2026-11-29 on 3.9.81 with the window temporarily at 3 s: `seat verified`
+  at `idleMs: 5011`, `needsSeat: false`, panel `running`. Pinned by simulator 10 (the live 30-press
+  silence), 11 (explicit unknown) and 12 (no readable game).
 - **False `lost (cast prompt)`.** The pending-loss timer ran before `awaitingCard` was computed and
   the bubble branch treated a confirmed prompt as proof even while a card was pending. The card
   window is now computed first, the loss is armed but held, and the card is re-read every 200 ms for

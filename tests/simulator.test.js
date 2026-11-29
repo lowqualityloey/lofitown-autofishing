@@ -287,32 +287,36 @@ test('simulator 2: catch card overlapping locked dial holds fire, clears on expi
   assert.equal(sim.F.stats.cards, 1);
 });
 
-test('simulator 3: off-center seat prompt triggers needsSeat, respects seatHold, probes once, and recovers', () => {
-  // the avatar is demonstrably standing, so the first idle window may claim the chair
+test('simulator 3: off-center seat prompt needs two silent windows, respects seatHold, probes once, and recovers', () => {
   const sim = createHarness();
   sim.F.startedAt = 1000;
-  sim.io.seatState = () => false;
+  sim.io.seatState = () => null;
 
   // Before seatWatchdogMs (5000ms): still waiting
   sim.stepAt(5000);
   assert.equal(sim.F.needsSeat, false);
 
-  // Past seatWatchdogMs: flags needsSeat
+  // Past seatWatchdogMs: the first window only probes
   sim.stepAt(6500);
+  assert.equal(sim.F.needsSeat, false);
+  assert.ok(sim.logs.some((l) => l.msg === 'seat probe'));
+
+  // A second full window without a prompt claims the chair
+  sim.stepAt(12000);
   assert.equal(sim.F.needsSeat, true);
   assert.ok(sim.logs.some((l) => l.msg === 'needs a seat'));
 
   // Session applies seatHold; normal 2000ms retries stay suppressed
   sim.F.castHold = true;
-  sim.F.castHoldAt = 6500;
-  sim.F.lastCastTry = 6500;
+  sim.F.castHoldAt = 12000;
+  sim.F.lastCastTry = 12000;
   const spacesBefore = sim.spaces.length;
-  sim.stepAt(10000);
   sim.stepAt(20000);
+  sim.stepAt(30000);
   assert.equal(sim.spaces.length, spacesBefore, 'castRetryMs must not fire while seatHold is active');
 
   // Past seatHoldRetryMs (60000ms): seatProbe fires once
-  sim.stepAt(67000);
+  sim.stepAt(73000);
   assert.equal(sim.spaces.length, spacesBefore + 1, 'seatProbe fires once after interval');
   assert.equal(sim.logs[sim.logs.length - 1].msg, 'cast retry');
   assert.equal(sim.logs[sim.logs.length - 1].extra.seatHold, true);
@@ -322,14 +326,14 @@ test('simulator 3: off-center seat prompt triggers needsSeat, respects seatHold,
   assert.ok(seatBox && seatBox.x <= 610 && seatBox.x + seatBox.w >= 610);
   sim.state.bubbleResult = { cx: 610, cy: 580, n: 60, via: 'box', glyph: true, gdark: 0.002, gsoft: 0.17 };
 
-  sim.stepAt(68000); // sighting 1: not yet confirmed, moves hint
+  sim.stepAt(74000); // sighting 1: not yet confirmed, moves hint
   assert.equal(sim.F.needsSeat, false, 'prompt clears needsSeat');
   assert.deepEqual(sim.F.hint, { x: 610, y: 633 }, 'hint follows off-center prompt');
   assert.equal(sim.taps.length, 0, 'first sighting does not tap yet');
 
-  sim.stepAt(68700); // sighting 2 (> bubbleDebounceMs): confirmed and tapped
+  sim.stepAt(74700); // sighting 2 (> bubbleDebounceMs): confirmed and tapped
   assert.equal(sim.taps.length, 1);
-  assert.deepEqual(sim.taps[0], { t: 68700, x: 610, y: 580 });
+  assert.deepEqual(sim.taps[0], { t: 74700, x: 610, y: 580 });
 });
 
 test('simulator 10: the live 30-press-miss silence stays seated when the game verifies the chair', () => {
@@ -369,13 +373,16 @@ test('simulator 11: an unreadable seat takes two silent probe windows before the
   assert.ok(sim.logs.some((l) => l.msg === 'needs a seat' && /two probe/.test(l.extra.why || '')));
 });
 
-test('simulator 12: a standing avatar is claimed at the first window', () => {
+test('simulator 12: a game that cannot be read falls back to two windows, not a first-window hold', () => {
   const sim = createHarness({ seatWatchdogMs: 5000 });
   sim.F.startedAt = 1000;
-  sim.io.seatState = () => false;
+  // no seatState io and no game: the loop must use the two-probe rule, not claim the chair
   sim.stepAt(7000);
+  assert.equal(sim.F.needsSeat, false);
+  assert.ok(sim.F.seatProbeAt);
+  sim.stepAt(13000);
   assert.equal(sim.F.needsSeat, true);
-  assert.ok(sim.logs.some((l) => l.msg === 'needs a seat' && /standing/.test(l.extra.why || '')));
+  assert.ok(sim.logs.some((l) => l.msg === 'needs a seat' && /two probe/.test(l.extra.why || '')));
 });
 
 test('simulator 4: maxPressPerDial (30), maxRejectedPerDial (5), and resultMissingDue latch', () => {
