@@ -55,6 +55,31 @@
   /** @type {number | null} */
   var clearConfirmTimer = null;
   var rareChimePref = false;
+  var CHIME_TIER_KEYS = ['epic', 'legendary', 'secret', 'golden', 'shiny', 'halloween', 'christmas'];
+  var CHIME_TIER_LABELS = {
+    epic: 'Epic', legendary: 'Legendary', secret: 'Secret', golden: 'Golden',
+    shiny: 'Shiny', halloween: 'Halloween', christmas: 'Christmas'
+  };
+  /** @type {Record<string, boolean>} */
+  var rareChimeTiers = {};
+  var rareChimeTiersStored = false;
+  CHIME_TIER_KEYS.forEach(function (kind) { rareChimeTiers[kind] = false; });
+  /**
+   * Migrate the old single boolean: on meant every motif, off meant silence. A stored tier map
+   * wins once the owner has used the new grid.
+   * @param {any} rawTiers
+   * @param {boolean} legacyOn
+   */
+  function chimeTierPrefs(rawTiers, legacyOn) {
+    var out = {};
+    var map = rawTiers && typeof rawTiers === 'object' ? rawTiers : null;
+    CHIME_TIER_KEYS.forEach(function (kind) { out[kind] = map ? !!map[kind] : !!legacyOn; });
+    return out;
+  }
+  /** @param {boolean} master @param {Record<string, boolean>} tiers @param {string} kind */
+  function chimeAllowed(master, tiers, kind) {
+    return !!master && !!(tiers && tiers[kind]);
+  }
   /** @type {any} */
   var audioCtx = null;
   /** @type {{ tag: string, url: string, checkedAt: number } | null} */
@@ -64,6 +89,8 @@
   var resultMissingSince = null;
   var trophyCounts = { total: 0, missing: 0, Legendary: 0, Secret: 0, variant: 0, kept: 0, cap: TROPHY_CAP, slots: TROPHY_CAP, oldestAt: null, nextExpiryAt: null, evictAt: null };
   var trophyPopOpen = false;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  var trophyPopCloseTimer = null;
   var trophyFilter = 'all';
   var trophyQuery = '';
   var trophySort = 'newest';
@@ -72,6 +99,12 @@
   /** @type {any[]} */
   var trophyCurrentRows = [];
   var trophyLightboxOpen = false;
+  var trophyLightboxSlide = '';
+  var trophyLbHintSeen = false;
+  /** @type {number | null} */
+  var trophyLbHintTimer = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  var trophyLbCloseTimer = null;
   var trophyLightboxIdx = 0;
   var trophyLightboxRenderSeq = 0;
   /** @type {string | null} */
@@ -176,6 +209,8 @@
     prefs.hideUpsell = !!p.hideUpsell;
     prefs.focusMode = !!p.focusMode;
     prefs.rareChime = !!p.rareChime;
+    prefs.rareChimeTiers = chimeTierPrefs(p.rareChimeTiers, !!p.rareChime);
+    prefs.rareChimeTiersStored = !!(p.rareChimeTiers && typeof p.rareChimeTiers === 'object');
     prefs.autoClaim = !!p.autoClaim;
     if (typeof p.overnightBase === 'string') prefs.overnightBase = p.overnightBase;
     if (typeof p.hiddenStopMs === 'number') prefs.hiddenStopMs = p.hiddenStopMs;
@@ -202,6 +237,7 @@
       hideUpsell: !!window.__panel.hideUpsell,
       focusMode: !!focusPref,
       rareChime: !!rareChimePref,
+      rareChimeTiers: Object.assign({}, rareChimeTiers),
       autoClaim: !!autoClaimPref,
       overnightBase: captureBase || '',
       profile: (window.__fish && window.__fish.logProfile) ? window.__fish.logProfile() : 'default'
@@ -1028,7 +1064,7 @@
    * @param {boolean} [force] previews may play before the toggle has been enabled
    */
   function playCatchChime(kind, force) {
-    if (!rareChimePref && !force) return;
+    if (!force && !chimeAllowed(rareChimePref, rareChimeTiers, kind)) return;
     var profile = CHIME_PROFILES[kind];
     if (!profile) return;
     var ctx = unlockAudio();
@@ -1153,7 +1189,9 @@
     var kept = 0, missing = 0, oldestAt = null, nextExpiryAt = null;
     list.forEach(function (rec) {
       if (rec.keep) kept++;
-      if (!rec.blob) missing++;
+      // A clipped card deliberately has no PNG and renders species art; it is not a
+      // missing screenshot that the owner needs to repair.
+      if (!rec.blob && !rec.captureClipped) missing++;
       if (typeof rec.at === 'number' && isFinite(rec.at)) {
         if (oldestAt == null || rec.at < oldestAt) oldestAt = rec.at;
         if (!rec.keep) {
@@ -1254,12 +1292,13 @@
     });
   }
 
-  async function saveTrophyCard(row, blob, reason) {
+  async function saveTrophyCard(row, blob, reason, meta) {
     if (!row || !isTrophyCatchRow(row)) return;
     await withTrophyStore(async function (store, tx) {
       var txDone = new Promise(function (res) { tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
       var at = typeof row.t === 'number' ? row.t : Date.now();
       var prof = String(row.profile || profileName() || 'default');
+      var clipped = !!(meta && meta.clipped);
       store.put({
         id: at + ':' + Math.random().toString(36).slice(2, 7),
         at: at,
@@ -1271,8 +1310,19 @@
         value: String(row.value || ''),
         shiny: !!row.shiny,
         golden: !!row.golden,
-        blob: blob || null,
-        captureError: blob ? null : String(reason || 'no-png'),
+        // A clipped capture keeps its metadata but never stores the cut PNG. The list and
+        // lightbox use the species-art fallback, and the cleanup pass has no cut image to keep.
+        blob: clipped ? null : (blob || null),
+        captureClipped: clipped,
+        captureMeta: meta ? {
+          source: meta.source || null,
+          box: meta.box || null,
+          crop: meta.crop || null,
+          output: meta.output || null,
+          extra: Number(meta.extra) || 0,
+          clipped: clipped,
+        } : null,
+        captureError: clipped ? 'edge-clipped' : (blob ? null : String(reason || 'no-png')),
       });
       await pruneTrophiesInStore(store, prof, Date.now());
       await txDone;
@@ -1707,21 +1757,22 @@
     }
   }
 
-  /** Hide only the chrome; the card, dialog and Escape path stay active. */
+  /**
+   * Hide only the browsing chrome and metadata. Keep and Close stay visible and reachable,
+   * and focus is moved only when the currently focused control is about to disappear.
+   */
   function setTrophyLbChromeHidden(hidden) {
     if (!ui.trophyLightbox) return;
     if (hidden) {
       var active = (root && root.activeElement) || document.activeElement;
-      if (active && (active === ui.trophyLbPrev || active === ui.trophyLbNext ||
-        active === ui.trophyLbKeep || active === ui.trophyLbClose ||
-        (ui.trophyLbFoot && ui.trophyLbFoot.contains(active)))) {
+      if (active && (active === ui.trophyLbPrev || active === ui.trophyLbNext)) {
         try { ui.trophyLightbox.focus(); } catch (e) {}
       }
     }
     ui.trophyLightbox.classList.toggle('chrome-idle', hidden);
     if (ui.trophyLbPrev) ui.trophyLbPrev.setAttribute('aria-hidden', hidden ? 'true' : 'false');
     if (ui.trophyLbNext) ui.trophyLbNext.setAttribute('aria-hidden', hidden ? 'true' : 'false');
-    if (ui.trophyLbFoot) ui.trophyLbFoot.setAttribute('aria-hidden', hidden ? 'true' : 'false');
+    if (ui.trophyLbMeta) ui.trophyLbMeta.setAttribute('aria-hidden', hidden ? 'true' : 'false');
   }
 
   function armTrophyLbIdle(ms) {
@@ -1750,10 +1801,29 @@
   function closeTrophyLightbox() {
     trophyLightboxOpen = false;
     clearTrophyLbIdle();
+    if (trophyLbHintTimer) { clearTimeout(trophyLbHintTimer); trophyLbHintTimer = null; }
+    if (ui.trophyLbHint) ui.trophyLbHint.classList.add('hide');
     setTrophyLbChromeHidden(false);
-    revokeLightboxUrl();
-    if (ui.trophyLightbox) ui.trophyLightbox.classList.add('hide');
-    if (ui.trophyLbStage) ui.trophyLbStage.textContent = '';
+    var finish = function () {
+      if (trophyLightboxOpen) return;
+      revokeLightboxUrl();
+      if (ui.trophyLbStage) ui.trophyLbStage.textContent = '';
+      if (ui.trophyLightbox) {
+        ui.trophyLightbox.classList.add('hide');
+        ui.trophyLightbox.classList.remove('lb-closing', 'lb-opening');
+      }
+    };
+    if (trophyLbCloseTimer) { clearTimeout(trophyLbCloseTimer); trophyLbCloseTimer = null; }
+    if (ui.trophyLightbox && !reducedMotion()) {
+      ui.trophyLightbox.classList.remove('lb-opening');
+      ui.trophyLightbox.classList.add('lb-closing');
+      trophyLbCloseTimer = setTimeout(function () {
+        trophyLbCloseTimer = null;
+        finish();
+      }, 180);
+    } else {
+      finish();
+    }
     var target = trophyLightboxReturnEl;
     trophyLightboxReturnEl = null;
     try {
@@ -1784,7 +1854,7 @@
   function trophyMissingThumb(thumb, rec, note) {
     var detail = trophyMissingDetails(rec, note);
     thumb.textContent = '';
-    var miss = msIcon('image_not_supported', 'sm');
+    var miss = uiIcon('image_not_supported', 'sm');
     miss.classList.add('trophy-none');
     thumb.appendChild(miss);
     thumb.title = detail.note + (detail.why ? ' · ' + detail.why : '');
@@ -1811,11 +1881,75 @@
     if (rec.shiny) addBadge('Shiny', '#8be9fd');
     if (rec.golden) addBadge('Golden', '#ffd970');
     if (rec.keep) addBadge('Kept', '#5ad18b');
+    if (rec.captureClipped) addBadge('Art cropped', '#f2c14e');
+  }
+
+  function trophyLightboxStageCurrent(stage, renderSeq) {
+    return renderSeq === trophyLightboxRenderSeq &&
+      trophyLightboxOpen &&
+      !!ui.trophyLbStage &&
+      !!stage &&
+      ui.trophyLbStage === stage &&
+      stage.isConnected;
+  }
+
+  function trophySpriteFallback(rec, stage, renderSeq, note, slide) {
+    var unavailable = 'Card art was clipped; species art unavailable.';
+    resolveTrophySprite(rec).then(function (url) {
+      if (!trophyLightboxStageCurrent(stage, renderSeq)) return;
+      if (!url) {
+        stage.appendChild(trophyMissingNode(rec, unavailable));
+        return;
+      }
+      var wrap = el('div', 'trophy-lb-fallback' + (slide ? ' slide-' + slide : ''));
+      var img = document.createElement('img');
+      img.className = 'trophy-lb-img trophy-sprite';
+      img.src = url;
+      img.alt = rec.species + ' species art';
+      img.onerror = function () {
+        if (!trophyLightboxStageCurrent(stage, renderSeq)) return;
+        stage.textContent = '';
+        stage.appendChild(trophyMissingNode(rec, unavailable));
+      };
+      wrap.appendChild(img);
+      wrap.appendChild(el('div', 'trophy-lb-clipped-note', note));
+      stage.appendChild(wrap);
+    }).catch(function () {
+      if (!trophyLightboxStageCurrent(stage, renderSeq)) return;
+      stage.appendChild(trophyMissingNode(rec, unavailable));
+    });
+  }
+
+  /** Paint the stage for one lightbox record; clipped records never touch a blob URL. */
+  function paintTrophyLightboxArt(rec, stage, renderSeq, rareCls, slide) {
+    if (rec.captureClipped) {
+      trophySpriteFallback(rec, stage, renderSeq,
+        'Card capture reached the screen edge; showing species art instead.', slide);
+    } else if (rec.blob && typeof URL !== 'undefined' && URL.createObjectURL) {
+      var img = document.createElement('img');
+      img.className = 'trophy-lb-img' + rareCls + (slide ? ' slide-' + slide : '');
+      trophyLightboxUrl = URL.createObjectURL(rec.blob);
+      img.src = trophyLightboxUrl;
+      img.alt = rec.species + ' catch card';
+      img.onerror = function () {
+        // A revoked image can report an error after the lightbox has moved on. Ignore any
+        // error that does not belong to the image currently mounted for this render.
+        if (!trophyLightboxImageCurrent(img, renderSeq)) return;
+        revokeLightboxUrl();
+        stage.textContent = '';
+        stage.appendChild(trophyMissingNode(rec, 'Card screenshot could not be read.'));
+      };
+      stage.appendChild(img);
+    } else {
+      stage.appendChild(trophyMissingNode(rec, 'No card screenshot saved'));
+    }
   }
 
   function renderTrophyLightbox() {
     if (!ui.trophyLightbox || !trophyLightboxOpen) return;
     var renderSeq = ++trophyLightboxRenderSeq;
+    var slide = trophyLightboxSlide;
+    trophyLightboxSlide = '';
     var rows = trophyCurrentRows;
     if (!rows.length) { closeTrophyLightbox(); return; }
     if (trophyLightboxIdx < 0) trophyLightboxIdx = rows.length - 1;
@@ -1848,24 +1982,7 @@
     }
     if (ui.trophyLbStage) {
       ui.trophyLbStage.textContent = '';
-      if (rec.blob && typeof URL !== 'undefined' && URL.createObjectURL) {
-        var img = document.createElement('img');
-        img.className = 'trophy-lb-img' + rareCls;
-        trophyLightboxUrl = URL.createObjectURL(rec.blob);
-        img.src = trophyLightboxUrl;
-        img.alt = rec.species + ' catch card';
-        img.onerror = function () {
-          // A revoked image can report an error after the lightbox has moved on. Ignore any
-          // error that does not belong to the image currently mounted for this render.
-          if (!trophyLightboxImageCurrent(img, renderSeq)) return;
-          revokeLightboxUrl();
-          ui.trophyLbStage.textContent = '';
-          ui.trophyLbStage.appendChild(trophyMissingNode(rec, 'Card screenshot could not be read.'));
-        };
-        ui.trophyLbStage.appendChild(img);
-      } else {
-        ui.trophyLbStage.appendChild(trophyMissingNode(rec, 'No card screenshot saved'));
-      }
+      paintTrophyLightboxArt(rec, ui.trophyLbStage, renderSeq, rareCls, slide);
     }
   }
 
@@ -1878,7 +1995,17 @@
     trophyLightboxIdx = idx || 0;
     trophyLightboxOpen = true;
     trophyLightboxReturnEl = trigger || null;
-    ui.trophyLightbox.classList.remove('hide');
+    trophyLightboxSlide = '';
+    if (trophyLbCloseTimer) { clearTimeout(trophyLbCloseTimer); trophyLbCloseTimer = null; }
+    if (ui.trophyLightbox) ui.trophyLightbox.classList.remove('lb-closing');
+    if (ui.trophyLbHint && !trophyLbHintSeen) {
+      trophyLbHintSeen = true;
+      ui.trophyLbHint.classList.remove('hide');
+      if (trophyLbHintTimer) clearTimeout(trophyLbHintTimer);
+      trophyLbHintTimer = setTimeout(function () { if (ui.trophyLbHint) ui.trophyLbHint.classList.add('hide'); }, 6000);
+    }
+    ui.trophyLightbox.classList.remove('hide', 'lb-opening');
+    ui.trophyLightbox.classList.add('lb-opening');
     setTrophyLbChromeHidden(false);
     renderTrophyLightbox();
     try { ui.trophyLightbox.focus(); } catch (e) {}
@@ -1893,9 +2020,19 @@
     resetCleanConfirm();
     revokeTrophyUrls();
     if (ui.card) ui.card.classList.remove('pop-open');
-    if (ui.trophyPop) ui.trophyPop.classList.add('hide');
     if (ui.trophyStatus) ui.trophyStatus.classList.add('hide');
     if (ui.trophyList) ui.trophyList.textContent = '';
+    if (ui.trophyPop) {
+      ui.trophyPop.classList.remove('opening');
+      ui.trophyPop.classList.add('closing');
+      if (trophyPopCloseTimer) clearTimeout(trophyPopCloseTimer);
+      trophyPopCloseTimer = setTimeout(function () {
+        trophyPopCloseTimer = null;
+        if (trophyPopOpen || !ui.trophyPop) return;
+        ui.trophyPop.classList.add('hide');
+        ui.trophyPop.classList.remove('closing');
+      }, reducedMotion() ? 0 : 180);
+    }
     place();
   }
 
@@ -2025,6 +2162,63 @@
     return groups;
   }
 
+  /**
+   * Paint one trophy-list thumbnail. A clipped record deliberately has no blob, so it must
+   * enter the species-sprite branch and still degrade to the shared placeholder if that art fails.
+   */
+  function paintTrophyThumb(thumb, item, rec) {
+    var thumbBroken = false;
+    if (rec.blob && !rec.captureClipped && typeof URL !== 'undefined' && URL.createObjectURL) {
+      var img = document.createElement('img');
+      img.className = 'trophy-img';
+      var objUrl = URL.createObjectURL(rec.blob);
+      trophyUrls.push(objUrl);
+      img.src = objUrl;
+      img.alt = '';
+      img.onerror = function () {
+        thumbBroken = true;
+        try { URL.revokeObjectURL(objUrl); } catch (e) {}
+        var at = trophyUrls.indexOf(objUrl);
+        if (at >= 0) trophyUrls.splice(at, 1);
+        if (thumb.isConnected) trophyMissingThumb(thumb, rec, 'Card screenshot could not be read.');
+      };
+      thumb.appendChild(img);
+    } else if (!rec.captureClipped) {
+      trophyMissingThumb(thumb, rec, 'No card screenshot saved');
+    }
+    if (rec.blob || rec.captureClipped) {
+      resolveTrophySprite(rec).then(function (spriteUrl) {
+        if (!spriteUrl || thumbBroken || !trophyPopOpen || !thumb.isConnected) {
+          if (rec.captureClipped && thumb.isConnected) {
+            item.title = 'Card art was clipped; species art unavailable.';
+            trophyMissingThumb(thumb, rec, 'Card art was clipped; species art unavailable.');
+          }
+          return;
+        }
+        thumb.textContent = '';
+        var sp = document.createElement('img');
+        sp.className = 'trophy-img trophy-sprite';
+        sp.src = spriteUrl;
+        sp.alt = '';
+        sp.onerror = function () {
+          if (!trophyPopOpen || !thumb.isConnected) return;
+          thumbBroken = true;
+          if (rec.captureClipped) item.title = 'Card art was clipped; species art unavailable.';
+          trophyMissingThumb(thumb, rec, rec.captureClipped
+            ? 'Card art was clipped; species art unavailable.'
+            : 'Card screenshot could not be read.');
+        };
+        if (rec.captureClipped) item.title = 'Card art was clipped; showing species art instead.';
+        thumb.appendChild(sp);
+      }).catch(function () {
+        if (rec.captureClipped && trophyPopOpen && thumb.isConnected) {
+          item.title = 'Card art was clipped; species art unavailable.';
+          trophyMissingThumb(thumb, rec, 'Card art was clipped; species art unavailable.');
+        }
+      });
+    }
+  }
+
   async function renderTrophyPop() {
     if (!ui.trophyPop || !ui.trophyList || !trophyPopOpen) return;
     revokeTrophyUrls();
@@ -2090,36 +2284,7 @@
       item.setAttribute('aria-label', 'Preview ' + rec.species + (rec.rarity ? ' (' + rec.rarity + ')' : '') + ' catch card' + (group.count > 1 ? '; ' + group.count + ' in this group' : ''));
       item.title = 'Click to view full card preview' + (group.count > 1 ? ' · ' + group.count + ' cards in this group' : '');
       var thumb = el('div', rec.golden ? 'trophy-thumb golden' : 'trophy-thumb');
-      var thumbBroken = false;
-      if (rec.blob && typeof URL !== 'undefined' && URL.createObjectURL) {
-        var img = document.createElement('img');
-        img.className = 'trophy-img';
-        var objUrl = URL.createObjectURL(rec.blob);
-        trophyUrls.push(objUrl);
-        img.src = objUrl;
-        img.alt = '';
-        img.onerror = function () {
-          thumbBroken = true;
-          try { URL.revokeObjectURL(objUrl); } catch (e) {}
-          var at = trophyUrls.indexOf(objUrl);
-          if (at >= 0) trophyUrls.splice(at, 1);
-          if (thumb.isConnected) trophyMissingThumb(thumb, rec, 'Card screenshot could not be read.');
-        };
-        thumb.appendChild(img);
-      } else {
-        trophyMissingThumb(thumb, rec, 'No card screenshot saved');
-      }
-      if (rec.blob) {
-        resolveTrophySprite(rec).then(function (spriteUrl) {
-          if (!spriteUrl || thumbBroken || !trophyPopOpen || !thumb.isConnected) return;
-          thumb.textContent = '';
-          var sp = document.createElement('img');
-          sp.className = 'trophy-img trophy-sprite';
-          sp.src = spriteUrl;
-          sp.alt = '';
-          thumb.appendChild(sp);
-        });
-      }
+      paintTrophyThumb(thumb, item, rec);
       item.appendChild(thumb);
       var info = el('div', 'trophy-info');
       info.appendChild(el('div', 'trophy-name', rec.species));
@@ -2146,7 +2311,10 @@
     if (ui.trophyStatus) ui.trophyStatus.classList.add('hide');
     if (ui.card) ui.card.classList.add('pop-open');
     if (ui.trophyPop) {
-      ui.trophyPop.classList.remove('hide');
+      if (trophyPopCloseTimer) { clearTimeout(trophyPopCloseTimer); trophyPopCloseTimer = null; }
+      ui.trophyPop.classList.remove('hide', 'closing', 'opening');
+      void ui.trophyPop.offsetWidth;
+      ui.trophyPop.classList.add('opening');
       try { ui.trophyPop.focus(); } catch (e) {}
     }
     renderTrophyPop();
@@ -2386,43 +2554,90 @@
     return node;
   }
 
-  // Material Symbols by Google LLC, Apache-2.0. The 24px paths are inlined so the userscript
-  // keeps its offline, zero-dependency contract: no Iconify runtime, icon font or CDN request.
-  // https://github.com/google/material-design-icons/blob/master/LICENSE
-  var MS_ICONS = {
-    play_arrow: 'M8 19V5l11 7z',
-    pause: 'M14 19V5h4v14zm-8 0V5h4v14z',
-    stop: 'M6 18V6h12v12z',
-    refresh: 'M12 20q-3.35 0-5.675-2.325T4 12t2.325-5.675T12 4q1.725 0 3.3.712T18 6.75V4h2v7h-7V9h4.2q-.8-1.4-2.187-2.2T12 6Q9.5 6 7.75 7.75T6 12t1.75 4.25T12 18q1.925 0 3.475-1.1T17.65 14h2.1q-.7 2.65-2.85 4.325T12 20',
-    schedule: 'm15.3 16.7l1.4-1.4l-3.7-3.7V7h-2v5.4zM12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22',
-    trophy: 'M7 21v-2h4v-3.1q-1.225-.275-2.187-1.037T7.4 12.95q-1.875-.225-3.137-1.637T3 8V7q0-.825.588-1.412T5 5h2V3h10v2h2q.825 0 1.413.588T21 7v1q0 1.9-1.263 3.313T16.6 12.95q-.45 1.15-1.412 1.913T13 15.9V19h4v2zm0-10.2V7H5v1q0 .95.55 1.713T7 10.8m10 0q.9-.325 1.45-1.088T19 8V7h-2z',
-    download: 'm12 16l-5-5l1.4-1.45l2.6 2.6V4h2v8.15l2.6-2.6L17 11zm-6 4q-.825 0-1.412-.587T4 18v-3h2v3h12v-3h2v3q0 .825-.587 1.413T18 20z',
-    tune: 'M11 21v-6h2v2h8v2h-8v2zm-8-2v-2h6v2zm4-4v-2H3v-2h4V9h2v6zm4-2v-2h10v2zm4-4V3h2v2h4v2h-4v2zM3 7V5h10v2z',
-    monitor_heart: 'M4 20q-.825 0-1.412-.587T2 18v-5h5.375L9.1 16.45q.125.275.375.413T10 17t.525-.137t.375-.413l3.1-6.2l1.1 2.2q.125.275.375.413T16 13h6v5q0 .825-.587 1.413T20 20zm-2-9V6q0-.825.588-1.412T4 4h16q.825 0 1.413.588T22 6v5h-5.375L14.9 7.55q-.125-.275-.375-.387T14 7.05t-.525.113t-.375.387l-3.1 6.2l-1.1-2.2q-.125-.275-.375-.413T8 11z',
-    flag: 'M5 21V4h9l.4 2H20v10h-7l-.4-2H7v7z',
-    chevron_right: 'M12.6 12L8 7.4L9.4 6l6 6l-6 6L8 16.6z',
-    chevron_left: 'm14 18l-6-6l6-6l1.4 1.4l-4.6 4.6l4.6 4.6z',
-    close: 'M6.4 19L5 17.6l5.6-5.6L5 6.4L6.4 5l5.6 5.6L17.6 5L19 6.4L13.4 12l5.6 5.6l-1.4 1.4l-5.6-5.6z',
-    remove: 'M5 11h14v2H5z',
-    image_not_supported: 'M21 5v6.59l-3-3.01-4 4.01-4-4-4 4-3-3.01V5c0-1.1.9-2 2-2h14c1.1 0 2 .9 2 2zm-3 6.42l3 3.01V19c0 1.1-.9 2-2 2H5c-1.1 0-2-.9-2-2v-6.58l3 2.99 4-4 4 4 4-3.99z'
+  // Lucide static icon paths, ISC licensed. They are inlined so the userscript keeps its
+  // offline, zero-dependency contract: no lucide-react, icon font, CDN or runtime package.
+  // https://lucide.dev/license
+  var UI_ICONS = {
+    play_arrow: [['polygon', { points: '6 3 20 12 6 21 6 3' }]],
+    pause: [
+      ['rect', { x: '14', y: '4', width: '4', height: '16', rx: '1' }],
+      ['rect', { x: '6', y: '4', width: '4', height: '16', rx: '1' }]
+    ],
+    stop: [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }]],
+    refresh: [
+      ['path', { d: 'M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1.06 6.67 2.93L21 8' }],
+      ['path', { d: 'M21 3v5h-5' }]
+    ],
+    schedule: [
+      ['circle', { cx: '12', cy: '12', r: '10' }],
+      ['polyline', { points: '12 6 12 12 16 14' }]
+    ],
+    trophy: [
+      ['path', { d: 'M6 9H4.5a2.5 2.5 0 0 1 0-5H6' }],
+      ['path', { d: 'M18 9h1.5a2.5 2.5 0 0 0 0-5H18' }],
+      ['path', { d: 'M4 22h16' }],
+      ['path', { d: 'M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22' }],
+      ['path', { d: 'M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22' }],
+      ['path', { d: 'M18 2H6v7a6 6 0 0 0 12 0V2Z' }]
+    ],
+    download: [
+      ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
+      ['polyline', { points: '7 10 12 15 17 10' }],
+      ['line', { x1: '12', x2: '12', y1: '15', y2: '3' }]
+    ],
+    tune: [
+      ['line', { x1: '21', x2: '14', y1: '4', y2: '4' }],
+      ['line', { x1: '10', x2: '3', y1: '4', y2: '4' }],
+      ['line', { x1: '21', x2: '12', y1: '12', y2: '12' }],
+      ['line', { x1: '8', x2: '3', y1: '12', y2: '12' }],
+      ['line', { x1: '21', x2: '16', y1: '20', y2: '20' }],
+      ['line', { x1: '12', x2: '3', y1: '20', y2: '20' }],
+      ['line', { x1: '14', x2: '14', y1: '2', y2: '6' }],
+      ['line', { x1: '8', x2: '8', y1: '10', y2: '14' }],
+      ['line', { x1: '16', x2: '16', y1: '18', y2: '22' }]
+    ],
+    monitor_heart: [['path', { d: 'M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2' }]],
+    flag: [
+      ['path', { d: 'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z' }],
+      ['line', { x1: '4', x2: '4', y1: '22', y2: '15' }]
+    ],
+    chevron_right: [['path', { d: 'm9 18 6-6-6-6' }]],
+    chevron_left: [['path', { d: 'm15 18-6-6 6-6' }]],
+    close: [
+      ['path', { d: 'M18 6 6 18' }],
+      ['path', { d: 'm6 6 12 12' }]
+    ],
+    remove: [['path', { d: 'M5 12h14' }]],
+    image_not_supported: [
+      ['line', { x1: '2', x2: '22', y1: '2', y2: '22' }],
+      ['path', { d: 'M10.41 10.41a2 2 0 1 1-2.83-2.83' }],
+      ['line', { x1: '13.5', x2: '6', y1: '13.5', y2: '21' }],
+      ['line', { x1: '18', x2: '21', y1: '12', y2: '15' }],
+      ['path', { d: 'M3.59 3.59A2 2 0 0 0 3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.41-.59' }],
+      ['path', { d: 'M21 15V5a2 2 0 0 0-2-2H9' }]
+    ]
   };
+
+  /** @param {Element} svg @param {string} name */
+  function fillIcon(svg, name) {
+    (UI_ICONS[name] || []).forEach(function (def) {
+      var node = document.createElementNS('http://www.w3.org/2000/svg', def[0]);
+      Object.keys(def[1]).forEach(function (key) { node.setAttribute(key, def[1][key]); });
+      svg.appendChild(node);
+    });
+  }
 
   /**
    * @param {string} name
    * @param {string} [cls]
    */
-  function msIcon(name, cls) {
+  function uiIcon(name, cls) {
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('focusable', 'false');
     svg.setAttribute('class', 'msi' + (cls ? ' ' + cls : ''));
-    if (MS_ICONS[name]) {
-      var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('d', MS_ICONS[name]);
-      path.setAttribute('fill', 'currentColor');
-      svg.appendChild(path);
-    }
+    fillIcon(svg, name);
     return svg;
   }
 
@@ -2434,31 +2649,34 @@
   function setButtonAction(btn, iconName, label) {
     if (!btn) return;
     var icon = btn.querySelector('.msi');
-    if (icon && MS_ICONS[iconName]) {
-      var path = /** @type {Element | null} */ (icon.firstChild);
-      if (path) path.setAttribute('d', MS_ICONS[iconName]);
+    if (icon && UI_ICONS[iconName]) {
+      while (icon.firstChild) icon.removeChild(icon.firstChild);
+      fillIcon(icon, iconName);
     }
     var lab = btn.querySelector('.btn-label');
     if (lab) lab.textContent = label;
   }
 
   var CSS = [
-    ':host{all:initial;--af-bg:rgba(17,23,28,.82);--af-glass-strong:rgba(17,23,28,.94);--af-stroke:rgba(255,255,255,.16);--af-surface:rgba(255,255,255,.06);--af-surface-hi:rgba(255,255,255,.11);--af-text:#f0f4f7;--af-muted:#aab6c1;--af-dim:#94a1ac;--af-accent:#5ad18b;--af-warn:#f2c14e;--af-bad:#ff8fa3;--af-gold:#ffd970;--af-sky:#8be9fd}',
+    '/* motion: transitions animate opacity/transform only; the measured accordion height is the sole exception, and visibility is a discrete focus gate */',
+    ':host{all:initial;--af-bg:rgba(17,23,28,.82);--af-glass:rgba(17,23,28,.78);--af-glass-strong:rgba(17,23,28,.94);--af-glass-pop:rgba(17,23,28,.82);--af-glass-control:rgba(17,23,28,.72);--af-scrim:rgba(6,10,14,.64);--af-stroke:rgba(255,255,255,.16);--af-surface:rgba(255,255,255,.06);--af-surface-hi:rgba(255,255,255,.11);--af-text:#f0f4f7;--af-muted:#aab6c1;--af-dim:#94a1ac;--af-accent:#5ad18b;--af-warn:#f2c14e;--af-bad:#ff8fa3;--af-gold:#ffd970;--af-sky:#8be9fd;--af-highlight:inset 0 1px 0 rgba(255,255,255,.12);--af-shadow:0 18px 48px rgba(0,0,0,.50);--af-shadow-sm:0 10px 28px rgba(0,0,0,.44);--af-ease:cubic-bezier(.22,1,.36,1);--af-fast:120ms;--af-base:180ms}',
     '.wrap{position:relative;font:12px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--af-text);user-select:none;-webkit-user-select:none}',
-    '.card{position:relative;width:264px;max-width:calc(100vw - 24px);background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 38%,transparent 62%),var(--af-bg);border:1px solid var(--af-stroke);border-radius:16px;box-shadow:0 18px 48px rgba(0,0,0,.50),inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);overflow:hidden}',
+    '.card{position:relative;width:264px;max-width:calc(100vw - 24px);background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 38%,transparent 62%),var(--af-bg);border:1px solid var(--af-stroke);border-radius:16px;box-shadow:var(--af-shadow),var(--af-highlight);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);overflow:hidden}',
     '.head{display:flex;align-items:center;gap:8px;padding:9px 10px;background:rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.06);cursor:grab}',
     '.head:active{cursor:grabbing}',
     '.dot{width:8px;height:8px;border-radius:50%;background:#5a6470;flex:none}',
     '.dot.running{background:var(--af-accent);box-shadow:0 0 0 3px rgba(90,209,139,.18)}',
     '.dot.waiting{background:var(--af-warn)}.dot.paused{background:#f08a4b}.dot.cooldown{background:#7aa2f7}',
     '.title{font-weight:600;letter-spacing:.2px;flex:1}',
-    '.ver{flex:none;font-size:10px;color:var(--af-muted);letter-spacing:.3px;font-variant-numeric:tabular-nums}',
-    '.ver.update{cursor:pointer;color:var(--af-accent);background:rgba(90,209,139,.14);border:1px solid rgba(90,209,139,.35);border-radius:99px;padding:2px 7px;min-height:24px;display:inline-flex;align-items:center}',
-    '.ver.update:hover{background:rgba(90,209,139,.24)}',
+    '.ver{flex:none;font-size:11px;color:var(--af-muted);letter-spacing:.3px;font-variant-numeric:tabular-nums}',
+    '.ver.update{cursor:pointer;color:var(--af-accent);background:rgba(90,209,139,.14);border:1px solid rgba(90,209,139,.35);border-radius:99px;padding:2px 7px;min-height:28px;display:inline-flex;align-items:center;transition:transform var(--af-fast) var(--af-ease)}',
+    '.ver.update:hover{background:rgba(90,209,139,.24);border-color:rgba(90,209,139,.55)}',
+    '.ver.update:active{transform:scale(.97)}',
     '.ver:empty{display:none}',
-    '.chip{font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#aab4bf;border:1px solid rgba(255,255,255,.12);border-radius:99px;padding:1px 7px}',
-    '.icon{border:0;background:transparent;color:var(--af-muted);font-size:13px;cursor:pointer;padding:2px 6px;min-height:24px;min-width:24px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;gap:3px}',
-    '.msi{width:14px;height:14px;flex:none;fill:currentColor;display:block}',
+    '.chip{font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#aab4bf;border:1px solid rgba(255,255,255,.12);border-radius:99px;padding:1px 7px}',
+    '.icon{border:0;background:transparent;color:var(--af-muted);font-size:13px;cursor:pointer;padding:2px 4px;min-height:28px;min-width:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:3px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.icon:active{transform:scale(.96)}',
+    '.msi{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}',
     '.msi.sm{width:12px;height:12px}',
     '.msi.lg{width:18px;height:18px}',
     '.btn-label{min-width:0}',
@@ -2474,15 +2692,17 @@
     '.body::-webkit-scrollbar-thumb:hover,.trophy-list::-webkit-scrollbar-thumb:hover,.perfjson::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.28)}',
     '.body::-webkit-scrollbar-button,.trophy-list::-webkit-scrollbar-button,.perfjson::-webkit-scrollbar-button{display:none;width:0;height:0}',
     '.row{display:flex;align-items:center;gap:6px}',
-    '.row.tappable{cursor:pointer;border-radius:6px;padding:1px 4px;margin:0 -4px}',
+    '.row.tappable{cursor:pointer;border-radius:6px;padding:1px 4px;margin:0 -4px;transition:transform var(--af-fast) var(--af-ease)}',
     '.row.tappable:hover .label{color:#e8ecef}',
     '.row.tappable:hover .icon{background:rgba(255,255,255,.08);color:var(--af-text)}',
+    '.row.tappable:active{transform:scale(.995)}',
     '.label{flex:1;color:#aab4bf}',
     '.step{display:flex;align-items:center;gap:4px;background:var(--af-surface);border-radius:9px;padding:2px}',
-    '.step button{border:0;background:transparent;color:#cfd6dd;width:24px;height:24px;border-radius:7px;cursor:pointer;font-size:14px;line-height:1}',
+    '.step button{border:0;background:transparent;color:#cfd6dd;width:28px;height:28px;border-radius:7px;cursor:pointer;font-size:14px;line-height:1;transition:transform var(--af-fast) var(--af-ease)}',
     '.step button:hover{background:var(--af-surface-hi)}',
+    '.step button:active{transform:scale(.94)}',
     '.step button:disabled{opacity:.3;cursor:default}',
-    '.val{min-width:64px;width:64px;text-align:center;font:inherit;font-variant-numeric:tabular-nums;color:#e8ecef;background:transparent;border:1px solid transparent;border-radius:7px;padding:2px 3px;outline:none}',
+    '.val{min-width:64px;width:64px;min-height:28px;text-align:center;font:inherit;font-variant-numeric:tabular-nums;color:#e8ecef;background:transparent;border:1px solid transparent;border-radius:7px;padding:2px 3px;outline:none}',
     '.val:hover{border-color:rgba(255,255,255,.12)}',
     '.val:focus{border-color:rgba(90,209,139,.55);background:rgba(255,255,255,.06)}',
     '.val[aria-invalid]{border-color:#a33a3a;background:rgba(163,58,58,.12)}',
@@ -2490,15 +2710,20 @@
     '.m{display:flex;justify-content:space-between;color:#9aa4ae}',
     '.m b{color:#e8ecef;font-weight:600;font-variant-numeric:tabular-nums}',
     '.actions{display:flex;gap:6px}',
-    '.primary{flex:1;border:0;border-radius:10px;padding:9px;font:inherit;font-weight:600;cursor:pointer;background:#2f7d5a;color:#eafff2;display:inline-flex;align-items:center;justify-content:center;gap:6px}',
+    '.primary{flex:1;border:0;border-radius:10px;padding:9px;font:inherit;font-weight:600;cursor:pointer;background:#2f7d5a;color:#eafff2;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.primary:hover{background:#378f67;box-shadow:var(--af-highlight),0 6px 18px rgba(0,0,0,.22)}',
+    '.primary:active{transform:translateY(1px) scale(.995)}',
     '.primary.stop{background:#a33a3a;color:#ffecec}',
+    '.primary.stop:hover{background:#ba4747}',
     '.primary:disabled{opacity:.45;cursor:default}',
-    '.secondary{flex:none;border:0;border-radius:10px;padding:9px 10px;font:inherit;font-weight:600;cursor:pointer;background:rgba(255,255,255,.10);color:#dfe5ea;display:inline-flex;align-items:center;justify-content:center;gap:6px}',
+    '.secondary{flex:none;border:0;border-radius:10px;padding:9px 10px;font:inherit;font-weight:600;cursor:pointer;background:rgba(255,255,255,.10);color:#dfe5ea;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform var(--af-fast) var(--af-ease)}',
     '.secondary:hover{background:rgba(255,255,255,.16)}',
+    '.secondary:active{transform:translateY(1px) scale(.995)}',
     '.secondary:disabled{opacity:.45;cursor:default}',
     '.banner{font-size:11px;color:#f2c14e;background:rgba(242,193,78,.10);border-bottom:1px solid rgba(242,193,78,.22);padding:6px 10px}',
     '.banner:empty{display:none}',
     '.banner.seat{color:#ffc0b0;background:rgba(255,120,90,.14);border-bottom-color:rgba(255,120,90,.34)}',
+    '.banner.gift{color:#ffd7ec;background:rgba(255,120,190,.14);border-bottom-color:rgba(255,120,190,.36)}',
     '.banner.focus{color:#cfe0ff;background:rgba(122,162,247,.12);border-bottom-color:rgba(122,162,247,.30)}',
     '.banner.info{color:#cfd6dd;background:rgba(255,255,255,.05);border-bottom-color:rgba(255,255,255,.12)}',
     '.dot.stalled{background:#ff6b6b;box-shadow:0 0 0 3px rgba(255,107,107,.20)}',
@@ -2509,50 +2734,65 @@
     '.inline-prompt{display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.12)}',
     '.inline-prompt.hide{display:none}',
     '.inline-prompt-msg{font-size:11px;color:#dfe5ea;line-height:1.35}',
-    '.inline-prompt-in{width:100%;box-sizing:border-box;background:rgba(12,16,20,.92);border:1px solid rgba(255,255,255,.18);border-radius:7px;color:var(--af-text);font:inherit;font-size:11.5px;padding:5px 7px;outline:none}',
+    '.inline-prompt-in{width:100%;box-sizing:border-box;min-height:28px;background:rgba(12,16,20,.92);border:1px solid rgba(255,255,255,.18);border-radius:7px;color:var(--af-text);font:inherit;font-size:11.5px;padding:5px 7px;outline:none}',
     '.inline-prompt-in:focus{border-color:var(--af-accent)}',
     '.inline-prompt-acts{display:flex;gap:6px;justify-content:flex-end}',
-    '.inline-prompt-btn{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:var(--af-text);font:inherit;font-size:11px;font-weight:600;padding:4px 10px;min-height:24px;border-radius:7px;cursor:pointer}',
+    '.inline-prompt-btn{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:var(--af-text);font:inherit;font-size:11px;font-weight:600;padding:4px 10px;min-height:28px;border-radius:7px;cursor:pointer;transition:transform var(--af-fast) var(--af-ease)}',
+    '.inline-prompt-btn:hover{background:rgba(255,255,255,.14)}',
+    '.inline-prompt-btn:active{transform:scale(.97)}',
     '.inline-prompt-btn.ok{background:#2f7d5a;border-color:#2f7d5a;color:#eafff2}',
     '.inline-prompt-btn.danger{background:#a33a3a;border-color:#a33a3a;color:#ffecec}',
     '.logbox{display:flex;flex-direction:column;gap:4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)}',
     '.loghead{display:flex;align-items:center;gap:4px}',
-    '.logmeta{font-size:10px;color:var(--af-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.logmeta.clickable,.tier.clickable{cursor:pointer;border-radius:6px;padding:1px 3px}',
+    '.logmeta{font-size:11px;color:var(--af-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.logmeta.clickable,.tier.clickable{cursor:pointer;border-radius:6px;padding:1px 3px;transition:transform var(--af-fast) var(--af-ease)}',
     '.logmeta.clickable{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}',
     '.tier.clickable{padding:0}',
     '.tier.clickable span{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}',
-    '.logmeta.clickable:hover,.tier.clickable:hover{background:rgba(255,255,255,.10)}',
-    '.icon.csv{font-size:10px;font-weight:600;padding:3px 7px;color:#b8c2cc;gap:4px}',
-    '.icon.danger{font-size:10px;font-weight:600;color:var(--af-bad);padding:2px 6px}.icon.danger:disabled{opacity:.35;cursor:default}.icon.danger.armed{background:rgba(255,107,107,.16);color:#ffb3b3}',
+    '.logmeta.clickable:hover,.tier.clickable:hover{background:rgba(255,255,255,.10);color:var(--af-text)}',
+    '.logmeta.clickable:active,.tier.clickable:active{background:rgba(255,255,255,.16);transform:scale(.97)}',
+    '.icon.csv{font-size:11px;font-weight:600;padding:3px 7px;color:#b8c2cc;gap:4px}',
+    '.icon.danger{font-size:11px;font-weight:600;color:var(--af-bad);padding:2px 6px}.icon.danger:disabled{opacity:.35;cursor:default}.icon.danger.armed{background:rgba(255,107,107,.16);color:#ffb3b3}',
     '.strip{display:flex;gap:4px}',
     '.tier{flex:1;display:flex;flex-direction:column;align-items:center;line-height:1.25}',
     '.tier b{font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}',
-    '.tier span{font-size:9.5px;letter-spacing:.3px;text-transform:uppercase;color:var(--af-muted)}',
-    '.last{font-size:10.5px;color:var(--af-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.sel{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;color:var(--af-text);font:inherit;font-size:11px;padding:2px 4px;min-height:24px;max-width:104px}',
+    '.tier span{font-size:11px;letter-spacing:.3px;text-transform:uppercase;color:var(--af-muted)}',
+    '.last{font-size:11px;color:var(--af-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.sel{background:var(--af-glass-control);border:1px solid rgba(255,255,255,.14);border-radius:8px;color:var(--af-text);font:inherit;font-size:11px;padding:2px 4px;min-height:28px;max-width:104px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.sel:hover{border-color:rgba(255,255,255,.24);background:rgba(255,255,255,.10)}',
+    '.sel:active{transform:scale(.99)}',
     '.sel option{background:#12161c;color:var(--af-text)}',
-    '.perfbox{display:flex;flex-direction:column;gap:2px;padding:6px 7px;margin-top:2px;border:1px solid rgba(255,255,255,.07);cursor:pointer;border-radius:8px}',
+    '.perfbox{display:flex;flex-direction:column;gap:2px;padding:6px 7px;margin-top:2px;border:1px solid rgba(255,255,255,.07);cursor:pointer;border-radius:8px;transition:transform var(--af-fast) var(--af-ease)}',
     '.perfbox:hover{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.14)}',
-    '.perf{font-size:10px;color:var(--af-muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.capture{font-size:10px;color:var(--af-muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px}',
-    '.capture[role="button"]{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}',
+    '.perfbox:active{transform:scale(.995)}',
+    '.perf{font-size:11px;color:var(--af-muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.capture{font-size:11px;color:var(--af-muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.capture[role="button"]{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;display:inline-block}',
     '.capture[role="button"]:hover{color:var(--af-text)}',
+    '.capture[role="button"]:active{color:var(--af-accent);transform:scale(.97)}',
     '.capture.on{color:var(--af-accent)}.capture.warn{color:var(--af-warn)}',
-    '.subhead{font-size:9.5px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:#8b95a0;padding-top:4px;border-top:1px solid rgba(255,255,255,.06)}',
+    '.subhead{font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:#8b95a0;padding-top:4px;border-top:1px solid rgba(255,255,255,.06)}',
     '.subhead:first-child{padding-top:0;border-top:0}',
+    '.chime-tiers-label{font-size:11px;color:#8b95a0;letter-spacing:.2px;margin-top:-2px}',
+    '.chime-tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}',
+    '.chime-tier{min-width:0;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#aab4bf;font:inherit;font-size:11px;padding:2px 3px;min-height:28px;border-radius:7px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:transform var(--af-fast) var(--af-ease)}',
+    '.chime-tier:hover{background:rgba(255,255,255,.10);color:#e8ecef}',
+    '.chime-tier:active{transform:scale(.97)}',
+    '.chime-tier.on{border-color:rgba(90,209,139,.42);background:rgba(90,209,139,.16);color:#5ad18b}',
     '.timedgrp{display:flex;flex-direction:column;gap:9px}',
-    '.icon.mode{width:auto;min-width:44px;padding:0 7px;font-size:10.5px;font-weight:600;border-radius:7px}',
+    '.icon.mode{width:auto;min-width:44px;padding:0 7px;font-size:11px;font-weight:600;border-radius:7px}',
     '.perfjson{margin:4px 0 0;max-height:150px;overflow:auto;font:10px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfd6dd;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text}',
     '.sec{border-top:1px solid rgba(255,255,255,.08)}',
-    '.sechead{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;color:#aab4bf;font:inherit;font-size:11px;letter-spacing:.3px;padding:8px 0 7px;cursor:pointer;text-align:left}',
-    '.sechead:hover{color:#e8ecef}',
+    '.sechead{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;color:#aab4bf;font:inherit;font-size:11px;letter-spacing:.3px;padding:8px 0 7px;cursor:pointer;text-align:left;transition:transform var(--af-fast) var(--af-ease)}',
+    '.sechead:hover{color:#e8ecef;background:rgba(255,255,255,.035)}',
+    '.sechead:active{transform:scale(.995)}',
     '.sechead:focus-visible{outline:2px solid rgba(90,209,139,.55);outline-offset:2px;border-radius:6px}',
-    '.chev{flex:none;display:inline-block;font-size:9px;color:#8b95a0;transition:transform .16s cubic-bezier(.16,1,.3,1)}',
+    '.chev{flex:none;display:inline-block;font-size:11px;color:#8b95a0;transition:transform var(--af-fast) var(--af-ease)}',
     '.sec.open .chev{transform:rotate(90deg)}',
-    '.secbody{display:flex;flex-direction:column;gap:8px;padding-bottom:9px}',
+    '.secbody{display:flex;flex-direction:column;gap:8px;padding-bottom:9px;max-height:0;opacity:0;overflow:hidden;pointer-events:none;transition:max-height var(--af-base) var(--af-ease),opacity var(--af-fast) var(--af-ease)}',
+    '.secbody.is-open{max-height:1000px;opacity:1;overflow:visible;pointer-events:auto;padding-bottom:9px}',
     '.missions-scope{display:flex;flex-direction:column;gap:3px}',
-    '.missions-head{font-size:10px;color:#8b95a0;letter-spacing:.3px}',
+    '.missions-head{font-size:11px;color:#8b95a0;letter-spacing:.3px}',
     '.missions-row{display:flex;gap:6px;align-items:baseline;font-size:11px}',
     '.missions-objective{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#dfe5ea}',
     '.missions-status{flex:none;color:#aab4bf}',
@@ -2560,29 +2800,37 @@
     '.missions-status.claimable{color:#5ad18b;font-weight:700}',
     '.missions-reward{flex:none;color:#e8c766}',
     '.missions-empty{font-size:11px;color:#8b95a0}',
-    '.pill{width:48px;height:48px;padding:0;color:var(--af-text);border-radius:14px;background:var(--af-bg);border:1px solid var(--af-stroke);box-shadow:0 10px 28px rgba(0,0,0,.44),inset 0 1px 0 rgba(255,255,255,.12);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px}',
-    '.trophy-pop{position:absolute;inset:0;z-index:10;background:var(--af-glass-strong);min-height:280px;max-height:440px;display:flex;flex-direction:column;gap:6px;padding:10px}',
+    '.pill{width:48px;height:48px;padding:0;color:var(--af-text);border-radius:14px;background:var(--af-glass);border:1px solid var(--af-stroke);box-shadow:var(--af-shadow-sm),var(--af-highlight);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.pill:hover{border-color:rgba(255,255,255,.30);box-shadow:var(--af-shadow-sm),0 0 0 1px rgba(255,255,255,.06),var(--af-highlight)}',
+    '.pill:active{transform:scale(.96)}',
+    '.trophy-pop{position:absolute;inset:0;z-index:10;background:linear-gradient(155deg,rgba(255,255,255,.07),transparent 42%),var(--af-glass-pop);min-height:280px;max-height:440px;display:flex;flex-direction:column;gap:6px;padding:10px;opacity:1;transform:translateY(0) scale(1);transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease)}',
+    '.trophy-pop.closing{opacity:0;transform:translateY(4px) scale(.985);pointer-events:none}',
+    '@keyframes trophy-pop-in{from{opacity:0;transform:translateY(5px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}',
+    '.trophy-pop.opening{animation:trophy-pop-in var(--af-base) var(--af-ease) both}',
     '.card.pop-open .body,.card.pop-open .banner{display:none!important}',
     '.card.pop-open .trophy-pop{position:relative;inset:auto}',
-    '.trophy-status{font-size:10.5px;color:#5ad18b;padding:2px 0}',
+    '.trophy-status{font-size:11px;color:#5ad18b;padding:2px 0}',
     '.trophy-head{display:flex;align-items:center;gap:6px}',
     '.trophy-title{flex:1;font-weight:600;font-size:11.5px;color:#e8ecef}',
     '.trophy-tabs{display:flex;flex-wrap:wrap;gap:4px}',
-    '.trophy-tab{border:0;background:rgba(255,255,255,.06);color:var(--af-muted);font:inherit;font-size:9.5px;padding:4px 7px;min-height:24px;border-radius:99px;cursor:pointer}',
-    '.trophy-tab.active{background:rgba(90,209,139,.18);color:#5ad18b}',
+    '.trophy-tab{border:1px solid transparent;background:rgba(255,255,255,.06);color:var(--af-muted);font:inherit;font-size:11px;padding:4px 8px;min-height:28px;border-radius:99px;cursor:pointer;transition:transform var(--af-fast) var(--af-ease)}',
+    '.trophy-tab:hover{background:rgba(255,255,255,.11);color:#e8ecef}',
+    '.trophy-tab:active{transform:scale(.97)}',
+    '.trophy-tab.active{background:rgba(90,209,139,.18);border-color:rgba(90,209,139,.28);color:#5ad18b}',
     '.trophy-toolbar{display:flex;align-items:center;gap:4px}',
-    '.trophy-search{flex:1;min-width:0;box-sizing:border-box;background:rgba(12,16,20,.92);border:1px solid rgba(255,255,255,.14);border-radius:7px;color:var(--af-text);font:inherit;font-size:10.5px;padding:4px 7px;min-height:24px;outline:none}',
+    '.trophy-search{flex:1;min-width:0;box-sizing:border-box;background:var(--af-glass-control);border:1px solid rgba(255,255,255,.14);border-radius:7px;color:var(--af-text);font:inherit;font-size:11px;padding:4px 7px;min-height:28px;outline:none}',
     '.trophy-search:focus{border-color:var(--af-accent)}',
     '.trophy-search::placeholder{color:#6f7983}',
-    '.trophy-sort{flex:none;max-width:78px;font-size:10px}',
+    '.trophy-sort{flex:none;max-width:78px;font-size:11px}',
     '.trophy-count{color:#cfd6dd;border-color:rgba(255,255,255,.18)}',
     '.trophy-list{flex:1;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:5px;padding-right:4px}',
-    '.trophy-foot{display:flex;align-items:center;justify-content:space-between;gap:4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08);font-size:10px;color:#8b95a0}',
+    '.trophy-foot{display:flex;align-items:center;justify-content:space-between;gap:4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08);font-size:11px;color:#8b95a0}',
     '.trophy-hint{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.trophy-actions{display:flex;align-items:center;gap:1px;flex:none}',
-    '.trophy-actions .icon{font-size:9px;padding:2px 4px}',
+    '.trophy-actions .icon{font-size:11px;padding:2px 4px}',
     '.trophy-actions .icon:disabled{opacity:.3;cursor:default}',
-    '.trophy-item{width:100%;font:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:9px;padding:6px;color:inherit}',
+    '.trophy-item{width:100%;font:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:9px;padding:6px;color:inherit;transition:transform var(--af-fast) var(--af-ease)}',
+    '.trophy-item:active{transform:scale(.995)}',
     '.trophy-item:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18)}',
     '.trophy-thumb{width:46px;height:52px;flex:none;border-radius:6px;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;overflow:hidden}',
     '.trophy-thumb.golden{border-color:rgba(255,217,112,.55);background:radial-gradient(circle,rgba(255,217,112,.16),rgba(0,0,0,.36));box-shadow:inset 0 0 10px rgba(255,217,112,.22)}',
@@ -2593,10 +2841,13 @@
     '.trophy-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}',
     '.trophy-name{font-size:11.5px;font-weight:600;color:#e8ecef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.trophy-badges{display:flex;flex-wrap:wrap;gap:3px}',
-    '.trophy-badge{font-size:9px;font-weight:600;letter-spacing:.2px;padding:0 5px;border-radius:99px;border:1px solid;background:rgba(255,255,255,.04);line-height:1.45}',
-    '.trophy-sub{font-size:10px;color:#9aa4ae;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.trophy-badge{font-size:11px;font-weight:600;letter-spacing:.2px;padding:0 5px;border-radius:99px;border:1px solid;background:rgba(255,255,255,.04);line-height:1.45}',
+    '.trophy-sub{font-size:11px;color:#9aa4ae;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.trophy-empty{font-size:11px;color:#8b95a0;text-align:center;padding:24px 8px}',
-    '.trophy-lightbox{position:fixed;inset:0;z-index:20;background:rgba(6,10,14,.56);backdrop-filter:blur(8px) saturate(1.08);-webkit-backdrop-filter:blur(8px) saturate(1.08);display:flex;align-items:center;justify-content:center;padding:24px;cursor:pointer;font:12px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--af-text);user-select:none;-webkit-user-select:none}',
+    '.trophy-lightbox{position:fixed;inset:0;z-index:20;background:var(--af-scrim);backdrop-filter:none;-webkit-backdrop-filter:none;display:flex;align-items:center;justify-content:center;padding:24px;cursor:pointer;font:12px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--af-text);user-select:none;-webkit-user-select:none}',
+    '@keyframes trophy-lb-in{from{opacity:0}to{opacity:1}}',
+    '.trophy-lightbox.lb-opening{animation:trophy-lb-in var(--af-base) var(--af-ease) both}',
+    '.trophy-lightbox.lb-closing{opacity:0;pointer-events:none;transition:opacity var(--af-base) var(--af-ease)}',
     '.trophy-lb-shell{display:flex;flex-direction:column;align-items:center;gap:10px;width:min(92vw,560px);max-height:92vh;cursor:default}',
     '.trophy-lb-row{display:flex;align-items:center;gap:12px;width:100%}',
     '.trophy-lb-stage{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;max-width:82vw;max-height:76vh}',
@@ -2605,27 +2856,38 @@
     '.trophy-lb-img.rare-sec{filter:drop-shadow(0 14px 28px rgba(255,143,163,.26)) drop-shadow(0 18px 36px rgba(0,0,0,.7))}',
     '.trophy-lb-img.rare-gold{filter:drop-shadow(0 14px 28px rgba(255,217,112,.30)) drop-shadow(0 18px 36px rgba(0,0,0,.7))}',
     '.trophy-lb-img.trophy-sprite{min-width:160px;min-height:160px}',
-    '.trophy-lb-nav{width:34px;height:34px;border-radius:99px;border:1px solid var(--af-stroke);background:var(--af-glass-strong);color:var(--af-text);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;opacity:1;transition:background-color .14s ease,opacity .18s ease,transform .18s ease,visibility 0s}',
+    '.trophy-lb-nav{width:36px;height:36px;border-radius:99px;border:1px solid var(--af-stroke);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-text);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;opacity:1;transition:opacity var(--af-base) var(--af-ease),transform var(--af-fast) var(--af-ease),visibility 0s}',
     '.trophy-lb-nav:hover{background:rgba(255,255,255,.18)}',
+    '.trophy-lb-nav:active{transform:scale(.94)}',
     '.trophy-lb-nav.hide{display:none}',
-    '.trophy-lb-foot{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:100%;min-width:0;opacity:1;transition:opacity .18s ease,transform .18s ease,visibility 0s}',
-    '.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-foot{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .18s ease,transform .18s ease,visibility 0s linear .18s}',
+    '.trophy-lb-foot{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:100%;min-width:0;opacity:1;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s}',
+    '.trophy-lb-hint{align-self:center;font-size:11px;color:#cfd6dd;background:var(--af-glass-control);border:1px solid var(--af-stroke);border-radius:99px;padding:4px 10px;box-shadow:var(--af-highlight);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;animation:trophy-lb-in var(--af-base) var(--af-ease) both}',
+    '.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-meta{opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s linear var(--af-base)}',
     '.trophy-lightbox.chrome-idle .trophy-lb-nav{transform:scale(.92)}',
-    '.trophy-lightbox.chrome-idle .trophy-lb-foot{transform:translateY(6px)}',
-    '.trophy-lb-meta{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:6px;max-width:calc(100% - 32px);box-sizing:border-box;padding:6px 12px;border-radius:99px;background:var(--af-glass-strong);border:1px solid var(--af-stroke);font-size:11.5px;color:#dfe5ea;font-variant-numeric:tabular-nums;cursor:default}',
+    '.trophy-lightbox.chrome-idle .trophy-lb-meta{transform:translateY(6px)}',
+    '.trophy-lb-meta{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:6px;max-width:calc(100% - 32px);box-sizing:border-box;padding:6px 12px;border-radius:999px;background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);border:1px solid var(--af-stroke);font-size:11.5px;color:#dfe5ea;font-variant-numeric:tabular-nums;cursor:default;opacity:1;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s}',
     '.trophy-lb-meta b{min-width:0;overflow-wrap:anywhere}',
     '.trophy-lb-meta .trophy-badges{gap:4px}',
     '.trophy-lb-sep{color:var(--af-dim)}',
-    '.trophy-lb-keep{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.08);color:#cfd6dd;min-height:24px;padding:2px 8px;border-radius:99px;font:inherit;font-size:10px;cursor:pointer;flex:none}',
+    '.trophy-lb-keep{border:1px solid rgba(255,255,255,.16);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:#cfd6dd;min-height:28px;padding:2px 9px;border-radius:99px;font:inherit;font-size:11px;cursor:pointer;flex:none;transition:transform var(--af-fast) var(--af-ease)}',
+    '.trophy-lb-keep:hover{background:rgba(255,255,255,.15)}',
+    '.trophy-lb-keep:active{transform:scale(.97)}',
     '.trophy-lb-keep[aria-pressed="true"]{background:rgba(90,209,139,.18);border-color:rgba(90,209,139,.45);color:#5ad18b}',
-    '.trophy-lb-close{border:0;background:rgba(255,255,255,.10);color:var(--af-muted);width:24px;height:24px;border-radius:99px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:2px}',
+    '.trophy-lb-close{border:0;background:var(--af-glass-strong);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-muted);width:28px;height:28px;border-radius:99px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:2px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.trophy-lb-close:active{transform:scale(.94)}',
     '.trophy-lb-close:hover{background:rgba(255,255,255,.22);color:var(--af-text)}',
-    '.trophy-lb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(76vw,300px);aspect-ratio:4/5;padding:24px;box-sizing:border-box;text-align:center;color:#cfd6dd;background:linear-gradient(160deg,rgba(34,39,47,.96),rgba(18,22,28,.96));border:2px dashed rgba(255,255,255,.18);border-radius:14px;box-shadow:0 18px 36px rgba(0,0,0,.55)}',
+    '.trophy-lb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(76vw,300px);aspect-ratio:4/5;padding:24px;box-sizing:border-box;text-align:center;color:#cfd6dd;background:linear-gradient(160deg,rgba(34,39,47,.96),rgba(18,22,28,.96));border:2px dashed rgba(255,255,255,.18);border-radius:14px;box-shadow:var(--af-shadow)}',
     '.trophy-lb-missing-label{font-size:15px;font-weight:600;color:#e8ecef;overflow-wrap:anywhere}',
     '.trophy-lb-missing-note{font-size:11.5px;color:#aab4bf}',
-    '.trophy-lb-missing-why{font-size:10px;color:#8b95a0;overflow-wrap:anywhere}',
-    '@media (prefers-reduced-motion:reduce){.chev,.trophy-lb-img,.trophy-lb-nav,.trophy-lb-foot{transition:none!important}}',
-    '@supports not (backdrop-filter: blur(1px)){.card{background:rgba(18,22,28,.97);backdrop-filter:none}.pill,.trophy-lightbox{backdrop-filter:none}}',
+    '.trophy-lb-missing-why{font-size:11px;color:#8b95a0;overflow-wrap:anywhere}',
+    '.trophy-lb-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;max-width:100%}',
+    '.trophy-lb-clipped-note{max-width:min(76vw,340px);text-align:center;font-size:11px;color:#cfd6dd;background:var(--af-glass-control);border:1px solid var(--af-stroke);border-radius:10px;padding:5px 9px;box-shadow:var(--af-highlight);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}',
+    '@keyframes trophy-lb-slide-next{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}',
+    '@keyframes trophy-lb-slide-prev{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}',
+    '.trophy-lb-img.slide-next,.trophy-lb-fallback.slide-next{animation:trophy-lb-slide-next var(--af-base) var(--af-ease) both}',
+    '.trophy-lb-img.slide-prev,.trophy-lb-fallback.slide-prev{animation:trophy-lb-slide-prev var(--af-base) var(--af-ease) both}',
+    '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}',
+    '@supports not (backdrop-filter: blur(1px)){.card,.pill,.trophy-lb-meta,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.card{background:rgba(18,22,28,.97)}.pill{background:rgba(18,22,28,.96)}.trophy-lb-meta,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{background:rgba(18,22,28,.92)}}',
     '.trophy-lightbox.hide{display:none}',
     '.hide{display:none}'
   ].join('\n');
@@ -2662,7 +2924,7 @@
     var chip = el('div', 'chip', 'idle');
     var min = el('button', 'icon');
     min.type = 'button';
-    min.appendChild(msIcon('remove', 'sm'));
+    min.appendChild(uiIcon('remove', 'sm'));
     min.title = 'collapse';
     min.setAttribute('aria-label', 'Collapse AutoFish panel');
     head.append(dot, title, ver, chip, min);
@@ -2771,6 +3033,36 @@
     chimeRow.append(chimeLabel, chimeToggle);
     setSec.body.appendChild(chimeRow);
 
+    // The master switch silences everything; this grid chooses which of the seven motifs may
+    // sound. It stays compact so the 264px panel keeps its original HUD footprint.
+    var chimeTiersLabel = el('div', 'chime-tiers-label', 'Chime tiers');
+    var chimeTiers = el('div', 'chime-tiers');
+    chimeTiers.setAttribute('role', 'group');
+    chimeTiers.setAttribute('aria-label', 'Catch chime tiers');
+    ui.chimeTierButtons = {};
+    CHIME_TIER_KEYS.forEach(function (kind) {
+      var tierBtn = el('button', 'chime-tier', CHIME_TIER_LABELS[kind]);
+      tierBtn.type = 'button';
+      tierBtn.dataset.kind = kind;
+      tierBtn.setAttribute('aria-pressed', rareChimeTiers[kind] ? 'true' : 'false');
+      tierBtn.title = 'audition and toggle the ' + CHIME_TIER_LABELS[kind] + ' catch motif';
+      tierBtn.addEventListener('click', function () {
+        rareChimeTiers[kind] = !rareChimeTiers[kind];
+        rareChimeTiersStored = true;
+        if (window.__panel) window.__panel.rareChimeTiers = Object.assign({}, rareChimeTiers);
+        syncChimeTierButtons();
+        savePrefs();
+        if (rareChimeTiers[kind]) {
+          unlockAudio();
+          playCatchChime(kind, true);
+        }
+      });
+      ui.chimeTierButtons[kind] = tierBtn;
+      chimeTiers.appendChild(tierBtn);
+    });
+    setSec.body.appendChild(chimeTiersLabel);
+    setSec.body.appendChild(chimeTiers);
+
     // Unified fishserve opt-in: streams catches to catches.csv and loads the 5-minute sampler.
     var captureRow = el('div', 'row');
     var captureLabel = el('div', 'label', 'Local capture');
@@ -2849,10 +3141,10 @@
     // in one steady place at the top of the card.
     var primary = el('button', 'primary');
     primary.type = 'button';
-    primary.append(msIcon('play_arrow'), el('span', 'btn-label', 'Start'));
+    primary.append(uiIcon('play_arrow'), el('span', 'btn-label', 'Start'));
     var secondary = el('button', 'secondary hide');
     secondary.type = 'button';
-    secondary.append(msIcon('stop'), el('span', 'btn-label', 'Stop'));
+    secondary.append(uiIcon('stop'), el('span', 'btn-label', 'Stop'));
     var actions = el('div', 'actions');
     actions.append(primary, secondary);
     body.appendChild(actions);
@@ -2887,14 +3179,14 @@
     var logLabel = el('div', 'label', 'Catch history');
     var logTrophiesBtn = el('button', 'icon csv');
     logTrophiesBtn.type = 'button';
-    logTrophiesBtn.appendChild(msIcon('trophy', 'sm'));
+    logTrophiesBtn.appendChild(uiIcon('trophy', 'sm'));
     var logTrophiesLabel = el('span', 'btn-label');
     logTrophiesBtn.appendChild(logTrophiesLabel);
     logTrophiesBtn.title = 'view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards (kept 24h)';
     logTrophiesBtn.setAttribute('aria-label', 'View 24-hour trophy cards');
     var logCsvBtn = el('button', 'icon csv');
     logCsvBtn.type = 'button';
-    logCsvBtn.appendChild(msIcon('download', 'sm'));
+    logCsvBtn.appendChild(uiIcon('download', 'sm'));
     logCsvBtn.appendChild(el('span', 'btn-label', 'CSV'));
     logCsvBtn.title = 'download catch history as CSV';
     logCsvBtn.setAttribute('aria-label', 'Download catch history as CSV');
@@ -2944,7 +3236,7 @@
     var trophyTitle = el('div', 'trophy-title', 'Trophy cards (24h)');
     var trophyClose = el('button', 'icon');
     trophyClose.type = 'button';
-    trophyClose.appendChild(msIcon('close', 'sm'));
+    trophyClose.appendChild(uiIcon('close', 'sm'));
     trophyClose.setAttribute('aria-label', 'Close trophy viewer');
     trophyClose.title = 'close trophy viewer (Esc)';
     trophyHead.append(trophyTitle, trophyClose);
@@ -3042,13 +3334,13 @@
     var trophyLbRow = el('div', 'trophy-lb-row');
     var trophyLbPrev = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-nav'));
     trophyLbPrev.type = 'button';
-    trophyLbPrev.appendChild(msIcon('chevron_left', 'lg'));
+    trophyLbPrev.appendChild(uiIcon('chevron_left', 'lg'));
     trophyLbPrev.setAttribute('aria-label', 'Previous trophy card');
     trophyLbPrev.title = 'Previous (Left arrow)';
     var trophyLbStage = el('div', 'trophy-lb-stage');
     var trophyLbNext = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-nav'));
     trophyLbNext.type = 'button';
-    trophyLbNext.appendChild(msIcon('chevron_right', 'lg'));
+    trophyLbNext.appendChild(uiIcon('chevron_right', 'lg'));
     trophyLbNext.setAttribute('aria-label', 'Next trophy card');
     trophyLbNext.title = 'Next (Right arrow)';
     var trophyLbMeta = el('div', 'trophy-lb-meta');
@@ -3058,13 +3350,14 @@
     trophyLbKeep.setAttribute('aria-pressed', 'false');
     var trophyLbClose = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-close'));
     trophyLbClose.type = 'button';
-    trophyLbClose.appendChild(msIcon('close', 'sm'));
+    trophyLbClose.appendChild(uiIcon('close', 'sm'));
     trophyLbClose.setAttribute('aria-label', 'Close trophy preview');
     trophyLbClose.title = 'Close (Esc)';
     var trophyLbFoot = el('div', 'trophy-lb-foot');
+    var trophyLbHint = el('div', 'trophy-lb-hint hide', '← → browse · Keep saves · Esc closes');
     trophyLbRow.append(trophyLbPrev, trophyLbStage, trophyLbNext);
     trophyLbFoot.append(trophyLbMeta, trophyLbKeep, trophyLbClose);
-    trophyLbShell.append(trophyLbRow, trophyLbFoot);
+    trophyLbShell.append(trophyLbRow, trophyLbHint, trophyLbFoot);
     trophyLightbox.appendChild(trophyLbShell);
 
     root.append(wrap, trophyLightbox);
@@ -3087,7 +3380,7 @@
       tierCells: tierCells, unknownCell: unknownCell, lastCatch: lastCatch,
       logTrophiesBtn: logTrophiesBtn, logTrophiesLabel: logTrophiesLabel, logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
       trophyPop: trophyPop, trophyTitle: trophyTitle, trophyStatus: trophyStatus, trophyTabs: trophyTabs, trophyList: trophyList, trophyHint: trophyHint,
-      trophySearch: trophySearch, trophySortSel: trophySortSel,
+      trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
       trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbClose: trophyLbClose,
       perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, perfJson: perfJson
@@ -3213,11 +3506,20 @@
     chimeToggle.addEventListener('click', function () {
       rareChimePref = !rareChimePref;
       if (window.__panel) window.__panel.rareChime = rareChimePref;
-      savePrefs();
       if (rareChimePref) {
         unlockAudio();
-        playCatchChime('legendary');
+        // A first-time enable should not leave the master on with every motif muted. Once a tier
+        // map has been saved, an all-muted choice is deliberate and must survive a master-cycle.
+        var anyTier = CHIME_TIER_KEYS.some(function (kind) { return rareChimeTiers[kind]; });
+        if (!anyTier && !rareChimeTiersStored) {
+          CHIME_TIER_KEYS.forEach(function (kind) { rareChimeTiers[kind] = true; });
+          rareChimeTiersStored = true;
+        }
+        syncChimeTierButtons();
+        if (window.__panel) window.__panel.rareChimeTiers = Object.assign({}, rareChimeTiers);
+        playCatchChime('legendary', true);
       }
+      savePrefs();
       render();
     });
     ver.addEventListener('click', function () {
@@ -3367,11 +3669,13 @@
     trophyLbPrev.addEventListener('click', function (e) {
       e.stopPropagation();
       trophyLightboxIdx--;
+      trophyLightboxSlide = 'prev';
       renderTrophyLightbox();
     });
     trophyLbNext.addEventListener('click', function (e) {
       e.stopPropagation();
       trophyLightboxIdx++;
+      trophyLightboxSlide = 'next';
       renderTrophyLightbox();
     });
     trophyLbClose.addEventListener('click', function (e) {
@@ -3392,6 +3696,7 @@
         e.preventDefault();
         e.stopPropagation();
         trophyLightboxIdx--;
+        trophyLightboxSlide = 'prev';
         renderTrophyLightbox();
         return;
       }
@@ -3399,6 +3704,7 @@
         e.preventDefault();
         e.stopPropagation();
         trophyLightboxIdx++;
+        trophyLightboxSlide = 'next';
         renderTrophyLightbox();
         return;
       }
@@ -3515,6 +3821,40 @@
   /** @type {Array<{ box: HTMLElement, rows: HTMLElement, toggle: HTMLElement }>} */
   var accordionSections = [];
 
+  function reducedMotion() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function setSectionOpen(entry, open) {
+    var rows = entry.rows;
+    entry.box.classList.toggle('open', open);
+    entry.toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    // max-height/opacity keeps the section out of sight, but only inert removes its controls
+    // from the tab order and the accessibility tree while it is closed.
+    rows.toggleAttribute('inert', !open);
+    rows.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if (open) {
+      rows.classList.add('is-open');
+      if (reducedMotion()) { rows.style.maxHeight = 'none'; return; }
+      rows.style.maxHeight = rows.scrollHeight + 'px';
+      var done = function (e) {
+        if (e.propertyName !== 'max-height') return;
+        rows.removeEventListener('transitionend', done);
+        if (rows.classList.contains('is-open')) rows.style.maxHeight = 'none';
+      };
+      rows.addEventListener('transitionend', done);
+    } else {
+      if (reducedMotion()) { rows.classList.remove('is-open'); rows.style.maxHeight = ''; return; }
+      if (rows.classList.contains('is-open')) {
+        rows.style.maxHeight = rows.scrollHeight + 'px';
+        // Force the browser to accept the starting height before collapsing it.
+        void rows.offsetHeight;
+        rows.classList.remove('is-open');
+        rows.style.maxHeight = '0px';
+      }
+    }
+  }
+
   /**
    * @param {string} title
    * @param {string} [iconName]
@@ -3522,27 +3862,25 @@
   function section(title, iconName) {
     var box = el('div', 'sec');
     var toggle = el('button', 'sechead');
-    var chev = msIcon('chevron_right', 'chev');
+    var chev = uiIcon('chevron_right', 'chev');
     var name = el('span', null, title);
     toggle.append(chev);
-    if (iconName) toggle.append(msIcon(iconName, 'sm'));
+    if (iconName) toggle.append(uiIcon(iconName, 'sm'));
     toggle.append(name);
     toggle.setAttribute('aria-expanded', 'false');
-    var rows = el('div', 'secbody hide');
+    var rows = el('div', 'secbody');
+    rows.setAttribute('inert', '');
+    rows.setAttribute('aria-hidden', 'true');
     var entry = { box: box, rows: rows, toggle: toggle };
     accordionSections.push(entry);
     toggle.addEventListener('click', function () {
-      var open = !rows.classList.toggle('hide');
-      box.classList.toggle('open', open);
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      var open = !box.classList.contains('open');
       if (open) {
         accordionSections.forEach(function (other) {
-          if (other === entry || other.rows.classList.contains('hide')) return;
-          other.rows.classList.add('hide');
-          other.box.classList.remove('open');
-          other.toggle.setAttribute('aria-expanded', 'false');
+          if (other !== entry && other.box.classList.contains('open')) setSectionOpen(other, false);
         });
       }
+      setSectionOpen(entry, open);
       place();
     });
     box.append(toggle, rows);
@@ -3917,12 +4255,34 @@
     ui.perfRate.textContent = 'dial ' + share('lockDial') + ' · card ' + share('findCatch') + ' ms';
   }
 
-  /** The chair warning is only for a seat problem; an engaged focus hold owns the banner. */
+  /** The chair warning is only for a seat problem; a gift hold or focus owns the banner. */
   function seatNoteFor(status, phase, focusOn) {
+    if (status && status.gift && status.gift.open) return '';
     if (status && status.needsSeat && !focusOn && (phase === 'running' || phase === 'paused')) {
       return 'clock paused — nothing to bite: sit on a chair by the water';
     }
     return '';
+  }
+
+  /**
+   * The gift box is not a chair problem. Say what the bot is doing while it can, and say exactly
+   * what the owner must do when it deliberately stops touching the box.
+   */
+  function giftNoteFor(status, phase, focusOn) {
+    if (!status || !status.gift || !status.gift.open) return '';
+    if (focusOn || (phase !== 'running' && phase !== 'paused')) return '';
+    var reason = status.gift.reason;
+    if (status.gift.blocked) {
+      if (reason === 'prompt-unreadable') {
+        return 'white prompt blocking the view — if it is a gift box, open and claim it; otherwise move spots';
+      }
+      if (reason === 'claim-not-town-key') return 'gift box — claim it yourself; the bot only auto-claims a Town Key';
+      if (reason === 'paid-dialog') return 'gift box — this is a paid dialog; close it yourself, then resume';
+      if (reason === 'claim-control-missing') return 'gift box — claim control not found; claim it yourself';
+      return 'gift box — open it and claim the Town Key to continue';
+    }
+    if (status.gift.stage === 'claim') return 'gift box — claiming the Town Key';
+    return 'gift box — opening it; the clock is paused';
   }
 
   /* The phase chip says "paused"; it never said why or since when, and that answer lived in
@@ -3935,6 +4295,7 @@
     focus: 'a focus session is running',
     'no-catch': 'nothing bit for 10 minutes',
     'cast-stall': 'the cast never landed',
+    'gift': 'a gift box is blocking the prompt',
     'player-block': 'a nearby player blocked the spot',
     'profile-open': 'a player profile was open',
     'result-missing': 'the game is waiting for a fishing result'
@@ -3959,6 +4320,18 @@
     if (s.pauseReason === 'user') line += ' · press Resume';
     else if (s.retryAt) line += ' · retrying ' + clockTime(s.retryAt);
     return line;
+  }
+
+  function syncChimeTierButtons() {
+    if (!ui.chimeTierButtons) return;
+    CHIME_TIER_KEYS.forEach(function (kind) {
+      var btn = ui.chimeTierButtons[kind];
+      if (!btn) return;
+      var on = !!rareChimeTiers[kind];
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.title = 'audition and toggle the ' + CHIME_TIER_LABELS[kind] + ' catch motif';
+    });
   }
 
   function render() {
@@ -4015,6 +4388,7 @@
       ui.chimeToggle.style.color = rareChimePref ? '#5ad18b' : '#9aa4ae';
       ui.chimeToggle.setAttribute('aria-pressed', rareChimePref ? 'true' : 'false');
     }
+    syncChimeTierButtons();
     renderVerBadge();
     if (!focused(ui.time_from.val)) ui.time_from.val.value = state.window.start;
     if (!focused(ui.time_to.val)) ui.time_to.val.value = state.window.stop;
@@ -4115,6 +4489,7 @@
     if (resultMissing) {
       resultNote = 'no fishing result — the game is input-locked; reload the game tab, then start again';
     }
+    var giftNote = giftNoteFor(status, phase, focusOn);
     var seatNote = seatNoteFor(status, phase, focusOn);
     // A focus session outranks the log-offline chatter: the run will look alive while the game
     // refuses every cast, which is the most expensive way to spend a budget.
@@ -4146,10 +4521,11 @@
       }
       if (state.chain) stopNote += ' · chaining on';
     }
-    var note = stallNote || resultNote || seatNote || focusModeNote || focusNote || playerNote || blindNote || castNote || pauseNote || banner || stopNote;
+    var note = stallNote || resultNote || giftNote || seatNote || focusModeNote || focusNote || playerNote || blindNote || castNote || pauseNote || banner || stopNote;
     ui.banner.textContent = note;
     if (stallNote) ui.banner.className = 'banner stall';
     else if (resultNote) ui.banner.className = 'banner result';
+    else if (giftNote) ui.banner.className = 'banner gift';
     else if (seatNote) ui.banner.className = 'banner seat';
     else if (playerNote) ui.banner.className = 'banner seat';
     else if (blindNote) ui.banner.className = 'banner blind';
@@ -4164,6 +4540,8 @@
       host.dataset.phase = phase;
       host.dataset.catches = String(stats.cards || state.catchCount || 0);
       if (status && status.needsSeat) host.dataset.needsSeat = '1'; else delete host.dataset.needsSeat;
+      if (status && status.gift && status.gift.open) host.dataset.gift = '1'; else delete host.dataset.gift;
+      if (status && status.giftBlocked) host.dataset.giftBlocked = '1'; else delete host.dataset.giftBlocked;
       if (resultMissing) host.dataset.resultMissing = '1'; else delete host.dataset.resultMissing;
       if (state.pauseReason) host.dataset.pauseReason = state.pauseReason; else delete host.dataset.pauseReason;
       if (focus) host.dataset.focus = '1'; else delete host.dataset.focus;
@@ -4579,7 +4957,7 @@
     if (state.phase === 'idle' || state.phase === 'cooldown') {
       // keep wall clocks honest and let a cooldown end on its own
       if (state.phase === 'cooldown' && state.cooldownUntil && Date.now() >= state.cooldownUntil) {
-        dispatch({ type: 'tick', at: Date.now(), visible: document.visibilityState === 'visible', catches: 0, errors: 0, todayMs: baseTodayMs, seat: false, focus: focusOn });
+        dispatch({ type: 'tick', at: Date.now(), visible: document.visibilityState === 'visible', catches: 0, errors: 0, todayMs: baseTodayMs, seat: false, gift: false, focus: focusOn });
         banner = '';
       } else {
         renderWithStatus(status);
@@ -4596,6 +4974,9 @@
       todayMs: baseTodayMs,
       // the seat fact drives the reducer: unseated pauses the clock, a prompt resumes it
       seat: !!(status && status.needsSeat),
+      // a gift box is never a cast prompt and never a seat problem; it holds the clock and the
+      // core alive so the core can clear it, and releases both when the box is gone
+      gift: !!(status && status.giftOpen),
       // the game can hold itself in waiting-for-result; the reducer owns this distinct pause
       resultMissing: !!(status && status.resultMissing),
       // a stalled core - or one that has stopped altogether - is not fishing time
@@ -4693,6 +5074,10 @@
     // actually exists, which is what "pause in focus sessions" means.
     focusPref = !!prefs.focusMode;
     rareChimePref = !!prefs.rareChime;
+    rareChimeTiers = Object.assign({}, prefs.rareChimeTiers || {});
+    rareChimeTiersStored = !!prefs.rareChimeTiersStored;
+    CHIME_TIER_KEYS.forEach(function (kind) { rareChimeTiers[kind] = !!rareChimeTiers[kind]; });
+    syncChimeTierButtons();
     autoClaimPref = !!prefs.autoClaim;
     if (autoClaimPref) armClaimPasses();
     renderClaimToggle();
@@ -4722,6 +5107,7 @@
 
     window.__panel.mounted = true;
     window.__panel.rareChime = rareChimePref;
+    window.__panel.rareChimeTiers = Object.assign({}, rareChimeTiers);
     window.__panel.state = function () { return state; };
     window.__panel.dispatch = dispatch;
     window.__panel.unmount = unmount;
@@ -4741,8 +5127,8 @@
         var kind = chimeKindFor(row);
         if (kind) playCatchChime(kind);
       };
-      fish().onTrophy = function (row, blob, reason) {
-        saveTrophyCard(row, blob, reason);
+      fish().onTrophy = function (row, blob, reason, meta) {
+        saveTrophyCard(row, blob, reason, meta);
       };
     }
     window.__panel.guard = function () {
@@ -4786,6 +5172,9 @@
 
   function unmount() {
     closeTrophyPop();
+    if (trophyLbHintTimer) { clearTimeout(trophyLbHintTimer); trophyLbHintTimer = null; }
+    if (trophyLbCloseTimer) { clearTimeout(trophyLbCloseTimer); trophyLbCloseTimer = null; }
+    if (trophyPopCloseTimer) { clearTimeout(trophyPopCloseTimer); trophyPopCloseTimer = null; }
     clearPromptMask();
     if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
     if (tickTimer) clearInterval(tickTimer);

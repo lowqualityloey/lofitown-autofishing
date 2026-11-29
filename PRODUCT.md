@@ -22,7 +22,7 @@ A **single-file, zero-server-required** userscript (`dist/autofish.user.js`) who
 
 ## Operating Context
 
-- **Primary HUD (`panel.js`)**: Closed Shadow DOM floating overlay (`264 px` wide card, collapsible to a `48 px` `🎣` pill) on `https://app.lofi.town/`. Supports Flow nonstop fishing and Timed/budgeted schedules, per-profile local ledgers, optional tiered Web Audio catch chimes (Epic, Legendary, Secret, Golden, Shiny, HAL/CHR; plain Rare silent), 24h IndexedDB cropped trophy cards (`LEG`/`SEC`/`shiny·golden`), a glass panel surface with auto-hiding lightbox chrome, inline Material Symbols action icons with no icon font/CDN, 6h-cached Tampermonkey release checks, and 1-click CSV export.
+- **Primary HUD (`panel.js`)**: Closed Shadow DOM floating overlay (`264 px` wide card, collapsible to a `48 px` `🎣` pill) on `https://app.lofi.town/`. Supports Flow nonstop fishing and Timed/budgeted schedules, per-profile local ledgers, optional tiered Web Audio catch chimes with independent tier toggles (Epic, Legendary, Secret, Golden, Shiny, HAL/CHR; plain Rare silent), 24h IndexedDB cropped trophy cards (`LEG`/`SEC`/`shiny·golden`) with edge-safe capture and a flat dim viewer scrim, a glass panel surface with auto-hiding lightbox chrome, inline Lucide action icons with no icon font/CDN, 6h-cached Tampermonkey release checks, and 1-click CSV export.
 - **Local Capture Server (`fishserve.js` + `dashboard.html` + `install.html`)**: Optional companion Node HTTP server on `127.0.0.1:8731` streaming `catches.csv` rows, `sessions.csv` rows, `shots/diag/` diagnostics, and 5-minute `data/runs/` snapshots (`14` days / `1,000` files pruning, `<24h` protected), plus the `GET /dashboard` overnight analytics view.
 
 ## Capabilities and Constraints
@@ -30,7 +30,7 @@ A **single-file, zero-server-required** userscript (`dist/autofish.user.js`) who
 - **Desktop browser only**: Requires a visible, non-occluded desktop window (the game freezes timers when hidden/minimised); mobile and headless environments are unsupported.
 - **Zero runtime dependencies & browser-local first**: Plain ES/CommonJS (`// @ts-check` verified via dev-only `typescript`) with no bundler, no external runtime libraries, and no mandatory server; all catch ledgers and budgets live in `localStorage` and rare card thumbnails (`<=240 px` JPEG) live exclusively in `IndexedDB` (`never localStorage`).
 - **Multi-profile isolation**: Multiple game accounts in one browser maintain isolated catch histories, daily budgets, cooldowns, and IndexedDB trophy cards.
-- **Safety & rate guards**: Honest pause reasons (`seat`, `hidden`, `focus`, `no-catch`, `cast-stall`, `player-block`, `profile-open`, `result-missing`), rolling `3/10m` zombie core-revive cap, bounded `<=2/60m` `result-missing` auto-reload when `Resume after reload` is on, and `<=264 px` panel footprint preserving game UI legibility.
+- **Safety & rate guards**: Honest pause reasons (`seat`, `gift`, `hidden`, `focus`, `no-catch`, `cast-stall`, `player-block`, `profile-open`, `result-missing`), a Town-Key-only gift claim with a three-attempt cap and no walking/purchases, rolling `3/10m` zombie core-revive cap, bounded `<=2/60m` `result-missing` auto-reload when `Resume after reload` is on, and `<=264 px` panel footprint preserving game UI legibility.
 - **No external network tracking**: No analytics or third-party calls beyond explicit user-enabled GitHub release checks (`!BASE` userscript mode) and optional localhost `fishserve`.
 
 ## Brand Commitments

@@ -53,6 +53,7 @@
       retryAt: null,
       retries: 0,
       seatOverrideUntil: null,
+      giftSince: null,
       cooldownUntil: null,
       lastCatchAt: null,
       catchCount: 0,
@@ -234,6 +235,7 @@
     s.pauseReason = null;
     s.pausedAt = null;
     s.seatOverrideUntil = null;
+    s.giftSince = null;
     s.retryAt = null;
     s.lastTickAt = null;
     return [
@@ -263,6 +265,7 @@
   var ERR_WINDOW_MS = 60 * 1000;
   var ERR_LIMIT = 20;
   var SEAT_STOP_MS = 30 * 60 * 1000;   // an unseated character cannot bite; give up rather than sit there forever
+  var GIFT_STOP_MS = 30 * 60 * 1000;   // an unopened gift box gates the prompt; do not wait forever
   var SEAT_OVERRIDE_MS = 15 * 1000;    // a Resume or retry runs this long despite the seat fact
 
   /**
@@ -271,7 +274,7 @@
    * @returns {boolean}
    */
   function deliberatePause(reason) {
-    return reason === 'hidden' || reason === 'user' || reason === 'seat' || reason === 'focus';
+    return reason === 'hidden' || reason === 'user' || reason === 'seat' || reason === 'gift' || reason === 'focus';
   }
 
   /**
@@ -346,15 +349,17 @@
     s.visibleSince = null;
     if (reason === 'hidden') s.blindHiddenPause = true;
     if (retryable(reason)) s.retryAt = at + RETRY_DELAY_MS;
-    // 'seat' is the one pause that must NOT stop the core: the core is the only thing watching for
-    // the cast prompt to come back, and it is what clears needsSeat when the player sits down again.
-    // Keeping it alive is only safe if it cannot ACT while it waits: an unthrottled cast retry puts
-    // a line in the water, which removes the prompt the pause is waiting for, so the two would wait
-    // forever (measured live 2026-11-02: 69 retries, paused on seat, line out, no recovery).
+    // 'seat' and 'gift' are the two pauses that must NOT stop the core: the core is the only thing
+    // watching for the cast prompt (or the claim dialog) to come back, and it clears the fact when
+    // it does. Keeping it alive is only safe if it cannot ACT while it waits: an unthrottled cast
+    // retry puts a line in the water, which removes the prompt the pause is waiting for, so the two
+    // would wait forever (measured live 2026-11-02: 69 retries, paused on seat, line out, no
+    // recovery). A gift box is the same shape: the core holds casts and clears the box.
     /** @type {SessionAction[]} */
     var actions = [];
-    if (reason === 'seat') {
-      s.seatSince = at;
+    if (reason === 'seat' || reason === 'gift') {
+      if (reason === 'seat') { s.seatSince = at; s.giftSince = null; }
+      else { s.giftSince = at; s.seatSince = null; }
       actions.push({ type: 'holdCasts', on: true });
     } else {
       actions.push({ type: 'pauseCore' });
@@ -371,7 +376,7 @@
    * @returns {ReduceResult}
    */
   function runningAgain(s, at) {
-    var wasSeat = s.pauseReason === 'seat';
+    var wasHold = s.pauseReason === 'seat' || s.pauseReason === 'gift';
     if (deliberatePause(s.pauseReason)) endBlindPause(s, at);
     s.phase = 'running';
     s.pauseReason = null;
@@ -380,9 +385,10 @@
     s.visibleSince = null;
     s.hiddenSince = null;
     s.seatSince = null;
+    s.giftSince = null;
     s.lastTickAt = at;
     /** @type {SessionAction[]} */
-    var actions = wasSeat ? [{ type: 'holdCasts', on: false }] : [];
+    var actions = wasHold ? [{ type: 'holdCasts', on: false }] : [];
     return { state: s, actions: actions.concat([{ type: 'resumeCore' }, { type: 'wakeLock' }, { type: 'persist' }]) };
   }
 
@@ -407,11 +413,12 @@
     // those branches can resume or stop the run. The user hold above still wins.
     if (fact.focus) {
       if (s.pauseReason === 'focus') return { state: s, actions: [] };
-      var wasSeat = s.pauseReason === 'seat';
+      var wasHold = s.pauseReason === 'seat' || s.pauseReason === 'gift';
       var focusPaused = paused(s, at, 'focus');
       s.seatSince = null;
+      s.giftSince = null;
       s.hiddenSince = null;
-      if (wasSeat) focusPaused.actions.unshift({ type: 'holdCasts', on: false });
+      if (wasHold) focusPaused.actions.unshift({ type: 'holdCasts', on: false });
       return focusPaused;
     }
     var visible = fact.visible !== false;
@@ -424,6 +431,23 @@
       }
       if (s.visibleSince == null) { s.visibleSince = at; return { state: s, actions: [] }; }
       if (at - s.visibleSince >= RESUME_AFTER_MS) return runningAgain(s, at);
+      return { state: s, actions: [] };
+    }
+    if (s.pauseReason === 'gift') {
+      // The gift box gates the cast prompt, so this is the same shape as the seat hold: the
+      // character's clock stops, the wall clock does not, and the core stays alive to clear it.
+      if (!isFlow(s)) {
+        if (s.window.on && !withinWindow(s.window, at)) {
+          return { state: s, actions: stopSession(s, at, 'window') };
+        }
+        if (typeof fact.todayMs === 'number' && s.todayMs >= s.dailyCapMs) {
+          return { state: s, actions: stopSession(s, at, 'daily-cap') };
+        }
+      }
+      if (fact.gift === false) return runningAgain(s, at);
+      if (s.giftSince != null && at - s.giftSince > GIFT_STOP_MS) {
+        return { state: s, actions: stopSession(s, at, 'gift-blocked') };
+      }
       return { state: s, actions: [] };
     }
     if (s.pauseReason === 'seat') {
@@ -525,6 +549,7 @@
       s.pausedAt = null;
       clearBlindPause(s);
       s.seatOverrideUntil = null;
+      s.giftSince = null;
       s.hiddenSince = null;
       s.visibleSince = null;
       s.stopReason = null;
@@ -583,6 +608,7 @@
       s.hiddenSince = null;
       s.visibleSince = null;
       s.seatSince = null;
+      s.giftSince = null;
       s.retryAt = null;
       return { state: s, actions: [{ type: 'pauseCore' }, { type: 'releaseWakeLock' }, { type: 'persist' }] };
     }
@@ -601,6 +627,7 @@
       }
       if (deliberatePause(s.pauseReason)) endBlindPause(s, at);
       var fromSeat = s.pauseReason === 'seat';
+      var fromHold = fromSeat || s.pauseReason === 'gift';
       s.phase = 'running';
       s.pauseReason = null;
       s.pausedAt = null;
@@ -612,13 +639,14 @@
       s.hiddenSince = null;
       s.visibleSince = null;
       s.seatSince = null;
+      s.giftSince = null;
       // The seat fact comes from the core's own watchdog and can stay true while a line is already
       // out. Pausing again on the very next tick made Resume look broken; a short grace window lets
       // the user act (reel, or let the retry cast) before the seat hold is re-applied.
       s.seatOverrideUntil = fromSeat ? at + SEAT_OVERRIDE_MS : null;
       s.lastTickAt = at;
       /** @type {SessionAction[]} */
-      var actions = fromSeat ? [{ type: 'holdCasts', on: false }] : [];
+      var actions = fromHold ? [{ type: 'holdCasts', on: false }] : [];
       return { state: s, actions: actions.concat([{ type: 'resumeCore' }, { type: 'wakeLock' }, { type: 'persist' }]) };
     }
 
@@ -718,7 +746,14 @@
         return paused(s, at, 'result-missing');
       }
 
-      // 1b. not seated means the game will never offer a cast prompt: pause before crediting any
+      // 1b. a gift box gates the cast prompt: pause before crediting any time after it appeared,
+      // and before the seat watchdog can misread the missing cast as a standing character. The
+      // core stays alive with its casts held so it can open the box and claim the Town Key.
+      if (fact.gift === true) {
+        return paused(s, at, 'gift');
+      }
+
+      // 1c. not seated means the game will never offer a cast prompt: pause before crediting any
       // time, so an overnight session does not spend its budget waiting for a chair. A user Resume
       // buys a short grace window, so the same fact cannot re-pause the very next tick.
       if (fact.seat === true) {
@@ -727,7 +762,7 @@
         s.seatOverrideUntil = null;      // seated again: the window has nothing left to override
       }
 
-      // 1c. a stalled core is not fishing. The loop can lose its animation frames while the tab
+      // 1d. a stalled core is not fishing. The loop can lose its animation frames while the tab
       // still reads as visible (an occluded window), and the panel used to keep charging the budget
       // for frames that never happened - measured live 2026-10-28 at 10.7 minutes of silence.
       if (fact.stalled === true) {

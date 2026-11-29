@@ -29,6 +29,8 @@
     }
     if (st.hidden) return o('page-hidden', 'warn', 'bring the tab to the front', {});
     if (st.resultMissing) return o('result-missing', 'high', 'reload the game tab: the game is waiting for a fishing result it never received', { resultMissing: true });
+    if (st.giftBlocked) return o('gift-blocked', 'high', 'open the gift box and claim the Town Key; the bot will resume', { gift: st.giftStage || 'blocked', reason: st.giftReason || null });
+    if (st.giftOpen) return o('gift-clearing', 'ok', 'clearing the gift box', { gift: st.giftStage || 'prompt' });
     if (st.paused) return o('paused', 'ok', 'press Resume', {});
     if (st.postRender === false) {
       return o('path-silent', 'high', 'detection is not on the render hook: rebuild or reinstall',

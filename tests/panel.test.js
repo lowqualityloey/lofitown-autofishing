@@ -341,7 +341,7 @@ test('the panel separates all-time totals from today and lets a profile be clear
 
 test('the panel has a real pause, a separate stop, and typed time fields', () => {
   // The single Stop button made every interruption cost a cooldown. Pause holds; Stop rests.
-  assert.ok(src.includes("secondary.append(msIcon('stop'), el('span', 'btn-label', 'Stop'))"), 'Stop is a separate icon+label control');
+  assert.ok(src.includes("secondary.append(uiIcon('stop'), el('span', 'btn-label', 'Stop'))"), 'Stop is a separate icon+label control');
   const primary = src.slice(src.indexOf("primary.addEventListener('click'"), src.indexOf("winToggle.addEventListener('click'"));
   assert.ok(primary.includes("type: 'pause'"), 'the primary control pauses while running');
   assert.ok(primary.includes("type: 'resume'"), 'and resumes while paused');
@@ -530,7 +530,7 @@ test('panel includes rare chime, IndexedDB trophy viewer, update badge, CSV expo
   assert.ok(src.includes("var TROPHY_DB = 'autofish:trophies:v1'"), 'trophy cards use IndexedDB, never localStorage');
   assert.ok(src.includes('function openTrophyPop(') && src.includes('trophy-pop'), 'clickable trophy popover exists');
   assert.ok(src.includes('function checkForUpdate(') && src.includes('UPDATE_CHECK_URL'), 'cached GitHub update check exists');
-  assert.ok(src.includes('function downloadLedgerCsv(') && src.includes("msIcon('download'"), 'one-click ledger CSV export exists');
+  assert.ok(src.includes('function downloadLedgerCsv(') && src.includes("uiIcon('download'"), 'one-click ledger CSV export exists');
   assert.ok(src.includes("captureServer() + '/dashboard'"), 'healthy green capture line opens local dashboard');
   assert.ok(src.includes('function maybeAutoReloadResultMissing(') && src.includes('reloadGate'), 'result-missing auto-reload uses bounded reloadGate');
   assert.ok(src.includes('autoReload: true') && src.includes('!live.autoReload'), 'bounded auto-reload resumes cleanly while user pauses stay paused');
@@ -540,7 +540,7 @@ test('panel UI polish: semantic pill, global focus-visible, Escape dialog, Troph
   assert.ok(src.includes("var pill = el('button', 'pill hide', '🎣')"), 'collapsed pill is a focusable <button>');
   assert.ok(src.includes('button:focus-visible,.pill:focus-visible,[role="button"]:focus-visible'), 'global green :focus-visible outline exists');
   assert.ok(src.includes("e.key === 'Escape' && trophyPopOpen") && src.includes("'role', 'dialog'"), 'trophy viewer supports dialog semantics and Escape close');
-  assert.ok(src.includes("msIcon('trophy'") && src.includes('logTrophiesLabel'), 'explicit trophy button sits beside CSV and scope toggles');
+  assert.ok(src.includes("uiIcon('trophy'") && src.includes('logTrophiesLabel'), 'explicit trophy button sits beside CSV and scope toggles');
   assert.ok(src.includes("chainToggle.style.color = state.chain ? '#5ad18b'"), 'chainToggle renders green active color when on');
   assert.ok(src.includes("daysKept === 1 ? ' day kept' : ' days kept'"), 'singular day pluralization fixed');
   assert.ok(src.includes("'confirm?'") && src.includes("clearConfirmUntil"), 'destructive trophy clear requires 2-step confirmation');
@@ -621,7 +621,7 @@ test('chime tiers: Epic+ and variants sound, plain Rare is silent, eviction prot
 
   assert.match(src, /var kind = chimeKindFor\(row\);\s*if \(kind\) playCatchChime\(kind\)/, 'onCatch uses the tier gate');
   assert.ok(src.includes('window.__panel.previewChime ='), 'each motif can be auditioned');
-  assert.ok(src.includes("playCatchChime('legendary')"), 'enabling the toggle previews Legendary');
+  assert.ok(src.includes("playCatchChime('legendary', true)"), 'enabling the toggle previews Legendary without waiting for a catch');
 
   const card = src.slice(src.indexOf('function isTrophyCatchRow('), src.indexOf('function unlockAudio('));
   assert.doesNotMatch(card, /row\.rarity === 'Rare'/, 'plain Rare is not a saved trophy card');
@@ -633,13 +633,42 @@ test('chime tiers: Epic+ and variants sound, plain Rare is silent, eviction prot
   assert.ok(!tierBlock.includes('Halloween'), 'HAL/CHR stay out of the strip; Event is tab-only');
 });
 
+test('chime tiers migrate, persist, and gate independently behind the master switch', () => {
+  const start = src.indexOf('var CHIME_TIER_KEYS');
+  const end = src.indexOf('var audioCtx = null;');
+  assert.ok(start > 0 && end > start, 'chime tier helpers have stable boundaries');
+  const sandbox = {};
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = { CHIME_TIER_KEYS, chimeTierPrefs, chimeAllowed };', sandbox);
+  const api = sandbox.api;
+  const allOn = Object.fromEntries(api.CHIME_TIER_KEYS.map((kind) => [kind, true]));
+  const allOff = Object.fromEntries(api.CHIME_TIER_KEYS.map((kind) => [kind, false]));
+  assert.deepEqual(Object.assign({}, api.chimeTierPrefs(undefined, true)), allOn,
+    'old rareChime:true enables all seven tiers');
+  assert.deepEqual(Object.assign({}, api.chimeTierPrefs(undefined, false)), allOff,
+    'old rareChime:false stays silent');
+  assert.deepEqual(Object.assign({}, api.chimeTierPrefs({ legendary: true }, false)),
+    Object.assign({}, allOff, { legendary: true }), 'a stored tier map wins over the legacy boolean');
+  assert.equal(api.chimeAllowed(true, { legendary: true }, 'legendary'), true);
+  assert.equal(api.chimeAllowed(true, { legendary: true }, 'secret'), false, 'a disabled tier is silent');
+  assert.equal(api.chimeAllowed(false, allOn, 'legendary'), false, 'the master switch gates every tier');
+  assert.match(src, /if \(!force && !chimeAllowed\(rareChimePref, rareChimeTiers, kind\)\) return;/, 'playCatchChime uses the tier gate unless force-auditioning');
+  assert.match(src, /rareChimeTiers: Object\.assign\(\{\}, rareChimeTiers\)/, 'tier choices are persisted');
+  assert.match(src, /chimeTierPrefs\(p\.rareChimeTiers, !!p\.rareChime\)/, 'loadPrefs migrates the old boolean');
+  assert.match(src, /prefs\.rareChimeTiersStored = !!\(p\.rareChimeTiers && typeof p\.rareChimeTiers === 'object'\)/, 'loadPrefs remembers whether a tier map was already stored');
+  assert.match(src, /if \(!anyTier && !rareChimeTiersStored\)/, 'only a first-ever enable fills all seven tiers');
+  assert.match(src, /rareChimeTiersStored = true;[\s\S]{0,120}window\.__panel\.rareChimeTiers/, 'editing a tier marks the map as deliberate');
+});
+
 test('lightbox chrome auto-hides without hiding or closing the card', () => {
   assert.ok(src.includes('var LB_IDLE_MS = 5000;'), 'the idle window is five seconds');
   assert.ok(src.includes('var LB_BLUR_MS = 1500;'), 'unfocus has a short grace period');
   assert.match(src, /function armTrophyLbIdle\(/, 'the idle timer is a named helper');
   assert.match(src, /function showTrophyLbChrome\(/, 'the reveal path is a named helper');
   assert.match(src, /classList\.toggle\('chrome-idle', hidden\)/, 'one class owns the hidden chrome state');
-  assert.ok(src.includes('.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-foot'), 'nav and the foot share the idle rule');
+  assert.ok(src.includes('.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-meta'), 'nav and metadata share the idle rule');
+  assert.ok(!src.includes('.trophy-lightbox.chrome-idle .trophy-lb-foot'), 'the footer never hides Keep and Close');
+  assert.ok(!src.includes("ui.trophyLbFoot.setAttribute('aria-hidden'"), 'Keep and Close stay in the accessibility tree');
+  assert.match(src, /ui\.trophyLbMeta\.setAttribute\('aria-hidden'/, 'only metadata is hidden from assistive technology');
   assert.ok(src.includes('visibility:hidden;pointer-events:none'), 'hidden chrome cannot be clicked or focused');
   assert.match(src, /getComputedStyle\(b\)\.visibility !== 'hidden'/, 'the Tab trap skips hidden chrome');
   assert.match(src, /if \(e\.target !== trophyLightbox\)/, 'only the backdrop closes the lightbox');
@@ -671,47 +700,141 @@ test('chime voices stay soft, short, distinct and filtered', () => {
 test('glass tokens keep the panel translucent with a readable fallback', () => {
   assert.ok(src.includes('--af-bg:rgba(17,23,28,.82)'), 'the ordinary glass token exists');
   assert.ok(src.includes('--af-glass-strong:rgba(17,23,28,.94)'), 'the readable chrome token exists');
+  assert.ok(src.includes('--af-glass-control:rgba(17,23,28,.72)'), 'small chrome has its own glass token');
+  assert.ok(src.includes('--af-scrim:rgba(6,10,14,.64)'), 'the flat viewer scrim has an explicit token');
   assert.ok(src.includes('--af-stroke:rgba(255,255,255,.16)'), 'glass surfaces share a hairline');
+  assert.ok(src.includes('--af-shadow:0 18px 48px rgba(0,0,0,.50)'), 'the outer surface shadow is a token');
+  assert.ok(src.includes('--af-shadow-sm:0 10px 28px rgba(0,0,0,.44)'), 'the pill shadow is a token');
   assert.ok(src.includes('backdrop-filter:blur(16px) saturate(1.15)'), 'the card gets a real glass blur');
+  assert.ok(!/\.trophy-pop\{[^}]*backdrop-filter/.test(src), 'the popover does not blur the card behind it');
   assert.ok(src.includes('@supports not (backdrop-filter: blur(1px))'), 'unsupported browsers get an opaque fallback');
+  assert.match(src, /\.card\{[^}]*box-shadow:var\(--af-shadow\),var\(--af-highlight\)/, 'the card uses the shared shadow/highlight tokens');
+  assert.match(src, /\.pill\{[^}]*background:var\(--af-glass\)[^}]*box-shadow:var\(--af-shadow-sm\),var\(--af-highlight\)/, 'the pill uses the smaller glass/shadow tokens');
+  assert.match(src, /\.trophy-lb-clipped-note\{[^}]*backdrop-filter:blur\(12px\)/, 'the clipped-capture note is frosted like the other lightbox chrome');
+  assert.match(src, /@supports not \(backdrop-filter: blur\(1px\)\)\{[^\n]*\.trophy-lb-clipped-note/, 'the clipped note has a no-blur fallback');
+  assert.ok(!src.includes('backdrop-filter:blur(8px) saturate(1.08)'), 'the viewer no longer blurs the game behind it');
+  assert.match(src, /\.trophy-lightbox\{position:fixed;inset:0;z-index:20;background:var\(--af-scrim\);backdrop-filter:none/, 'the viewer uses the flat dim scrim');
   assert.ok(!src.includes('transition:all'), 'motion stays compositor-friendly');
 });
 
-test('Material Symbols are inlined and used without a CDN or icon font', () => {
-  const start = src.indexOf('var MS_ICONS = {');
-  const end = src.indexOf('function msIcon(');
+test('viewer, surfaces and tier controls share the new motion and accessibility chrome', () => {
+  assert.ok(src.includes('--af-fast:120ms') && src.includes('--af-base:180ms'), 'motion tokens are explicit');
+  assert.ok(src.includes('function setSectionOpen('), 'accordion opening is measured rather than display:none');
+  assert.ok(src.includes('.secbody.is-open{'), 'the accordion has an open height state');
+  assert.match(src, /function setSectionOpen\([\s\S]{0,1400}rows\.classList\.add\('is-open'\)[\s\S]{0,260}rows\.style\.maxHeight = rows\.scrollHeight \+ 'px'/, 'the open height is measured from the content');
+  assert.match(src, /function setSectionOpen\([\s\S]{0,2200}transitionend[\s\S]{0,260}maxHeight = 'none'/, 'the measured height is released after the transition');
+  assert.ok(src.includes('max-height:0;opacity:0;overflow:hidden;pointer-events:none;transition:max-height'), 'the closed accordion animates rather than using display:none');
+  assert.ok(src.includes("rows.setAttribute('inert', '')") && src.includes("rows.setAttribute('aria-hidden', 'true')"), 'closed accordion controls start out of the tab order');
+  assert.match(src, /rows\.toggleAttribute\('inert', !open\)[\s\S]{0,100}setAttribute\('aria-hidden'/, 'the measured accordion keeps its hidden controls inaccessible');
+  assert.ok(src.includes('function trophyLightboxStageCurrent('), 'clipped fallback has one current-stage guard');
+  assert.ok(src.includes('.trophy-pop.opening{'), 'the trophy popover fades/scales in');
+  assert.ok(src.includes('.trophy-lightbox.lb-opening{') && src.includes('.trophy-lightbox.lb-closing{'), 'the viewer has enter and close motion');
+  assert.ok(src.includes('.trophy-lb-img.slide-next') && src.includes('.trophy-lb-img.slide-prev'), 'directional card slides exist');
+  assert.ok(src.includes('prefers-reduced-motion:reduce'), 'reduced motion is respected');
+  assert.ok(src.includes('trophy-lb-hint') && src.includes('trophyLbHintSeen'), 'a first-open keyboard hint exists');
+  assert.ok(src.includes('.chime-tiers{') && src.includes('.chime-tier.on{'), 'the chime-tier grid has visible selected states');
+  assert.match(src, /\.chev\{[^}]*font-size:11px[^}]*transition:transform var\(--af-fast\)/, 'the accordion chevron uses the motion token at the type floor');
+  assert.match(src, /\.trophy-lightbox\.lb-closing\{[^}]*var\(--af-base\)/, 'lightbox close uses the base motion token');
+  assert.match(src, /\.trophy-lb-foot\{[^}]*var\(--af-base\)/, 'the lightbox foot uses the base motion token');
+  assert.match(src, /\.trophy-lightbox\.chrome-idle[^}]*var\(--af-base\)/, 'auto-hide uses the base motion token');
+  for (const rule of [
+    '.pill:hover{', '.pill:active{',
+    '.ver.update:hover{', '.ver.update:active{',
+    '.perfbox:hover{', '.perfbox:active{',
+    '.capture[role="button"]:hover{', '.capture[role="button"]:active{',
+    '.logmeta.clickable:hover,.tier.clickable:hover{',
+    '.logmeta.clickable:active,.tier.clickable:active{',
+  ]) assert.ok(src.includes(rule), 'control state exists: ' + rule);
+  assert.ok(src.includes('.ver.update{') && src.includes('min-height:28px'), 'the update chip meets the 28px target floor');
+  assert.match(src, /\.inline-prompt-in\{[^}]*min-height:28px/, 'the inline prompt input meets the 28px target floor');
+  assert.match(src, /\.val\{[^}]*min-height:28px/, 'the numeric input meets the 28px target floor');
+  assert.ok(!/font-size:(?:9|10|10\.5)px|min-height:24px|width:24px;height:24px/.test(src), 'there is no sub-11px label or 24px target left behind');
+  assert.match(src, /\.trophy-actions \.icon\{font-size:11px/, 'trophy action labels use the 11px floor');
+  assert.ok(!src.includes('opacity .18s ease') && !src.includes('transform .18s ease'), 'lightbox chrome uses motion tokens rather than hard-coded times');
+  assert.match(src, /if \(e\.key === 'ArrowLeft'\)[\s\S]{0,220}trophyLightboxSlide = 'prev'/, 'keyboard previous gets the directional slide');
+  assert.match(src, /if \(e\.key === 'ArrowRight'\)[\s\S]{0,220}trophyLightboxSlide = 'next'/, 'keyboard next gets the directional slide');
+
+  assert.match(src, /trophySpriteFallback[\s\S]{0,1800}\.catch\(function \(\)/, 'a rejected species-art fallback reaches the missing-card state');
+  assert.match(src, /img\.onerror = function \(\) \{[\s\S]{0,320}trophyMissingNode\(rec, unavailable\)/, 'a broken species-art image reaches the missing-card state');
+  assert.match(src, /resolveTrophySprite\(rec\)\.then\(function \(spriteUrl\)[\s\S]{0,1200}\.catch\(function \(\)/, 'a rejected list thumbnail fallback reaches the placeholder');
+});
+
+test('motion transitions stay on opacity/transform except the measured accordion', () => {
+  const cssStart = src.indexOf('var CSS = [');
+  const cssEnd = src.indexOf("].join('\\n');", cssStart);
+  assert.ok(cssStart > 0 && cssEnd > cssStart, 'the panel CSS has stable boundaries');
+  const css = src.slice(cssStart, cssEnd);
+  const rules = [];
+  const ruleRe = /([^{}]+)\{([^{}]*transition\s*:[^{};]+)\}/g;
+  let match;
+  while ((match = ruleRe.exec(css))) {
+    const value = /transition\s*:\s*([^;}]+)/.exec(match[2]);
+    if (value) rules.push({ selector: match[1].trim(), value: value[1].trim() });
+  }
+  assert.ok(rules.length >= 10, 'the panel still has hover/press motion');
+  const bad = [];
+  rules.forEach(function (rule) {
+    rule.value.split(',').forEach(function (part) {
+      const prop = part.trim().split(/\s+/)[0];
+      if (prop === 'opacity' || prop === 'transform') return;
+      // The accordion is the one measured-height exception in the plan.
+      if (rule.selector.indexOf('.secbody') >= 0 && prop === 'max-height') return;
+      // visibility is a discrete focus gate with zero duration, not painted motion.
+      if (prop === 'visibility' && /\bvisibility\s+0s\b/.test(part)) return;
+      bad.push(rule.selector + ' -> ' + part.trim());
+    });
+  });
+  assert.deepEqual(bad, [], 'every animated transition property is opacity or transform');
+  assert.ok(src.includes('/* motion: transitions animate opacity/transform only'), 'the rule is documented beside the tokens');
+});
+
+test('Lucide static paths are inlined and used without a CDN, icon font or runtime package', () => {
+  const start = src.indexOf('var UI_ICONS = {');
+  const end = src.indexOf('function fillIcon(');
   assert.ok(start > 0 && end > start, 'the icon map has stable boundaries');
   const sandbox = {};
-  vm.runInNewContext(src.slice(start, end) + '\nthis.api = MS_ICONS;', sandbox);
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = UI_ICONS;', sandbox);
   const icons = sandbox.api;
 
-  const used = Array.from(src.matchAll(/msIcon\('([^']+)'/g), (m) => m[1]);
+  const used = Array.from(src.matchAll(/uiIcon\('([^']+)'/g), (m) => m[1]);
   assert.ok(used.length >= 10, 'the panel uses the icon set');
-  used.forEach((name) => assert.ok(icons[name], 'missing Material Symbols path: ' + name));
+  used.forEach((name) => assert.ok(icons[name], 'missing Lucide path: ' + name));
   for (const name of ['play_arrow', 'pause', 'stop', 'refresh', 'schedule', 'trophy', 'download',
     'tune', 'monitor_heart', 'flag', 'chevron_right', 'chevron_left', 'close',
     'remove', 'image_not_supported']) {
     assert.ok(icons[name], 'badge action icon exists: ' + name);
   }
-  assert.ok(src.includes("min.appendChild(msIcon('remove', 'sm'))"), 'collapse uses a minimize icon');
-  assert.ok(src.includes("msIcon('image_not_supported', 'sm')"), 'missing thumbnails use an inline icon');
+  assert.ok(src.includes("min.appendChild(uiIcon('remove', 'sm'))"), 'collapse uses a minimize icon');
+  assert.ok(src.includes("uiIcon('image_not_supported', 'sm')"), 'missing thumbnails use an inline icon');
   assert.match(src, /logTrophiesLabel\.textContent = String\(trophyCounts\.total \|\| 0\)/, 'the trophy count is visible at zero');
   assert.ok(src.includes("document.createElementNS('http://www.w3.org/2000/svg', 'svg')"), 'icons are real inline SVG');
   assert.ok(src.includes("setAttribute('aria-hidden', 'true')"), 'decorative icons are hidden from screen readers');
+  assert.ok(src.includes('lucide.dev/license'), 'the vendored icon license is documented in source');
+  assert.ok(!src.includes('MS_ICONS') && !src.includes('Material Symbols'), 'the Material Symbols path set is gone');
+  assert.ok(src.includes('stroke-width:1.75'), 'Lucide icons are stroked rather than filled at small sizes');
   assert.ok(!/https?:\/\/(api\.iconify\.design|fonts\.googleapis\.com)/.test(src), 'no runtime icon network request');
 });
 
-test('missing trophy cards get a card-shaped placeholder and a stored reason, never an atlas sprite fallback', () => {
-  assert.ok(src.includes("captureError: blob ? null : String(reason || 'no-png')"), 'capture failure reason is stored with the record');
+test('missing trophy cards keep their placeholder; only a genuinely clipped capture falls back to species art', () => {
+  assert.match(src, /var clipped = !!\(meta && meta\.clipped\);/, 'the clipped state is resolved before storage');
+  assert.match(src, /blob: clipped \? null : \(blob \|\| null\)/, 'a clipped capture does not store its cut PNG');
+  assert.match(src, /captureError: clipped \? 'edge-clipped' : \(blob \? null : String\(reason \|\| 'no-png'\)\)/, 'the clipped reason is recorded without pretending a PNG exists');
+  assert.ok(src.includes('if (!rec.blob && !rec.captureClipped) missing++'), 'clipped cards are not counted as missing screenshots');
+  assert.ok(src.includes('captureMeta: meta ?'), 'clipped capture diagnostics are still stored');
+  assert.ok(src.includes('captureClipped'), 'the viewer can identify a clipped record');
+  assert.ok(src.includes('rec.blob && !rec.captureClipped'), 'the list never renders a blob for a clipped record');
   assert.match(src, /trophyCounts\.missing/, 'the HUD counts missing screenshots');
   assert.match(src, /trophy-lb-foot/, 'close control sits outside the metadata pill');
   assert.match(src, /trophy-lb-missing-note/);
-  const lb = src.slice(src.indexOf('function renderTrophyLightbox('), src.indexOf('function openTrophyLightbox('));
+  const lb = src.slice(src.indexOf('function paintTrophyLightboxArt('), src.indexOf('function renderTrophyLightbox('));
   const missing = src.slice(src.indexOf('function trophyMissingDetails('), src.indexOf('function buildTrophyBadges('));
   assert.match(lb, /No card screenshot saved/);
-  assert.match(lb, /trophyMissingNode/, 'the lightbox uses the shared missing renderer');
+  assert.match(lb, /trophyMissingNode/, 'a missing capture still uses the shared placeholder');
   assert.match(missing, /trophy-lb-missing-label/);
-  assert.doesNotMatch(lb, /resolveTrophySprite/, 'the lightbox never substitutes a naked sprite for a missing card');
+  assert.match(lb, /rec\.captureClipped/ , 'clipped records are identified from capture metadata');
+  assert.match(lb, /trophySpriteFallback/, 'a clipped card can show the species sprite instead of a cut image');
+  assert.match(lb, /capture reached the screen edge/);
+  assert.ok(src.includes('Card art was clipped; species art unavailable.'), 'a failed sprite fallback says the art is unavailable, not that it is being shown');
 });
 
 test('trophy chrome is settled: no permanent tier boxes, no full-row hover wash, anchored nav and a wrapping pill', () => {

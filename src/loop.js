@@ -342,6 +342,9 @@
     const startAttempt = o.startAttempt || function () { return null; };
     const bubbleConfirmed = o.bubbleConfirmed || function () { return true; };
     const noteBubbleTap = o.noteBubbleTap || function () {};
+    const tryClearGift = o.tryClearGift || function () { return false; };
+    const noteGiftPrompt = o.noteGiftPrompt || function () { return false; };
+    const noteRefusedBubble = o.noteRefusedBubble || function () {};
     const sameDial = o.sameDial || function () { return false; };
     const saveDialMemory = o.saveDialMemory || function () { return false; };
 
@@ -421,8 +424,13 @@
       }
     }
 
-    // 1. a bubble is always the next thing to press (CAST! or REEL!, same shape)
+    // 1. a bubble is always the next thing to press (CAST! or REEL!, same shape), but a gift box
+    // is not a cast prompt. Clear its claim surface first; while a gift is known, never press the
+    // water. A normal CAST!/REEL! bubble is untouched by this branch.
+    if (tryClearGift(t)) return;
     const b = o.findBubble ? o.findBubble() : (F.findBubble ? F.findBubble() : null);
+    if (b && noteGiftPrompt(b, t)) return;
+    if (F.giftOpen) return;
     if (b) {
       clearResultMissing('cast prompt');
       if (F.lastBubbleAt && t - F.lastBubbleAt > (F.opts.castRungResetMs || 10000)) F.bubbleMiss = 0;
@@ -454,6 +462,7 @@
         var tapOk = !!(rec.tap && confirmed);
         if (tapOk) tap(b.cx, b.cy);
         if (tapOk) noteBubbleTap(t);
+        if (!tapOk && b.glyph === false) noteRefusedBubble(b, t);
         F.lastBubbleCause = { tap: tapOk, space: !!rec.space, glyph: b.glyph === true, at: t };
         F.lastPress = t;
         F.stats.bubbles++;

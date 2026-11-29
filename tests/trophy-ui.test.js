@@ -48,6 +48,17 @@ test('retention reports headroom, nearest expiry and missing screenshots', () =>
   assert.match(text, /1 missing/);
 });
 
+test('a clipped capture is a fallback, not a missing screenshot', () => {
+  const { trophyRetention, trophyRetentionText } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const info = trophyRetention([
+    row('clipped', now - 60_000, { blob: null, captureClipped: true, captureMeta: { clipped: true } }),
+  ], now);
+  assert.equal(info.total, 1);
+  assert.equal(info.missing, 0, 'the deliberate species-art fallback is not an alarm');
+  assert.doesNotMatch(trophyRetentionText(info, now), /missing/);
+});
+
 test('retention names the next eviction at the hard cap and prefers ordinary cards', () => {
   const { trophyRetention } = retentionHelpers();
   const now = 1_800_000_000_000;
@@ -255,6 +266,8 @@ test('missing-card copy distinguishes absent, legacy and unreadable images', () 
   assert.equal(legacy.why, 'Captured before failure reasons were recorded.');
   const known = details({ species: 'Tuna', captureError: 'no-png' });
   assert.equal(known.why, 'no-png');
+  const clipped = details({ species: 'Tuna', blob: null, captureClipped: true, captureError: 'edge-clipped' });
+  assert.equal(clipped.why, 'edge-clipped', 'a clipped fallback names its own reason');
   const unreadable = details({ species: 'Tuna', blob: {} }, 'Card screenshot could not be read.');
   assert.equal(unreadable.note, 'Card screenshot could not be read.');
   assert.equal(unreadable.why, '', 'an unreadable blob is not called a legacy capture');
@@ -272,9 +285,10 @@ test('unreadable cards fall back instead of showing a broken image', () => {
 });
 
 test('a stale lightbox image error cannot clear the current card', () => {
-  const lightbox = src.slice(src.indexOf('function renderTrophyLightbox('), src.indexOf('function openTrophyLightbox('));
-  assert.match(lightbox, /var renderSeq = \+\+trophyLightboxRenderSeq/, 'every render gets a new sequence');
-  const onerror = lightbox.slice(lightbox.indexOf('img.onerror = function () {'), lightbox.indexOf('ui.trophyLbStage.appendChild(img);'));
+  const render = src.slice(src.indexOf('function renderTrophyLightbox('), src.indexOf('function openTrophyLightbox('));
+  const paint = src.slice(src.indexOf('function paintTrophyLightboxArt('), src.indexOf('function renderTrophyLightbox('));
+  assert.match(render, /var renderSeq = \+\+trophyLightboxRenderSeq/, 'every render gets a new sequence');
+  const onerror = paint.slice(paint.indexOf('img.onerror = function () {'), paint.indexOf('stage.appendChild(img);'));
   assert.match(onerror, /if \(!trophyLightboxImageCurrent\(img, renderSeq\)\) return;/, 'the current-image guard runs first');
   assert.ok(onerror.indexOf('trophyLightboxImageCurrent') < onerror.indexOf('revokeLightboxUrl()'), 'a stale error must not revoke the current URL');
 });

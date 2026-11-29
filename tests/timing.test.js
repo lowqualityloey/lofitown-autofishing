@@ -743,6 +743,101 @@ test('isCardSettled rejects white-flash and transparent frames and padCardBox ad
   assert.deepEqual(padded, { x: 310, y: 56, w: 480, h: 648 }, 'adds left/right 30%, top 36%, bottom 26% headroom for overflowing stamp');
   const clamped = T.padCardBox({ x: 20, y: 10, w: 300, h: 400 }, 350, 420);
   assert.deepEqual(clamped, { x: 0, y: 0, w: 350, h: 420 }, 'clamps cleanly to canvas boundaries');
+
+  const grown = T.padCardBox({ x: 400, y: 100, w: 300, h: 400 }, 1280, 720, 0.20);
+  assert.deepEqual(grown, { x: 250, y: 0, w: 600, h: 684 }, 'a retry adds 20% headroom before clamping to the canvas');
+  assert.ok(grown.w > padded.w && grown.h > padded.h, 'retry growth is wider and taller than the default crop');
+});
+
+test('capture edge detection and cleanup keep an oversized card and a detached fin', () => {
+  function edgeClean(edge) {
+    const cw = 12, ch = 12;
+    const d = new Uint8ClampedArray(cw * ch * 4);
+    if (edge) {
+      for (let i = 0; i < cw; i++) {
+        let x = 5, y = 5;
+        if (edge === 'left') { x = 0; y = i; }
+        else if (edge === 'top') { x = i; y = 0; }
+        else if (edge === 'right') { x = cw - 1; y = i; }
+        else if (edge === 'bottom') { x = i; y = ch - 1; }
+        d[(y * cw + x) * 4 + 3] = 255;
+      }
+    }
+    const crop = {
+      left: { x: 0, y: 10, w: cw, h: ch },
+      top: { x: 10, y: 0, w: cw, h: ch },
+      right: { x: 88, y: 10, w: cw, h: ch },
+      bottom: { x: 10, y: 88, w: cw, h: ch },
+      inset: { x: 10, y: 10, w: cw, h: ch },
+      padding: { x: 0, y: 0, w: cw, h: ch }
+    }[edge || 'inset'];
+    return { d: d, w: cw, h: ch, crop: crop };
+  }
+  assert.equal(T.captureCropTouchesEdge(edgeClean('left'), 100, 100), true, 'left edge is clipped');
+  assert.equal(T.captureCropTouchesEdge(edgeClean('top'), 100, 100), true, 'top edge is clipped');
+  assert.equal(T.captureCropTouchesEdge(edgeClean('inset'), 100, 100), false, 'an inset crop is safe');
+  assert.equal(T.captureCropTouchesEdge(edgeClean('right'), 100, 100), true, 'right edge is clipped');
+  assert.equal(T.captureCropTouchesEdge(edgeClean('bottom'), 100, 100), true, 'bottom edge is clipped');
+  assert.equal(T.captureCropTouchesEdge(edgeClean('padding'), 100, 100), false, 'transparent padding is not clipped art');
+  assert.equal(T.captureCropTouchesEdge(null, 100, 100), true, 'a missing crop is unsafe');
+
+  // Synthetic oversized-card fixture: the fish reaches the right edge of the read, so the old
+  // capture would have saved a cut fin. The retry helper must flag that edge before retrying.
+  const W = 100, H = 70;
+  const oversized = new Uint8ClampedArray(W * H * 4);
+  for (let y = 15; y < 55; y++) {
+    for (let x = 42; x < W; x++) {
+      const i = (y * W + x) * 4;
+      oversized[i] = 190; oversized[i + 1] = 120; oversized[i + 2] = 80; oversized[i + 3] = 255;
+    }
+  }
+  const stripped = T.stripCardScrim({ d: oversized, w: W, h: H }, { pad: 8 });
+  assert.ok(stripped && stripped.crop, 'the synthetic fish survives scrim stripping');
+  assert.equal(T.captureCropTouchesEdge(stripped, W, H), true,
+    'art touching the source edge is not silently accepted');
+
+  // Near-edge fixture: the fish starts four pixels inside the read, but the 8px scrim pad
+  // makes the crop bbox touch the source edge. That transparent margin must not look clipped.
+  const near = new Uint8ClampedArray(W * H * 4);
+  for (let y = 15; y < 55; y++) {
+    for (let x = 4; x < 80; x++) {
+      const i = (y * W + x) * 4;
+      near[i] = 190; near[i + 1] = 120; near[i + 2] = 80; near[i + 3] = 255;
+    }
+  }
+  const nearClean = T.stripCardScrim({ d: near, w: W, h: H }, { pad: 8 });
+  assert.ok(nearClean && nearClean.crop, 'the near-edge fish survives scrim stripping');
+  assert.equal(nearClean.crop.x, 0, 'the scrim pad reaches the source edge');
+  assert.equal(T.captureCropTouchesEdge(nearClean, W, H), false,
+    'transparent padding does not flag a fully visible fish as clipped');
+
+  const captureLoop = SRC.slice(SRC.indexOf('const growth = [0, 0.20, 0.40, 0.65];'), SRC.indexOf('if (!chosen)'));
+  assert.match(captureLoop, /^const growth = \[0, 0\.20, 0\.40, 0\.65\];/, 'the retry ladder has a fixed four-step bound');
+  assert.match(captureLoop, /padCardBox\(base, c\.width, c\.height, growth\[i\]\)/, 'retries use bounded extra headroom');
+  assert.match(captureLoop, /captureCropTouchesEdge\(clean, r\.w, r\.h\)/, 'each retry checks the cleaned crop content edge');
+  assert.match(captureLoop, /box\.x <= 0 && box\.y <= 0 && box\.x \+ box\.w >= c\.width && box\.y \+ box\.h >= c\.height/, 'retries stop when the canvas itself clamps the read');
+  assert.match(SRC, /clipped: chosen\.clipped/, 'the clipped verdict reaches the saved capture metadata');
+
+  // A detached fin larger than 1% of the main card must survive stripCardSpecks. A 1px speck
+  // must not, so cleanup cannot turn this into a no-op.
+  const finW = 40, finH = 30;
+  const fin = new Uint8ClampedArray(finW * finH * 4);
+  function paint(x0, y0, w, h) {
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) {
+        const i = (y * finW + x) * 4;
+        fin[i] = 230; fin[i + 1] = 235; fin[i + 2] = 240; fin[i + 3] = 255;
+      }
+    }
+  }
+  paint(4, 4, 12, 12);      // 144px card body
+  paint(26, 16, 5, 5);      // 25px detached fin (>1%)
+  paint(35, 25, 1, 1);      // speck (below 1%)
+  const cleaned = T.stripCardSpecks({ d: fin, w: finW, h: finH }, { pad: 0, minFrac: 0.01 });
+  assert.ok(cleaned, 'cleanup keeps a usable opaque component');
+  const alphaAt = (x, y) => cleaned.d[((y - cleaned.crop.y) * cleaned.w + (x - cleaned.crop.x)) * 4 + 3];
+  assert.equal(alphaAt(26, 16), 255, 'the detached fin is preserved');
+  assert.equal(alphaAt(35, 25) || 0, 0, 'the tiny speck is removed');
 });
 
 test('innerCardBox isolates interior flash from scrim and stripCardScrim clears dark scrim to transparent PNG', () => {
@@ -818,6 +913,41 @@ test('innerCardBox isolates interior flash from scrim and stripCardScrim clears 
   assert.match(SRC, /clearPendingWin:\s*\(\)\s*=>\s*\{\s*clearPendingWin\(\);\s*F\.txtAt = now\(\);/, 'clearPendingWin in loopIo flushes stale txtAt');
 });
 
+test('stripCardSpecks keeps an unusually shaped detached fin at or above the area floor', () => {
+  // The plan's cleanup risk is not just size: a thin, warm fin can look like the attached
+  // sparkle FX the warm pass removes. A detached fin must survive both the component pass and
+  // the warm edge pass, even when its shape is nowhere near a rectangle.
+  const W = 80, H = 60;
+  const d = new Uint8ClampedArray(W * H * 4);
+  function paint(x0, y0, pw, ph, color) {
+    for (let y = y0; y < y0 + ph; y++) {
+      for (let x = x0; x < x0 + pw; x++) {
+        const i = (y * W + x) * 4;
+        d[i] = color[0]; d[i + 1] = color[1]; d[i + 2] = color[2]; d[i + 3] = 255;
+      }
+    }
+  }
+  const card = [200, 190, 160];
+  const fin = [246, 126, 74];
+  paint(8, 8, 30, 30, card);          // 900 px card
+  paint(62, 8, 1, 18, fin);           // thin tapered fin: 28 px, 3.1% of the card
+  paint(63, 8, 1, 10, fin);
+  paint(74, 5, 3, 3, fin);            // 9 px, exactly the 1% area floor
+  paint(74, 50, 1, 1, fin);           // sub-threshold speck
+
+  const out = T.stripCardSpecks({ d, w: W, h: H }, { pad: 0, minFrac: 0.01 });
+  assert.ok(out, 'the unusual fin still produces a cleaned result');
+  assert.equal(out.stats.components, 4, 'card, fin, threshold component and speck are separate components');
+  assert.equal(out.stats.kept, 3, 'the fin and the exact-threshold component survive the 1% area floor');
+  assert.equal(out.stats.removed, 1, 'the tiny speck is removed');
+  assert.equal(out.stats.edgeSpecks, 0, 'the detached warm fin is not mistaken for edge sparkle FX');
+  const alpha = (x, y) => out.d[((y - out.crop.y) * out.w + (x - out.crop.x)) * 4 + 3];
+  assert.equal(alpha(62, 8), 255, 'the fin tip survives');
+  assert.equal(alpha(63, 17), 255, 'the whole thin fin survives');
+  assert.equal(alpha(74, 5), 255, 'a detached component exactly at the 1% floor survives');
+  assert.equal(alpha(74, 50) || 0, 0, 'the sub-threshold speck is cleared');
+});
+
 test('stripCardSpecks keeps the card and large detached art but removes sparkle-sized FX', () => {
   const W = 40, H = 40;
   const d = new Uint8ClampedArray(W * H * 4);
@@ -854,9 +984,10 @@ test('stripCardSpecks keeps the card and large detached art but removes sparkle-
   assert.deepEqual([cleanOut.w, cleanOut.h], [10, 10]);
   assert.equal(T.stripCardSpecks({ d: new Uint8ClampedArray(4 * 4 * 4), w: 4, h: 4 }), null, 'empty card returns null');
 
-  assert.match(SRC, /const cleaned = stripCardSpecks\(clean, \{ pad: 8, minFrac: 0\.01 \}\)/, 'capture runs connected-component cleanup before encoding');
+  assert.match(SRC, /const cleaned = stripCardSpecks\(chosen\.clean, \{ pad: 8, minFrac: 0\.01 \}\)/, 'capture cleans the selected edge-safe crop before encoding');
+  assert.match(SRC, /captureCropTouchesEdge\(clean, r\.w, r\.h\)/, 'capture checks edge-touching content before saving');
   assert.match(SRC, /trophy capture failed/, 'capture failures are logged with a reason');
-  assert.match(SRC, /F\.onTrophy\(row, blob, why\)/, 'the reason reaches the panel');
+  assert.match(SRC, /F\.onTrophy\(row, blob, why, meta\)/, 'the reason and edge metadata reach the panel');
   assert.match(SRC, /row\.rarity === 'Halloween' \|\| row\.rarity === 'Christmas'/, 'event fish are trophy catches');
 });
 

@@ -1,0 +1,253 @@
+// @ts-check
+/* src/gift.js — read-only gift prompt/dialog classifier and the guarded clear plan.
+ *
+ * No clicks and no timers live here: the core reads these facts and performs the plan. The
+ * classifier is deliberately narrow because a wrong tap opens a player profile or purchases the
+ * Cozier upsell. A blob that is not positively a gift prompt is a cast prompt or a name tag; a
+ * dialog that is not positively a Town Key claim is left alone and reported.
+ *
+ * UMD: browser global AutoFishGift, CommonJS require('./src/gift.js').
+ */
+/**
+ * @param {any} root
+ * @param {() => Record<string, any>} factory
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.AutoFishGift = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  // Exact button labels only. A substring match would accept "Claim Cozier" or "Open profile".
+  var CLAIM_TEXT = /^(claim|claim gift|claim gift box|collect|collect gift|receive|receive gift)$/i;
+  var OPEN_TEXT = /^(open|open gift|open gift box)$/i;
+  var GIFT_TEXT = /gift|town\s*key|starter\s+gift/i;
+  var TOWN_KEY = /town\s*key/i;
+  var PAID_TEXT = /subscribe|subscription|cozier|checkout|purchase|price|\$\s?\d/i;
+  var PROFILE_TEXT = /send dm|burrows/i;
+  var UPSELL_TEXT = /fish while you focus|focus with cozier|upgrade to cozier/i;
+  var MAX_TEXT = 2000;
+
+  /**
+   * @param {any} el
+   * @returns {string}
+   */
+  function textOf(el) {
+    if (!el) return '';
+    var t = el.innerText;
+    if (t == null) t = el.textContent;
+    return String(t || '').replace(/\s+/g, ' ').trim();
+  }
+
+  /**
+   * Visible means laid out and not display/visibility/opacity hidden. A detached or zero-size
+   * control is not clickable, so treating it as visible would let the core click into nothing.
+   * @param {any} el
+   */
+  function visible(el) {
+    if (!el || !el.getClientRects) return false;
+    try {
+      if (!el.getClientRects().length) return false;
+      var doc = el.ownerDocument;
+      var view = doc && doc.defaultView;
+      if (!view || !view.getComputedStyle) return true;
+      var cs = view.getComputedStyle(el);
+      if (!cs) return true;
+      return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) !== 0;
+    } catch (e) { return false; }
+  }
+
+  /**
+   * The panel lives in a closed shadow root, so the game's DOM scan cannot see it. This guard is
+   * still useful in a test or an older panel that mounted into light DOM.
+   * @param {any} el
+   */
+  function inPanel(el) {
+    try { return !!(el && el.closest && el.closest('#autofish-panel')); } catch (e) { return false; }
+  }
+
+  /**
+   * Climb from a known gift element to the modal that owns it. The app uses a fixed inset overlay
+   * for some rewards and role="dialog" for others; either is a dialog root, but the world is not.
+   * @param {any} el
+   */
+  function dialogRoot(el) {
+    if (!el) return null;
+    try {
+      var role = el.closest && el.closest('[role="dialog"], [aria-modal="true"]');
+      if (role) return role;
+    } catch (e) {}
+    var node = el;
+    for (var i = 0; node && i < 14; i++, node = node.parentElement) {
+      var doc = el.ownerDocument;
+      if (node === doc || node === (doc && doc.documentElement)) break;
+      var cls = String(node.className || '');
+      /** @type {any} */
+      var style = null;
+      try {
+        var view = doc && doc.defaultView;
+        style = view && view.getComputedStyle ? view.getComputedStyle(node) : null;
+      } catch (e) { style = null; }
+      if (style && style.position === 'fixed' && /(^|\s)(inset-0|fixed)(\s|$)/.test(cls)) return node;
+      if (style && style.position === 'fixed' && String(style.zIndex || '') !== '') return node;
+    }
+    return null;
+  }
+
+  /**
+   * What a white bubble is. The world prompt is a wide, short white bubble whose glyphs are
+   * purple/cream on a pink gift box; a player name tag is neutral opaque dark text, and CAST!/REEL!
+   * are soft neutral text. `colored` is the measured share of saturated dark ink. It is 0 for a
+   * name tag and non-zero for OPEN!, which is the only thing that lets the core tap it.
+   *
+   * Fail closed: no `colored` metric, a strange size or an opaque blob is not a gift. The caller can
+   * still read a name tag / cast bubble and treat it as it always did.
+   * @param {Record<string, any> | null | undefined} candidate
+   * @returns {'gift' | 'cast' | 'name-tag' | 'unknown'}
+   */
+  function classifyPrompt(candidate) {
+    if (!candidate) return 'unknown';
+    var w = Number(candidate.w) || 0;
+    var h = Number(candidate.h) || 0;
+    var dark = Number(candidate.gdark);
+    var colored = Number(candidate.colored);
+    if (!isFinite(dark)) dark = candidate.glyph === false ? 1 : 0;
+    if (!isFinite(colored)) colored = 0;
+    // The reference OPEN! bubble is ~108x50; the boxed scan allows a little more. A name tag is
+    // smaller; a card is much larger. Anything outside this shape is not the world prompt.
+    if (w < 45 || w > 190 || h < 22 || h > 110) {
+      return candidate.glyph === false ? 'name-tag' : 'cast';
+    }
+    if (colored >= 0.02 && dark >= 0.02) return 'gift';
+    if (candidate.glyph === false) return 'name-tag';
+    return 'cast';
+  }
+
+  /** Alias used by the task spec and by callers that want to name the input. */
+  var classifyGiftPrompt = classifyPrompt;
+
+  /**
+   * Read the visible claim/gift dialog without touching it. Returns null when there is no visible
+   * gift-shaped dialog. Paid, profile and Cozier dialogs are returned too, flagged, so the core can
+   * stand down instead of guessing from their buttons.
+   * @param {Document | null | undefined} doc
+   * @returns {Record<string, any> | null}
+   */
+  function readGiftDialog(doc) {
+    if (!doc || !doc.querySelectorAll) return null;
+    /** @type {any[]} */
+    var roots = [];
+    /** @param {any} el */
+    function add(el) {
+      if (el && roots.indexOf(el) < 0) roots.push(el);
+    }
+    try {
+      var q = doc.querySelectorAll('[role="dialog"], [aria-modal="true"]');
+      for (var i = 0; i < q.length; i++) add(q[i]);
+    } catch (e) {}
+    try {
+      var bits = doc.querySelectorAll('.cozy-giftbox-scroll, .cozy-giftbox-open, .cozy-giftbox-row');
+      for (var j = 0; j < bits.length; j++) add(dialogRoot(bits[j]));
+    } catch (e) {}
+
+    for (var k = 0; k < roots.length; k++) {
+      var root = roots[k];
+      if (!visible(root) || inPanel(root)) continue;
+      var text = textOf(root).slice(0, MAX_TEXT);
+      /** @type {any[]} */
+      var buttons = [];
+      try {
+        var bs = root.querySelectorAll('button, [role="button"]');
+        for (var b = 0; b < bs.length; b++) buttons.push(bs[b]);
+      } catch (e) {}
+      /** @type {any} */
+      var claim = null;
+      /** @type {any} */
+      var open = null;
+      for (var n = 0; n < buttons.length; n++) {
+        var btn = buttons[n];
+        if (!visible(btn) || inPanel(btn)) continue;
+        var label = textOf(btn);
+        if (!claim && CLAIM_TEXT.test(label)) claim = btn;
+        if (!open && OPEN_TEXT.test(label)) open = btn;
+      }
+      var upsell = UPSELL_TEXT.test(text);
+      try {
+        var up = doc.getElementById && doc.getElementById('focus-fishing-upgrade-description');
+        if (up && visible(up)) upsell = true;
+      } catch (e) {}
+      var paid = PAID_TEXT.test(text);
+      var profile = PROFILE_TEXT.test(text);
+      var townKey = TOWN_KEY.test(text);
+      var gift = GIFT_TEXT.test(text);
+      // A dialog is only ours when it has an Open control or gift words. A random modal with a
+      // "Claim" button is not a gift box, so a claim alone cannot make it ours.
+      if (!open && !gift) continue;
+      return {
+        visible: true,
+        text: text,
+        claim: claim,
+        open: open,
+        townKey: townKey,
+        paid: paid,
+        profile: profile,
+        upsell: upsell,
+        key: String(root.className || '') + '|' + text.slice(0, 120) + '|' + (claim ? textOf(claim) : ''),
+      };
+    }
+    return null;
+  }
+
+  /**
+   * Decide the next gift action. `read` is deliberately plain data so the core can build it from
+   * the world, the DOM and the session facts without this module knowing any of them.
+   *
+   * Actions:
+   *   tap-prompt   — tap the confirmed OPEN! bubble once (the core's guarded path)
+   *   click-claim  — click the exact visible claim control; only with a proven Town Key
+   *   wait         — the prompt was just tapped; give the dialog a moment
+   *   blocked      — no more input; the owner must clear it
+   *   none         — nothing to do
+   * @param {Record<string, any> | null | undefined} read
+   * @returns {{ action: string, reason: string }}
+   */
+  function planGiftClear(read) {
+    var r = read || {};
+    if (r.hidden) return { action: 'none', reason: 'hidden' };
+    if (r.profileOpen) return { action: 'none', reason: 'profile-open' };
+    if (r.focus) return { action: 'none', reason: 'focus' };
+    var d = r.dialog;
+    if (d && d.visible) {
+      // These are not a gift clear problem. The profile/upsell/focus holds own the pause and must
+      // not receive a click from the gift path.
+      if (d.profile) return { action: 'none', reason: 'profile-dialog' };
+      if (d.upsell) return { action: 'none', reason: 'upsell' };
+      if (d.paid) return { action: 'blocked', reason: 'paid-dialog' };
+      if (!d.claim) return { action: 'blocked', reason: 'claim-control-missing' };
+      if (!d.townKey) return { action: 'blocked', reason: 'claim-not-town-key' };
+      return { action: 'click-claim', reason: 'town-key-claim' };
+    }
+    if (r.prompt && r.prompt.kind === 'gift') {
+      if (r.lastActAt && r.now != null && r.now - r.lastActAt < 1500) {
+        return { action: 'wait', reason: 'open-settling' };
+      }
+      if ((r.tries || 0) >= 3) return { action: 'blocked', reason: 'open-attempts' };
+      return { action: 'tap-prompt', reason: 'gift-prompt' };
+    }
+    // A white prompt that cannot be read is not a cast prompt: the old code would tap it as a name
+    // tag or cast through it. After five seconds of it, the honest answer is a manual gift hold.
+    if (r.refusedMs != null && r.refusedMs > 5000) return { action: 'blocked', reason: 'prompt-unreadable' };
+    return { action: 'none', reason: 'no-gift' };
+  }
+
+  return {
+    classifyPrompt,
+    classifyGiftPrompt,
+    readGiftDialog,
+    planGiftClear,
+    CLAIM_TEXT,
+    OPEN_TEXT,
+    TOWN_KEY,
+  };
+});

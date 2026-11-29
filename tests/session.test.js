@@ -733,3 +733,25 @@ test('reloadGate allows at most two auto-reloads per rolling 60-minute window', 
   assert.equal(g4.allow, true);
   assert.equal(g4.times.length, 2);
 });
+
+test('a gift box freezes the clock, outranks seat, and releases the hold', () => {
+  let { state } = reduce(createState(), { type: 'start', at: T0 });
+  ({ state } = tick(state, T0 + 60_000));
+  const held = tick(state, T0 + 120_000, { gift: true, seat: true });
+  assert.equal(held.state.pauseReason, 'gift');
+  assert.equal(held.state.fishingMs, 60_000, 'the gift wait is not fishing time');
+  assert.deepEqual(held.actions.map(a => a.type), ['holdCasts', 'persist']);
+
+  const back = tick(held.state, T0 + 130_000, { gift: false, seat: true });
+  assert.equal(back.state.phase, 'running');
+  assert.deepEqual(back.actions[0], { type: 'holdCasts', on: false });
+  assert.equal(back.state.fishingMs, 60_000, 'the hold itself adds no time');
+});
+
+test('an unclaimed gift stops as gift-blocked instead of waiting forever', () => {
+  let { state } = reduce(createState(), { type: 'start', at: T0 });
+  const held = tick(state, T0 + 1000, { gift: true });
+  const stopped = tick(held.state, T0 + 1000 + 30 * 60_000 + 1, { gift: true });
+  assert.equal(stopped.state.phase, 'cooldown');
+  assert.equal(stopped.state.stopReason, 'gift-blocked');
+});

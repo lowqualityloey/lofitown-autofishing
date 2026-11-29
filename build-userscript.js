@@ -136,7 +136,7 @@ const BOOTSTRAP = `
 `;
 
 /** @type {string[]} */
-const CORE_MODULES = ['src/diagnostics.js', 'src/ledger.js', 'src/vision.js', 'src/timing.js', 'src/loop.js', 'src/missions.js'];
+const CORE_MODULES = ['src/diagnostics.js', 'src/ledger.js', 'src/vision.js', 'src/timing.js', 'src/loop.js', 'src/missions.js', 'src/gift.js'];
 const PARTS = CORE_MODULES.concat(['autofish.js', 'session.js', 'layout.js', 'panel.js']);
 
 function read(name) {
@@ -186,7 +186,7 @@ function main() {
   new Function(out); // parse check: a broken build must never reach a browser
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, out);
-  console.log('wrote ' + path.relative(ROOT, OUT) + ' (' + out.length + ' bytes)');
+  console.log('wrote ' + path.relative(ROOT, OUT) + ' (' + fs.statSync(OUT).size + ' bytes)');
 }
 
 if (require.main === module) main();

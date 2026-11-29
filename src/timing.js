@@ -871,12 +871,14 @@
    * @param {Rect | null | undefined} box
    * @param {number} cw
    * @param {number} ch
+   * @param {number} [extra] additional headroom as a fraction of the card size
    */
-  function padCardBox(box, cw, ch) {
+  function padCardBox(box, cw, ch, extra) {
     if (!box || !cw || !ch) return null;
-    const px = Math.round(box.w * 0.30);
-    const pt = Math.round(box.h * 0.36);
-    const pb = Math.round(box.h * 0.26);
+    const grow = typeof extra === 'number' && isFinite(extra) ? Math.max(0, extra) : 0;
+    const px = Math.round(box.w * (0.30 + grow));
+    const pt = Math.round(box.h * (0.36 + grow));
+    const pb = Math.round(box.h * (0.26 + grow));
     const x = Math.max(0, Math.round(box.x - px));
     const y = Math.max(0, Math.round(box.y - pt));
     const right = Math.min(cw, Math.round(box.x + box.w + px));
@@ -884,6 +886,40 @@
     const w = right - x;
     const h = bottom - y;
     return w > 0 && h > 0 ? { x, y, w, h } : null;
+  }
+
+  /**
+   * Did opaque artwork reach a source edge? A cleaned crop includes an 8px transparent
+   * pad, so its bounding box may touch the source edge even when the fish itself has a
+   * visible margin. Inspect alpha on the crop edge that coincides with the source edge;
+   * transparent scrim padding must not be mistaken for a clipped fish.
+   * @param {{ d?: Uint8Array | Uint8ClampedArray, w?: number, h?: number, crop?: { x: number, y: number, w: number, h: number } | null } | null | undefined} clean
+   * @param {number} sourceW
+   * @param {number} sourceH
+   */
+  function captureCropTouchesEdge(clean, sourceW, sourceH) {
+    if (!clean || !clean.w || !clean.h || !clean.crop) return true;
+    const d = clean.d;
+    if (!d) return true;
+    const crop = clean.crop;
+    const cw = clean.w | 0, ch = clean.h | 0;
+    if (!sourceW || !sourceH || cw <= 0 || ch <= 0 || d.length < cw * ch * 4) return true;
+    if (crop.x < 0 || crop.y < 0 || crop.w !== cw || crop.h !== ch ||
+      crop.x + crop.w > sourceW || crop.y + crop.h > sourceH) return true;
+    const alpha = (x, y) => d[(y * cw + x) * 4 + 3];
+    if (crop.x === 0) {
+      for (let y = 0; y < ch; y++) if (alpha(0, y) > 0) return true;
+    }
+    if (crop.y === 0) {
+      for (let x = 0; x < cw; x++) if (alpha(x, 0) > 0) return true;
+    }
+    if (crop.x + crop.w === sourceW) {
+      for (let y = 0; y < ch; y++) if (alpha(cw - 1, y) > 0) return true;
+    }
+    if (crop.y + crop.h === sourceH) {
+      for (let x = 0; x < cw; x++) if (alpha(x, ch - 1) > 0) return true;
+    }
+    return false;
   }
 
   /**
@@ -964,6 +1000,7 @@
     stripCardScrim,
     stripCardSpecks,
     padCardBox,
+    captureCropTouchesEdge,
     pressOutcome,
     castRecovery,
     perfRates,

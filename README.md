@@ -20,6 +20,8 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 **Current release:** [3.9.77](docs/releases/3.9.77.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.77) · stable URL verified HTTP `200` · source/mirror SHA-256 `86da6b5c…` · **full test suite passing**.
 
+**3.9.78 candidate:** [release notes](docs/releases/3.9.78.md) · prepared locally for review · **not yet published**, so the 3.9.77 public install remains current.
+
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
 
 ## Why AutoFish
@@ -64,6 +66,7 @@ __fish.version
 | No panel | The script is not running. Check the Tampermonkey icon shows **1** for lofi.town, then reload. |
 | **IDLE** after Start | The page is hidden, or the character is not seated. Bring the tab forward and sit by the water. |
 | Footer: *clock paused - nothing to bite* | The character is standing. Sit down; the session resumes. |
+| Banner: *gift box — open it and claim the Town Key to continue* | A world gift box is blocking the cast prompt. The bot opens and claims only a proven Town Key; if it says *claim it yourself*, claim or close the box, then Resume. It never walks to a box or buys an upsell. |
 | Counters climb, no catches | Usually a missed reel prompt. Press Stop, sit again, then Start. |
 | Amber capture line | The optional fishserve stopped, crashed or moved. Fishing still works; restart it or click the line to enter the current origin. |
 | Banner: *paused 14:32 · the tab was hidden · bring the tab back* | The banner names why the run paused and the next step: you paused it, the tab was hidden, the character was standing, a focus session, no bite for 10 minutes, the cast never landed, a nearby player blocked the spot, a profile was open, or a fishing result never arrived. |
@@ -78,10 +81,10 @@ The panel has four surfaces:
 
 - **Main controls** - `Start / Pause`, `Stop`, elapsed/remaining timer, catches, presses and today's time.
 - **Catch history** - clickable `LEG` / `SEC` / `shiny·golden` trophy cards saved for 24h in IndexedDB, 1-click `CSV` export, and a header update check every 6 hours.
-- **Session & guards** - `Mode` (`Flow` / `Timed`), `Stop when hidden`, `Cozier popup`, `Pause in focus sessions`, `Resume after reload` (also enabling bounded <=2/h recovery from `waiting-for-result` game locks), `Rare catch chime` (Epic, Legendary, Secret, Golden, Shiny and HAL/CHR; plain Rare is silent), `Local capture` and `Profile`.
+- **Session & guards** - `Mode` (`Flow` / `Timed`), `Stop when hidden`, `Cozier popup`, `Pause in focus sessions`, `Resume after reload` (also enabling bounded <=2/h recovery from `waiting-for-result` game locks), `Rare catch chime` with independent tier toggles (Epic, Legendary, Secret, Golden, Shiny and HAL/CHR; plain Rare is silent), `Local capture` and `Profile`.
 - **Diagnostics** - fps, frame times, accuracy and detector cost. Drag the header to move it; the `-` control collapses the panel to a small pill.
 
-The panel header turns green when an update is available (click to update in Tampermonkey). Console power users can still toggle `fastFirstPress` via `__fish.tune({ fastFirstPress: true })`. The main actions use a small inline Material Symbols set; the icons ship inside the userscript, so there is no icon font, Iconify runtime, or CDN request. The trophy lightbox keeps its card visible while the arrows and metadata bar fade after five idle seconds; moving the pointer or pressing a key brings them back.
+The panel header turns green when an update is available (click to update in Tampermonkey). Console power users can still toggle `fastFirstPress` via `__fish.tune({ fastFirstPress: true })`. The main actions use a small inline Lucide static-path set; the icons ship inside the userscript, so there is no icon font, runtime package, or CDN request. The trophy lightbox keeps its card visible while the arrows and metadata bar fade after five idle seconds; moving the pointer or pressing a key brings them back. A flat dark scrim keeps the game sharp behind the card, and a card whose art reaches the screen edge shows species art with an honest clipped-capture note instead of a silently cut PNG.
 
 <p align="center">
   <img src="docs/images/panel-3.9.77.jpg" alt="The full AutoFish 3.9.77 main panel showing the live timer, catch history, Flow mode, session guards and diagnostics" width="290" />

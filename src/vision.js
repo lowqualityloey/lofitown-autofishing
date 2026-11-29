@@ -174,20 +174,26 @@
    * @param {number} y1
    */
   function glyphMetrics(d, w, s, e, y0, y1) {
-    var m = { ok: false, dark: 0, soft: 0 };
+    var m = { ok: false, dark: 0, soft: 0, colored: 0 };
     var x0 = s + 2, x1 = e - 2, t0 = y0 + 2, t1 = y1 - 2;
     if (x1 <= x0 || t1 <= t0) return m;
-    var area = (x1 - x0) * (t1 - t0), dark = 0, soft = 0;
+    var area = (x1 - x0) * (t1 - t0), dark = 0, soft = 0, colored = 0;
     var stride = (w - (x1 - x0)) * 4;   // consumed inset plus the untouched right margin
     for (var y = t0, i = (t0 * w + x0) * 4; y < t1; y++, i += stride) {
       for (var xx = x0; xx < x1; xx++, i += 4) {
         var l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
         if (d[i + 3] > 120 && l < 100) dark++;
         else if (d[i + 3] > 40 && l < 160) soft++;
+        // Saturated dark ink is what separates the gift's purple OPEN! from a neutral name tag.
+        // Counted independently of dark/soft so a colored translucent glyph still registers.
+        var mx = d[i] > d[i + 1] ? (d[i] > d[i + 2] ? d[i] : d[i + 2]) : (d[i + 1] > d[i + 2] ? d[i + 1] : d[i + 2]);
+        var mn = d[i] < d[i + 1] ? (d[i] < d[i + 2] ? d[i] : d[i + 2]) : (d[i + 1] < d[i + 2] ? d[i + 1] : d[i + 2]);
+        if (d[i + 3] > 120 && l < 160 && mx - mn >= 40) colored++;
       }
     }
     m.dark = dark / area;
     m.soft = soft / area;
+    m.colored = colored / area;
     m.ok = m.dark <= GLYPH_OPAQUE_MAX;
     return m;
   }

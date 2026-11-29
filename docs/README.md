@@ -30,10 +30,14 @@
 | [tasks/TASK-2026-11-28-missions-awareness-d1.md](tasks/TASK-2026-11-28-missions-awareness-d1.md) | Task record for read-only daily-mission awareness (D1): Quests DOM parser, folded panel section, capture snapshot, and `/dashboard` display. |
 | [tasks/TASK-2026-11-28-missions-claim-d2.md](tasks/TASK-2026-11-28-missions-claim-d2.md) | Task record for mission auto-claim awareness & handling (D2): pure exact-match claim planner, opt-in guarded claim pass (HARD-1 stand-downs), additive capture/dashboard claim state. |
 | [tasks/TASK-2026-11-28-trophy-event-ui-followups.md](tasks/TASK-2026-11-28-trophy-event-ui-followups.md) | Task record for trophy retention/Keep, reversible saved-card cleanup, Event context, list triage, and unreadable-card resilience. |
+| [tasks/TASK-2026-11-28-trophy-capture-and-ui-audit.md](tasks/TASK-2026-11-28-trophy-capture-and-ui-audit.md) | Task record for edge-safe trophy capture, the flat lightbox scrim, glass/motion polish, inline Lucide icons, and independent chime-tier controls. |
+| [tasks/TASK-2026-11-28-gift-box-unblock.md](tasks/TASK-2026-11-28-gift-box-unblock.md) | Task record for the gift-box gate: colored OPEN! prompt classification, Town-Key-only claim, a `gift` session hold, and the honest manual fallback. |
+| [tasks/TASK-2026-11-29-release-3.9.78.md](tasks/TASK-2026-11-29-release-3.9.78.md) | Release task for the 3.9.78 candidate: gift-box gate, edge-safe trophy capture, verification evidence, and the human tag/publish steps. |
 | [reviews/2026-10-27-panel-verification.md](reviews/2026-10-27-panel-verification.md) | Panel verification review: observed versus reasoned. |
 | [reviews/2026-11-18-capture-address-live.md](reviews/2026-11-18-capture-address-live.md) | Live verification of capture arming and stale-address correction in the real game, with the closed shadow root and the failed-POST bug. |
 | [reviews/2026-11-23-catch-and-focus-live.md](reviews/2026-11-23-catch-and-focus-live.md) | Live verification of the rebuilt userscript's catch POST, focus takeover, seat warning and next catch. |
 | [reviews/2026-11-27-m4-modular-core-live.md](reviews/2026-11-27-m4-modular-core-live.md) | Live BrowserOS Neo verification of the M4 modular core (`src/*.js` globals, `10/10` catches, `53/53` presses accepted, `143.1 fps`, WebGL `0` fallbacks). |
+| [reviews/2026-11-28-trophy-capture-and-viewer-review.md](reviews/2026-11-28-trophy-capture-and-viewer-review.md) | Two-axis review of the uncommitted trophy capture/viewer work; records the fixed accordion accessibility blocker and the simplification audit. |
 | [reviews/2026-10-27-event-card-freeze.md](reviews/2026-10-27-event-card-freeze.md) | Review of the stuck catch-card bug and its fix. |
 | [reviews/2026-10-28-performance-review.md](reviews/2026-10-28-performance-review.md) | Performance review: where the frame budget actually goes, the findings ranked, and the smallest useful fixes. |
 | [reviews/2026-11-02-lag-and-first-press-review.md](reviews/2026-11-02-lag-and-first-press-review.md) | Two-axis review of the 3.9.10-3.9.12 work, including the snapshot path that silently never ran. |
@@ -45,6 +49,7 @@
 | :--- | :--- |
 | [releases/CHECKLIST.md](releases/CHECKLIST.md) | Release checklist: pre-tag, publish, the blocking fresh stable-install check, and the 3.9.77 fresh-profile installation and panel-mount result (passed; sign-in screen). |
 | [releases/3.9.77.md](releases/3.9.77.md) | 3.9.77: Auto-hiding trophy lightbox chrome, glass panel surface, refined tier chimes, and icon/count polish. |
+| [releases/3.9.78.md](releases/3.9.78.md) | 3.9.78 candidate: Gift-box gate and edge-safe trophy capture, flat scrim, Lucide icons, and independent chime tiers. Prepared locally; not tagged or published. |
 | [releases/3.9.76.md](releases/3.9.76.md) | 3.9.76: Tiered catch chimes (Epic, Legendary, Secret, Golden, Shiny, HAL/CHR; plain Rare silent) and inline Material Symbols action icons. |
 | [releases/3.9.75.md](releases/3.9.75.md) | 3.9.75: Trophy retention/Keep, reversible saved-card cleanup, filter counts, species search/sort/grouping, visible-weight group ordering, and stale/unreadable card resilience. |
 | [releases/3.9.74.md](releases/3.9.74.md) | 3.9.74: Self-contained dashboard taste pass (system fonts, no Google Fonts) and `FISHSERVE_DASHBOARD` live override with a labelled amber fallback; userscript rebuild is version-only. |

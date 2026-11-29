@@ -21,6 +21,7 @@ const T0 = 1_800_000_000_000;
 const tick = (state, at, over) => reduce(state, Object.assign({ type: 'tick', at, visible: true, catches: 0, errors: 0, todayMs: 0 }, over || {}));
 
 const { glyphMetrics } = require('../src/vision.js');
+const GIFT = require('../src/gift.js');
 const glyphIs = (d, w, s, e, y0, y1) => glyphMetrics(d, w, s, e, y0, y1).ok;
 
 /** White RGBA field with a painter (full-res detector buffer). Ink defaults to opaque dark. */
@@ -170,4 +171,14 @@ test('the panel passes profileOpen through and reuses the move-spots banner', ()
   assert.match(PANEL, /profileOpen: !!\(status && status\.profileOpen\)/);
   assert.match(PANEL, /state\.pauseReason === 'profile-open'/);
   assert.match(PANEL, /host\.dataset\.profileOpen = '1'/);
+});
+
+test('a colored OPEN! bubble is a gift, never a name tag or a cast', () => {
+  assert.equal(GIFT.classifyPrompt({ w: 108, h: 50, glyph: true, gdark: 0.18, colored: 0.08 }), 'gift');
+  assert.equal(GIFT.classifyPrompt({ w: 70, h: 28, glyph: false, gdark: 0.265, colored: 0 }), 'name-tag');
+  assert.equal(GIFT.classifyPrompt({ w: 108, h: 50, glyph: true, gdark: 0.002, colored: 0 }), 'cast');
+  assert.match(CORE, /best\.colored = \+gm\.colored\.toFixed\(3\);/);
+  assert.match(CORE, /cand\.colored = \+gm\.colored\.toFixed\(3\);/);
+  assert.match(LOOP_SRC, /if \(b && noteGiftPrompt\(b, t\)\) return;/);
+  assert.match(LOOP_SRC, /if \(F\.giftOpen\) return;/);
 });

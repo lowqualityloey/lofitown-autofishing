@@ -37,6 +37,7 @@ interface Rect {
     | 'user'
     | 'hidden'
     | 'seat'
+    | 'gift'
     | 'focus'
     | 'no-catch'
     | 'cast-stall'
@@ -51,6 +52,7 @@ interface Rect {
     | 'window'
     | 'errors'
     | 'no-seat'
+    | 'gift-blocked'
     | 'core-crash';
 
   interface ScheduleWindow {
@@ -79,6 +81,7 @@ interface Rect {
     hiddenSince: number | null;
     visibleSince: number | null;
     seatSince?: number | null;
+    giftSince?: number | null;
     retryAt: number | null;
     retries: number;
     seatOverrideUntil: number | null;
@@ -127,6 +130,7 @@ interface Rect {
         errors?: number;
         todayMs?: number;
         seat?: boolean;
+        gift?: boolean;
         resultMissing?: boolean;
         stalled?: boolean;
         sinceBubbleMs?: number | null;
@@ -239,6 +243,9 @@ interface Rect {
     hint?: Point | null;
     pxScale?: number | null;
     needsSeat: boolean;
+    gift?: { open: boolean; stage: string; tries: number; blocked: boolean; reason: string | null } | null;
+    giftOpen?: boolean;
+    giftBlocked?: boolean;
     resultMissing: boolean;
     resultMissingAt?: number | null;
     resultMissingAttempt?: number | null;
@@ -291,6 +298,9 @@ interface Rect {
     exportDiag?(): Record<string, unknown>;
     exportMissions?(): Record<string, unknown> | null;
     pressElement?(el: Element | null): boolean;
+    clickElement?(el: Element | null): boolean;
+    clearGift?(why?: string): Record<string, unknown>;
+    giftProbe?(): Record<string, unknown>;
     exportClaimState?(): Record<string, unknown> | null;
     [key: string]: any;
   }
@@ -318,6 +328,7 @@ interface Rect {
     hideUpsell?: boolean;
     focusMode?: boolean;
     rareChime?: boolean;
+    rareChimeTiers?: Record<string, boolean>;
     previewChime?(kind?: string): void;
     fastFirstPress?: boolean;
     overnight?: boolean;
@@ -494,6 +505,9 @@ interface Rect {
     log(msg: string, extra?: Record<string, any>): void;
     noteBubbleTap?(t: number): void;
     bubbleConfirmed?(b: any, t: number): boolean;
+    tryClearGift?(t: number): boolean;
+    noteGiftPrompt?(b: any, t: number): boolean;
+    noteRefusedBubble?(b: any, t: number): void;
     clearResultMissing?(why: string): void;
     markResultMissing?(t: number, why: string): void;
     markShapeHit?(t: number): void;
@@ -518,6 +532,7 @@ interface Rect {
     AutoFishVision?: Record<string, any>;
     AutoFishLedger?: Record<string, any>;
     AutoFishMissions?: Record<string, any>;
+    AutoFishGift?: Record<string, any>;
     AutoFishDiagnostics?: Record<string, any>;
     AutoFishLoop?: AutoFishLoopApi;
     __fish?: FishApi | FishCore | null;

@@ -62,13 +62,17 @@
   } = /** @type {any} */ (window.AutoFishVision);
   const {
     wrap180, deltaOmega, fitOmega, planPress, sweepBias, omegaBand, widthBand, cardShapeOk,
-    isCardSettled, innerCardBox, stripCardScrim, stripCardSpecks, padCardBox, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
+    isCardSettled, innerCardBox, stripCardScrim, stripCardSpecks, padCardBox, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
     firstPressGate, firstPressBudget, firstPressCanMature, markFirstPressForced, rearmReady,
     dialFallbackWait, dialGhost, dialStalled, ghostBlocked, spinAlive, lossDiagnostics,
   } = /** @type {any} */ (window.AutoFishTiming);
   const {
     cancelPend: loopCancelPend, stepFrame,
   } = /** @type {any} */ (window.AutoFishLoop);
+  const AutoFishGift = /** @type {any} */ (window.AutoFishGift) || {};
+  const {
+    classifyPrompt: classifyGiftPrompt, readGiftDialog, planGiftClear,
+  } = AutoFishGift;
   const { loadDialMemory, saveDialMemory } = createDialMemory(window, () => uiCanvas);
   const ledgerStore = createLedger(window);
   const { loadLedger, saveLedger, logProfiles, logKey } = ledgerStore;
@@ -329,6 +333,7 @@
     uiAdopted = false; uiCheckAt = 0; uiBlank = 0; F.altHit = null; snapAt = 0;
     F.lastBubble = null; F.lastBubbleAt = 0; F.lastCardRect = null;
     F.cardCheckAt = 0; F.cardScan = 0; F.lastCard = 0; F.cardWait = null; F.trophyWaitAt = 0; F.trophySettledAt = 0;
+    if (F.gift) { F.gift.lastDomAt = 0; F.gift.lastDialog = null; }
     F.geo = null; F.bad = 0; F.pressesThisDial = 0; F.lastLockAt = 0;
     const cw = (uiCanvas && uiCanvas.width) || window.innerWidth;
     const ch = (uiCanvas && uiCanvas.height) || window.innerHeight;
@@ -547,6 +552,7 @@
               best = { cx: Math.round((s + x - 1) / 2 + r.x), cy: Math.round((y0 + y1) / 2 + r.y), w: bw, h: bh, n, via: 'box' };
               var gm = glyphMetrics(d, w, s, x, y0, y1);
               best.glyph = gm.ok; best.gdark = +gm.dark.toFixed(3); best.gsoft = +gm.soft.toFixed(3);
+              best.colored = +gm.colored.toFixed(3);
             }
           }
           s = -1;
@@ -814,6 +820,7 @@
       const cand = { cx: Math.round(x + W / 2), cy: Math.round(y + H / 2), w: W, h: H, n: b.count * SDOWN * SDOWN, via: 'anywhere' };
       const gm = glyphMetrics(r.d, r.w, 0, r.w, 0, r.h);
       cand.glyph = gm.ok; cand.gdark = +gm.dark.toFixed(3); cand.gsoft = +gm.soft.toFixed(3);
+      cand.colored = +gm.colored.toFixed(3);
       if (!best || cand.n > best.n) best = cand;
     }
     if (best) L('bubble anywhere', { cx: best.cx, cy: best.cy, w: best.w, h: best.h });
@@ -916,6 +923,21 @@
       if (alt) return alt;
     }
     return bubbleAnywhere();
+  };
+
+  /**
+   * Tag a sighting for the gift gate without changing the detector's geometry. `colored` is the
+   * saturated-ink share: zero for a neutral name tag, non-zero for the gift's purple OPEN!.
+   * @param {any} b
+   */
+  function tagBubble(b) {
+    if (!b) return b;
+    b.kind = typeof classifyGiftPrompt === 'function' ? classifyGiftPrompt(b) : 'unknown';
+    return b;
+  }
+  const findBubbleRaw = F.findBubble;
+  F.findBubble = function () {
+    return tagBubble(findBubbleRaw.apply(this, arguments));
   };
 
   /**
@@ -1244,12 +1266,29 @@
     const inner = innerCardBox(base, 0.6);
     const innerRaw = inner ? readCanvasPixels(c, inner.x, inner.y, inner.w, inner.h) : null;
     if (!innerRaw || !isCardSettled(innerRaw)) return cb(null, 'inner-not-settled');
-    const box = padCardBox(base, c.width, c.height) || base;
-    const r = readCanvasPixels(c, box.x, box.y, box.w, box.h);
-    if (!r || !r.d || !r.w || !r.h) return cb(null, 'no-pixels');
-    const clean = stripCardScrim(r, { pad: 8 });
-    if (!clean || !clean.d || !clean.w || !clean.h) return cb(null, 'scrim-strip');
-    const cleaned = stripCardSpecks(clean, { pad: 8, minFrac: 0.01 });
+    // Large legendary/secret art can reach beyond the default 30% side / 36% top headroom.
+    // Grow the read once or twice until no opaque content reaches its source edge; transparent
+    // scrim padding must not count. If the canvas itself is the limit, report the last frame clipped.
+    const growth = [0, 0.20, 0.40, 0.65];
+    /** @type {{ clean: any, r: any, box: any, extra: number, clipped: boolean } | null} */
+    let chosen = null;
+    let lastBox = '';
+    for (let i = 0; i < growth.length; i++) {
+      const box = padCardBox(base, c.width, c.height, growth[i]) || base;
+      const key = box.x + ',' + box.y + ',' + box.w + ',' + box.h;
+      if (key === lastBox) break;
+      lastBox = key;
+      const r = readCanvasPixels(c, box.x, box.y, box.w, box.h);
+      if (!r || !r.d || !r.w || !r.h) continue;
+      const clean = stripCardScrim(r, { pad: 8 });
+      if (!clean || !clean.d || !clean.w || !clean.h) continue;
+      const clipped = captureCropTouchesEdge(clean, r.w, r.h);
+      chosen = { clean: clean, r: r, box: box, extra: growth[i], clipped: clipped };
+      if (!clipped) break;
+      if (box.x <= 0 && box.y <= 0 && box.x + box.w >= c.width && box.y + box.h >= c.height) break;
+    }
+    if (!chosen) return cb(null, 'scrim-strip');
+    const cleaned = stripCardSpecks(chosen.clean, { pad: 8, minFrac: 0.01 });
     if (!cleaned || !cleaned.d || !cleaned.w || !cleaned.h) return cb(null, 'speck-strip');
     const cleanInner = innerCardBox({ x: 0, y: 0, w: cleaned.w, h: cleaned.h }, 0.6);
     if (!cleanInner) return cb(null, 'no-inner-box');
@@ -1279,7 +1318,11 @@
       if (out.toBlob) {
         out.toBlob((blob) => cb(
           blob && blob.size ? blob : null,
-          blob && blob.size ? null : 'empty-png'
+          blob && blob.size ? null : 'empty-png',
+          {
+            source: base, box: chosen.box, crop: chosen.clean.crop,
+            output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped
+          }
         ), 'image/png');
       } else {
         cb(null, 'encode-unavailable');
@@ -1361,10 +1404,14 @@
     if (typeof F.onCatch === 'function') { try { F.onCatch(row); } catch (e) {} }
     if (isTrophyCatch(row) && typeof F.onTrophy === 'function') {
       try {
-        captureCardBlob(card, cardSurface, (blob, reason) => {
+        captureCardBlob(card, cardSurface, (blob, reason, meta) => {
           const why = blob ? null : (reason || 'no-png');
           if (!blob) L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: why });
-          try { F.onTrophy(row, blob, why); } catch (e) {}
+          else if (meta && meta.clipped) L('trophy capture edge-clipped', {
+            species: row.species, rarity: row.rarity, extra: meta.extra, source: meta.source,
+            box: meta.box, crop: meta.crop, output: meta.output
+          });
+          try { F.onTrophy(row, blob, why, meta); } catch (e) {}
         });
       } catch (e) {
         const why = 'capture-threw';
@@ -1936,6 +1983,236 @@
     return true;
   };
 
+  /**
+   * A gift control gets the same PointerEvent trust as pressElement plus one MouseEvent click: the
+   * app's React buttons bind onClick, while the quest claim control answered the pointer sequence.
+   * A detached or zero-size control is refused, so a stale cached dialog cannot be clicked.
+   */
+  F.clickElement = function (el) {
+    if (!el || !el.dispatchEvent) return false;
+    if (document.visibilityState !== 'visible') return false;
+    if (el.isConnected === false) return false;
+    try { if (el.getClientRects && !el.getClientRects().length) return false; } catch (e) { return false; }
+    if (!F.pressElement(el)) return false;
+    try {
+      var r = el.getBoundingClientRect();
+      var x = r.left + r.width / 2, y = r.top + r.height / 2;
+      el.dispatchEvent(new MouseEvent('click', {
+        bubbles: true, cancelable: true, composed: true,
+        clientX: x, clientY: y, screenX: x, screenY: y, button: 0, buttons: 0,
+      }));
+    } catch (e) { /* the pointer sequence is still the primary path */ }
+    return true;
+  };
+
+  /* ----------------------------------------------------------- gift ----- */
+  /* The world gift box is a white OPEN! bubble, not CAST!/REEL!, and its claim step is a DOM
+   * dialog. Without this state machine the bubble was read as a cast (or refused as a tag), the
+   * seat watchdog fired, and the session paused on "sit on a chair" while nothing cleared the box.
+   * This path is deliberately narrow: it taps only a classified gift prompt, clicks only an exact
+   * claim control whose dialog proves a Town Key, and otherwise holds with an honest reason. */
+  function emptyGiftState() {
+    return {
+      stage: 'none', since: 0, tries: 0, claimTries: 0, lastActAt: 0,
+      candidate: null, candidateAt: 0, clean: 0, blocked: false, blockedReason: '',
+      refusedAt: 0, refusedSeenAt: 0, dialogKey: '', lastDialog: null, lastDomAt: 0,
+    };
+  }
+
+  /** Read-only gift facts: DOM dialog, the recent world prompt, and the bounded-attempt state. */
+  F.readGift = function (dialog) {
+    var d = dialog === undefined
+      ? (typeof readGiftDialog === 'function' && typeof document !== 'undefined' ? readGiftDialog(document) : null)
+      : dialog;
+    var g = F.gift || {};
+    var fresh = (F.opts && F.opts.giftPromptFreshMs) || 2500;
+    var t = now();
+    return {
+      hidden: typeof document !== 'undefined' && document.visibilityState !== 'visible',
+      profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      focus: false,
+      dialog: d || null,
+      prompt: g.candidate && g.candidateAt && t - g.candidateAt <= fresh ? { kind: 'gift' } : null,
+      refusedMs: g.refusedSeenAt ? t - g.refusedSeenAt : null,
+      lastActAt: g.lastActAt || 0,
+      tries: g.tries || 0,
+      now: t,
+    };
+  };
+
+  /**
+   * Clear the gift surface. DOM reads are cached for a quarter second while a gift is known; the
+   * claim step is read every frame so a just-closed dialog cannot be clicked from a stale cache.
+   */
+  F.tryClearGift = function (t) {
+    if (!F.gift) return false;
+    if (!F.running || F.paused) return false;
+    if (typeof planGiftClear !== 'function') return false;
+    var dialog = F.gift.lastDialog || null;
+    var throttle = F.gift.stage === 'claim' ? 0 : (F.giftOpen ? 250 : 500);
+    if (!F.gift.lastDomAt || t - F.gift.lastDomAt >= throttle) {
+      dialog = typeof readGiftDialog === 'function' && typeof document !== 'undefined' ? readGiftDialog(document) : null;
+      F.gift.lastDomAt = t;
+      F.gift.lastDialog = dialog;
+    }
+    var read = F.readGift(dialog);
+    var plan = planGiftClear(read);
+
+    if (F.gift.stage === 'claim') {
+      if (t - (F.gift.lastActAt || 0) < 1000) return true;   // let the dialog close
+      if (!read.dialog || !read.dialog.visible) {
+        F.clearGift('claim-cleared');
+        return false;                                      // let the prompt detector look again
+      }
+    }
+
+    // A block is a hold on input, not a reason to stop observing: findBubble still runs after this
+    // returns false, so a removed prompt can release the hold without ever pressing the water.
+    if (F.gift.blocked) {
+      if (read.dialog && read.dialog.visible && plan.action === 'blocked') return true;
+      var promptRecent = !!(read.prompt && read.prompt.kind === 'gift');
+      var refusedRecent = read.refusedMs != null && read.refusedMs < ((F.opts && F.opts.giftUnreadableMs) || 5000);
+      if (!promptRecent && !refusedRecent) {
+        F.gift.clean = (F.gift.clean || 0) + 1;
+        if (F.gift.clean >= 2) {
+          F.clearGift('cleared');
+          return false;
+        }
+      } else {
+        F.gift.clean = 0;
+      }
+      return false;
+    }
+
+    if (plan.action === 'click-claim') {
+      if ((F.gift.claimTries || 0) >= 3) {
+        F.gift.blocked = true; F.gift.blockedReason = 'claim-attempts'; F.gift.stage = 'blocked';
+        F.giftOpen = true; F.giftBlocked = true;
+        L('gift blocked', { reason: F.gift.blockedReason });
+        return true;
+      }
+      var claim = read.dialog && read.dialog.claim;
+      var ok = typeof F.clickElement === 'function' ? F.clickElement(claim) : F.pressElement(claim);
+      if (ok) {
+        F.gift.stage = 'claim'; F.gift.lastActAt = t; F.gift.clean = 0;
+        F.gift.claimTries = (F.gift.claimTries || 0) + 1;
+        F.gift.dialogKey = (read.dialog && read.dialog.key) || '';
+        F.giftOpen = true; F.giftBlocked = false;
+        L('gift claim', { key: F.gift.dialogKey, try: F.gift.claimTries });
+        return true;
+      }
+      F.gift.blocked = true; F.gift.blockedReason = 'claim-click-failed';
+      F.gift.stage = 'blocked'; F.giftOpen = true; F.giftBlocked = true;
+      L('gift blocked', { reason: F.gift.blockedReason });
+      return true;
+    }
+    if (plan.action === 'blocked') {
+      F.gift.blocked = true; F.gift.blockedReason = plan.reason; F.gift.stage = 'blocked';
+      F.giftOpen = true; F.giftBlocked = true;
+      L('gift blocked', { reason: plan.reason });
+      return true;
+    }
+    if (read.dialog && read.dialog.visible) {
+      // Profile/upsell dialogs are not ours to click. Do not cast behind them either.
+      if (plan.action === 'none' && !F.giftOpen) return false;
+      return true;
+    }
+    if (F.giftOpen) {
+      var live = !!(read.prompt && read.prompt.kind === 'gift');
+      if (!live) {
+        F.gift.clean = (F.gift.clean || 0) + 1;
+        if (F.gift.clean >= 2) {
+          F.clearGift('cleared');
+          return false;
+        }
+      } else {
+        F.gift.clean = 0;
+      }
+    }
+    return false;
+  };
+
+  /**
+   * A classified OPEN! prompt: tap it once, bounded. The loop calls this before its cast branch,
+   * so a gift bubble never becomes a CAST/REEL press and never clears needsSeat by accident.
+   */
+  F.noteGiftPrompt = function (b, t) {
+    if (!b || b.kind !== 'gift' || !F.gift) return false;
+    F.giftOpen = true;
+    F.gift.candidate = { cx: b.cx, cy: b.cy, w: b.w, h: b.h, colored: b.colored, gdark: b.gdark, via: b.via };
+    F.gift.candidateAt = t;
+    F.gift.refusedAt = 0; F.gift.refusedSeenAt = 0;
+    if (F.gift.blocked) return true;
+    if (F.gift.stage === 'none') { F.gift.stage = 'prompt'; F.gift.since = t; }
+    var gap = F.opts && F.opts.giftOpenGapMs != null ? F.opts.giftOpenGapMs : 1500;
+    var maxTries = F.opts && F.opts.giftOpenTries != null ? F.opts.giftOpenTries : 3;
+    if (t - (F.gift.lastActAt || 0) < gap) return true;
+    if ((F.gift.tries || 0) >= maxTries) {
+      F.gift.blocked = true; F.gift.blockedReason = 'open-attempts'; F.gift.stage = 'blocked';
+      F.giftBlocked = true;
+      L('gift blocked', { reason: F.gift.blockedReason });
+      return true;
+    }
+    var ok = tap(b.cx, b.cy);
+    F.gift.lastActAt = t; F.gift.tries = (F.gift.tries || 0) + 1; F.gift.clean = 0;
+    L('gift prompt tap', { x: b.cx, y: b.cy, w: b.w, h: b.h, ok, tries: F.gift.tries });
+    return true;
+  };
+
+  /**
+   * A white bubble refused by bubbleConfirmed is not necessarily harmless: an unreadable gift prompt
+   * looks exactly like a name tag. After five seconds of one, hold rather than cast through it.
+   * A normal player name tag also trips this, but only while it is on screen; the banner may say
+   * "if it is a gift box" and no input is sent while held.
+   */
+  F.noteRefusedBubble = function (b, t) {
+    if (!b || b.glyph !== false || !F.gift || b.kind === 'gift') return;
+    F.gift.refusedAt = F.gift.refusedAt || t;
+    F.gift.refusedSeenAt = t;
+    if (F.gift.blocked) return;
+    if (t - F.gift.refusedAt > ((F.opts && F.opts.giftUnreadableMs) || 5000)) {
+      F.gift.blocked = true; F.gift.blockedReason = 'prompt-unreadable';
+      F.gift.stage = 'blocked'; F.giftOpen = true; F.giftBlocked = true;
+      L('gift blocked', { reason: F.gift.blockedReason });
+    }
+  };
+
+  /** Release a gift hold by hand (or from the bounded clear path). */
+  F.clearGift = function (why) {
+    F.gift = emptyGiftState();
+    F.giftOpen = false; F.giftBlocked = false;
+    L('gift cleared', { why: why || 'manual' });
+    return F.gift;
+  };
+
+  /** Read-only console evidence for the live gate: no clicks, no samples. */
+  F.giftProbe = function () {
+    var dom = typeof readGiftDialog === 'function' && typeof document !== 'undefined' ? readGiftDialog(document) : null;
+    var g = F.gift || {};
+    var b = F.gift && F.gift.candidate ? F.gift.candidate : F.lastBubble;
+    function rect(el) {
+      if (!el || !el.getBoundingClientRect) return null;
+      try { var r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; }
+      catch (e) { return null; }
+    }
+    return {
+      version: F.version,
+      viewport: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio },
+      canvas: uiCanvas ? { w: uiCanvas.width, h: uiCanvas.height, rect: rect(uiCanvas) } : null,
+      profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      dialog: dom ? {
+        text: dom.text, townKey: dom.townKey, paid: dom.paid, profile: dom.profile, upsell: dom.upsell,
+        claim: dom.claim ? { text: String(dom.claim.textContent || '').trim(), rect: rect(dom.claim) } : null,
+        open: dom.open ? { text: String(dom.open.textContent || '').trim(), rect: rect(dom.open) } : null,
+        key: dom.key,
+      } : null,
+      candidate: b ? { cx: b.cx, cy: b.cy, w: b.w, h: b.h, via: b.via, glyph: b.glyph, gdark: b.gdark, gsoft: b.gsoft, colored: b.colored, kind: b.kind } : null,
+      gift: { open: !!F.giftOpen, blocked: !!F.giftBlocked, stage: g.stage || 'none', tries: g.tries || 0, claimTries: g.claimTries || 0, reason: g.blockedReason || null },
+      needsSeat: !!F.needsSeat,
+      lastBubble: F.lastBubble ? { cx: F.lastBubble.cx, cy: F.lastBubble.cy, w: F.lastBubble.w, h: F.lastBubble.h, via: F.lastBubble.via, glyph: F.lastBubble.glyph, gdark: F.lastBubble.gdark, gsoft: F.lastBubble.gsoft, colored: F.lastBubble.colored, kind: F.lastBubble.kind } : null,
+    };
+  };
+
   /* No movement keys are synthesised anywhere: a walk stands the character up out of the fishing
    * seat, and the seat is the only thing that produces a cast prompt (see castRecovery above). */
 
@@ -1978,6 +2255,10 @@
       castRetryMs: 5000,            // nothing has happened this long: cast with the game's own keybind
       seatWatchdogMs: 45000,        // no dial, no press, no prompt this long -> the character is not seated
       seatHoldRetryMs: 60000,       // a seat hold probes the keybind this often, so a stuck line can recover
+      giftOpenGapMs: 1500,          // wait this long between OPEN! taps
+      giftOpenTries: 3,             // then hold; the owner can clear the box and resume
+      giftPromptFreshMs: 2500,      // a prompt sighting stays evidence this long
+      giftUnreadableMs: 5000,       // an unreadable white bubble holds after this long
       lossGraceMs: 2500,            // a cast prompt right after a press may still be a win landing
       dialCheckMs: 120,
       dialFallbackMs: 2500,         // no dial this long -> one whole-surface search (0 disables)
@@ -2030,6 +2311,7 @@
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
+    F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false;
     F.geoTrace = []; F.geoReasons = {}; F.planReason = null;
     clearPendingWin();
     F.paused = false; F.lastBubble = null; F.lastBubbleAt = 0; F.lastCardRect = null;
@@ -2113,6 +2395,7 @@
     F.ghostGeo = null;
     F.bubbleMiss = 0; F.stallRetry = 0;
     F.bubblePrev = null;
+    F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false;
     F.sweep = {};
     F.bands = {}; F.widths = {}; F.rarities = {};
     F.pressLog = []; F.pressProbe = null; F.predLog = []; F.predProbe = null;
@@ -2539,6 +2822,9 @@
     findCatch: () => F.findCatch(),
     fallbackCatchCard: (t) => fallbackCatchCard(t),
     findBubble: () => F.findBubble(),
+    tryClearGift: (t) => F.tryClearGift(t),
+    noteGiftPrompt: (b, t) => F.noteGiftPrompt(b, t),
+    noteRefusedBubble: (b, t) => F.noteRefusedBubble(b, t),
     sample: (geo) => F.sample(geo),
     lockDial: (hx, hy, span) => F.lockDial(hx, hy, span),
     dialAnywhere: () => dialAnywhere(),
@@ -2679,6 +2965,15 @@
       // with only F/now in scope, so a closure call would not resolve there.
       playerBlocked: !!(F.bubblePrev && F.bubblePrev.blockedUntil && now() < F.bubblePrev.blockedUntil),
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      gift: F.gift ? {
+        open: !!F.giftOpen,
+        stage: F.gift.stage || 'none',
+        tries: F.gift.tries || 0,
+        blocked: !!F.gift.blocked,
+        reason: F.gift.blockedReason || null,
+      } : null,
+      giftOpen: !!F.giftOpen,
+      giftBlocked: !!F.giftBlocked,
       lastDialCause: F.lastDialCause || null,
       lastAttemptLoss: F.lastAttemptLoss || null,
       sinceBubbleMs: F.lastBubbleAt ? Math.round(now() - F.lastBubbleAt) : null,
@@ -2727,6 +3022,10 @@
       needsSeat: !!F.needsSeat,
       resultMissing: !!F.resultMissing,
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      giftOpen: !!F.giftOpen,
+      giftBlocked: !!F.giftBlocked,
+      giftStage: F.gift ? F.gift.stage : 'none',
+      giftReason: F.gift ? (F.gift.blockedReason || null) : null,
       playerBlocked: !!(F.bubblePrev && F.bubblePrev.blockedUntil && t < F.bubblePrev.blockedUntil),
       sincePromptMs: F.lastBubbleAt ? Math.round(t - F.lastBubbleAt) : null,
       sinceDialMs: F.geoAt ? Math.round(t - F.geoAt) : null,
