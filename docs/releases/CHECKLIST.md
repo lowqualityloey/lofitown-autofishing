@@ -49,8 +49,9 @@ the honest **waiting for the game UI** status (`promptMask()` `eligible:false, r
 all seven chime tiers were disabled with `aria-disabled="true"`, no green `on` class, and the
 required title while the master was off; focusing the trophy search and typing `betta` set the field to
 `betta` while document/window keydown, keyup and keypress logs stayed empty. This verifies the
-sign-in panel, not a seated game session or trophy-store interaction. No shipped-code defect was
-found; the release was not re-cut.
+sign-in panel, not a seated game session or trophy-store interaction. No seated prompt clear was
+re-run, so actual focus hiding and the `prompt hidden`/merged states remain the earlier live
+evidence. No shipped-code defect was found; the release was not re-cut.
 
 **3.9.78 result (2026-11-29):** publishing checks **passed**. Source and mirror releases are
 published from tag `v3.9.78` → `353cf39`; both assets are 613,667 bytes / sha256

@@ -380,7 +380,7 @@ The docs commit is not tagged. `release.js --check` still verifies the tagged as
 
 - Nothing from the release itself is pending: tag, push, source release, mirror publish and the read-only release check are complete.
 - No deployment was performed; this userscript release needs none.
-- The fresh-profile check covers the sign-in screen only. A seated fishing session and trophy-store interaction were not re-run in this profile; the previously recorded live focus-hiding, keyboard-isolation and Flow Gap 2 evidence remains the evidence for those behaviors.
+- The fresh-profile check covers the sign-in screen only. A seated fishing session and trophy-store interaction were not re-run in this profile. The clean-profile run did prove keyboard isolation and the focus toggle/status fallback; actual seated focus hiding and Flow Gap 2 remain the previously recorded live evidence.
 - No shipped-code defect was found, so no code or dist changes were made after the tag.
 
 ## Acceptance
