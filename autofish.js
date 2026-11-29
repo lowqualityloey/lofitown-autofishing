@@ -1392,7 +1392,11 @@
           blob && blob.size ? null : 'empty-png',
           {
             source: base, box: chosen.box, crop: chosen.clean.crop,
-            output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped
+            output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped,
+            scrubbed: true,
+            scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
+            edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
+            removed: (cleaned.stats && cleaned.stats.removed) || 0
           }
         ), 'image/png');
       } else {

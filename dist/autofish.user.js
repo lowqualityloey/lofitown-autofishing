@@ -4632,7 +4632,11 @@ const SPECIES = [
           blob && blob.size ? null : 'empty-png',
           {
             source: base, box: chosen.box, crop: chosen.clean.crop,
-            output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped
+            output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped,
+            scrubbed: true,
+            scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
+            edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
+            removed: (cleaned.stats && cleaned.stats.removed) || 0
           }
         ), 'image/png');
       } else {
@@ -9459,6 +9463,12 @@ const SPECIES = [
         // lightbox use the species-art fallback, and the cleanup pass has no cut image to keep.
         blob: clipped ? null : (blob || null),
         captureClipped: clipped,
+        captureClean: meta && meta.scrubbed ? {
+          scrimPixels: Number(meta.scrimPixels) || 0,
+          edgeSpecks: Number(meta.edgeSpecks) || 0,
+          removed: Number(meta.removed) || 0,
+          scrubbedAt: Date.now(),
+        } : null,
         captureMeta: meta ? {
           source: meta.source || null,
           box: meta.box || null,
@@ -9478,12 +9488,14 @@ const SPECIES = [
 
   async function listTrophyCards(prof) {
     var target = String(prof || profileName() || 'default');
-    return withTrophyStore(async function (store, tx) {
+    var rows = await withTrophyStore(async function (store, tx) {
       var txDone = new Promise(function (res) { tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
-      var rows = await pruneTrophiesInStore(store, target, Date.now());
+      var found = await pruneTrophiesInStore(store, target, Date.now());
       await txDone;
-      return rows;
+      return found;
     }, []);
+    await markAlreadyScrubbed(rows);
+    return rows;
   }
 
   async function clearTrophyCards(prof) {
@@ -9591,10 +9603,45 @@ const SPECIES = [
     }
   }
 
+  /**
+   * Backfill the capture-scrub marker for cards saved before it existed.
+   *
+   * New captures write `captureClean` at save. 3.9.80/3.9.81 already scrubbed at capture but
+   * recorded nothing, so they looked legacy to `needsTrophyClean()`. Run the saved-card pass once
+   * over an unmarked PNG: no changes means it was already scrubbed, so mark it and stop flagging
+   * it. A genuine legacy card still changes, stays eligible for Clean, and carries
+   * `scrubCheckedAt` so the list does not decode it again.
+   */
+  async function markAlreadyScrubbed(rows) {
+    if (typeof window === 'undefined' || !window.AutoFishTiming) return;
+    var pending = (Array.isArray(rows) ? rows : []).filter(function (rec) {
+      return rec && rec.blob && !rec.captureClean && !rec.cleanedAt && !rec.scrubCheckedAt;
+    });
+    for (var i = 0; i < pending.length; i++) {
+      var rec = pending[i];
+      /** @type {any} */
+      var result = null;
+      try { result = await cleanTrophyBlob(rec.blob); } catch (e) { result = null; }
+      var checkedAt = Date.now();
+      rec.scrubCheckedAt = checkedAt;
+      if (result && result.skipped) {
+        rec.captureClean = {
+          scrimPixels: 0, edgeSpecks: 0, removed: 0, scrubbedAt: checkedAt, backfilled: true,
+        };
+      }
+      await withTrophyStore(async function (store, tx) {
+        var txDone = new Promise(function (res) { tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
+        store.put(rec);
+        await txDone;
+      }, undefined);
+    }
+  }
+
   /** Cards never cleaned, or cleaned before the attached-edge pass, need one run. */
   function needsTrophyClean(rec) {
-    return !!(rec && rec.blob && (!rec.cleanedAt || !rec.cleanStats ||
-      rec.cleanStats.edgeSpecks == null || rec.cleanStats.scrimPixels == null));
+    if (!rec || !rec.blob || rec.captureClean) return false;
+    return !rec.cleanedAt || !rec.cleanStats ||
+      rec.cleanStats.edgeSpecks == null || rec.cleanStats.scrimPixels == null;
   }
 
   async function cleanSavedTrophies(prof) {
@@ -11039,7 +11086,7 @@ const SPECIES = [
     '.icon.mode:hover .mode-wave{opacity:.8}',
     '.icon.mode .mode-wave path{fill:none;stroke:url(#af-wave-grad);stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}',
     '.icon.mode .mode-wave path.back{opacity:.5;stroke-width:1.25}',
-    '.icon.mode .mode-wave path.current{opacity:.85;stroke-dasharray:3 5}',
+    '.icon.mode .mode-wave path.current{opacity:.72;stroke-width:1.2;stroke-dasharray:2.5 5.5}',
     '.icon.mode.flow-on{color:#dff7e9}',
     '.icon.mode.flow-on .mode-wave{opacity:1;filter:drop-shadow(0 0 3px rgba(126,231,199,.4))}',
     '.icon.mode.flow-on .mode-wave .wave-track{animation:af-flow-wave 2.8s linear infinite}',
@@ -11229,8 +11276,10 @@ const SPECIES = [
     waveGrad.setAttribute('id', 'af-wave-grad');
     waveGrad.setAttribute('gradientUnits', 'userSpaceOnUse');
     waveGrad.setAttribute('x1', '0'); waveGrad.setAttribute('y1', '0');
-    waveGrad.setAttribute('x2', '30'); waveGrad.setAttribute('y2', '0');
-    [['0', '#7ee7c7'], ['.4', '#8be9fd'], ['.68', '#c4a7ff'], ['1', '#ff9ec7']].forEach(function (stop) {
+    // Two periods span 60 units; a symmetric loop means every scroll position is colored and the
+    // 60→0 seam is mint-on-mint. A 30-unit gradient went flat pink on the second period.
+    waveGrad.setAttribute('x2', '60'); waveGrad.setAttribute('y2', '0');
+    [['0', '#7ee7c7'], ['.25', '#8be9fd'], ['.5', '#c4a7ff'], ['.75', '#ff9ec7'], ['1', '#7ee7c7']].forEach(function (stop) {
       var s = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
       s.setAttribute('offset', stop[0]);
       s.setAttribute('stop-color', stop[1]);
@@ -11241,13 +11290,15 @@ const SPECIES = [
     var waveTrack = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     waveTrack.setAttribute('class', 'wave-track');
     [0, 30].forEach(function (shift) {
-      [4.2, 7.6, 11].forEach(function (y, lane) {
+      // [baseline, amplitude]: the dashed lane needs a smaller swing or its trough clips at 14.
+      [[4.2, 2.3], [7.6, 2.3], [10.7, 1.8]].forEach(function (lane, index) {
+        var y = lane[0], amp = lane[1];
         var wave = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         wave.setAttribute('d', 'M' + shift + ' ' + y +
-          ' Q' + (shift + 3.75) + ' ' + (y - 2.3) + ' ' + (shift + 7.5) + ' ' + y +
+          ' Q' + (shift + 3.75) + ' ' + (y - amp) + ' ' + (shift + 7.5) + ' ' + y +
           ' T' + (shift + 15) + ' ' + y + ' T' + (shift + 22.5) + ' ' + y + ' T' + (shift + 30) + ' ' + y);
-        if (lane === 1) wave.setAttribute('class', 'back');
-        if (lane === 2) wave.setAttribute('class', 'current');
+        if (index === 1) wave.setAttribute('class', 'back');
+        if (index === 2) wave.setAttribute('class', 'current');
         waveTrack.appendChild(wave);
       });
     });

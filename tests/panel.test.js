@@ -1450,10 +1450,12 @@ test('the Mode control is a bare wave and name, not a pill', () => {
   assert.ok(src.includes('stroke:url(#af-wave-grad)'), 'the wave strokes with that gradient');
   assert.ok(src.includes('.icon.mode.flow-on .mode-wave .wave-track{animation:af-flow-wave'), 'the wave only animates in Flow mode');
   assert.ok(src.includes('.icon.mode .mode-wave{width:30px;height:14px;flex:none;overflow:hidden;opacity:.45'), 'Timed shows a dimmed, still wave');
-  assert.ok(src.includes('.icon.mode .mode-wave path.current{opacity:.85;stroke-dasharray:3 5}'), 'the third lane is a dashed current');
+  assert.ok(src.includes('.icon.mode .mode-wave path.current{opacity:.72;stroke-width:1.2;stroke-dasharray:2.5 5.5}'), 'the third lane is a light dashed current');
   assert.ok(src.includes('.icon.mode.flow-on .mode-wave path.current{animation:af-flow-dash'), 'the current drifts only in Flow');
   assert.ok(src.includes('@keyframes af-flow-dash{'), 'the current has its own dash animation');
-  assert.match(src, /\[4\.2, 7\.6, 11\]\.forEach/, 'three lanes ride beside the name');
+  assert.match(src, /\[\[4\.2, 2\.3\], \[7\.6, 2\.3\], \[10\.7, 1\.8\]\]\.forEach/, 'three lanes ride with a smaller bottom swing');
+  assert.ok(src.includes("waveGrad.setAttribute('x2', '60')"), 'the gradient covers both scrolling periods');
+  assert.ok(src.includes("['1', '#7ee7c7']"), 'the 60-unit gradient loops back to mint');
   assert.ok(src.includes('prefers-reduced-motion:reduce){.icon.mode .mode-wave .wave-track,.icon.mode .mode-wave path.current{animation:none'), 'reduced motion stops every wave animation');
   assert.ok(src.includes("modeToggle.setAttribute('aria-label', 'Mode: Timed. Switch to Flow.')"), 'the control has a mode-aware accessible name from first paint');
   assert.match(src, /classList\.toggle\('flow-on', flow\)/, 'the control switches its Flow treatment with the mode');

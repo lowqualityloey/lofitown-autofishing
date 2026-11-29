@@ -18,7 +18,7 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 ## Status
 
-**Current build:** [3.9.82](docs/releases/3.9.82.md) · local working tree, **not published** · trophy copy makes the 24h-from-catch window, trophy-only capture scope and legacy-clean hint explicit, and the Mode control is a three-lane wave with a moving current · **full test suite passing** · `tsc --noEmit` clean.
+**Current build:** [3.9.82](docs/releases/3.9.82.md) · local working tree, **not published** · trophy copy makes the 24h-from-catch window and trophy-only capture scope explicit, captured cards record their scrub so only genuine legacy cards count as to clean, and the Mode control is a three-lane wave with a moving current · **570/570 tests passing** · `tsc --noEmit` clean.
 
 **Current release:** [3.9.79](docs/releases/3.9.79.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.79) · stable URL verified HTTP `200` · source/mirror SHA-256 `d49ba1c3…` · **fresh-profile install and panel mount passed 2026-11-29**.
 

@@ -198,6 +198,17 @@ test('the trophy viewer exposes retention, a reversible Keep control and shared 
   assert.match(src, /ui\.trophyHint\.textContent = hintText/, 'the footer renders the formatted retention line');
 });
 
+test('capture-time scrubbing is recorded and never counts as legacy cleanup', () => {
+  assert.ok(src.includes('captureClean: meta && meta.scrubbed ?'), 'a scrubbed capture stores its own marker');
+  assert.match(src, /scrimPixels: Number\(meta\.scrimPixels\) \|\| 0/, 'the marker keeps the real scrim count');
+  assert.match(src, /edgeSpecks: Number\(meta\.edgeSpecks\) \|\| 0/, 'the marker keeps the real speck count');
+  assert.ok(src.includes('if (!rec || !rec.blob || rec.captureClean) return false;'), 'the footer skips capture-scrubbed cards');
+  assert.ok(src.includes('async function markAlreadyScrubbed(rows)'), 'older scrubbed cards get a one-time backfill');
+  assert.ok(src.includes('!rec.captureClean && !rec.cleanedAt && !rec.scrubCheckedAt'), 'already cleaned cards are not decoded again');
+  assert.ok(src.includes('rec.captureClean = {'), 'the backfill writes the same marker');
+  assert.ok(src.includes('rec.scrubCheckedAt = checkedAt'), 'a genuine legacy card is not re-decoded on every list');
+});
+
 test('saved-card cleanup is opt-in, backed up and reversible', () => {
   assert.ok(src.includes("el('button', 'icon csv trophy-clean', 'clean')"), 'cleanup is a visible viewer action');
   assert.ok(src.includes("'clean?'") && src.includes('cleanConfirmUntil'), 'cleanup needs the same two-step confirmation');

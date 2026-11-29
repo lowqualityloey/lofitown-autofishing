@@ -451,6 +451,7 @@ test('a blob-less clipped record offers no image-only cleanup and no honest down
   );
   assert.equal(cleanSandbox.api.needsTrophyClean(clippedRecord()), false);
   assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {} }), true);
+  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, captureClean: { scrimPixels: 0 } }), false, 'a capture-time scrub is not legacy work');
   assert.ok(src.includes("el('button', 'trophy-lb-download', 'Download')"), 'the dock offers a saved-card download');
   assert.match(src, /function downloadTrophyPng\(rec\) \{\s*if \(!rec \|\| rec\.captureClipped \|\| !rec\.blob\) return;/, 'the download refuses a clipped or blob-less record instead of saving the wrong image');
 });
@@ -464,6 +465,9 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
   assert.deepEqual(retry.encoded, ['image/png'], 'the retry still encodes lossless PNG');
   assert.equal(retry.meta.clipped, false, 'the grown box fits the fish');
   assert.equal(retry.meta.extra, 0.20, 'the first bounded growth step is used');
+  assert.equal(retry.meta.scrubbed, true, 'a successful capture reports its scrub pass');
+  assert.equal(typeof retry.meta.scrimPixels, 'number', 'the capture keeps the scrim count');
+  assert.equal(typeof retry.meta.edgeSpecks, 'number', 'the capture keeps the speck count');
   assert.deepEqual(retry.reads[0], { x: 120, y: 70, w: 60, h: 60 }, 'the settle probe runs first');
   assert.deepEqual(retry.reads[1], { x: 70, y: 14, w: 160, h: 162 }, 'the default padded box starts the attempt');
   assert.deepEqual(retry.reads[2], { x: 50, y: 0, w: 200, h: 196 }, 'the second read adds bounded headroom');
@@ -485,6 +489,7 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
   });
   assert.equal(clipped.meta.clipped, true, 'art at the canvas edge cannot be silently accepted');
   assert.equal(clipped.meta.extra, 0.65, 'the bounded ladder ends at its final growth step');
+  assert.equal(clipped.meta.scrubbed, true, 'even a clipped capture reports the scrub it ran');
   assert.deepEqual(clipped.meta.box, { x: 0, y: 0, w: 250, h: 200 }, 'the final retry is the clamped full canvas');
   assert.equal(clipped.reads.length, 5, 'one settle probe plus the four bounded capture reads');
   assert.equal(clipped.edgeChecks.length, 4);
