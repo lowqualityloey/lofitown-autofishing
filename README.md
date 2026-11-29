@@ -18,7 +18,7 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 ## Status
 
-**Current build:** [3.9.80](docs/releases/3.9.80.md) · local working tree, **not published** · trophy cards keep the capture that filled the store, duplicates thin to three per species and variant, enclosed card shadows are cleared, catch times read 12-hour AM/PM, and the Mode control is a bare scrolling wave · **full test suite passing** · `tsc --noEmit` clean.
+**Current build:** [3.9.81](docs/releases/3.9.81.md) · local working tree, **not published** · focusing a text field is a visible typing pause instead of a false seat hold, a pending catch card is re-read before any loss, trophy cards keep their capture, enclosed shadows are cleared, times read 12-hour AM/PM, and the Mode control is a bare scrolling wave · **full test suite passing** · `tsc --noEmit` clean.
 
 **Current release:** [3.9.79](docs/releases/3.9.79.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.79) · stable URL verified HTTP `200` · source/mirror SHA-256 `d49ba1c3…` · **fresh-profile install and panel mount passed 2026-11-29**.
 

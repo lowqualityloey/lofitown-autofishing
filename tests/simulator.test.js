@@ -46,6 +46,7 @@ function createHarness(optsOver) {
     seatWatchdogMs: 5000,
     resultMissingMs: 8000,
     lossGraceMs: 2500,
+    lossCardHoldMs: 8000,
     attemptIdleMs: 25000,
     fastFirstPress: true,
   }, optsOver || {});
@@ -395,23 +396,67 @@ test('simulator 5: maxMinutes 0 (Flow mode) runs past 15h without timeout while 
   assert.ok(timedSim.logs.some((l) => l.msg === 'maxMinutes'));
 });
 
-test('simulator 6: unconfirmed cast-prompt flash while awaitingCard does not trigger a false loss', () => {
+test('simulator 6: a prompt while a catch card is pending waits for the card instead of calling lost', () => {
   const sim = createHarness();
   sim.F.startedAt = 1000;
-  sim.F.attempt = { n: 1, startedAt: 1000, touched: 1000, presses: 1, dials: 1, dialHits: 1 };
-  sim.F.pendingWin = { closedAt: 1000, presses: 1, verdict: 'hit' };
+  sim.F.attempt = { n: 1, startedAt: 1000, touched: 1000, presses: 30, dials: 1, dialHits: 1 };
+  sim.F.pendingWin = { closedAt: 1000, presses: 30, verdict: 'hit' };
 
-  // First sighting of a false bubble on frame t=1800 while awaitingCard is true: confirmed is false
+  // First sighting of a prompt on frame t=1800 while awaitingCard is true: confirmed is false
   sim.state.bubbleResult = { cx: 810, cy: 358, n: 60, via: 'box', glyph: true };
   sim.stepAt(1800);
-  assert.equal(sim.F.attempt.pendingLoss, undefined, 'unconfirmed 1-frame flash does not arm pendingLoss');
+  assert.equal(sim.F.attempt.pendingLoss, undefined, 'an unconfirmed 1-frame flash does not arm pendingLoss');
   assert.equal(sim.F.stats.lost, 0, 'no false cast-prompt loss counted');
 
-  // When a persistent bubble IS confirmed within 2s and past lossGraceMs (2500ms from touched=1000), it resolves lost
+  // Confirmed at 3600 past lossGraceMs: the loss is armed but held while the card is pending
   sim.stepAt(3600);
-  assert.equal(sim.F.attempt, null, 'confirmed persistent bubble still resolves lost');
+  assert.equal(sim.F.stats.lost, 0, 'a confirmed prompt alone does not outrank a pending card');
+  assert.ok(sim.F.attempt.pendingLoss, 'the loss waits for the card window');
+
+  // The slow card lands: the 30-press dial is a catch, not a miss
+  sim.state.bubbleResult = null;
+  sim.state.catchResult = { cx: 800, cy: 500, w: 320, h: 400, frac: 0.96, via: 'shape' };
+  sim.io.recordCatch = () => { sim.io.resolveAttempt('caught', 4200, null); return 'logged'; };
+  sim.stepAt(4200);
+  assert.equal(sim.F.stats.caught, 1, 'the slow successful catch counts as caught');
+  assert.equal(sim.F.stats.lost, 0, 'and never as a cast-prompt loss');
+  assert.equal(sim.F.attempt, null);
+  assert.ok(sim.F.stats.cards >= 1, 'the card was dismissed as usual');
+});
+
+test('simulator 6b: a prompt with no card still resolves lost once the card window closes', () => {
+  const sim = createHarness({ lossCardHoldMs: 3000 });
+  sim.F.startedAt = 1000;
+  sim.F.attempt = { n: 1, startedAt: 1000, touched: 1000, presses: 4, dials: 1, dialHits: 1 };
+  sim.F.pendingWin = { closedAt: 1000, presses: 4, verdict: 'hit' };
+  sim.state.bubbleResult = { cx: 810, cy: 358, n: 60, via: 'box', glyph: true };
+  sim.stepAt(1800);
+  sim.stepAt(3600);
+  assert.ok(sim.F.attempt && sim.F.attempt.pendingLoss, 'loss armed at the confirmed prompt');
+  sim.stepAt(6700);
+  assert.equal(sim.F.attempt, null, 'a real miss is still resolved after the bounded wait');
   assert.equal(sim.F.stats.lost, 1);
   assert.equal(sim.F.attempts[0].why, 'cast prompt');
+});
+
+test('simulator 9: a focused text field is typing, not a missing seat', () => {
+  const sim = createHarness({ seatWatchdogMs: 1000, castRetryMs: 2000 });
+  sim.F.startedAt = 1000;
+  let typing = true;
+  sim.io.typingFocus = () => typing;
+
+  sim.stepAt(1200);
+  assert.equal(sim.F.typing, true, 'the focused field is reported as typing');
+  sim.stepAt(12000);
+  assert.equal(sim.F.needsSeat, false, 'silence while typing never becomes a seat loss');
+  assert.equal(sim.spaces.length, 0, 'no synthetic Space while a field has focus');
+  assert.equal(sim.taps.length, 0, 'no taps while a field has focus');
+
+  typing = false;
+  sim.stepAt(12100);
+  assert.equal(sim.F.typing, false);
+  assert.equal(sim.F.needsSeat, false, 'blur does not immediately claim a lost seat');
+  assert.equal(sim.spaces.length, 1, 'casting resumes on the first frame after focus leaves');
 });
 
 test('simulator 7: trophy-wait holds catch dismissal until settled without incrementing textGaps', () => {

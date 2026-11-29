@@ -504,6 +504,8 @@ interface Rect {
     sameDial(a: any, b: any): boolean;
     saveDialMemory(g: GeoLock): boolean;
     tryEscapeProfile(t: number): void;
+    typingFocus?(): boolean;
+    closeChat?(t: number): boolean;
     log(msg: string, extra?: Record<string, any>): void;
     noteBubbleTap?(t: number): void;
     bubbleConfirmed?(b: any, t: number): boolean;

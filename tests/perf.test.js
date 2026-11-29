@@ -213,7 +213,7 @@ test('the card box follows the live canvas centered across viewports and only ru
     const fn = fnBody(start);
     assert.match(fn, /cardBox\(uiCanvas && uiCanvas\.width, uiCanvas && uiCanvas\.height\)/, start + ' must size from the live canvas');
   }
-  const step = LOOP_SRC.slice(LOOP_SRC.indexOf('const awaitingCard'), LOOP_SRC.indexOf('const awaitingCard') + 400);
+  const step = LOOP_SRC.slice(LOOP_SRC.indexOf('const awaitingCard'), LOOP_SRC.indexOf('// 0b.'));
   assert.match(step, /F\.pendingWin && t - \(F\.pendingWin\.closedAt \|\| t\) < 30000/, 'a stale win must not trigger a card scan');
   assert.match(step, /t - \(F\.lastCard \|\| 0\) > 1500 && awaitingCard/, 'the card scan needs a pending catch');
 });

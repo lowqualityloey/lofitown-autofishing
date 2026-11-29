@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.80
+// @version      3.9.81
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -2441,24 +2441,60 @@ const SPECIES = [
       else if (F.stop) F.stop();
       return;
     }
+    // A focused text field (game chat, the town search box) swallows the synthetic Space, so the
+    // game never sees a cast. That silence used to reach the seat watchdog, which then held the
+    // run for a minute and told the player to sit down. Typing is its own state: no presses (Space
+    // would type into the field), no seat claim, and a fresh cast window the moment focus leaves.
+    const typing = !!(o.typingFocus ? o.typingFocus() : (F.typingFocus ? F.typingFocus() : false));
+    if (typing) {
+      F.typing = true; F.typingAt = t;
+      F.needsSeat = false;                  // a field with focus is not a missing chair
+      F.stats.typingFrames = (F.stats.typingFrames || 0) + 1;
+      return;
+    }
+    if (F.typing) {
+      F.typing = false;
+      F.lastCastTry = 0; F.lastBubbleAt = 0; F.seatGraceAt = t;
+    }
     // 0a. an open player profile swallows inputs and hides prompts. Try Escape once in a
     // while; the session pause (profile-open) holds the clock whether or not it lands.
     if (o.tryEscapeProfile) o.tryEscapeProfile(t);
     // A fish that has shown no dial and taken no press for a long time is over; the client's own
     // timer is 15-40 s, so this only fires when the flow itself stalled (a missed re-cast).
-    if (F.attempt && F.attempt.pendingLoss && t - F.attempt.pendingLoss > (F.opts.lossGraceMs || 2500)) {
-      resolveAttempt('lost', t, 'cast prompt');
-    }
-    if (F.attempt && t - (F.attempt.touched || F.attempt.startedAt) > (F.opts.attemptIdleMs || 25000)) {
-      resolveAttempt('lost', t, 'idle');
-    }
-
     // 0. a catch card blocks the next cast until it is tapped away. Its paper appears before its
     // text is drawn, so the card is held open until the catch has been read - tapping on sight
     // dismissed cards that had not printed their species yet, losing the record. Bounded, so a
     // card that never prints text still clears.
     const awaitingCard = !!(F.pendingWin && t - (F.pendingWin.closedAt || t) < 30000);
     if (!awaitingCard) F.textCardAt = 0;
+    if (F.attempt && F.attempt.pendingLoss && t - F.attempt.pendingLoss > (F.opts.lossGraceMs || 2500)) {
+      // A slow card can land after the prompt is back. Re-read the card for a bounded window
+      // before calling this a miss; a card found here cancels the loss and the card branch below
+      // records the catch. Only after the window does a persistent prompt count as lost.
+      const heldMs = Math.round(t - F.attempt.pendingLoss);
+      let waitingForCard = false;
+      if (awaitingCard && heldMs <= (F.opts.lossCardHoldMs || 8000)) {
+        waitingForCard = true;
+        if (t - (F.lossCardAt || 0) > 200) {
+          F.lossCardAt = t;
+          const late = o.findCatch ? o.findCatch() : (F.findCatch ? F.findCatch() : null);
+          if (late) {
+            F.attempt.pendingLoss = null;
+            F.cardUntil = t + 2200;
+            F.lastCardRect = (late.x != null && late.y != null && late.w && late.h)
+              ? { x: late.x, y: late.y, w: late.w, h: late.h }
+              : (late.w && late.h
+                ? { x: late.cx - late.w / 2, y: late.cy - late.h / 2, w: late.w, h: late.h }
+                : { x: late.cx - 183, y: late.cy - 203, w: 366, h: 406 });
+            L('late catch card', { frac: late.frac, heldMs: heldMs });
+          }
+        }
+      }
+      if (!waitingForCard && F.attempt && F.attempt.pendingLoss) resolveAttempt('lost', t, 'cast prompt');
+    }
+    if (F.attempt && !awaitingCard && t - (F.attempt.touched || F.attempt.startedAt) > (F.opts.attemptIdleMs || 25000)) {
+      resolveAttempt('lost', t, 'idle');
+    }
     if (!F.geo && t - (F.lastCard || 0) > 1500 && awaitingCard) {
       let card = o.findCatch ? o.findCatch() : (F.findCatch ? F.findCatch() : null);
       if (!card && o.fallbackCatchCard) card = o.fallbackCatchCard(t);
@@ -2519,7 +2555,7 @@ const SPECIES = [
       F.lastBubble = b; F.lastBubbleAt = t;
       if (F.attempt) {
         const diag = refreshLossDiagnostic(F.attempt, b, t, F.bubblePrev, awaitingCard);
-        if (!awaitingCard || (diag && diag.confirmed)) {
+        if (!awaitingCard) {
           if (!F.attempt.pendingLoss) {
             if (t - (F.attempt.presses ? (F.attempt.touched || 0) : 0) > (F.opts.lossGraceMs || 2500)) {
               resolveAttempt('lost', t, 'cast prompt');
@@ -2528,6 +2564,11 @@ const SPECIES = [
               L('attempt loss pending', Object.assign({ n: F.attempt.n }, diag));
             }
           }
+        } else if (diag && diag.confirmed && !F.attempt.pendingLoss) {
+          // A card is still pending, so a prompt is not yet proof of a miss: arm the loss and let
+          // the card re-check above hold it until the card window closes or the card shows up.
+          F.attempt.pendingLoss = t;
+          L('attempt loss pending', Object.assign({ n: F.attempt.n, card: 'pending' }, diag));
         }
       }
       if (t - F.lastPress > F.opts.bubbleDebounceMs) {
@@ -2720,6 +2761,12 @@ const SPECIES = [
 
     const seatProbe = !!(F.castHold && F.opts.seatHoldRetryMs &&
       t - Math.max(F.castHoldAt || 0, F.lastCastTry || 0) > F.opts.seatHoldRetryMs);
+    // The probe is the one place a stuck overlay may be dismissed: Escape is not bound by this
+    // game's message log (checked live 2026-11-29), but its own close button is.
+    if (seatProbe) {
+      const closeChat = o.closeChat || F.closeChat;
+      if (closeChat) closeChat(t);
+    }
     const holdingCard = !!(F.cardWait != null || F.trophyWaitAt || F.textCardAt);
     if (!F.resultMissing && (!F.castHold || seatProbe) && F.opts.castRetryMs && !holdingCard && t - Math.max(F.lastPress || 0, F.geoAt || 0, F.lastBubbleAt || 0, F.lastCastTry || 0, F.startedAt) > F.opts.castRetryMs) {
       F.lastCastTry = t;
@@ -2731,7 +2778,7 @@ const SPECIES = [
 
     const seatWatch = F.opts.seatWatchdogMs;
     if (seatWatch && !F.geo && !F.needsSeat && !F.resultMissing) {
-      const idle = t - Math.max(F.lastPress || 0, F.lastBubbleAt || 0, F.geoAt || 0, F.startedAt);
+      const idle = t - Math.max(F.lastPress || 0, F.lastBubbleAt || 0, F.geoAt || 0, F.startedAt, F.seatGraceAt || 0);
       if (idle > seatWatch) {
         F.needsSeat = true;
         L('needs a seat', { idleMs: Math.round(idle), why: 'no cast prompt: sit on a waterside chair' });
@@ -3219,7 +3266,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.80" };
+  const F = { version: "3.9.81" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const {
@@ -4036,6 +4083,45 @@ const SPECIES = [
       for (var i = 0; i < bs.length; i++) {
         var tx = (bs[i].textContent || '').trim();
         if (tx === 'Send DM' || tx === 'Burrows') return true;
+      }
+    } catch (e) {}
+    return false;
+  };
+
+  /** A focused editable field (the game chat's "Send a message", the town search box) makes the
+   * game ignore the synthetic Space. Only focus counts: an open, unfocused message log does not
+   * block the keybind, so treating it as typing would hold a run that is fishing fine. */
+  F.typingFocus = function () {
+    try {
+      if (typeof document === 'undefined') return false;
+      var doc = /** @type {any} */ (document);
+      var el = doc.activeElement;
+      if (!el) return false;
+      if (el.isContentEditable) return true;
+      var tag = el.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA') return false;
+      var type = String(el.type || '').toLowerCase();
+      return !(type === 'button' || type === 'checkbox' || type === 'radio' || type === 'submit' || type === 'range');
+    } catch (e) { return false; }
+  };
+
+  /** Close the game's message log when its own close button is on screen. Escape does not close it
+   * (checked live 2026-11-29), and only the once-a-minute seat probe calls this - never while the
+   * player is actually typing. */
+  F.closeChat = function (t) {
+    if (t - (F.lastChatClose || 0) < 5000) return false;
+    try {
+      if (typeof document === 'undefined') return false;
+      var doc = /** @type {any} */ (document);
+      var bs = doc.querySelectorAll('button[aria-label="Close message log"]');
+      for (var i = 0; i < bs.length; i++) {
+        var r = bs[i].getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && r.width <= 64) {
+          F.lastChatClose = t;
+          bs[i].click();
+          L('close chat overlay', { w: Math.round(r.width) });
+          return true;
+        }
       }
     } catch (e) {}
     return false;
@@ -5431,6 +5517,7 @@ const SPECIES = [
       giftPromptFreshMs: 2500,      // a prompt sighting stays evidence this long
       giftUnreadableMs: 5000,       // an unreadable white bubble holds after this long
       lossGraceMs: 2500,            // a cast prompt right after a press may still be a win landing
+      lossCardHoldMs: 8000,         // ...and a pending catch card gets this long to prove it before lost
       dialCheckMs: 120,
       dialFallbackMs: 2500,         // no dial this long -> one whole-surface search (0 disables)
       dialFallbackThrottleMs: 900,  // first recovery pass this soon after a cast...
@@ -5479,6 +5566,7 @@ const SPECIES = [
     F.pressStamp = null; F.dialBlinks = 0; F.pressWait = null; F.dialAnyAt = 0;
     F.pend = null; F.outcomes = []; F.sweep = {}; F.bands = {}; F.dialLastPress = null;
     F.bubbleMiss = 0; F.stallRetry = 0; F.lastSpaceTry = 0; F.lastCastTry = 0; F.needsSeat = false;
+    F.typing = false; F.typingAt = 0; F.seatGraceAt = 0; F.lastChatClose = 0; F.lossCardAt = 0;
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
@@ -6141,6 +6229,7 @@ const SPECIES = [
       hint: F.hint,
       pxScale: frame && frame.cw ? +(frame.w / frame.cw).toFixed(3) : null,
       needsSeat: !!F.needsSeat,
+      typing: !!F.typing,
       resultMissing: !!F.resultMissing,
       resultMissingAt: F.resultMissingAt || null,
       resultMissingAttempt: F.resultMissingAttempt || null,
@@ -10821,6 +10910,7 @@ const SPECIES = [
     '.banner.seat{color:#ffc0b0;background:rgba(255,120,90,.14);border-bottom-color:rgba(255,120,90,.34)}',
     '.banner.gift{color:#ffd7ec;background:rgba(255,120,190,.14);border-bottom-color:rgba(255,120,190,.36)}',
     '.banner.focus{color:#cfe0ff;background:rgba(122,162,247,.12);border-bottom-color:rgba(122,162,247,.30)}',
+    '.banner.typing{color:#cfe0ff;background:rgba(122,162,247,.12);border-bottom-color:rgba(122,162,247,.30)}',
     '.banner.info{color:#cfd6dd;background:rgba(255,255,255,.05);border-bottom-color:rgba(255,255,255,.12)}',
     '.dot.stalled{background:#ff6b6b;box-shadow:0 0 0 3px rgba(255,107,107,.20)}',
     '.banner.stall{color:#ffb3b3;background:rgba(255,90,90,.14);border-bottom-color:rgba(255,90,90,.34)}',
@@ -12452,6 +12542,7 @@ const SPECIES = [
 
   /** The chair warning is only for a seat problem; a gift hold or focus owns the banner. */
   function seatNoteFor(status, phase, focusOn) {
+    if (status && status.typing) return '';        // focus in a text field is not a missing chair
     if (status && status.gift && status.gift.open) return '';
     if (status && status.needsSeat && !focusOn && (phase === 'running' || phase === 'paused')) {
       return 'clock paused — nothing to bite: sit on a chair by the water';
@@ -12696,6 +12787,11 @@ const SPECIES = [
       resultNote = 'no fishing result — the game is input-locked; reload the game tab, then start again';
     }
     var giftNote = giftNoteFor(status, phase, focusOn);
+    // A focused text field is a deliberate pause, not a seat problem: the game ignores the cast
+    // key while it has focus, and the run resumes on its own when focus leaves.
+    var typingNote = status && status.typing
+      ? 'typing — paused: a text field has focus, fishing resumes when it does not'
+      : '';
     var seatNote = seatNoteFor(status, phase, focusOn);
     // A focus session outranks the log-offline chatter: the run will look alive while the game
     // refuses every cast, which is the most expensive way to spend a budget.
@@ -12727,10 +12823,11 @@ const SPECIES = [
       }
       if (state.chain) stopNote += ' · chaining on';
     }
-    var note = stallNote || resultNote || giftNote || seatNote || focusModeNote || focusNote || playerNote || blindNote || castNote || pauseNote || banner || stopNote;
+    var note = stallNote || resultNote || typingNote || giftNote || seatNote || focusModeNote || focusNote || playerNote || blindNote || castNote || pauseNote || banner || stopNote;
     ui.banner.textContent = note;
     if (stallNote) ui.banner.className = 'banner stall';
     else if (resultNote) ui.banner.className = 'banner result';
+    else if (typingNote) ui.banner.className = 'banner typing';
     else if (giftNote) ui.banner.className = 'banner gift';
     else if (seatNote) ui.banner.className = 'banner seat';
     else if (playerNote) ui.banner.className = 'banner seat';
@@ -12746,6 +12843,7 @@ const SPECIES = [
       host.dataset.phase = phase;
       host.dataset.catches = String(state.catchCount || 0);
       if (status && status.needsSeat) host.dataset.needsSeat = '1'; else delete host.dataset.needsSeat;
+      if (status && status.typing) host.dataset.typing = '1'; else delete host.dataset.typing;
       if (status && status.gift && status.gift.open) host.dataset.gift = '1'; else delete host.dataset.gift;
       if (status && status.giftBlocked) host.dataset.giftBlocked = '1'; else delete host.dataset.giftBlocked;
       if (resultMissing) host.dataset.resultMissing = '1'; else delete host.dataset.resultMissing;

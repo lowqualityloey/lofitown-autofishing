@@ -359,24 +359,60 @@
       else if (F.stop) F.stop();
       return;
     }
+    // A focused text field (game chat, the town search box) swallows the synthetic Space, so the
+    // game never sees a cast. That silence used to reach the seat watchdog, which then held the
+    // run for a minute and told the player to sit down. Typing is its own state: no presses (Space
+    // would type into the field), no seat claim, and a fresh cast window the moment focus leaves.
+    const typing = !!(o.typingFocus ? o.typingFocus() : (F.typingFocus ? F.typingFocus() : false));
+    if (typing) {
+      F.typing = true; F.typingAt = t;
+      F.needsSeat = false;                  // a field with focus is not a missing chair
+      F.stats.typingFrames = (F.stats.typingFrames || 0) + 1;
+      return;
+    }
+    if (F.typing) {
+      F.typing = false;
+      F.lastCastTry = 0; F.lastBubbleAt = 0; F.seatGraceAt = t;
+    }
     // 0a. an open player profile swallows inputs and hides prompts. Try Escape once in a
     // while; the session pause (profile-open) holds the clock whether or not it lands.
     if (o.tryEscapeProfile) o.tryEscapeProfile(t);
     // A fish that has shown no dial and taken no press for a long time is over; the client's own
     // timer is 15-40 s, so this only fires when the flow itself stalled (a missed re-cast).
-    if (F.attempt && F.attempt.pendingLoss && t - F.attempt.pendingLoss > (F.opts.lossGraceMs || 2500)) {
-      resolveAttempt('lost', t, 'cast prompt');
-    }
-    if (F.attempt && t - (F.attempt.touched || F.attempt.startedAt) > (F.opts.attemptIdleMs || 25000)) {
-      resolveAttempt('lost', t, 'idle');
-    }
-
     // 0. a catch card blocks the next cast until it is tapped away. Its paper appears before its
     // text is drawn, so the card is held open until the catch has been read - tapping on sight
     // dismissed cards that had not printed their species yet, losing the record. Bounded, so a
     // card that never prints text still clears.
     const awaitingCard = !!(F.pendingWin && t - (F.pendingWin.closedAt || t) < 30000);
     if (!awaitingCard) F.textCardAt = 0;
+    if (F.attempt && F.attempt.pendingLoss && t - F.attempt.pendingLoss > (F.opts.lossGraceMs || 2500)) {
+      // A slow card can land after the prompt is back. Re-read the card for a bounded window
+      // before calling this a miss; a card found here cancels the loss and the card branch below
+      // records the catch. Only after the window does a persistent prompt count as lost.
+      const heldMs = Math.round(t - F.attempt.pendingLoss);
+      let waitingForCard = false;
+      if (awaitingCard && heldMs <= (F.opts.lossCardHoldMs || 8000)) {
+        waitingForCard = true;
+        if (t - (F.lossCardAt || 0) > 200) {
+          F.lossCardAt = t;
+          const late = o.findCatch ? o.findCatch() : (F.findCatch ? F.findCatch() : null);
+          if (late) {
+            F.attempt.pendingLoss = null;
+            F.cardUntil = t + 2200;
+            F.lastCardRect = (late.x != null && late.y != null && late.w && late.h)
+              ? { x: late.x, y: late.y, w: late.w, h: late.h }
+              : (late.w && late.h
+                ? { x: late.cx - late.w / 2, y: late.cy - late.h / 2, w: late.w, h: late.h }
+                : { x: late.cx - 183, y: late.cy - 203, w: 366, h: 406 });
+            L('late catch card', { frac: late.frac, heldMs: heldMs });
+          }
+        }
+      }
+      if (!waitingForCard && F.attempt && F.attempt.pendingLoss) resolveAttempt('lost', t, 'cast prompt');
+    }
+    if (F.attempt && !awaitingCard && t - (F.attempt.touched || F.attempt.startedAt) > (F.opts.attemptIdleMs || 25000)) {
+      resolveAttempt('lost', t, 'idle');
+    }
     if (!F.geo && t - (F.lastCard || 0) > 1500 && awaitingCard) {
       let card = o.findCatch ? o.findCatch() : (F.findCatch ? F.findCatch() : null);
       if (!card && o.fallbackCatchCard) card = o.fallbackCatchCard(t);
@@ -437,7 +473,7 @@
       F.lastBubble = b; F.lastBubbleAt = t;
       if (F.attempt) {
         const diag = refreshLossDiagnostic(F.attempt, b, t, F.bubblePrev, awaitingCard);
-        if (!awaitingCard || (diag && diag.confirmed)) {
+        if (!awaitingCard) {
           if (!F.attempt.pendingLoss) {
             if (t - (F.attempt.presses ? (F.attempt.touched || 0) : 0) > (F.opts.lossGraceMs || 2500)) {
               resolveAttempt('lost', t, 'cast prompt');
@@ -446,6 +482,11 @@
               L('attempt loss pending', Object.assign({ n: F.attempt.n }, diag));
             }
           }
+        } else if (diag && diag.confirmed && !F.attempt.pendingLoss) {
+          // A card is still pending, so a prompt is not yet proof of a miss: arm the loss and let
+          // the card re-check above hold it until the card window closes or the card shows up.
+          F.attempt.pendingLoss = t;
+          L('attempt loss pending', Object.assign({ n: F.attempt.n, card: 'pending' }, diag));
         }
       }
       if (t - F.lastPress > F.opts.bubbleDebounceMs) {
@@ -638,6 +679,12 @@
 
     const seatProbe = !!(F.castHold && F.opts.seatHoldRetryMs &&
       t - Math.max(F.castHoldAt || 0, F.lastCastTry || 0) > F.opts.seatHoldRetryMs);
+    // The probe is the one place a stuck overlay may be dismissed: Escape is not bound by this
+    // game's message log (checked live 2026-11-29), but its own close button is.
+    if (seatProbe) {
+      const closeChat = o.closeChat || F.closeChat;
+      if (closeChat) closeChat(t);
+    }
     const holdingCard = !!(F.cardWait != null || F.trophyWaitAt || F.textCardAt);
     if (!F.resultMissing && (!F.castHold || seatProbe) && F.opts.castRetryMs && !holdingCard && t - Math.max(F.lastPress || 0, F.geoAt || 0, F.lastBubbleAt || 0, F.lastCastTry || 0, F.startedAt) > F.opts.castRetryMs) {
       F.lastCastTry = t;
@@ -649,7 +696,7 @@
 
     const seatWatch = F.opts.seatWatchdogMs;
     if (seatWatch && !F.geo && !F.needsSeat && !F.resultMissing) {
-      const idle = t - Math.max(F.lastPress || 0, F.lastBubbleAt || 0, F.geoAt || 0, F.startedAt);
+      const idle = t - Math.max(F.lastPress || 0, F.lastBubbleAt || 0, F.geoAt || 0, F.startedAt, F.seatGraceAt || 0);
       if (idle > seatWatch) {
         F.needsSeat = true;
         L('needs a seat', { idleMs: Math.round(idle), why: 'no cast prompt: sit on a waterside chair' });

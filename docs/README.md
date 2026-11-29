@@ -41,6 +41,7 @@
 | [reviews/2026-11-23-catch-and-focus-live.md](reviews/2026-11-23-catch-and-focus-live.md) | Live verification of the rebuilt userscript's catch POST, focus takeover, seat warning and next catch. |
 | [reviews/2026-11-27-m4-modular-core-live.md](reviews/2026-11-27-m4-modular-core-live.md) | Live BrowserOS Neo verification of the M4 modular core (`src/*.js` globals, `10/10` catches, `53/53` presses accepted, `143.1 fps`, WebGL `0` fallbacks). |
 | [reviews/2026-11-28-trophy-capture-and-viewer-review.md](reviews/2026-11-28-trophy-capture-and-viewer-review.md) | Two-axis review of the uncommitted trophy capture/viewer work; records the fixed accordion accessibility blocker and the simplification audit. |
+| [reviews/2026-11-29-3.9.81-live-typing-and-card-loss.md](reviews/2026-11-29-3.9.81-live-typing-and-card-loss.md) | Live 3.9.79 → 3.9.81 comparison on page 55: the 124 s seat hold with the message log open, then `typing: true`/`needsSeat: false` for 54 s focused and a dial 4.6 s after blur; the long-dial card path was not reproduced live. |
 | [reviews/2026-11-29-3.9.80-trophy-panel-live-store.md](reviews/2026-11-29-3.9.80-trophy-panel-live-store.md) | Harness replay of the built 3.9.80 panel against the live 40-card trophy store: observed non-CHR rows, 12-hour AM/PM times, and a shadow-free Fish-Deer after the in-panel clean pass. |
 | [reviews/2026-11-29-3.9.79-impeccable-audit.md](reviews/2026-11-29-3.9.79-impeccable-audit.md) | Fresh 3.9.79 design audit: glass palette preserved, P0/P1 chime, keyboard, dock, shadow, HAL/CHR, Flow, and capture fixes, with P2 recommendations recorded. |
 | [reviews/2026-10-27-event-card-freeze.md](reviews/2026-10-27-event-card-freeze.md) | Review of the stuck catch-card bug and its fix. |
@@ -53,6 +54,7 @@
 | File | What it is |
 | :--- | :--- |
 | [releases/CHECKLIST.md](releases/CHECKLIST.md) | Release checklist: pre-tag, publish, the blocking fresh stable-install check, the 3.9.79 result (published; fresh-profile install, panel mount, focus toggle/status fallback, chime lockout and keyboard isolation passed; sign-in screen), and the 3.9.78/3.9.77 fresh-profile results. |
+| [releases/3.9.81.md](releases/3.9.81.md) | 3.9.81 (local build, not published): A focused text field is a visible typing pause instead of a false seat hold, the seat probe closes the message log with its own button, and a pending catch card is re-read before any `lost (cast prompt)`. |
 | [releases/3.9.80.md](releases/3.9.80.md) | 3.9.80 (local build, not published): Trophy cards keep the capture that filled the store, duplicates thin to three per species and variant, enclosed card shadows are cleared, catch times read 12-hour AM/PM, and Flow is a wave pill. |
 | [releases/3.9.77.md](releases/3.9.77.md) | 3.9.77: Auto-hiding trophy lightbox chrome, glass panel surface, refined tier chimes, and icon/count polish. |
 | [releases/3.9.78.md](releases/3.9.78.md) | 3.9.78: Gift-box gate and edge-safe trophy capture, flat scrim, Lucide icons, and independent chime tiers. Published 2026-11-29; source and mirror verified; fresh-profile install and panel mount passed (sign-in screen). |

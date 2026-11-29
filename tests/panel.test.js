@@ -152,7 +152,11 @@ test('a running session that cannot bite says so: sit down, the game is seat-bas
   assert.ok(fn.length > 0, 'render() exists');
   assert.ok(fn.includes('var seatNote = seatNoteFor(status, phase, focusOn);'), 'render() uses the tested seat-note helper');
   assert.ok(fn.includes("'paused'"), 'the notice also shows while paused, not only while running');
-  assert.match(fn, /seatNote \|\| focusModeNote \|\| focusNote \|\| playerNote \|\| blindNote \|\| castNote \|\| pauseNote \|\| banner/, 'the seat notice outranks the blind notice and the log-offline banner');
+  assert.match(fn, /typingNote \|\| giftNote \|\| seatNote \|\| focusModeNote \|\| focusNote \|\| playerNote \|\| blindNote \|\| castNote \|\| pauseNote \|\| banner/, 'the seat notice outranks the blind notice and the log-offline banner');
+  assert.ok(fn.includes('var typingNote = status && status.typing'), 'typing owns the banner while a field has focus');
+  assert.ok(fn.includes("'typing — paused"), 'and says so in words');
+  assert.ok(fn.includes("host.dataset.typing = '1'"), 'the typing state is observable outside the shadow root');
+  assert.match(src, /\.banner\.typing\{/, 'the typing style exists');
   assert.ok(fn.includes("'banner seat'"), 'the seat notice gets its own colour, not the amber warning style');
   assert.ok(fn.includes("host.dataset.needsSeat = '1'"), 'needsSeat is observable from outside the shadow root');
   assert.match(src, /\.banner\.seat\{/, 'the seat style exists');
@@ -177,6 +181,7 @@ test('the seat notice is suppressed only while focus is on', () => {
   assert.match(seatNoteFor(seated, 'running', false), /sit on a chair by the water/, 'turning focus off brings the warning back');
   assert.equal(seatNoteFor(seated, 'idle', false), '', 'there is no seat warning outside a live session');
   assert.equal(seatNoteFor({ needsSeat: false }, 'running', false), '', 'a non-seat status produces no warning');
+  assert.equal(seatNoteFor({ typing: true, needsSeat: true }, 'running', false), '', 'typing suppresses a stale seat warning');
   assert.equal(seatNoteFor(null, 'running', false), '', 'a missing status produces no warning');
 });
 

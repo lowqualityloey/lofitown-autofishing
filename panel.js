@@ -2968,6 +2968,7 @@
     '.banner.seat{color:#ffc0b0;background:rgba(255,120,90,.14);border-bottom-color:rgba(255,120,90,.34)}',
     '.banner.gift{color:#ffd7ec;background:rgba(255,120,190,.14);border-bottom-color:rgba(255,120,190,.36)}',
     '.banner.focus{color:#cfe0ff;background:rgba(122,162,247,.12);border-bottom-color:rgba(122,162,247,.30)}',
+    '.banner.typing{color:#cfe0ff;background:rgba(122,162,247,.12);border-bottom-color:rgba(122,162,247,.30)}',
     '.banner.info{color:#cfd6dd;background:rgba(255,255,255,.05);border-bottom-color:rgba(255,255,255,.12)}',
     '.dot.stalled{background:#ff6b6b;box-shadow:0 0 0 3px rgba(255,107,107,.20)}',
     '.banner.stall{color:#ffb3b3;background:rgba(255,90,90,.14);border-bottom-color:rgba(255,90,90,.34)}',
@@ -4599,6 +4600,7 @@
 
   /** The chair warning is only for a seat problem; a gift hold or focus owns the banner. */
   function seatNoteFor(status, phase, focusOn) {
+    if (status && status.typing) return '';        // focus in a text field is not a missing chair
     if (status && status.gift && status.gift.open) return '';
     if (status && status.needsSeat && !focusOn && (phase === 'running' || phase === 'paused')) {
       return 'clock paused — nothing to bite: sit on a chair by the water';
@@ -4843,6 +4845,11 @@
       resultNote = 'no fishing result — the game is input-locked; reload the game tab, then start again';
     }
     var giftNote = giftNoteFor(status, phase, focusOn);
+    // A focused text field is a deliberate pause, not a seat problem: the game ignores the cast
+    // key while it has focus, and the run resumes on its own when focus leaves.
+    var typingNote = status && status.typing
+      ? 'typing — paused: a text field has focus, fishing resumes when it does not'
+      : '';
     var seatNote = seatNoteFor(status, phase, focusOn);
     // A focus session outranks the log-offline chatter: the run will look alive while the game
     // refuses every cast, which is the most expensive way to spend a budget.
@@ -4874,10 +4881,11 @@
       }
       if (state.chain) stopNote += ' · chaining on';
     }
-    var note = stallNote || resultNote || giftNote || seatNote || focusModeNote || focusNote || playerNote || blindNote || castNote || pauseNote || banner || stopNote;
+    var note = stallNote || resultNote || typingNote || giftNote || seatNote || focusModeNote || focusNote || playerNote || blindNote || castNote || pauseNote || banner || stopNote;
     ui.banner.textContent = note;
     if (stallNote) ui.banner.className = 'banner stall';
     else if (resultNote) ui.banner.className = 'banner result';
+    else if (typingNote) ui.banner.className = 'banner typing';
     else if (giftNote) ui.banner.className = 'banner gift';
     else if (seatNote) ui.banner.className = 'banner seat';
     else if (playerNote) ui.banner.className = 'banner seat';
@@ -4893,6 +4901,7 @@
       host.dataset.phase = phase;
       host.dataset.catches = String(state.catchCount || 0);
       if (status && status.needsSeat) host.dataset.needsSeat = '1'; else delete host.dataset.needsSeat;
+      if (status && status.typing) host.dataset.typing = '1'; else delete host.dataset.typing;
       if (status && status.gift && status.gift.open) host.dataset.gift = '1'; else delete host.dataset.gift;
       if (status && status.giftBlocked) host.dataset.giftBlocked = '1'; else delete host.dataset.giftBlocked;
       if (resultMissing) host.dataset.resultMissing = '1'; else delete host.dataset.resultMissing;

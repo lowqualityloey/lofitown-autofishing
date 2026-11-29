@@ -870,6 +870,45 @@
     return false;
   };
 
+  /** A focused editable field (the game chat's "Send a message", the town search box) makes the
+   * game ignore the synthetic Space. Only focus counts: an open, unfocused message log does not
+   * block the keybind, so treating it as typing would hold a run that is fishing fine. */
+  F.typingFocus = function () {
+    try {
+      if (typeof document === 'undefined') return false;
+      var doc = /** @type {any} */ (document);
+      var el = doc.activeElement;
+      if (!el) return false;
+      if (el.isContentEditable) return true;
+      var tag = el.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA') return false;
+      var type = String(el.type || '').toLowerCase();
+      return !(type === 'button' || type === 'checkbox' || type === 'radio' || type === 'submit' || type === 'range');
+    } catch (e) { return false; }
+  };
+
+  /** Close the game's message log when its own close button is on screen. Escape does not close it
+   * (checked live 2026-11-29), and only the once-a-minute seat probe calls this - never while the
+   * player is actually typing. */
+  F.closeChat = function (t) {
+    if (t - (F.lastChatClose || 0) < 5000) return false;
+    try {
+      if (typeof document === 'undefined') return false;
+      var doc = /** @type {any} */ (document);
+      var bs = doc.querySelectorAll('button[aria-label="Close message log"]');
+      for (var i = 0; i < bs.length; i++) {
+        var r = bs[i].getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && r.width <= 64) {
+          F.lastChatClose = t;
+          bs[i].click();
+          L('close chat overlay', { w: Math.round(r.width) });
+          return true;
+        }
+      }
+    } catch (e) {}
+    return false;
+  };
+
   /** Try to dismiss an open player profile. Unverified live: if the game does not bind
    * Escape, this is a no-op and the session pause holds the clock instead. */
   function tryEscapeProfile(t) {
@@ -2260,6 +2299,7 @@
       giftPromptFreshMs: 2500,      // a prompt sighting stays evidence this long
       giftUnreadableMs: 5000,       // an unreadable white bubble holds after this long
       lossGraceMs: 2500,            // a cast prompt right after a press may still be a win landing
+      lossCardHoldMs: 8000,         // ...and a pending catch card gets this long to prove it before lost
       dialCheckMs: 120,
       dialFallbackMs: 2500,         // no dial this long -> one whole-surface search (0 disables)
       dialFallbackThrottleMs: 900,  // first recovery pass this soon after a cast...
@@ -2308,6 +2348,7 @@
     F.pressStamp = null; F.dialBlinks = 0; F.pressWait = null; F.dialAnyAt = 0;
     F.pend = null; F.outcomes = []; F.sweep = {}; F.bands = {}; F.dialLastPress = null;
     F.bubbleMiss = 0; F.stallRetry = 0; F.lastSpaceTry = 0; F.lastCastTry = 0; F.needsSeat = false;
+    F.typing = false; F.typingAt = 0; F.seatGraceAt = 0; F.lastChatClose = 0; F.lossCardAt = 0;
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
@@ -2970,6 +3011,7 @@
       hint: F.hint,
       pxScale: frame && frame.cw ? +(frame.w / frame.cw).toFixed(3) : null,
       needsSeat: !!F.needsSeat,
+      typing: !!F.typing,
       resultMissing: !!F.resultMissing,
       resultMissingAt: F.resultMissingAt || null,
       resultMissingAttempt: F.resultMissingAttempt || null,
