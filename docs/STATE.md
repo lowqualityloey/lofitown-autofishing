@@ -5,7 +5,10 @@
 - **Project Name**: lofitown-autofishing (autofish 3.9.78 — gift-box gate and edge-safe trophy capture)
 - **Current Milestone / Epic**: Milestone 2 — trustworthy accuracy and seat-aware sessions; Milestone 1 (in-game panel) & Milestone 3 (self-updating distribution) closed.
 - **Overall Status**: ACTIVE — **v3.9.78** is the public release: source `v3.9.78` and the public mirror are published from tag `v3.9.78` → `353cf39`, both carrying the **613,667-byte** asset / sha256 `1e37fb44eadcbd6c8fd503a44ae1cbb11d19f44ff8b685223192d14bac73b646`; source published `2026-11-29T00:28:52Z`, mirror `2026-11-29T00:29:00Z`; the anonymous stable URL returned HTTP `200` with header and core `3.9.78`; `release.js --check` exited `0` and both releases match the tagged build. `538/538` tests and `tsc --noEmit` exited `0`. **Fresh-profile install and panel mount for 3.9.78 passed 2026-11-29** in a brand-new isolated profile (Tampermonkey `5.5.1`, Chrome **Allow User Scripts**): dashboard `3.9.78 / 613 KB`, stable Update URL, panel header and `__fish.version` `3.9.78`, mounted at 266 × 442 px with 0 tick errors (sign-in screen). **v3.9.77** was the previous public release (561,393 bytes / sha256 `86da6b5c…`); **v3.9.76** remains local-only; **v3.9.75** was prior public at 542,296 bytes / sha256 `dd6e0ad2…`; **v3.9.74** at 511,263 bytes / sha256 `3302b35b5340`.
-- **Current Working Branch**: `main` (pre-existing CRLF/mode diffs remain untouched on `run.sh`, `docs/releases/3.9.{51,56}.md`, and `docs/reviews/2026-11-23-catch-and-focus-live.md`).
+- **Current Working Branch**: `main` (inspect and commit with WSL Git; see the Git client note below).
+- **Git Client**: Use WSL Git for status and commits in this checkout; native Windows Git falsely reports `run.sh` as mode `644`. Status command:
+  `wsl.exe -d Ubuntu --exec git -C /home/heyloey/personal/lofitown-autofishing status`
+  Use the same prefix with `add` or `commit` in place of `status`.
 - **Last Updated**: 2026-11-29
 - **Engine Version**: v2.7.0 @ unknown
 - **Runtime**: Node v26.13.1 (WSL), zero dependencies, no bundler
