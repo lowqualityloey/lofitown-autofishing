@@ -32,6 +32,26 @@ Copy this list into the release task and tick every item before and after publis
 - [ ] The release notes record the publish time, asset size/SHA-256 and the stable-install result.
 - [ ] `README.md` names the new version and notes, and `docs/STATE.md` records the release.
 
+**3.9.79 result (2026-11-29):** publishing checks **passed**. Source and mirror releases are
+published from tag `v3.9.79` → `c3b31c0`; CI run `46238845461` succeeded at that commit; the source
+release published `2026-11-29T07:37:51Z` and the mirror `2026-11-29T07:38:05Z`; both assets are
+628,140 bytes / sha256 `d49ba1c3…`; the anonymous stable URL returned HTTP `200` with header/core
+`3.9.79`; and `node scripts/release.js --check` exited `0` with "both releases match the tagged
+build". **Fresh-profile install and panel mount for 3.9.79 — passed (2026-11-29).** In a brand-new
+isolated Chrome for Testing `158.0.8127.88` profile with Tampermonkey `5.5.1` and Chrome's **Allow
+User Scripts** enabled, Tampermonkey **Utilities → Import from URL** installed the stable URL; the
+install confirmation showed **3.9.79** with the stable `@downloadURL` and `@updateURL`, and the
+dashboard listed `3.9.79 / 628 KB`. Loading `https://app.lofi.town/` landed on the sign-in screen,
+where `window.__panel.mounted` was `true`, `#autofish-panel` measured 266 × 472.875 px (expanded),
+the header read **AutoFish v3.9.79**, `window.__fish.version` returned `3.9.79`, and
+`window.__panel.guard()` reported 0 tick errors. The focus toggle showed `data-focus-mode="1"` and
+the honest **waiting for the game UI** status (`promptMask()` `eligible:false, reason:"no-surface"`);
+all seven chime tiers were disabled with `aria-disabled="true"`, no green `on` class, and the
+required title while the master was off; focusing the trophy search and typing `betta` set the field to
+`betta` while document/window keydown, keyup and keypress logs stayed empty. This verifies the
+sign-in panel, not a seated game session or trophy-store interaction. No shipped-code defect was
+found; the release was not re-cut.
+
 **3.9.78 result (2026-11-29):** publishing checks **passed**. Source and mirror releases are
 published from tag `v3.9.78` → `353cf39`; both assets are 613,667 bytes / sha256
 `1e37fb44…`; the anonymous stable URL returned HTTP `200` with header/core `3.9.78`; and
