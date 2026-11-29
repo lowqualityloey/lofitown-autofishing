@@ -72,7 +72,7 @@
       <a class="cta" href="https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js">Install AutoFish Userscript</a>
     </div>
     <p class="note warn" style="margin:12px 0 0"><b>Chrome 138+:</b> open <code>chrome://extensions</code>, open Tampermonkey's <b>Details</b>, and enable <b>Allow User Scripts</b>. Without this, the script installs but cannot run.</p>
-    <p class="note warn" style="margin:12px 0 0">Use this stable URL, not a versioned release asset such as <code>.../releases/download/v3.9.75/autofish.user.js</code>: Tampermonkey stores the install URL as its <b>Update URL</b>, so a versioned install will not auto-update.</p>
+    <p class="note warn" style="margin:12px 0 0">Use this stable URL: it always serves the newest build. Current builds carry this same URL as <b>@updateURL</b>; fresh versioned 3.9.75 and 3.9.79 installs both updated to 3.9.82 with Tampermonkey 5.5.1. Older builds whose header points elsewhere should use the stable link.</p>
     <p class="note warn" style="margin:12px 0 0">For a local build, don't open the raw URL directly: Tampermonkey can stop on its generic <b>SCRIPT INSTALLATION</b> page instead of the install prompt. Open <b>Dashboard → Utilities → Import from URL</b> and paste <code id="userscript">/autofish.user.js</code>, or import <code>dist/autofish.user.js</code> from file. If importing from URL also fails, use the release URL above.</p>
   </section>
 

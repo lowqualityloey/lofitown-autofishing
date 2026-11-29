@@ -100,8 +100,8 @@ Copied from [docs/releases/CHECKLIST.md](../releases/CHECKLIST.md). Tick each it
   - The detail page's **Allow user scripts** toggle was switched on and verified `checked: true` before install.
 - [x] A separate `app.lofi.town` tab mounts the new panel version; the panel header and `__fish.version` agree with it.
   - Panel mounted, 266 × 428 px expanded; header **AutoFish v3.9.82**; `__fish.version` `3.9.82`; guard 0 tick errors.
-- [x] A versioned asset is never offered as an install link. Tampermonkey stores the install URL as its Update URL, so a `.../releases/download/v<old>/autofish.user.js` install stays pinned and can answer "No update found" after a newer release.
-  - The install confirmation and editor both carry the stable URL; no versioned asset was used.
+- [x] A versioned asset is never offered as an install link. Note (2026-11-29): the versioned 3.9.75/3.9.79 assets carry the current stable `@updateURL`, and Tampermonkey 5.5.1 updated fresh versioned installs of both to 3.9.82; the stable URL remains the canonical link and is the safe path for older builds whose header points elsewhere.
+  - Fresh install used the stable URL. The 2026-11-29 update-path recheck separately installed the versioned 3.9.79 asset; its current stable `@updateURL` was stored and it updated to 3.9.82.
 
 ### After publishing
 

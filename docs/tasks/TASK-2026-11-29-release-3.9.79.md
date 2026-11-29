@@ -75,7 +75,7 @@ Copied from [docs/releases/CHECKLIST.md](../releases/CHECKLIST.md). Tick each it
 - [x] The Tampermonkey dashboard lists the new version, and the installed script's header (shown on the install confirmation) carries the stable URL above as both `@downloadURL` and `@updateURL`.
 - [x] In Chrome 138+, enable **Allow User Scripts** for Tampermonkey in `chrome://extensions` before the panel check.
 - [x] A separate `app.lofi.town` tab mounts the new panel version; the panel header and `__fish.version` agree with it.
-- [x] A versioned asset is never offered as an install link. Tampermonkey stores the install URL as its Update URL, so a `.../releases/download/v<old>/autofish.user.js` install stays pinned and can answer "No update found" after a newer release.
+- [x] A versioned asset is never offered as an install link. Note (2026-11-29): the versioned 3.9.75/3.9.79 assets carry the current stable `@updateURL`, and Tampermonkey 5.5.1 updated fresh versioned installs of both to 3.9.82; the stable URL remains the canonical link and is the safe path for older builds whose header points elsewhere.
 
 ### After publishing
 

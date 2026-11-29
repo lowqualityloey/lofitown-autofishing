@@ -48,7 +48,7 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
    ```
 
-   Use this stable `releases/latest/download/` URL, not a versioned asset such as `releases/download/v3.9.75/autofish.user.js`: Tampermonkey stores the URL it installed from as its **Update URL**, so a versioned install stops finding later releases.
+   Use this stable `releases/latest/download/` URL: it always serves the newest build and is the canonical install link. Current builds carry this same URL as `@updateURL`; fresh versioned 3.9.75 and 3.9.79 installs both updated to 3.9.82 with Tampermonkey 5.5.1. Older builds whose header points elsewhere should use the stable link.
 
 4. Reload the game with **F5**. The AutoFish panel appears in a free corner, usually top-left.
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.

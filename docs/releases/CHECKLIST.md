@@ -25,7 +25,7 @@ Copy this list into the release task and tick every item before and after publis
 - [ ] The Tampermonkey dashboard lists the new version, and the script's **Update URL** field is the stable URL above.
 - [ ] In Chrome 138+, enable **Allow User Scripts** for Tampermonkey in `chrome://extensions` before the panel check.
 - [ ] A separate `app.lofi.town` tab mounts the new panel version; the panel header and `__fish.version` agree with it.
-- [ ] A versioned asset is never offered as an install link. Tampermonkey stores the install URL as its Update URL, so a `.../releases/download/v<old>/autofish.user.js` install stays pinned and can answer "No update found" after a newer release.
+- [ ] A versioned asset is never offered as an install link. Current builds carry the stable URL above as `@updateURL`, and Tampermonkey 5.5.1 honors it; fresh versioned 3.9.75 and 3.9.79 installs both updated to 3.9.82 (2026-11-29). The stable URL stays the only public install link because it always serves the newest build and is the safe path for older builds whose header points elsewhere.
 
 ## After publishing
 
@@ -49,6 +49,8 @@ landed on the sign-in screen, where `window.__panel.mounted` was `true`, `#autof
 sign-in screen only, not a seated game session or a populated trophy store; the browser was headless
 and its temporary profile was removed afterwards. No shipped-code defect was found; the release was
 not re-cut.
+
+**Update path 3.9.79 → 3.9.82 — passed (2026-11-29).** In a brand-new isolated Chrome for Testing `158.0.8127.88` profile with Tampermonkey `5.5.1`, installing the versioned `v3.9.79` asset showed that asset as the install SOURCE and the current stable URL as `@updateURL`; the dashboard listed `3.9.79 / 628 KB`, and **Settings → Updates → Update URL** stored the stable URL. **Check for userscript updates** moved the dashboard to `3.9.82 / 646 KB`; the editor then carried `@version 3.9.82` with the stable `@downloadURL`/`@updateURL`, and the settings Update URL stayed stable. Repeating with the `v3.9.75` asset (`3.9.75 / 542 KB`) also updated to `3.9.82 / 646 KB`, superseding the earlier versioned-install warning for builds carrying the current stable header. Headless; install/update metadata was read directly, not from a screenshot; the isolated profile was removed.
 
 **3.9.79 result (2026-11-29):** publishing checks **passed**. Source and mirror releases are
 published from tag `v3.9.79` → `c3b31c0`; CI run `46238845461` succeeded at that commit; the source
@@ -85,4 +87,4 @@ Scripts** enabled, opening the stable URL installed **3.9.78**; the dashboard li
 errors. This verifies the mount on the sign-in screen, not a seated game session or trophy-store
 interaction.
 
-**3.9.77 result (2026-11-29):** the fresh-profile installation and panel-mount result **passed**. In a brand-new isolated Chrome for Testing `158.0.8127.88` profile with Tampermonkey `5.5.1`, enabling Chrome's **Allow user scripts** and opening the stable URL installed **3.9.77**; the dashboard listed `3.9.77 / 561 KB`, and the editor's **Settings → Updates → Update URL** stored the stable URL above. Loading `https://app.lofi.town/` in that profile landed on the sign-in screen, where `window.__panel.mounted` was `true`, `#autofish-panel` was present at 266 × 403 px, and both the panel header and `window.__fish.version` read `3.9.77`. This verifies the fresh-profile panel mount on the sign-in screen, not a seated game session or trophy-store interaction. The earlier update-path check still reproduces the versioned-asset failure: the 3.9.75 asset stored its own versioned URL and answered "No update found, sry!" until changed to the stable path.
+**3.9.77 result (2026-11-29):** the fresh-profile installation and panel-mount result **passed**. In a brand-new isolated Chrome for Testing `158.0.8127.88` profile with Tampermonkey `5.5.1`, enabling Chrome's **Allow user scripts** and opening the stable URL installed **3.9.77**; the dashboard listed `3.9.77 / 561 KB`, and the editor's **Settings → Updates → Update URL** stored the stable URL above. Loading `https://app.lofi.town/` in that profile landed on the sign-in screen, where `window.__panel.mounted` was `true`, `#autofish-panel` was present at 266 × 403 px, and both the panel header and `window.__fish.version` read `3.9.77`. This verifies the fresh-profile panel mount on the sign-in screen, not a seated game session or trophy-store interaction. The earlier claim that a versioned 3.9.75 install answered "No update found" is superseded: the 2026-11-29 recheck showed that asset already carried the current stable `@updateURL`, and a fresh Tampermonkey 5.5.1 install updated to 3.9.82.

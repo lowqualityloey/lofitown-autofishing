@@ -396,9 +396,9 @@ all inlined in `dist/autofish.user.js`; no local server, no bookmarklet, no cons
    and let Tampermonkey install it (if the browser downloads the file instead, import it from
    Tampermonkey's **Utilities** tab). That fixed URL serves the newest build, and Tampermonkey checks it for
    updates on its own - no GitHub session needed, because the source repository is private and its
-   assets answer an anonymous check with 404. Use that stable URL, never a versioned
-   `releases/download/v3.9.75/...` asset: Tampermonkey stores the URL it installed from as its
-   **Update URL**, so a versioned install stops finding later releases.
+   assets answer an anonymous check with 404. Use that stable URL as the public install link: it always serves the newest
+   build. Current builds carry this same URL as `@updateURL`; fresh versioned 3.9.75 and 3.9.79 installs
+   both updated to 3.9.82 with Tampermonkey 5.5.1. Older builds whose header points elsewhere should use the stable link.
 3. Open https://app.lofi.town. The **AutoFish panel** appears in a free corner, marked `IDLE`.
 4. Press **Start** in the panel. Stop / Pause / Resume and the session rules all work offline.
    Drag it by the header; the `–` in the header collapses it to a 48 px 🎣 pill, and clicking the
