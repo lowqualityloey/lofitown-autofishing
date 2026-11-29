@@ -259,6 +259,17 @@ function missingHelper() {
   return sandbox.api;
 }
 
+test('download filenames name the species, rarity and day', () => {
+  const start = src.indexOf('function trophyDownloadName(');
+  const end = src.indexOf('function downloadTrophyPng(');
+  assert.ok(start > 0 && end > start, 'the filename helper has a stable boundary');
+  const sandbox = { dayKey: () => '2026-11-29' };
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = trophyDownloadName;', sandbox);
+  assert.equal(sandbox.api({ species: 'Betta', rarity: 'Epic' }, 1), 'autofish-betta-epic-2026-11-29.png');
+  assert.equal(sandbox.api({ species: 'Phantom Jellyfish', rarity: 'Legendary' }, 1), 'autofish-phantom-jellyfish-legendary-2026-11-29.png');
+  assert.equal(sandbox.api({ species: '???', rarity: null }, 1), 'autofish-trophy-unknown-2026-11-29.png');
+});
+
 test('missing-card copy distinguishes absent, legacy and unreadable images', () => {
   const details = missingHelper();
   const legacy = details({ species: 'Tuna' });
@@ -281,7 +292,8 @@ test('unreadable cards fall back instead of showing a broken image', () => {
   assert.ok(src.includes('thumbBroken'), 'a later sprite cannot overwrite the failure fallback');
   assert.ok(src.includes('Captured before failure reasons were recorded.'), 'legacy records are explained');
   assert.ok(src.includes('trophy-lb-missing-why'), 'the stored failure reason remains visible');
-  assert.ok(!src.includes('Download PNG'), 'Phase 5B export remains deferred');
+  assert.ok(src.includes("el('button', 'trophy-lb-download', 'Download')"), 'the dock has a Download action');
+  assert.ok(src.includes('ui.trophyLbDownload.disabled = !canDownload'), 'a clipped or missing capture cannot be downloaded as the wrong image');
 });
 
 test('a stale lightbox image error cannot clear the current card', () => {

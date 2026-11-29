@@ -442,7 +442,7 @@ test('the trophy list wiring keeps a blob-less clipped row usable and disables i
   assert.equal(opened, 1, 'the blob-less row still opens its preview');
 });
 
-test('a blob-less clipped record offers no image-only cleanup or download action', () => {
+test('a blob-less clipped record offers no image-only cleanup and no honest download', () => {
   const cleanSandbox = {};
   vm.runInNewContext(
     section('function needsTrophyClean(', 'async function cleanSavedTrophies(') +
@@ -451,9 +451,8 @@ test('a blob-less clipped record offers no image-only cleanup or download action
   );
   assert.equal(cleanSandbox.api.needsTrophyClean(clippedRecord()), false);
   assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {} }), true);
-  assert.ok(!src.includes('Download PNG'), 'no image-only trophy download control exists');
-  assert.ok(!/trophy[^\n]{0,120}(download|export)|(download|export)[^\n]{0,120}trophy/i.test(src),
-    'the trophy surface has no download/export path that could assume a blob');
+  assert.ok(src.includes("el('button', 'trophy-lb-download', 'Download')"), 'the dock offers a saved-card download');
+  assert.match(src, /function downloadTrophyPng\(rec\) \{\s*if \(!rec \|\| rec\.captureClipped \|\| !rec\.blob\) return;/, 'the download refuses a clipped or blob-less record instead of saving the wrong image');
 });
 
 test('capture retries oversized art, marks an unfittable card clipped, and renders its saved record', async () => {

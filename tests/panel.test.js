@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const Session = require('../session.js');
 
 // panel.js mounts itself and needs a DOM, so these are source-level guards on the interactions that
 // cannot be exercised in node. They exist because a dead-looking-alive button shipped once: the drag
@@ -55,7 +56,8 @@ test('collapsing actually hides the card and shows the 48px pill', () => {
   assert.match(setCollapsed, /pos\.collapsed = collapsed/);
 });
 test('the panel never assumes a local server it was not served from', () => {
-  assert.ok(src.indexOf("'http://127.0.0.1:8731'") < 0, 'the server-free build must not guess a port');
+  assert.ok(src.includes("var DEFAULT_CAPTURE_BASE = 'http://127.0.0.1:8731';"), 'the optional prompt prefills the default address');
+  assert.ok(!/captureBase\s*=\s*DEFAULT_CAPTURE_BASE/.test(src), 'the default is never armed without a probe and confirmation');
   const post = src.slice(src.indexOf('function postSessionRow'), src.indexOf('function captureDiag'));
   assert.match(post, /var server = BASE \|\| captureServer\(\);/, 'a served panel uses its origin; an inlined one uses the capture address');
   assert.match(post, /if \(!server\) return;/, 'no fetch without an address');
@@ -84,7 +86,7 @@ test('a reload row carries the interrupted session it ended', () => {
   // Live 2026-11-21: both reload rows in sessions.csv read `catches 0`, because the heartbeat never
   // recorded the count and checkInterrupted posted a literal 0. The morning report reads those rows
   // to bound a night, so a session that caught fish was recorded as having caught none.
-  const hb = src.slice(src.indexOf('function writeHeartbeat()'), src.indexOf('function checkInterrupted'));
+  const hb = src.slice(src.indexOf('function liveHeartbeat()'), src.indexOf('function checkInterrupted'));
   assert.match(hb, /catches: state\.catchCount/, 'the heartbeat records the session catch count');
   const fn = src.slice(src.indexOf('function checkInterrupted()'), src.indexOf('/* -------------------------------------------------------------- DOM'));
   assert.ok(fn.length > 0, 'checkInterrupted exists');
@@ -238,10 +240,74 @@ test('focus mode pauses the run, draws nothing over the game, and releases only 
   assert.ok(!src.includes('backdrop-filter:blur(7px)'), 'no blur patch is styled');
   assert.ok(src.includes('var focusModeNote = focusOn ?'), 'the banner says the hold is deliberate');
   assert.match(src, /profileOpen: !!\(status && status\.profileOpen\),[\s\S]{0,240}?focus: focusOn\r?\n/, 'every tick reports the hold, so Start cannot fish through it');
-  assert.match(src, /var focusModeNote = focusOn \? 'paused for this focus session/, 'the banner says the hold pauses, and promises no hiding');
-  assert.ok(src.includes("'Pause in focus sessions'"), 'the toggle is named for what it does now');
+  assert.match(src, /var focusModeNote = focusOn \? 'paused for this focus session/, 'the banner says the hold pauses');
+  assert.ok(src.includes("'Pause & hide in focus'"), 'the toggle is named for what it does now');
+  assert.ok(src.includes('prompt hidden'), 'the hold reports when the prompt is hidden');
+  assert.ok(src.includes('prompt visible — merged game layer'), 'a merged game layer is reported honestly');
+  assert.ok(!src.includes('blur(7px)') && !src.includes("el('div', 'cover')"), 'no blurred cover was added');
   assert.ok(!src.includes("'Focus mode'"), 'the old name is gone from the UI');
   assert.match(auto, /else if \(!focusOn && session && focusPref\) setFocusMode\(true, \{ session: true \}\)/, 'a session starting engages the hold when the setting is on');
+});
+
+test('the focus status separates merged, unprepared, waiting, and hidden states without live-region churn', () => {
+  const start = src.indexOf('function renderFocusStatus()');
+  const end = src.indexOf('/**\n   * Engage or release focus mode', start);
+  assert.ok(start > 0 && end > start, 'renderFocusStatus is a stable function');
+
+  function fakeStatus() {
+    let text = '';
+    let className = 'focus-status hide';
+    let title = '';
+    let textWrites = 0;
+    return {
+      get textContent() { return text; },
+      set textContent(value) { textWrites++; text = String(value); },
+      get className() { return className; },
+      set className(value) { className = String(value); },
+      get title() { return title; },
+      set title(value) { title = String(value); },
+      hasAttribute(name) { return name === 'title' && title !== ''; },
+      removeAttribute(name) { if (name === 'title') title = ''; },
+      textWrites() { return textWrites; }
+    };
+  }
+
+  let mask = { on: false, eligible: false, reason: 'merged', rects: null };
+  const status = fakeStatus();
+  const sandbox = {
+    focusOn: true,
+    ui: { focusStatus: status },
+    window: { __fish: { promptMask: function () { return mask; } } }
+  };
+  vm.runInNewContext(src.slice(start, end) + '\nthis.render = renderFocusStatus;', sandbox);
+
+  sandbox.render();
+  assert.equal(status.textContent, 'prompt visible — merged game layer');
+  assert.match(status.title, /paints the prompt into the world canvas/);
+
+  mask = { on: false, eligible: false, reason: 'no-surface', rects: null };
+  sandbox.render();
+  assert.equal(status.textContent, 'waiting for the game UI', 'a missing UI canvas is not called merged');
+  assert.doesNotMatch(status.title, /merged|world canvas/);
+
+  mask = { on: false, eligible: true, reason: 'eligible', rects: null };
+  sandbox.render();
+  assert.equal(status.textContent, 'waiting for the prompt');
+
+  mask = { on: true, eligible: true, reason: 'eligible', rects: [{}] };
+  sandbox.render();
+  assert.equal(status.textContent, 'prompt hidden');
+  const writes = status.textWrites();
+  sandbox.render();
+  assert.equal(status.textWrites(), writes, 'an unchanged tick does not touch the aria-live text');
+
+  sandbox.focusOn = false;
+  sandbox.render();
+  assert.equal(status.className, 'focus-status hide');
+  assert.equal(status.textContent, '');
+  const hiddenWrites = status.textWrites();
+  sandbox.render();
+  assert.equal(status.textWrites(), hiddenWrites, 'a hidden idle status stays quiet too');
 });
 
 test('the Cozier popup hider is opt-in, cosmetic, and tags only what it recognises', () => {
@@ -373,21 +439,25 @@ test('a userscript catch POST uses the capture address fallback, not BASE', () =
   const fn = block.slice(block.indexOf('function'), block.lastIndexOf('}') + 1);
   assert.ok(fn.indexOf('captureServer') > 0, 'the start path resolves the capture address');
 
-  function startWith(BASE, server, localCapture) {
+  function startWith(BASE, server, localCapture, catchCount) {
     let started = null;
+    const carried = catchCount == null ? 0 : catchCount;
+    const state = { catchCount: carried };
     const sandbox = {
       BASE: BASE,
+      state: state,
       captureServer: function () { return server; },
       loadBudget: function () { return { ms: 0 }; },
       fish: function () { return { start: function (o) { started = o; } }; },
       window: { __panel: { localCapture: localCapture } }
     };
     vm.runInNewContext('(' + fn + ')({ maxMinutes: 62 });', sandbox);
+    assert.equal(state.baseCatchCount, carried, 'a core start pins the session catch count as its base');
     return started;
   }
 
   const fallback = 'http://127.0.0.1:8731';
-  let started = startWith(null, fallback, true);
+  let started = startWith(null, fallback, true, 7);
   assert.equal(started.logUrl, fallback + '/catch', 'the userscript uses the address the session rows use');
   assert.equal(started.maxMinutes, 62, 'the start options still carry the backstop');
 
@@ -437,9 +507,11 @@ test('local capture unifies catch CSV + 5-minute snapshots, survives reload, and
 test('a stale capture address can be corrected from the amber line', () => {
   const ask = src.slice(src.indexOf('function openCapturePrompt'), src.indexOf('function editCaptureAddress'));
   assert.ok(ask.length > 0 && ask.includes('showInlinePrompt('), 'the address is asked in-panel without blocking OS prompts');
-  assert.ok(ask.includes('node fishserve.js') && ask.includes('Click Cancel'), 'first-time capture prompt explains fishserve is optional');
+  assert.ok(ask.includes('You do not need Node.js to fish.') && ask.includes('Catch history is already local.'), 'first-time capture prompt says Node is optional');
+  assert.ok(ask.includes('You can leave Local capture off.'), 'the failure copy offers the no-capture path');
   assert.ok(ask.includes('captureBase = base'), 'the answer is kept with the pref');
-  assert.ok(ask.includes('capture needs an address like'), 'a malformed answer says why');
+  assert.ok(ask.includes('That is not a server address.'), 'a malformed answer says why');
+  assert.ok(ask.includes('probeCaptureServer(base)'), 'the optional server is tested before it is armed');
 
   const edit = src.slice(src.indexOf('function editCaptureAddress'), src.indexOf('function healCapture'));
   assert.ok(edit.length > 0, 'editCaptureAddress exists');
@@ -629,8 +701,10 @@ test('chime tiers: Epic+ and variants sound, plain Rare is silent, eviction prot
   assert.ok(src.includes("{ id: 'event', label: 'HAL/CHR' }"), 'one combined event tab exists');
   assert.ok(src.includes("if (filter === 'event') return isEventRarity(rec.rarity);"), 'event tab filters both event rarities');
   const tierBlock = src.slice(src.indexOf('tierCells.forEach(function (cell)'), src.indexOf('logMeta.classList.add'));
-  assert.ok(tierBlock.includes("cell.name !== 'Epic' && cell.name !== 'Legendary' && cell.name !== 'Secret'"), 'only EPI/LEG/SEC cells open trophy filters');
-  assert.ok(!tierBlock.includes('Halloween'), 'HAL/CHR stay out of the strip; Event is tab-only');
+  assert.ok(tierBlock.includes("cell.name !== 'Epic' && cell.name !== 'Legendary' && cell.name !== 'Secret'"), 'EPI/LEG/SEC cells open trophy filters');
+  assert.ok(tierBlock.includes("cell.name === 'Halloween' || cell.name === 'Christmas'"), 'HAL and CHR cells open the combined event filter');
+  assert.ok(tierBlock.includes("var target = eventCell ? 'event' : cell.name;"), 'both event cells reuse the existing event tab');
+  assert.ok(tierBlock.includes('openTrophyPop(target)'), 'the event cells are clickable and keyboard-operable');
 });
 
 test('chime tiers migrate, persist, and gate independently behind the master switch', () => {
@@ -659,22 +733,179 @@ test('chime tiers migrate, persist, and gate independently behind the master swi
   assert.match(src, /rareChimeTiersStored = true;[\s\S]{0,120}window\.__panel\.rareChimeTiers/, 'editing a tier marks the map as deliberate');
 });
 
+function trophyLbClockHarness() {
+  const idleFns = src.slice(src.indexOf('function clearTrophyLbIdle()'), src.indexOf('function onPanelBlur()'));
+  const closeFn = src.slice(src.indexOf('function closeTrophyLightbox()'), src.indexOf('function trophyMissingDetails('));
+  const openFn = src.slice(src.indexOf('function openTrophyLightbox('), src.indexOf('function closeTrophyPop('));
+  const wireStart = src.indexOf('    // A pointer resting on the card or the dock');
+  const wireEnd = src.indexOf('    trophyLbKeep.addEventListener', wireStart);
+  assert.ok(idleFns && closeFn && openFn && wireStart > 0 && wireEnd > wireStart, 'the lightbox timer and pointer handlers have stable boundaries');
+
+  const idleMs = Number((src.match(/var LB_IDLE_MS = (\d+);/) || [])[1]);
+  assert.equal(idleMs, 3000, 'the behavioral clock uses the shipped idle window');
+
+  function fakeEl() {
+    const handlers = Object.create(null);
+    const classes = new Set();
+    return {
+      classList: {
+        add(...names) { names.forEach((name) => classes.add(name)); },
+        remove(...names) { names.forEach((name) => classes.delete(name)); },
+        contains(name) { return classes.has(name); },
+        toggle(name, force) {
+          if (force) classes.add(name); else classes.delete(name);
+          return classes.has(name);
+        }
+      },
+      attrs: Object.create(null),
+      addEventListener(type, fn) { (handlers[type] || (handlers[type] = [])).push(fn); },
+      emit(type, event) { (handlers[type] || []).forEach((fn) => fn(event || {})); },
+      setAttribute(name, value) { this.attrs[name] = String(value); },
+      contains(node) { return node === this; },
+      focus() {}
+    };
+  }
+
+  const lightbox = fakeEl();
+  const card = fakeEl();
+  const dock = fakeEl();
+  const ui = { trophyLightbox: lightbox, trophyLbStage: card, trophyLbFoot: dock };
+
+  // The hint and close timers are disabled below, so the idle timer is the only one scheduled.
+  let now = 0;
+  let timer = null;
+  function clockSetTimeout(fn, ms) { timer = { at: now + ms, fn }; return 1; }
+  function clockClearTimeout() { timer = null; }
+  function advance(ms) {
+    const until = now + ms;
+    while (timer && timer.at <= until) {
+      const { at, fn } = timer;
+      timer = null;
+      now = at;
+      fn();
+    }
+    now = until;
+  }
+
+  const sandbox = {
+    LB_IDLE_MS: idleMs,
+    trophyLightboxOpen: false,
+    trophyLbHover: false,
+    trophyLbIdleTimer: null,
+    trophyLightboxIdx: 0,
+    trophyLightboxSlide: '',
+    trophyLightboxReturnEl: null,
+    trophyLbHintTimer: null,
+    trophyLbCloseTimer: null,
+    trophyCurrentRows: [{}],
+    trophyLbStage: card,
+    trophyLbFoot: dock,
+    trophyLightbox: lightbox,
+    ui,
+    root: { activeElement: null },
+    document: { activeElement: null },
+    setTimeout: clockSetTimeout,
+    clearTimeout: clockClearTimeout,
+    renderTrophyLightbox() {},
+    revokeLightboxUrl() {},
+    reducedMotion() { return true; }
+  };
+
+  vm.runInNewContext(
+    [idleFns, closeFn, openFn, src.slice(wireStart, wireEnd),
+      'this.api = { openTrophyLightbox: openTrophyLightbox, closeTrophyLightbox: closeTrophyLightbox };'].join('\n'),
+    sandbox
+  );
+
+  const api = sandbox.api;
+  function visible() {
+    return !lightbox.classList.contains('chrome-idle') && dock.attrs['aria-hidden'] !== 'true';
+  }
+  return {
+    card,
+    dock,
+    advance,
+    visible,
+    open() {
+      api.openTrophyLightbox(0);
+      assert.equal(visible(), true, 'the chrome starts visible');
+    },
+    close() { api.closeTrophyLightbox(); },
+    reopen() { api.openTrophyLightbox(0); },
+    hovered() { return sandbox.trophyLbHover; },
+    isOpen() { return sandbox.trophyLightboxOpen; }
+  };
+}
+
 test('lightbox chrome auto-hides without hiding or closing the card', () => {
-  assert.ok(src.includes('var LB_IDLE_MS = 5000;'), 'the idle window is five seconds');
+  assert.ok(src.includes('var LB_IDLE_MS = 3000;'), 'the idle window is three seconds');
   assert.ok(src.includes('var LB_BLUR_MS = 1500;'), 'unfocus has a short grace period');
   assert.match(src, /function armTrophyLbIdle\(/, 'the idle timer is a named helper');
   assert.match(src, /function showTrophyLbChrome\(/, 'the reveal path is a named helper');
   assert.match(src, /classList\.toggle\('chrome-idle', hidden\)/, 'one class owns the hidden chrome state');
-  assert.ok(src.includes('.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-meta'), 'nav and metadata share the idle rule');
-  assert.ok(!src.includes('.trophy-lightbox.chrome-idle .trophy-lb-foot'), 'the footer never hides Keep and Close');
-  assert.ok(!src.includes("ui.trophyLbFoot.setAttribute('aria-hidden'"), 'Keep and Close stay in the accessibility tree');
-  assert.match(src, /ui\.trophyLbMeta\.setAttribute\('aria-hidden'/, 'only metadata is hidden from assistive technology');
+  assert.ok(src.includes('.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-dock'), 'nav and the whole dock share the idle rule');
+  assert.ok(src.includes("ui.trophyLbFoot.setAttribute('aria-hidden'"), 'Keep, Download and Close leave the accessibility tree with the dock');
+  assert.ok(!src.includes('.trophy-lb-meta{opacity:0'), 'metadata no longer hides on its own');
   assert.ok(src.includes('visibility:hidden;pointer-events:none'), 'hidden chrome cannot be clicked or focused');
   assert.match(src, /getComputedStyle\(b\)\.visibility !== 'hidden'/, 'the Tab trap skips hidden chrome');
   assert.match(src, /if \(e\.target !== trophyLightbox\)/, 'only the backdrop closes the lightbox');
-  assert.ok(src.includes('trophyLbFoot: trophyLbFoot'), 'the auto-hide owns the foot reference');
+  assert.ok(src.includes('trophyLbFoot: trophyLbFoot'), 'the auto-hide owns the dock reference');
+  assert.ok(src.includes('var trophyLbHover = false;') && src.includes('dockFocused'), 'one hover flag plus dock focus keep it visible');
+  assert.ok(!src.includes('trophyLbDockHover') && !src.includes('trophyLbCardHover'), 'the duplicate card/dock flags are gone');
+  assert.match(src, /\[trophyLbFoot, trophyLbStage\]\.forEach[\s\S]{0,300}pointerenter[\s\S]{0,160}setTrophyLbHover\(true\)[\s\S]{0,300}pointerleave[\s\S]{0,160}setTrophyLbHover\(false\)/, 'the card and dock share the hover path');
+  const closeLb = src.slice(src.indexOf('function closeTrophyLightbox()'), src.indexOf('function trophyMissingDetails('));
+  assert.match(closeLb, /trophyLbHover = false;/, 'closing clears the hover state');
+  const openLb = src.slice(src.indexOf('function openTrophyLightbox('), src.indexOf('function closeTrophyPop('));
+  assert.match(openLb, /trophyLbHover = false;/, 'reopening starts a fresh, un-hovered dock');
   assert.match(src, /window\.addEventListener\('blur', onPanelBlur\)/, 'window blur starts the short hide timer');
   assert.match(src, /window\.removeEventListener\('blur', onPanelBlur\)/, 'unmount removes the blur listener');
+});
+
+test('the real card and dock handlers restart the idle window from hover and leave', () => {
+  for (const surface of ['card', 'dock']) {
+    const run = trophyLbClockHarness();
+    run.open();
+    run.advance(1000);
+    run[surface].emit('pointerenter');
+    run.advance(3500);
+    assert.equal(run.visible(), true, surface + ' hover outlives the open timer and its own idle window');
+    run[surface].emit('pointerleave');
+    run.advance(2999);
+    assert.equal(run.visible(), true, surface + ' leave starts a fresh idle window');
+    run.advance(1);
+    assert.equal(run.visible(), false, surface + ' leave hides exactly one idle window later');
+  }
+});
+
+test('card-to-dock hand-off never hides the chrome, and reopen resets hover', () => {
+  const run = trophyLbClockHarness();
+  run.open();
+  run.card.emit('pointerenter');
+  run.advance(1500);
+  run.card.emit('pointerleave');
+  run.dock.emit('pointerenter');
+  assert.equal(run.hovered(), true, 'the dock takes over the hover state');
+  run.advance(3000);
+  assert.equal(run.visible(), true, 'the card-to-dock hand-off never hides the chrome');
+  run.dock.emit('pointerleave');
+  run.advance(2999);
+  assert.equal(run.visible(), true, 'dock leave starts its own fresh window');
+  run.advance(1);
+  assert.equal(run.visible(), false, 'dock leave hides one idle window later');
+
+  run.card.emit('pointerenter');
+  run.advance(500);
+  assert.equal(run.hovered(), true, 'the card is hovered before the close');
+  run.close();
+  assert.equal(run.hovered(), false, 'close clears hover');
+  assert.equal(run.isOpen(), false, 'close closes the lightbox');
+  run.reopen();
+  assert.equal(run.hovered(), false, 'reopen starts without hover');
+  assert.equal(run.visible(), true, 'reopen shows the chrome');
+  run.advance(2999);
+  assert.equal(run.visible(), true, 'reopen waits a full idle window');
+  run.advance(1);
+  assert.equal(run.visible(), false, 'reopen hides on the normal idle schedule');
 });
 
 test('chime voices stay soft, short, distinct and filtered', () => {
@@ -735,7 +966,7 @@ test('viewer, surfaces and tier controls share the new motion and accessibility 
   assert.ok(src.includes('.chime-tiers{') && src.includes('.chime-tier.on{'), 'the chime-tier grid has visible selected states');
   assert.match(src, /\.chev\{[^}]*font-size:11px[^}]*transition:transform var\(--af-fast\)/, 'the accordion chevron uses the motion token at the type floor');
   assert.match(src, /\.trophy-lightbox\.lb-closing\{[^}]*var\(--af-base\)/, 'lightbox close uses the base motion token');
-  assert.match(src, /\.trophy-lb-foot\{[^}]*var\(--af-base\)/, 'the lightbox foot uses the base motion token');
+  assert.match(src, /\.trophy-lb-dock\{[^}]*var\(--af-base\)/, 'the lightbox dock uses the base motion token');
   assert.match(src, /\.trophy-lightbox\.chrome-idle[^}]*var\(--af-base\)/, 'auto-hide uses the base motion token');
   for (const rule of [
     '.pill:hover{', '.pill:active{',
@@ -824,7 +1055,7 @@ test('missing trophy cards keep their placeholder; only a genuinely clipped capt
   assert.ok(src.includes('captureClipped'), 'the viewer can identify a clipped record');
   assert.ok(src.includes('rec.blob && !rec.captureClipped'), 'the list never renders a blob for a clipped record');
   assert.match(src, /trophyCounts\.missing/, 'the HUD counts missing screenshots');
-  assert.match(src, /trophy-lb-foot/, 'close control sits outside the metadata pill');
+  assert.match(src, /trophy-lb-dock/, 'metadata and actions share one glass dock');
   assert.match(src, /trophy-lb-missing-note/);
   const lb = src.slice(src.indexOf('function paintTrophyLightboxArt('), src.indexOf('function renderTrophyLightbox('));
   const missing = src.slice(src.indexOf('function trophyMissingDetails('), src.indexOf('function buildTrophyBadges('));
@@ -846,6 +1077,367 @@ test('trophy chrome is settled: no permanent tier boxes, no full-row hover wash,
   assert.ok(src.includes('.row.tappable:hover .icon'), 'the switch still shows hover feedback');
   assert.ok(src.includes('function bindRowTap('), 'full-row click behavior is preserved');
   assert.ok(src.includes('width:min(92vw,560px)'), 'lightbox shell anchors nav to the card, not the viewport edge');
-  assert.ok(src.includes('.trophy-lb-meta{') && src.includes('max-width:calc(100% - 32px)'), 'metadata pill can wrap and leaves room for close');
+  assert.ok(src.includes('.trophy-lb-dock{') && src.includes('max-width:calc(100% - 32px)'), 'the dock can wrap and leaves room for close');
   assert.ok(src.includes('.trophy-lb-missing{') && src.includes('aspect-ratio:4/5'), 'missing capture is a card-shaped placeholder');
+});
+
+test('the chime controls keep their disabled styling and persistence wiring', () => {
+  assert.ok(src.includes('.chime-tier:disabled{'), 'disabled tiers are visibly greyed');
+  assert.match(src, /rareChimeTiers\[kind\] = !rareChimeTiers\[kind\]/, 'the click edits only the tier choice');
+  assert.match(src, /rareChimeTiers: Object\.assign\(\{\}, rareChimeTiers\)/, 'the stored tier map is copied, not cleared, by the master');
+});
+
+test('panel keyboard and search wiring stay on descendants', () => {
+  assert.ok(src.includes("wrap.addEventListener('keydown'"), 'the panel binds its own shortcuts on a descendant, before the host stop');
+  assert.match(src, /trophySearch\.addEventListener\('input'/, 'the search input keeps its own input handler');
+});
+
+test('the chime master disables all seven tiers and restores the stored choices', () => {
+  const fn = src.slice(src.indexOf('function syncChimeTierButtons('), src.indexOf('function render()'));
+  const kinds = ['epic', 'legendary', 'secret', 'golden', 'shiny', 'halloween', 'christmas'];
+  const labels = {
+    epic: 'Epic', legendary: 'Legendary', secret: 'Secret', golden: 'Golden',
+    shiny: 'Shiny', halloween: 'HAL', christmas: 'CHR'
+  };
+  const stored = {
+    epic: true, legendary: false, secret: true, golden: false,
+    shiny: true, halloween: false, christmas: true
+  };
+  const tiers = Object.assign({}, stored);
+  const buttons = {};
+  kinds.forEach(function (kind) {
+    const classes = new Set();
+    buttons[kind] = {
+      disabled: false,
+      attrs: {},
+      title: '',
+      classList: {
+        toggle: function (name, force) {
+          if (force) classes.add(name); else classes.delete(name);
+          return classes.has(name);
+        }
+      },
+      setAttribute: function (name, value) { this.attrs[name] = String(value); },
+      hasClass: function (name) { return classes.has(name); }
+    };
+  });
+  const sandbox = {
+    ui: { chimeTierButtons: buttons },
+    rareChimePref: false,
+    rareChimeTiers: tiers,
+    CHIME_TIER_KEYS: kinds,
+    CHIME_TIER_LABELS: labels
+  };
+  vm.runInNewContext(fn + '\nthis.sync = syncChimeTierButtons;', sandbox);
+
+  sandbox.sync();
+  kinds.forEach(function (kind) {
+    const btn = buttons[kind];
+    assert.equal(btn.disabled, true, kind + ' is disabled while the master is off');
+    assert.equal(btn.attrs['aria-disabled'], 'true', kind + ' exposes the disabled state');
+    assert.equal(btn.attrs['aria-pressed'], 'false', kind + ' does not claim to be selected');
+    assert.equal(btn.hasClass('on'), false, kind + ' loses its green styling');
+    assert.equal(btn.title, 'turn on Rare catch chime first', kind + ' names the fix');
+    assert.equal(tiers[kind], stored[kind], kind + ' keeps its stored choice while disabled');
+  });
+
+  sandbox.rareChimePref = true;
+  sandbox.sync();
+  kinds.forEach(function (kind) {
+    const btn = buttons[kind];
+    assert.equal(btn.disabled, false, kind + ' is enabled again');
+    assert.equal(btn.attrs['aria-disabled'], 'false');
+    assert.equal(btn.hasClass('on'), stored[kind], kind + ' restores exactly its stored styling');
+    assert.equal(btn.attrs['aria-pressed'], stored[kind] ? 'true' : 'false', kind + ' restores exactly its pressed state');
+    assert.match(btn.title, /audition and toggle the /, kind + ' restores its action title');
+  });
+  assert.deepEqual(tiers, stored, 'the master cycle preserves the mixed stored map exactly');
+});
+
+test('typing "betta" in the panel never reaches a document-level game hotkey listener', () => {
+  const start = src.indexOf("['pointerdown', 'pointerup', 'click'");
+  const end = src.indexOf("if (host) host.addEventListener('contextmenu'", start);
+  assert.ok(start > 0 && end > start, 'the host isolation block has stable boundaries');
+  const block = src.slice(start, end);
+  assert.ok(block.includes("'keydown', 'keyup', 'keypress'"), 'all three keyboard events are isolated');
+
+  const host = {
+    handlers: Object.create(null),
+    capture: Object.create(null),
+    addEventListener: function (type, fn, capture) {
+      this.capture[type] = !!capture;
+      (this.handlers[type] || (this.handlers[type] = [])).push(fn);
+    }
+  };
+  vm.runInNewContext(block, { host });
+
+  const game = { keydown: 0, keyup: 0, keypress: 0 };
+  const gameHandlers = Object.create(null);
+  const doc = {
+    addEventListener: function (type, fn) {
+      (gameHandlers[type] || (gameHandlers[type] = [])).push(fn);
+    }
+  };
+  Object.keys(game).forEach(function (type) {
+    doc.addEventListener(type, function () { game[type] += 1; });
+    assert.ok(host.handlers[type] && host.handlers[type].length, type + ' is stopped at the panel host');
+    assert.equal(host.capture[type], false, type + ' is bubble-phase, so panel handlers run first');
+  });
+
+  let shortcuts = 0;
+  function panelShortcut() { shortcuts += 1; }
+  function dispatch(type, key) {
+    const event = {
+      type: type,
+      key: key,
+      cancelBubble: false,
+      stopPropagation: function () { this.cancelBubble = true; }
+    };
+    panelShortcut(event);
+    (host.handlers[type] || []).forEach(function (fn) { fn(event); });
+    if (!event.cancelBubble) (gameHandlers[type] || []).forEach(function (fn) { fn(event); });
+  }
+
+  for (const key of 'betta') {
+    dispatch('keydown', key);
+    dispatch('keypress', key);
+    dispatch('keyup', key);
+  }
+
+  assert.equal(shortcuts, 15, 'the panel descendant receives all five keystrokes before the host stop');
+  assert.deepEqual(game, { keydown: 0, keyup: 0, keypress: 0 },
+    'the document-level game hotkey listener receives nothing while "betta" is typed');
+
+  const control = { type: 'keydown', key: 'b', cancelBubble: false, stopPropagation: function () {} };
+  (gameHandlers.keydown || []).forEach(function (fn) { fn(control); });
+  assert.equal(game.keydown, 1, 'the fake document listener is live, so the zero above is meaningful');
+});
+
+test('a recent Flow reload offers Continue Flow without posting a second row', () => {
+  const hb = src.slice(src.indexOf('function liveHeartbeat()'), src.indexOf('function checkInterrupted'));
+  assert.match(hb, /mode: state\.mode/, 'the heartbeat records the mode');
+  assert.match(hb, /fishingMs: state\.fishingMs/, 'the heartbeat records exact elapsed fishing time');
+  assert.match(hb, /catchCount: state\.catchCount/, 'the heartbeat records the exact catch count');
+  assert.match(hb, /startedAt: state\.startedAt/, 'the heartbeat records the original start');
+  assert.match(hb, /at: Date\.now\(\)/, 'and when it was written');
+
+  const check = src.slice(src.indexOf('function checkInterrupted()'), src.indexOf('/* -------------------------------------------------------------- DOM'));
+  assert.ok(check.includes('FLOW_RESUME_WINDOW_MS'), 'continuation is bounded by a recency window');
+  assert.match(check, /live\.mode === 'flow'/, 'only Flow runs are offered back');
+  assert.ok(check.includes("'Continue Flow'") && check.includes("'Start fresh'"), 'the inline choice has both outcomes');
+  const ok = check.slice(check.indexOf('onOk: function () {'), check.indexOf('onCancel: function () {'));
+  assert.ok(ok.includes('restore: { fishingMs: fishingMs, catchCount: catchCount, startedAt: startedAt }'), 'Continue restores the run');
+  assert.ok(!ok.includes('postSessionRow('), 'Continue does not post a second reload row');
+  assert.ok(ok.includes("'Flow continued · '"), 'Continue says what was restored');
+  const cancel = check.slice(check.indexOf('onCancel: function () {'), check.indexOf("return 'flow interrupted"));
+  assert.ok(cancel.includes("postSessionRow('reload', minutes, catches, startedAt)"), 'Start fresh posts the interrupted row once');
+  assert.match(cancel, /dispatch\(\{ type: 'start', at: Date\.now\(\) \}\)/, 'Start fresh begins a clean run');
+});
+
+const AUTO_RELOAD_AUTO = src.slice(src.indexOf('function maybeAutoReloadResultMissing(status)'), src.indexOf('/** The profile picker'));
+const AUTO_RELOAD_HEARTBEAT = src.slice(src.indexOf('function liveHeartbeat()'), src.indexOf('function checkInterrupted()'));
+const AUTO_RELOAD_CHECK = src.slice(src.indexOf('function checkInterrupted()'), src.indexOf('/* -------------------------------------------------------------- DOM'));
+
+function autoReloadHarness(mode, durationMs) {
+  const T0 = 1_800_000_000_000;
+  const runMode = mode || 'flow';
+  const runMs = durationMs || 600_000;
+  let now = T0 + runMs;
+  let state = Session.createState({ mode: runMode });
+  const rows = [];
+  const prompts = [];
+  const banners = [];
+  const reloads = [];
+  const store = new Map();
+
+  function replaceState(next) {
+    Object.keys(state).forEach(function (key) { delete state[key]; });
+    Object.assign(state, next);
+  }
+  function readJSON(key, fallback) {
+    return store.has(key) ? JSON.parse(store.get(key)) : fallback;
+  }
+  function writeJSON(key, value) { store.set(key, JSON.stringify(value)); }
+  function postSessionRow(reason, minutes, catches, startedAt) {
+    rows.push({ reason: reason, minutes: minutes, catches: catches, startedAt: startedAt || state.startedAt });
+  }
+  function dispatch(action) {
+    const out = Session.reduce(state, action);
+    replaceState(out.state);
+    (out.actions || []).forEach(function (a) {
+      if (a.type === 'sessionRow') postSessionRow(a.reason, a.minutes, a.catches, undefined);
+    });
+    return out;
+  }
+
+  const sandbox = {
+    state: state,
+    resultMissingSince: now - 15_001,
+    banner: '',
+    LIVE_KEY: 'autofish.live',
+    RELOAD_GUARD_KEY: 'autofish.reloads',
+    RESULT_MISSING_RELOAD_GRACE_MS: 15_000,
+    FLOW_RESUME_WINDOW_MS: 15 * 60_000,
+    window: {
+      __panel: { resumeAfterReload: true },
+      AutoFishSession: { reloadGate: function () { return { allow: true, times: [now] }; } },
+      location: { reload: function () { reloads.push(now); } }
+    },
+    Date: { now: function () { return now; } },
+    localStorage: { removeItem: function (key) { store.delete(key); } },
+    readJSON: readJSON,
+    writeJSON: writeJSON,
+    loadPrefs: function () { return { resumeAfterReload: true }; },
+    minutesText: function (ms) { return Math.floor(ms / 60_000) + 'm'; },
+    showInlinePrompt: function (cfg) { prompts.push(cfg); },
+    showTempBanner: function (msg, tone) { banners.push({ msg: msg, tone: tone }); },
+    postSessionRow: postSessionRow,
+    dispatch: dispatch
+  };
+  vm.runInNewContext(
+    [AUTO_RELOAD_AUTO, AUTO_RELOAD_HEARTBEAT, AUTO_RELOAD_CHECK,
+      'this.api = { auto: maybeAutoReloadResultMissing, check: checkInterrupted };'].join('\n'),
+    sandbox
+  );
+
+  // Build the paused result-missing state through the real session reducer.
+  replaceState(Session.reduce(state, { type: 'start', at: T0 }).state);
+  replaceState(Session.reduce(state, {
+    type: 'tick', at: T0 + runMs, visible: true, catches: 7, errors: 0, todayMs: 0
+  }).state);
+  replaceState(Session.reduce(state, {
+    type: 'tick', at: T0 + runMs, visible: true, catches: 7, errors: 0, todayMs: 0, resultMissing: true
+  }).state);
+
+  return {
+    T0: T0,
+    runMs: runMs,
+    state: state,
+    rows: rows,
+    prompts: prompts,
+    banners: banners,
+    reloads: reloads,
+    store: store,
+    auto: function () { sandbox.api.auto({ resultMissing: true }); },
+    check: function () { return sandbox.api.check(); },
+    reset: function () { replaceState(Session.createState({ mode: runMode })); },
+    dispatch: dispatch
+  };
+}
+
+test('result-missing auto-reload owns one run, and Continue restores that same run', () => {
+  assert.ok(AUTO_RELOAD_AUTO.length > 0 && AUTO_RELOAD_HEARTBEAT.length > 0 && AUTO_RELOAD_CHECK.length > 0, 'the auto-reload path has stable boundaries');
+  assert.match(AUTO_RELOAD_AUTO, /liveHeartbeat\(\)/, 'auto-reload writes the same heartbeat shape as every other consumer');
+  assert.doesNotMatch(AUTO_RELOAD_AUTO, /postSessionRow\(\s*'result-missing-reload'/, 'the pre-reload row is not posted');
+
+  const continued = autoReloadHarness();
+  continued.auto();
+  assert.equal(continued.reloads.length, 1, 'the result-missing lock reloads the page');
+  assert.deepEqual(continued.rows, [], 'the pre-reload path leaves the row to the reloaded page');
+  const live = JSON.parse(continued.store.get('autofish.live'));
+  assert.equal(live.mode, 'flow', 'the auto heartbeat carries the mode');
+  assert.equal(live.fishingMs, 600_000, 'the auto heartbeat carries exact elapsed time');
+  assert.equal(live.catchCount, 7, 'the auto heartbeat carries the exact catch count');
+  assert.equal(live.startedAt, continued.T0, 'the auto heartbeat carries the original start');
+  assert.equal(live.autoReload, true, 'the reloaded page knows this was an auto reload');
+
+  continued.reset();
+  const notice = continued.check();
+  assert.equal(notice, 'flow interrupted — continue or start fresh');
+  assert.equal(continued.rows.length, 0, 'checkInterrupted does not add a reload row when it offers Continue');
+  assert.equal(continued.prompts.length, 1, 'Continue Flow is available');
+  assert.match(continued.prompts[0].msg, /10m/);
+  assert.match(continued.prompts[0].msg, /7 catches/);
+
+  continued.prompts[0].onOk();
+  assert.equal(continued.rows.length, 0, 'Continue posts no row before the final stop');
+  assert.equal(continued.state.startedAt, continued.T0, 'Continue restores the original start');
+  assert.equal(continued.state.fishingMs, 600_000, 'Continue restores the exact elapsed time');
+  assert.equal(continued.state.catchCount, 7, 'Continue restores the exact catches');
+  assert.equal(continued.state.phase, 'running');
+  assert.equal(continued.banners.length, 1, 'Continue reports the restore');
+
+  // The new core has not caught anything yet, so its first status tick reports zero. The restored
+  // session must keep the carried catches; otherwise Continue silently loses the run's history.
+  continued.dispatch({ type: 'tick', at: continued.T0 + 601_000, visible: true, catches: 0, errors: 0, todayMs: 0 });
+  assert.equal(continued.state.catchCount, 7, 'the fresh core tick must not erase the restored catches');
+
+  continued.dispatch({ type: 'stop', at: continued.T0 + 600_000, reason: 'user' });
+  assert.equal(continued.rows.length, 1, 'the restored run leaves exactly one row');
+  assert.deepEqual(continued.rows[0], {
+    reason: 'user', minutes: 10, catches: 7, startedAt: continued.T0
+  }, 'the single row carries the same run, not a second copy');
+
+  const fresh = autoReloadHarness();
+  fresh.auto();
+  fresh.reset();
+  fresh.check();
+  assert.equal(fresh.rows.length, 0, 'checkInterrupted still leaves the row to the choice');
+  fresh.prompts[0].onCancel();
+  assert.equal(fresh.rows.length, 1, 'Start fresh posts the interrupted row once');
+  assert.deepEqual(fresh.rows[0], {
+    reason: 'reload', minutes: 10, catches: 7, startedAt: fresh.T0
+  });
+  assert.equal(fresh.state.fishingMs, 0, 'Start fresh begins a clean run');
+  assert.equal(fresh.state.catchCount, 0);
+});
+
+test('a continued Flow keeps its restored count in the session and the panel display', () => {
+  const start = src.slice(src.indexOf('startCore: function'), src.indexOf('stopCore:'));
+  assert.match(start, /state\.baseCatchCount = state\.catchCount/, 'a core start pins the restored count as its base');
+  assert.ok(src.includes('ui.mCatches.textContent = String(state.catchCount || 0)'), 'the caught metric reads the session count, not a fresh core zero');
+  assert.ok(src.includes('host.dataset.catches = String(state.catchCount || 0)'), 'the observable dataset carries the session count too');
+});
+
+test('timed result-missing auto-reload writes one row from the heartbeat', () => {
+  // Timed recovery is deliberately not a Flow continuation: there is no Continue prompt, the
+  // reloaded page records the interrupted run once and starts a clean timed run. sessions.csv
+  // stores minute precision, so a 10m30s run is recorded as 11 minutes; the exact fishingMs
+  // checked below is what the reloaded-page row is derived from. The one row, not a pre-reload
+  // row plus a reload row, is the guarantee this test pins.
+  const timed = autoReloadHarness('timed', 630_000);
+  timed.auto();
+  assert.equal(timed.reloads.length, 1, 'the timed result-missing lock reloads the page');
+  assert.deepEqual(timed.rows, [], 'timed auto-reload leaves the row to the reloaded page');
+  const timedLive = JSON.parse(timed.store.get('autofish.live'));
+  assert.equal(timedLive.mode, 'timed', 'the timed auto heartbeat keeps its real mode');
+  assert.equal(timedLive.fishingMs, timed.runMs, 'the timed auto heartbeat keeps exact elapsed time');
+  assert.equal(timedLive.catchCount, 7, 'the timed auto heartbeat keeps the exact catch count');
+  assert.equal(timedLive.startedAt, timed.T0, 'the timed auto heartbeat keeps the original start');
+  assert.equal(timedLive.autoReload, true, 'the timed page knows this was an auto reload');
+
+  timed.reset();
+  const timedNotice = timed.check();
+  assert.equal(timed.prompts.length, 0, 'timed recovery does not offer a Flow-only prompt');
+  assert.equal(timedNotice, 'session resumed after the reload');
+  assert.equal(timed.rows.length, 1, 'the reloaded page writes exactly one row for the interrupted timed run');
+  assert.deepEqual(timed.rows[0], {
+    reason: 'reload',
+    minutes: Math.round(timedLive.fishingMs / 60_000),
+    catches: timedLive.catchCount,
+    startedAt: timedLive.startedAt
+  }, 'the single row is derived from the heartbeat, including the rounded minute value');
+  assert.equal(timed.state.mode, 'timed', 'the recovery remains timed');
+  assert.equal(timed.state.phase, 'running', 'the reloaded page starts clean');
+  assert.equal(timed.state.fishingMs, 0, 'the new timed run does not double-count the interrupted run');
+  assert.equal(timed.state.catchCount, 0, 'the new timed run starts with no copied catches');
+});
+
+test('the Flow label carries a moving gradient only while Flow is running', () => {
+  assert.ok(src.includes('.icon.mode.flow-live{'), 'the live Flow style exists');
+  assert.ok(src.includes('@keyframes af-flow-sheen{'), 'the gradient moves');
+  assert.match(src, /classList\.toggle\('flow-live', flow && \(phase === 'running' \|\| phase === 'waiting'\)\)/, 'an idle mode switch is not animated');
+  assert.ok(src.includes('prefers-reduced-motion:reduce){.icon.mode.flow-live{animation:none'), 'reduced motion removes the animation');
+});
+
+test('Local capture is optional, prefilled, and probes before arming', () => {
+  const ask = src.slice(src.indexOf('function openCapturePrompt'), src.indexOf('function editCaptureAddress'));
+  assert.ok(ask.includes('You do not need Node.js to fish.'), 'the prompt says Node is optional');
+  assert.ok(ask.includes('Catch history is already local.'), 'and that history already works without it');
+  assert.ok(ask.includes('DEFAULT_CAPTURE_BASE'), 'the default address is prefilled');
+  assert.ok(ask.includes("'Use default'"), 'a one-click default address exists');
+  assert.ok(ask.includes('await probeCaptureServer(base)'), 'the server is tested before the capture is armed');
+  assert.ok(ask.includes('No server answered at '), 'a failed probe names the address');
+  assert.ok(ask.includes('You can leave Local capture off.'), 'and offers the no-capture path');
+  assert.ok(!ask.includes('window.prompt(') && !ask.includes('window.confirm('), 'the prompt stays inline');
 });

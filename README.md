@@ -22,6 +22,8 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 **Previous release:** [3.9.77](docs/releases/3.9.77.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.77) · prior public release.
 
+**3.9.79 candidate:** [release notes](docs/releases/3.9.79.md) · prepared locally for review · **not yet published**, so the 3.9.78 public install remains current.
+
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
 
 ## Why AutoFish
@@ -81,10 +83,10 @@ The panel has four surfaces:
 
 - **Main controls** - `Start / Pause`, `Stop`, elapsed/remaining timer, catches, presses and today's time.
 - **Catch history** - clickable `LEG` / `SEC` / `shiny·golden` trophy cards saved for 24h in IndexedDB, 1-click `CSV` export, and a header update check every 6 hours.
-- **Session & guards** - `Mode` (`Flow` / `Timed`), `Stop when hidden`, `Cozier popup`, `Pause in focus sessions`, `Resume after reload` (also enabling bounded <=2/h recovery from `waiting-for-result` game locks), `Rare catch chime` with independent tier toggles (Epic, Legendary, Secret, Golden, Shiny and HAL/CHR; plain Rare is silent), `Local capture` and `Profile`.
+- **Session & guards** - `Mode` (`Flow` / `Timed`), `Stop when hidden`, `Cozier popup`, `Pause & hide in focus` (pauses the run and clears the CAST!/REEL! bubble plus the lure/bait icon when the game keeps them on a separate UI layer), `Resume after reload` (also enabling bounded <=2/h recovery from `waiting-for-result` game locks), `Rare catch chime` with independent tier toggles (Epic, Legendary, Secret, Golden, Shiny and HAL/CHR; plain Rare is silent), `Local capture` and `Profile`.
 - **Diagnostics** - fps, frame times, accuracy and detector cost. Drag the header to move it; the `-` control collapses the panel to a small pill.
 
-The panel header turns green when an update is available (click to update in Tampermonkey). Console power users can still toggle `fastFirstPress` via `__fish.tune({ fastFirstPress: true })`. The main actions use a small inline Lucide static-path set; the icons ship inside the userscript, so there is no icon font, runtime package, or CDN request. The trophy lightbox keeps its card visible while the arrows and metadata bar fade after five idle seconds; moving the pointer or pressing a key brings them back. A flat dark scrim keeps the game sharp behind the card, and a card whose art reaches the screen edge shows species art with an honest clipped-capture note instead of a silently cut PNG.
+The panel header turns green when an update is available (click to update in Tampermonkey). Console power users can still toggle `fastFirstPress` via `__fish.tune({ fastFirstPress: true })`. The main actions use a small inline Lucide static-path set; the icons ship inside the userscript, so there is no icon font, runtime package, or CDN request. The trophy lightbox keeps its card visible while the arrows and the glass dock (metadata plus Keep, Download, Close) fade after three idle seconds; moving the pointer, focusing the dock, or pressing a key brings them back, and the card itself never fades. Download saves the stored PNG only; a clipped or missing capture disables it. A flat dark scrim keeps the game sharp behind the card, and a card whose art reaches the screen edge shows species art with an honest clipped-capture note instead of a silently cut PNG.
 
 <p align="center">
   <img src="docs/images/panel-3.9.77.jpg" alt="The full AutoFish 3.9.77 main panel showing the live timer, catch history, Flow mode, session guards and diagnostics" width="290" />
@@ -113,13 +115,13 @@ The local ledger tracks per-species counts and best weights, rarity totals, 60 d
 > [!NOTE]
 > You do not need `fishserve` to fish. Your **Catch history**, rarity counts, and daily totals already save locally in your browser. The server only adds raw `catches.csv` rows and periodic run snapshots.
 
-Only turn **Local capture** on if you run the optional local Node server (`fishserve.js`) to stream raw `catches.csv` rows and 5-minute `data/runs/` snapshots (the page ring only keeps the last 250 attempts):
+You do not need Node.js to fish - catch history, rarity totals, and budgets already live in the browser. Only turn **Local capture** on if you run the optional local Node server (`fishserve.js`) to stream raw `catches.csv` rows and 5-minute `data/runs/` snapshots (the page ring only keeps the last 250 attempts):
 
 ```bash
 node fishserve.js
 ```
 
-Open **Session & guards**, turn on **Local capture**, and enter the fishserve origin (`http://127.0.0.1:8731` by default; or click **Cancel** anytime to fish without a server). If Chromium asks to allow **local network access** for `app.lofi.town`, click **Allow**. Catches stream to `catches.csv` (`time,species,rarity,quality,weight,value,profile,shiny,golden`) and the first run snapshot posts immediately and repeats every five minutes (old `data/runs/` snapshots prune automatically past 14 days or 1,000 files, keeping the last 24h untouched). Click the green **capture armed** line anytime to open the live dashboard (`http://127.0.0.1:8731/dashboard`), or click an amber line to correct the address.
+Open **Session & guards** and turn on **Local capture**: the prompt is prefilled with `http://127.0.0.1:8731` and offers **Use default**. It tests the server before arming, and if nothing answers it says so and reminds you that Local capture can stay off (click **Cancel** anytime to fish without a server). If Chromium asks to allow **local network access** for `app.lofi.town`, click **Allow**. Catches stream to `catches.csv` (`time,species,rarity,quality,weight,value,profile,shiny,golden`) and the first run snapshot posts immediately and repeats every five minutes (old `data/runs/` snapshots prune automatically past 14 days or 1,000 files, keeping the last 24h untouched). Click the green **capture armed** line anytime to open the live dashboard (`http://127.0.0.1:8731/dashboard`), or click an amber line to correct the address.
 
 `fishserve` serves `/dashboard` from the checkout it runs in by default. Set `FISHSERVE_DASHBOARD=/path/to/dashboard.html` to make it follow another checkout's file directly; if that file is missing it falls back to the copy beside `fishserve.js` with a visible amber banner and `X-Fishserve-Dashboard: fallback`.
 

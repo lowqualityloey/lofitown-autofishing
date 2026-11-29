@@ -93,6 +93,21 @@ test('the world canvas is never cleared: a hole in the scenery is not a reveal',
   assert.match(target, /return null;/, 'and the mask refuses');
 });
 
+test('the mask reports a merged layout separately from a surface that is not ready', () => {
+  const box = maskSandbox();
+  assert.equal(box.reason(), 'no-surface', 'no resolved UI canvas is not a merged layout');
+
+  box.arm({ resolve: true });
+  assert.equal(box.reason(), 'eligible', 'the overlay can be cleared');
+
+  box.renderer.canvas = box.overlay;
+  assert.equal(box.reason(), 'merged', 'the same canvas as the world is merged');
+
+  box.renderer.canvas = box.world;
+  box.overlay.width = 0;
+  assert.equal(box.reason(), 'no-surface', 'a zero-width surface is not called merged');
+});
+
 test('the post-render wrapper runs the mask for every canvas it draws, before detection', () => {
   const wrap = slice(CORE, 'const wrapped = function () {', 'wrapped.__autofishPostRender = true;');
   const maskAt = wrap.indexOf('owner._maskTick(this.canvas)');
@@ -158,10 +173,10 @@ function maskSandbox() {
     slice(CORE, 'function ensureMaskLive()', 'function maskTarget('),
     slice(CORE, 'function maskTarget()', 'function clearPromptRect('),
     slice(CORE, 'F.setPromptMask = function (spec) {', 'F.promptMask = function () {'),
-    'return { F: F, ticks: ticks, events: events, proto: proto, world: world, overlay: overlay, target: maskTarget, arm: F.setPromptMask, surface: function () { return uiCanvas; } };',
+    'return { F: F, ticks: ticks, events: events, proto: proto, renderer: renderer, world: world, overlay: overlay, target: maskTarget, reason: maskTargetReason, arm: F.setPromptMask, surface: function () { return uiCanvas; } };',
   ].join('\n');
-  return new Function('window', 'document', 'events', 'ticks', 'proto', 'world', 'overlay', body)(
-    win, doc, events, ticks, proto, world, overlay);
+  return new Function('window', 'document', 'events', 'ticks', 'proto', 'world', 'overlay', 'renderer', body)(
+    win, doc, events, ticks, proto, world, overlay, renderer);
 }
 
 test('arming on a page that never scanned resolves the surface and installs the hook', () => {

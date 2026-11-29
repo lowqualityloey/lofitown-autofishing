@@ -88,6 +88,8 @@ interface Rect {
     cooldownUntil: number | null;
     lastCatchAt: number | null;
     catchCount: number;
+    /** Catches already carried by a restored Flow run; a fresh core starts at zero. */
+    baseCatchCount: number;
     errWindowAt: number | null;
     errCount: number;
     errTotal: number;
@@ -115,7 +117,7 @@ interface Rect {
 
   type SessionFact =
     | { type: 'config'; at?: number; patch?: SessionConfigPatch }
-    | { type: 'start'; at?: number }
+    | { type: 'start'; at?: number; restore?: { fishingMs: number; catchCount: number; startedAt: number | null } }
     | { type: 'stop'; at?: number; reason?: string; diag?: Record<string, unknown> | null }
     | { type: 'pause'; at?: number; reason?: 'focus' | 'user' }
     | { type: 'resume'; at?: number }

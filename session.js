@@ -57,6 +57,7 @@
       cooldownUntil: null,
       lastCatchAt: null,
       catchCount: 0,
+      baseCatchCount: 0,     // catches already carried by a restored Flow run; a fresh core starts at 0
       errWindowAt: null,
       errCount: 0,
       errTotal: 0,
@@ -536,10 +537,16 @@
           return { state: s, actions: [{ type: 'refuse', reason: 'daily-cap' }] };
         }
       }
-      s.fishingMs = 0;
-      s.carriedMs = 0;
+      // A Flow reload can continue the same run. The restored time is already in the local
+      // budget, so it is carried rather than counted again as today's; only new fishing is.
+      var restore = fact.restore && typeof fact.restore === 'object' ? fact.restore : null;
+      s.fishingMs = restore ? Math.max(0, Number(restore.fishingMs) || 0) : 0;
+      s.carriedMs = restore ? s.fishingMs : 0;
       s.dayStartMs = localDayStart(at);
-      s.catchCount = 0;
+      s.catchCount = restore ? Math.max(0, Number(restore.catchCount) || 0) : 0;
+      // The new core's catch sequence starts at zero. Keep the restored catches as a base so the
+      // first status tick cannot erase what Continue Flow just restored.
+      s.baseCatchCount = s.catchCount;
       s.retries = 0;
       s.retryAt = null;
       s.errCount = 0;
@@ -553,7 +560,7 @@
       s.hiddenSince = null;
       s.visibleSince = null;
       s.stopReason = null;
-      s.startedAt = at;
+      s.startedAt = restore && typeof restore.startedAt === 'number' ? restore.startedAt : at;
       s.lastTickAt = at;
       s.lastCatchAt = at;
       if (!isFlow(s) && !withinWindow(s.window, at)) {
@@ -776,8 +783,9 @@
 
       // 2. catches (also the no-catch clock)
       if (typeof fact.catches === 'number') {
-        if (fact.catches > s.catchCount) s.lastCatchAt = at;
-        s.catchCount = fact.catches;
+        var nextCatches = (s.baseCatchCount || 0) + fact.catches;
+        if (nextCatches > s.catchCount) s.lastCatchAt = at;
+        s.catchCount = nextCatches;
       }
 
       // 3. an error burst means the page changed under us

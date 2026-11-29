@@ -2557,6 +2557,16 @@
     return uiCanvas;
   }
 
+  /**
+   * Why the mask cannot act, so the panel can distinguish a merged layout from a surface that is
+   * merely missing or not ready yet. Kept next to maskTarget() because the checks must stay in sync.
+   */
+  function maskTargetReason() {
+    if (maskTarget()) return 'eligible';
+    if (!uiCanvas || !uiCanvas.isConnected || !uiCanvas.width) return 'no-surface';
+    return 'merged';
+  }
+
   /** Erase one rect (canvas pixels, top-down) from a WebGL canvas, leaving the GL state as it was. */
   function clearPromptRect(gl, canvas, r) {
     const bw = gl.drawingBufferWidth || canvas.width;
@@ -2750,9 +2760,11 @@
   /** What the mask is doing, for the panel and for a live probe. */
   F.promptMask = function () {
     const rects = F._mask && F._mask.rects;
+    const target = maskTarget();
     return {
       on: !!(rects && rects.length),
-      eligible: !!maskTarget(),
+      eligible: !!target,
+      reason: target ? 'eligible' : maskTargetReason(),
       rect: rects ? rects[0] : null,
       rects: rects || null,
       stats: F.maskStats,

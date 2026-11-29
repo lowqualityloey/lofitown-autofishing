@@ -38,8 +38,10 @@
   var TROPHY_TTL_MS = 24 * 60 * 60 * 1000;
   var TROPHY_CAP = 40;
   var TICK_MS = 1000;
-  var LB_IDLE_MS = 5000;
+  var LB_IDLE_MS = 3000;
   var LB_BLUR_MS = 1500;
+  var FLOW_RESUME_WINDOW_MS = 15 * 60 * 1000;
+  var DEFAULT_CAPTURE_BASE = 'http://127.0.0.1:8731';
 
   /** @type {SessionState} */
   var state = /** @type {any} */ (null);
@@ -115,6 +117,7 @@
   var trophyStatusTimer = null;
   /** @type {number | null} */
   var trophyLbIdleTimer = null;
+  var trophyLbHover = false;
   var cleanConfirmUntil = 0;
   /** @type {number | null} */
   var cleanConfirmTimer = null;
@@ -379,7 +382,7 @@
    * The run watchdog already pauses after a run of no catches (pauseReason 'no-catch'), which keeps
    * a gated session from burning the whole budget.
    */
-  var FOCUS_NOTE = 'focus session active — focus fishing needs Cozier, casts are refused; "Pause in focus sessions" (Session & guards) pauses the run';
+  var FOCUS_NOTE = 'focus session active — focus fishing needs Cozier, casts are refused; "Pause & hide in focus" (Session & guards) pauses the run and hides the prompt';
 
   function inFocusSession() {
     try { return /\bFOCUS\b/.test(document.title); } catch (e) { return false; }
@@ -418,6 +421,49 @@
     ui.focusToggle.textContent = focusOn ? 'on' : 'off';
     ui.focusToggle.style.color = focusOn ? '#5ad18b' : '#9aa4ae';
     ui.focusToggle.setAttribute('aria-pressed', focusOn ? 'true' : 'false');
+    renderFocusStatus();
+  }
+
+  /**
+   * Say what the hide half is doing, without pretending. The core reports whether it can act on
+   * this game layout at all; a merged world/UI canvas cannot be cleared without punching a hole in
+   * the scenery, so the pause stays and the prompt is honestly still visible.
+   */
+  function renderFocusStatus() {
+    if (!ui.focusStatus) return;
+    if (!focusOn) {
+      if (ui.focusStatus.className !== 'focus-status hide') ui.focusStatus.className = 'focus-status hide';
+      if (ui.focusStatus.textContent !== '') ui.focusStatus.textContent = '';
+      if (ui.focusStatus.hasAttribute('title')) ui.focusStatus.removeAttribute('title');
+      return;
+    }
+    /** @type {any} */
+    var pm = null;
+    try { pm = (window.__fish && window.__fish.promptMask) ? window.__fish.promptMask() : null; } catch (e) { pm = null; }
+    var line = 'prompt hidden';
+    var tone = 'on';
+    var title = 'the CAST!/REEL! bubble and the lure/bait icon are cleared on the game\'s UI layer while this hold is on';
+    if (pm && pm.reason === 'merged') {
+      line = 'prompt visible — merged game layer';
+      tone = 'warn';
+      title = 'this game layout paints the prompt into the world canvas; hiding it would leave a hole in the scenery, so the pause stays and the prompt remains visible';
+    } else if (pm && pm.eligible === false) {
+      // The core has not found a usable UI layer yet. That is not proof the game merged its
+      // canvases, so say what is actually known instead of claiming a merged layout.
+      line = 'waiting for the game UI';
+      tone = '';
+      title = 'the game\'s UI canvas is not ready; the hold will hide the prompt when it finds one';
+    } else if (!pm || !(pm.on || (pm.rects && pm.rects.length))) {
+      line = 'waiting for the prompt';
+      tone = '';
+      title = 'the hold will hide the next CAST!/REEL! bubble it sees';
+    }
+    // This node is aria-live. A one-second render with the same state must not replace the text
+    // node and make a screen reader announce the unchanged status again.
+    if (ui.focusStatus.textContent !== line) ui.focusStatus.textContent = line;
+    var nextClass = 'focus-status' + (tone ? ' ' + tone : '');
+    if (ui.focusStatus.className !== nextClass) ui.focusStatus.className = nextClass;
+    if (ui.focusStatus.title !== title) ui.focusStatus.title = title;
   }
 
   /**
@@ -563,7 +609,7 @@
         await loadScriptFrom(server + '/overnight.js?t=' + Date.now());
       } catch (e) {
         captureState = 'error';
-        captureError = 'no answer (start "node fishserve.js" or click to edit address)';
+        captureError = 'no answer at ' + server + ' — start "node fishserve.js", then retry; you can leave Local capture off';
         return false;
       }
       if (!captureStatus()) {
@@ -592,7 +638,7 @@
 
   /**
    * Show an in-panel Shadow DOM confirmation or text-input bar (replaces blocking OS prompt/confirm).
-   * @param {{ msg: string, input?: boolean, value?: string, placeholder?: string, confirmLabel?: string, danger?: boolean, onOk: (val: string) => void }} cfg
+   * @param {{ msg: string, input?: boolean, value?: string, placeholder?: string, confirmLabel?: string, cancelLabel?: string, extraLabel?: string, danger?: boolean, onOk: (val: string) => void, onCancel?: () => void, onExtra?: () => void }} cfg
    */
   function showInlinePrompt(cfg) {
     if (!ui.inlinePrompt || !ui.inlinePromptMsg || !ui.inlinePromptIn || !ui.inlinePromptOk) return;
@@ -604,7 +650,14 @@
     }
     ui.inlinePromptOk.textContent = cfg.confirmLabel || 'OK';
     ui.inlinePromptOk.className = 'inline-prompt-btn ' + (cfg.danger ? 'danger' : 'ok');
+    if (ui.inlinePromptCancel) ui.inlinePromptCancel.textContent = cfg.cancelLabel || 'Cancel';
+    if (ui.inlinePromptExtra) {
+      ui.inlinePromptExtra.textContent = cfg.extraLabel || '';
+      ui.inlinePromptExtra.classList.toggle('hide', !cfg.extraLabel);
+    }
     ui.inlinePromptOnOk = cfg.onOk;
+    ui.inlinePromptOnCancel = cfg.onCancel || null;
+    ui.inlinePromptOnExtra = cfg.onExtra || null;
     ui.inlinePrompt.classList.remove('hide');
     place();
     try {
@@ -616,29 +669,57 @@
   function hideInlinePrompt() {
     if (!ui.inlinePrompt) return;
     ui.inlinePromptOnOk = null;
+    ui.inlinePromptOnCancel = null;
+    ui.inlinePromptOnExtra = null;
     ui.inlinePrompt.classList.add('hide');
     place();
   }
 
+  /** Ask the optional fishserve whether it is listening before the capture is armed. */
+  async function probeCaptureServer(base) {
+    if (!/^https?:\/\/[^/]+:\d+$/.test(base)) return false;
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) {} } }, 2500) : null;
+    try {
+      var r = await fetch(base + '/overnight.js?probe=' + Date.now(), { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+      return !!r.ok;
+    } catch (e) {
+      return false;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   function openCapturePrompt(onDone) {
-    showInlinePrompt({
-      msg: 'Optional — only needed if you run "node fishserve.js" on your PC. Click Cancel to fish normally (Catch history saves in your browser).',
-      input: true,
-      value: captureBase || '',
-      placeholder: 'https:// or http://host:PORT',
-      confirmLabel: 'Connect',
-      onOk: function (typed) {
-        var base = String(typed == null ? '' : typed).trim().replace(/\/+$/, '');
-        if (!/^https?:\/\/[^/]+:\d+$/.test(base)) {
-          banner = base ? 'capture needs an address like http://host:PORT' : '';
-          render();
-          return;
+    var optional = 'You do not need Node.js to fish. Catch history is already local. The optional CSV/snapshot server needs Node and fishserve.js.';
+    function ask(msg, value) {
+      showInlinePrompt({
+        msg: msg,
+        input: true,
+        value: value || DEFAULT_CAPTURE_BASE,
+        placeholder: DEFAULT_CAPTURE_BASE,
+        confirmLabel: 'Connect',
+        extraLabel: 'Use default',
+        onExtra: function () {
+          if (ui.inlinePromptIn) { ui.inlinePromptIn.value = DEFAULT_CAPTURE_BASE; ui.inlinePromptIn.focus(); ui.inlinePromptIn.select(); }
+        },
+        onOk: async function (typed) {
+          var base = String(typed == null ? '' : typed).trim().replace(/\/+$/, '');
+          if (!/^https?:\/\/[^/]+:\d+$/.test(base)) {
+            ask(optional + '\n\nThat is not a server address. Use a full http://host:PORT address, or leave Local capture off.', base);
+            return;
+          }
+          if (!(await probeCaptureServer(base))) {
+            ask('No server answered at ' + base + '. Start "node fishserve.js" in the AutoFish folder, then retry. You can leave Local capture off.\n\n' + optional, base);
+            return;
+          }
+          captureBase = base;
+          banner = '';
+          onDone(base);
         }
-        captureBase = base;
-        banner = '';
-        onDone(base);
-      }
-    });
+      });
+    }
+    ask(optional, captureBase || DEFAULT_CAPTURE_BASE);
   }
 
   function editCaptureAddress() {
@@ -1757,22 +1838,54 @@
     }
   }
 
+  /** One stable filename: species, rarity, and the day the card was caught. */
+  function trophyDownloadName(rec, at) {
+    var slug = function (text, fallback) {
+      var out = String(text == null ? '' : text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+      return out || fallback;
+    };
+    return 'autofish-' + slug(rec && rec.species, 'trophy') + '-' + slug(rec && rec.rarity, 'unknown') + '-' + dayKey(new Date(at || Date.now())) + '.png';
+  }
+
+  /** Download the stored card blob only; a clipped or missing capture has no honest PNG to save. */
+  function downloadTrophyPng(rec) {
+    if (!rec || rec.captureClipped || !rec.blob) return;
+    if (typeof URL === 'undefined' || !URL.createObjectURL || !document.body) return;
+    var url = URL.createObjectURL(rec.blob);
+    try {
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = trophyDownloadName(rec, rec.at);
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } finally {
+      setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 1000);
+    }
+  }
+
   /**
-   * Hide only the browsing chrome and metadata. Keep and Close stay visible and reachable,
-   * and focus is moved only when the currently focused control is about to disappear.
+   * Hide the nav and the whole dock (Keep, Download, Close) together. A pointer or focus inside
+   * the dock keeps it up, and focus moves to the lightbox before anything focused disappears.
    */
   function setTrophyLbChromeHidden(hidden) {
     if (!ui.trophyLightbox) return;
-    if (hidden) {
-      var active = (root && root.activeElement) || document.activeElement;
-      if (active && (active === ui.trophyLbPrev || active === ui.trophyLbNext)) {
-        try { ui.trophyLightbox.focus(); } catch (e) {}
-      }
+    hidden = !!hidden;
+    var active = (root && root.activeElement) || document.activeElement;
+    var dockFocused = !!(ui.trophyLbFoot && active && ui.trophyLbFoot.contains(active));
+    if (hidden && (trophyLbHover || dockFocused)) {
+      armTrophyLbIdle(LB_IDLE_MS);
+      return;
+    }
+    if (hidden && active && (active === ui.trophyLbPrev || active === ui.trophyLbNext || active === ui.trophyLbKeep ||
+      active === ui.trophyLbDownload || active === ui.trophyLbClose)) {
+      try { ui.trophyLightbox.focus(); } catch (e) {}
     }
     ui.trophyLightbox.classList.toggle('chrome-idle', hidden);
     if (ui.trophyLbPrev) ui.trophyLbPrev.setAttribute('aria-hidden', hidden ? 'true' : 'false');
     if (ui.trophyLbNext) ui.trophyLbNext.setAttribute('aria-hidden', hidden ? 'true' : 'false');
-    if (ui.trophyLbMeta) ui.trophyLbMeta.setAttribute('aria-hidden', hidden ? 'true' : 'false');
+    if (ui.trophyLbFoot) ui.trophyLbFoot.setAttribute('aria-hidden', hidden ? 'true' : 'false');
   }
 
   function armTrophyLbIdle(ms) {
@@ -1790,6 +1903,13 @@
     armTrophyLbIdle(LB_IDLE_MS);
   }
 
+  /** A pointer resting on the card or the dock is reading, not idling. */
+  function setTrophyLbHover(on) {
+    trophyLbHover = !!on;
+    if (on) showTrophyLbChrome();
+    else if (trophyLightboxOpen) armTrophyLbIdle(LB_IDLE_MS);
+  }
+
   function onPanelBlur() {
     if (trophyLightboxOpen) armTrophyLbIdle(LB_BLUR_MS);
   }
@@ -1800,6 +1920,7 @@
 
   function closeTrophyLightbox() {
     trophyLightboxOpen = false;
+    trophyLbHover = false;
     clearTrophyLbIdle();
     if (trophyLbHintTimer) { clearTimeout(trophyLbHintTimer); trophyLbHintTimer = null; }
     if (ui.trophyLbHint) ui.trophyLbHint.classList.add('hide');
@@ -1921,13 +2042,13 @@
   }
 
   /** Paint the stage for one lightbox record; clipped records never touch a blob URL. */
-  function paintTrophyLightboxArt(rec, stage, renderSeq, rareCls, slide) {
+  function paintTrophyLightboxArt(rec, stage, renderSeq, slide) {
     if (rec.captureClipped) {
       trophySpriteFallback(rec, stage, renderSeq,
         'Card capture reached the screen edge; showing species art instead.', slide);
     } else if (rec.blob && typeof URL !== 'undefined' && URL.createObjectURL) {
       var img = document.createElement('img');
-      img.className = 'trophy-lb-img' + rareCls + (slide ? ' slide-' + slide : '');
+      img.className = 'trophy-lb-img' + (slide ? ' slide-' + slide : '');
       trophyLightboxUrl = URL.createObjectURL(rec.blob);
       img.src = trophyLightboxUrl;
       img.alt = rec.species + ' catch card';
@@ -1958,13 +2079,18 @@
     revokeLightboxUrl();
     if (ui.trophyLbPrev) ui.trophyLbPrev.classList.toggle('hide', rows.length <= 1);
     if (ui.trophyLbNext) ui.trophyLbNext.classList.toggle('hide', rows.length <= 1);
-    var rareCls = rec.golden ? ' rare-gold' : (rec.rarity === 'Legendary' ? ' rare-leg' : (rec.rarity === 'Secret' ? ' rare-sec' : ''));
     if (ui.trophyLbKeep) {
       ui.trophyLbKeep.textContent = rec.keep ? 'Kept' : 'Keep';
       ui.trophyLbKeep.setAttribute('aria-pressed', rec.keep ? 'true' : 'false');
       ui.trophyLbKeep.title = rec.keep
         ? 'Kept cards survive 24h expiry; the 40-card cap still applies. Click to release.'
         : 'Keep this card past 24h; the 40-card cap still applies';
+    }
+    if (ui.trophyLbDownload) {
+      var canDownload = !!(rec.blob && !rec.captureClipped);
+      ui.trophyLbDownload.disabled = !canDownload;
+      ui.trophyLbDownload.setAttribute('aria-disabled', canDownload ? 'false' : 'true');
+      ui.trophyLbDownload.title = canDownload ? 'Download the saved card PNG' : 'No saved PNG for this card';
     }
     if (ui.trophyLbMeta) {
       ui.trophyLbMeta.textContent = '';
@@ -1982,7 +2108,7 @@
     }
     if (ui.trophyLbStage) {
       ui.trophyLbStage.textContent = '';
-      paintTrophyLightboxArt(rec, ui.trophyLbStage, renderSeq, rareCls, slide);
+      paintTrophyLightboxArt(rec, ui.trophyLbStage, renderSeq, slide);
     }
   }
 
@@ -1994,6 +2120,7 @@
     if (!trophyCurrentRows.length || !ui.trophyLightbox) return;
     trophyLightboxIdx = idx || 0;
     trophyLightboxOpen = true;
+    trophyLbHover = false;
     trophyLightboxReturnEl = trigger || null;
     trophyLightboxSlide = '';
     if (trophyLbCloseTimer) { clearTimeout(trophyLbCloseTimer); trophyLbCloseTimer = null; }
@@ -2340,22 +2467,14 @@
       return;
     }
     writeJSON(RELOAD_GUARD_KEY, gate.times);
-    postSessionRow(
-      'result-missing-reload',
-      Math.round((state.fishingMs || 0) / 60000),
-      state.catchCount || 0,
-      state.startedAt,
-      'auto-reload after waiting-for-result lock'
-    );
-    writeJSON(LIVE_KEY, {
-      startedAt: state.startedAt,
-      phase: state.phase,
+    // Do not post the interrupted row here. The reloaded page owns it: checkInterrupted() either
+    // offers Continue Flow (whose final stop row keeps the same run) or posts the one reload row
+    // before starting clean. Posting before navigation as well double-counted the run whenever the
+    // POST won the race against location.reload().
+    writeJSON(LIVE_KEY, Object.assign(liveHeartbeat(), {
       pauseReason: 'result-missing',
       autoReload: true,
-      minutes: Math.round((state.fishingMs || 0) / 60000),
-      catches: state.catchCount || 0,
-      at: now,
-    });
+    }));
     try { window.location.reload(); } catch (e) {
       banner = 'reload the game tab to clear the waiting-for-result lock';
     }
@@ -2444,6 +2563,9 @@
       // A second Start in the same page must see the minutes the first session just logged; the
       // reducer has already reset fishingMs, so the day's total has to come from the store.
       baseTodayMs = loadBudget().ms;
+      // A core restart (including the watchdog's) starts a fresh catch sequence. Pin the session
+      // count as its base, or the first tick reports zero and wipes a continued Flow's catches.
+      state.baseCatchCount = state.catchCount || 0;
       var server = BASE || captureServer();
       var post = (window.__panel && (window.__panel.localCapture || window.__panel.postCatches) && server) ? server + '/catch' : null;
       fish().start({
@@ -2512,10 +2634,25 @@
 
   /* --------------------------------------------------------- heartbeat ---- */
 
+  /** The one live-run shape every heartbeat consumer reads. */
+  function liveHeartbeat() {
+    // The exact run travels with the heartbeat, not just rounded minutes: a Flow reload offers
+    // to continue the same run, and "2h 14m" has to mean 2h 14m rather than the nearest hour.
+    return {
+      startedAt: state.startedAt,
+      phase: state.phase,
+      mode: state.mode,
+      minutes: Math.round(state.fishingMs / 60000),
+      fishingMs: state.fishingMs,
+      catches: state.catchCount,
+      catchCount: state.catchCount,
+      at: Date.now()
+    };
+  }
+
   function writeHeartbeat() {
     if (state.phase === 'running' || state.phase === 'paused' || state.phase === 'waiting') {
-      // catches travels with the heartbeat: a reload row cannot report what the record never kept.
-      writeJSON(LIVE_KEY, { startedAt: state.startedAt, phase: state.phase, minutes: Math.round(state.fishingMs / 60000), catches: state.catchCount, at: Date.now() });
+      writeJSON(LIVE_KEY, liveHeartbeat());
     } else {
       try { localStorage.removeItem(LIVE_KEY); } catch (e) {}
     }
@@ -2528,13 +2665,46 @@
     var minutes = typeof live.minutes === 'number' ? live.minutes : 0;
     var catches = typeof live.catches === 'number' ? live.catches : 0;
     var startedAt = typeof live.startedAt === 'number' ? live.startedAt : null;
+    var resumeOn = loadPrefs().resumeAfterReload;
+
+    // Flow has no duration limit, so a reload can cost a multi-hour run. Offer the same run back
+    // only while its last heartbeat is recent and the setting is on; a stale or paused run is not
+    // silently relabelled as current.
+    var freshFlow = resumeOn && live.mode === 'flow' &&
+      typeof live.at === 'number' && Date.now() - live.at <= FLOW_RESUME_WINDOW_MS &&
+      (live.phase === 'running' || live.autoReload);
+    if (freshFlow) {
+      var fishingMs = typeof live.fishingMs === 'number' ? live.fishingMs : minutes * 60000;
+      var catchCount = typeof live.catchCount === 'number' ? live.catchCount : catches;
+      showInlinePrompt({
+        msg: 'Flow was interrupted by a reload with ' + minutesText(fishingMs) + ' and ' + catchCount +
+          ' catches. Continue where it left off, or start a fresh run?',
+        confirmLabel: 'Continue Flow',
+        cancelLabel: 'Start fresh',
+        onOk: function () {
+          var out = dispatch({ type: 'start', at: Date.now(), restore: { fishingMs: fishingMs, catchCount: catchCount, startedAt: startedAt } });
+          var accepted = (out.actions || []).some(function (a) { return a.type === 'startCore'; });
+          if (accepted && (state.phase === 'running' || state.phase === 'waiting')) {
+            showTempBanner('Flow continued · ' + minutesText(fishingMs) + ' · ' + catchCount + ' catches', 'success', 8000);
+          }
+        },
+        onCancel: function () {
+          postSessionRow('reload', minutes, catches, startedAt);
+          if (state.phase === 'cooldown') return;
+          if (state.mode !== 'flow' && state.todayMs >= state.dailyCapMs) return;
+          dispatch({ type: 'start', at: Date.now() });
+        }
+      });
+      return 'flow interrupted — continue or start fresh';
+    }
+
     // The row is dated by the session's own start, not by this page load. fishserve buckets a row
     // on localDay(started_at), so an honest start files an overnight record under the day it began
     // and keeps those minutes out of today's cap. The old fallback made every interrupted row claim
     // to start now (live 2026-11-21: started_at 05:08:07.212Z, logged 05:08:07.856Z), which is how
     // a 110 minute night was counted against a 5.4 minute day.
     postSessionRow('reload', minutes, catches, startedAt);
-    if (!loadPrefs().resumeAfterReload) return 'session interrupted by a reload — not resumed';
+    if (!resumeOn) return 'session interrupted by a reload — not resumed';
     // A hold is explicit: a reload must not turn a paused session into a running one, except a
     // bounded result-missing auto-reload where waiting-for-result forced the pause itself.
     if (live.phase === 'paused' && !live.autoReload) return 'paused session ended by the reload — start again when ready';
@@ -2733,7 +2903,7 @@
     '.banner.success{color:#5ad18b;background:rgba(90,209,139,.12);border-bottom-color:rgba(90,209,139,.34)}',
     '.inline-prompt{display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.12)}',
     '.inline-prompt.hide{display:none}',
-    '.inline-prompt-msg{font-size:11px;color:#dfe5ea;line-height:1.35}',
+    '.inline-prompt-msg{font-size:11px;color:#dfe5ea;line-height:1.35;white-space:pre-line}',
     '.inline-prompt-in{width:100%;box-sizing:border-box;min-height:28px;background:rgba(12,16,20,.92);border:1px solid rgba(255,255,255,.18);border-radius:7px;color:var(--af-text);font:inherit;font-size:11.5px;padding:5px 7px;outline:none}',
     '.inline-prompt-in:focus{border-color:var(--af-accent)}',
     '.inline-prompt-acts{display:flex;gap:6px;justify-content:flex-end}',
@@ -2777,10 +2947,17 @@
     '.chime-tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}',
     '.chime-tier{min-width:0;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#aab4bf;font:inherit;font-size:11px;padding:2px 3px;min-height:28px;border-radius:7px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:transform var(--af-fast) var(--af-ease)}',
     '.chime-tier:hover{background:rgba(255,255,255,.10);color:#e8ecef}',
+    '.chime-tier:disabled{opacity:.42;cursor:default;background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08);color:#7f8993}',
+    '.focus-status{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
+    '.focus-status.on{color:#5ad18b}',
+    '.focus-status.warn{color:#f2c14e}',
     '.chime-tier:active{transform:scale(.97)}',
     '.chime-tier.on{border-color:rgba(90,209,139,.42);background:rgba(90,209,139,.16);color:#5ad18b}',
     '.timedgrp{display:flex;flex-direction:column;gap:9px}',
     '.icon.mode{width:auto;min-width:44px;padding:0 7px;font-size:11px;font-weight:600;border-radius:7px}',
+    '.icon.mode.flow-live{background:linear-gradient(90deg,#5ad18b,#8be9fd,#b58cff,#5ad18b);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent!important;animation:af-flow-sheen 4s linear infinite}',
+    '@keyframes af-flow-sheen{from{background-position:0% 50%}to{background-position:200% 50%}}',
+    '@media (prefers-reduced-motion:reduce){.icon.mode.flow-live{animation:none;background:none;-webkit-text-fill-color:currentColor;color:#5ad18b!important}}',
     '.perfjson{margin:4px 0 0;max-height:150px;overflow:auto;font:10px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfd6dd;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text}',
     '.sec{border-top:1px solid rgba(255,255,255,.08)}',
     '.sechead{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;color:#aab4bf;font:inherit;font-size:11px;letter-spacing:.3px;padding:8px 0 7px;cursor:pointer;text-align:left;transition:transform var(--af-fast) var(--af-ease)}',
@@ -2848,31 +3025,29 @@
     '@keyframes trophy-lb-in{from{opacity:0}to{opacity:1}}',
     '.trophy-lightbox.lb-opening{animation:trophy-lb-in var(--af-base) var(--af-ease) both}',
     '.trophy-lightbox.lb-closing{opacity:0;pointer-events:none;transition:opacity var(--af-base) var(--af-ease)}',
-    '.trophy-lb-shell{display:flex;flex-direction:column;align-items:center;gap:10px;width:min(92vw,560px);max-height:92vh;cursor:default}',
+    '.trophy-lb-shell{display:flex;flex-direction:column;align-items:center;gap:16px;width:min(92vw,560px);max-height:92vh;cursor:default}',
     '.trophy-lb-row{display:flex;align-items:center;gap:12px;width:100%}',
     '.trophy-lb-stage{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;max-width:82vw;max-height:76vh}',
-    '.trophy-lb-img{max-width:100%;max-height:74vh;width:auto;height:auto;object-fit:contain;display:block;filter:drop-shadow(0 18px 36px rgba(0,0,0,.7))}',
-    '.trophy-lb-img.rare-leg{filter:drop-shadow(0 14px 28px rgba(242,193,78,.26)) drop-shadow(0 18px 36px rgba(0,0,0,.7))}',
-    '.trophy-lb-img.rare-sec{filter:drop-shadow(0 14px 28px rgba(255,143,163,.26)) drop-shadow(0 18px 36px rgba(0,0,0,.7))}',
-    '.trophy-lb-img.rare-gold{filter:drop-shadow(0 14px 28px rgba(255,217,112,.30)) drop-shadow(0 18px 36px rgba(0,0,0,.7))}',
+    '.trophy-lb-img{max-width:100%;max-height:74vh;width:auto;height:auto;object-fit:contain;display:block}',
     '.trophy-lb-img.trophy-sprite{min-width:160px;min-height:160px}',
     '.trophy-lb-nav{width:36px;height:36px;border-radius:99px;border:1px solid var(--af-stroke);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-text);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;opacity:1;transition:opacity var(--af-base) var(--af-ease),transform var(--af-fast) var(--af-ease),visibility 0s}',
     '.trophy-lb-nav:hover{background:rgba(255,255,255,.18)}',
     '.trophy-lb-nav:active{transform:scale(.94)}',
     '.trophy-lb-nav.hide{display:none}',
-    '.trophy-lb-foot{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:100%;min-width:0;opacity:1;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s}',
+    '.trophy-lb-dock{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:auto;max-width:calc(100% - 32px);min-width:0;box-sizing:border-box;padding:6px 10px;border-radius:16px;background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);border:1px solid var(--af-stroke);opacity:1;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s}',
     '.trophy-lb-hint{align-self:center;font-size:11px;color:#cfd6dd;background:var(--af-glass-control);border:1px solid var(--af-stroke);border-radius:99px;padding:4px 10px;box-shadow:var(--af-highlight);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;animation:trophy-lb-in var(--af-base) var(--af-ease) both}',
-    '.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-meta{opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s linear var(--af-base)}',
+    '.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-dock{opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s linear var(--af-base)}',
     '.trophy-lightbox.chrome-idle .trophy-lb-nav{transform:scale(.92)}',
-    '.trophy-lightbox.chrome-idle .trophy-lb-meta{transform:translateY(6px)}',
-    '.trophy-lb-meta{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:6px;max-width:calc(100% - 32px);box-sizing:border-box;padding:6px 12px;border-radius:999px;background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);border:1px solid var(--af-stroke);font-size:11.5px;color:#dfe5ea;font-variant-numeric:tabular-nums;cursor:default;opacity:1;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s}',
+    '.trophy-lightbox.chrome-idle .trophy-lb-dock{transform:translateY(6px)}',
+    '.trophy-lb-meta{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:6px;flex:1 1 auto;max-width:100%;min-width:0;padding:0;border:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-size:11.5px;color:#dfe5ea;font-variant-numeric:tabular-nums;cursor:default}',
     '.trophy-lb-meta b{min-width:0;overflow-wrap:anywhere}',
     '.trophy-lb-meta .trophy-badges{gap:4px}',
     '.trophy-lb-sep{color:var(--af-dim)}',
-    '.trophy-lb-keep{border:1px solid rgba(255,255,255,.16);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:#cfd6dd;min-height:28px;padding:2px 9px;border-radius:99px;font:inherit;font-size:11px;cursor:pointer;flex:none;transition:transform var(--af-fast) var(--af-ease)}',
-    '.trophy-lb-keep:hover{background:rgba(255,255,255,.15)}',
-    '.trophy-lb-keep:active{transform:scale(.97)}',
+    '.trophy-lb-keep,.trophy-lb-download{border:1px solid rgba(255,255,255,.16);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:#cfd6dd;min-height:28px;padding:2px 9px;border-radius:99px;font:inherit;font-size:11px;cursor:pointer;flex:none;transition:transform var(--af-fast) var(--af-ease)}',
+    '.trophy-lb-keep:hover,.trophy-lb-download:hover{background:rgba(255,255,255,.15)}',
+    '.trophy-lb-keep:active,.trophy-lb-download:active{transform:scale(.97)}',
     '.trophy-lb-keep[aria-pressed="true"]{background:rgba(90,209,139,.18);border-color:rgba(90,209,139,.45);color:#5ad18b}',
+    '.trophy-lb-download:disabled,.trophy-lb-download[aria-disabled="true"]{opacity:.4;cursor:default;transform:none}',
     '.trophy-lb-close{border:0;background:var(--af-glass-strong);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-muted);width:28px;height:28px;border-radius:99px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:2px;transition:transform var(--af-fast) var(--af-ease)}',
     '.trophy-lb-close:active{transform:scale(.94)}',
     '.trophy-lb-close:hover{background:rgba(255,255,255,.22);color:var(--af-text)}',
@@ -2887,7 +3062,7 @@
     '.trophy-lb-img.slide-next,.trophy-lb-fallback.slide-next{animation:trophy-lb-slide-next var(--af-base) var(--af-ease) both}',
     '.trophy-lb-img.slide-prev,.trophy-lb-fallback.slide-prev{animation:trophy-lb-slide-prev var(--af-base) var(--af-ease) both}',
     '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}',
-    '@supports not (backdrop-filter: blur(1px)){.card,.pill,.trophy-lb-meta,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.card{background:rgba(18,22,28,.97)}.pill{background:rgba(18,22,28,.96)}.trophy-lb-meta,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{background:rgba(18,22,28,.92)}}',
+    '@supports not (backdrop-filter: blur(1px)){.card,.pill,.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.card{background:rgba(18,22,28,.97)}.pill{background:rgba(18,22,28,.96)}.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{background:rgba(18,22,28,.92)}}',
     '.trophy-lightbox.hide{display:none}',
     '.hide{display:none}'
   ].join('\n');
@@ -2995,15 +3170,19 @@
     upsellRow.append(upsellLabel, upsellToggle);
     setSec.body.appendChild(upsellRow);
 
-    // Pause in focus sessions: stop the run while a session is active. It hides nothing - the cast
-    // prompt is the game's own drawing - so the label says exactly what it does.
+    // Pause & hide in focus: stop the run and clear the game's own prompt sprites while a focus
+    // session is active. One toggle: hiding only makes sense while the run is held.
     var focusRow = el('div', 'row');
-    var focusLabel = el('div', 'label', 'Pause in focus sessions');
+    var focusLabel = el('div', 'label', 'Pause & hide in focus');
     var focusToggle = el('button', 'icon', focusOn ? 'on' : 'off');
     focusToggle.type = 'button';
-    focusToggle.title = 'pause autofish while a focus session is active; the cast prompt is drawn by the game and stays visible';
+    focusToggle.title = 'pause autofish and hide the CAST!/REEL! bubble plus the lure/bait icon on the game\'s separate UI layer while a focus session is active';
     focusRow.append(focusLabel, focusToggle);
     setSec.body.appendChild(focusRow);
+    var focusStatus = el('div', 'focus-status hide', '');
+    focusStatus.setAttribute('role', 'status');
+    focusStatus.setAttribute('aria-live', 'polite');
+    setSec.body.appendChild(focusStatus);
 
     // D2: claiming is a real game input, so it is opt-in and stays off until the owner turns it
     // on. The pass it arms stands down in focus sessions and Cozier upsells (HARD-1).
@@ -3312,9 +3491,11 @@
     var inlinePromptActs = el('div', 'inline-prompt-acts');
     var inlinePromptCancel = el('button', 'inline-prompt-btn', 'Cancel');
     inlinePromptCancel.type = 'button';
+    var inlinePromptExtra = el('button', 'inline-prompt-btn hide', 'Use default');
+    inlinePromptExtra.type = 'button';
     var inlinePromptOk = el('button', 'inline-prompt-btn ok', 'OK');
     inlinePromptOk.type = 'button';
-    inlinePromptActs.append(inlinePromptCancel, inlinePromptOk);
+    inlinePromptActs.append(inlinePromptCancel, inlinePromptExtra, inlinePromptOk);
     inlinePrompt.append(inlinePromptMsg, inlinePromptIn, inlinePromptActs);
 
     card.append(head, bannerEl, body, trophyPop);
@@ -3348,15 +3529,21 @@
     trophyLbKeep.type = 'button';
     trophyLbKeep.setAttribute('aria-label', 'Keep this trophy card past 24h expiry');
     trophyLbKeep.setAttribute('aria-pressed', 'false');
+    var trophyLbDownload = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-download', 'Download'));
+    trophyLbDownload.type = 'button';
+    trophyLbDownload.setAttribute('aria-label', 'Download this trophy card as a PNG');
+    trophyLbDownload.title = 'Download the saved card PNG';
     var trophyLbClose = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-close'));
     trophyLbClose.type = 'button';
     trophyLbClose.appendChild(uiIcon('close', 'sm'));
     trophyLbClose.setAttribute('aria-label', 'Close trophy preview');
     trophyLbClose.title = 'Close (Esc)';
-    var trophyLbFoot = el('div', 'trophy-lb-foot');
+    // One glass dock: metadata and every action share the same surface. The card keeps a 16px gap
+    // above it (the shell's gap) so the dock never reads as part of the capture.
+    var trophyLbFoot = el('div', 'trophy-lb-dock');
     var trophyLbHint = el('div', 'trophy-lb-hint hide', '← → browse · Keep saves · Esc closes');
     trophyLbRow.append(trophyLbPrev, trophyLbStage, trophyLbNext);
-    trophyLbFoot.append(trophyLbMeta, trophyLbKeep, trophyLbClose);
+    trophyLbFoot.append(trophyLbMeta, trophyLbKeep, trophyLbDownload, trophyLbClose);
     trophyLbShell.append(trophyLbRow, trophyLbHint, trophyLbFoot);
     trophyLightbox.appendChild(trophyLbShell);
 
@@ -3368,10 +3555,10 @@
     // merge rather than replace, or every one of those references is lost.
     Object.assign(ui, {
       wrap: wrap, card: card, head: head, dot: dot, ver: ver, chip: chip, minBtn: min,
-      inlinePrompt: inlinePrompt, inlinePromptMsg: inlinePromptMsg, inlinePromptIn: inlinePromptIn, inlinePromptOk: inlinePromptOk,
+      inlinePrompt: inlinePrompt, inlinePromptMsg: inlinePromptMsg, inlinePromptIn: inlinePromptIn, inlinePromptOk: inlinePromptOk, inlinePromptCancel: inlinePromptCancel, inlinePromptExtra: inlinePromptExtra,
       modeToggle: modeToggle, timedWrap: timedWrap,
       winToggle: winToggle, timeRow: timeRow, upsellToggle: upsellToggle,
-      focusToggle: focusToggle,
+      focusToggle: focusToggle, focusStatus: focusStatus,
       claimToggle: claimToggle,
       chainToggle: chainToggle, reloadToggle: reloadToggle, chimeToggle: chimeToggle,
       captureToggle: captureToggle, captureLine: captureLine,
@@ -3382,11 +3569,19 @@
       trophyPop: trophyPop, trophyTitle: trophyTitle, trophyStatus: trophyStatus, trophyTabs: trophyTabs, trophyList: trophyList, trophyHint: trophyHint,
       trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
-      trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbClose: trophyLbClose,
+      trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbDownload: trophyLbDownload, trophyLbClose: trophyLbClose,
       perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, perfJson: perfJson
     });
 
-    inlinePromptCancel.addEventListener('click', hideInlinePrompt);
+    inlinePromptCancel.addEventListener('click', function () {
+      var cb = ui.inlinePromptOnCancel;
+      hideInlinePrompt();
+      if (cb) cb();
+    });
+    inlinePromptExtra.addEventListener('click', function () {
+      var cb = ui.inlinePromptOnExtra;
+      if (cb) cb();
+    });
     inlinePromptOk.addEventListener('click', function () {
       var cb = ui.inlinePromptOnOk;
       var val = inlinePromptIn.value;
@@ -3399,7 +3594,9 @@
     });
 
     // stop the game seeing our clicks (bubble phase: our handlers already ran)
-    ['pointerdown', 'pointerup', 'click', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'wheel'].forEach(function (type) {
+    // Keyboard events are part of the island: typing "betta" in the trophy search must not reach
+    // the game's document-level hotkeys. Bubble phase, so the panel's own handlers run first.
+    ['pointerdown', 'pointerup', 'click', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'wheel', 'keydown', 'keyup', 'keypress'].forEach(function (type) {
       if (host) host.addEventListener(type, function (e) { e.stopPropagation(); }, false);
     });
     if (host) host.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -3616,18 +3813,27 @@
       renderLog();
     });
     tierCells.forEach(function (cell) {
-      if (cell.name !== 'Epic' && cell.name !== 'Legendary' && cell.name !== 'Secret') return;
+      // HAL and CHR share the existing combined event filter instead of adding a second tab to
+      // the 264px viewer. Both cells open it, from a pointer or the keyboard.
+      var eventCell = cell.name === 'Halloween' || cell.name === 'Christmas';
+      if (!eventCell && cell.name !== 'Epic' && cell.name !== 'Legendary' && cell.name !== 'Secret') return;
+      var target = eventCell ? 'event' : cell.name;
       var box = cell.num.parentElement;
       if (!box) return;
       box.classList.add('clickable');
       box.setAttribute('role', 'button');
-      box.setAttribute('aria-label', 'View 24-hour ' + cell.name + ' trophy cards');
+      box.setAttribute('aria-label', eventCell
+        ? 'View 24-hour Halloween and Christmas trophy cards'
+        : 'View 24-hour ' + cell.name + ' trophy cards');
+      box.title = eventCell
+        ? 'Halloween and Christmas caught · click to view saved cards (24h)'
+        : 'View saved ' + cell.name + ' trophy cards (24h)';
       box.tabIndex = 0;
-      box.addEventListener('click', function () { openTrophyPop(cell.name); });
+      box.addEventListener('click', function () { openTrophyPop(target); });
       box.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault();
-        openTrophyPop(cell.name);
+        openTrophyPop(target);
       });
     });
     logMeta.classList.add('clickable');
@@ -3654,17 +3860,31 @@
       renderTrophyPop();
     });
     trophyLbMeta.addEventListener('click', function (e) { e.stopPropagation(); });
+    // A pointer resting on the card or the dock is still reading. One hover flag covers both, so a
+    // return within the window cancels the leave timer and a close/reopen starts clean.
+    [trophyLbFoot, trophyLbStage].forEach(function (el) {
+      el.addEventListener('pointerenter', function () { setTrophyLbHover(true); });
+      el.addEventListener('pointerleave', function () { setTrophyLbHover(false); });
+    });
+    trophyLbFoot.addEventListener('focusin', function () { showTrophyLbChrome(); });
+    trophyLbFoot.addEventListener('focusout', function () {
+      if (trophyLightboxOpen) armTrophyLbIdle(LB_IDLE_MS);
+    });
     trophyLightbox.addEventListener('pointermove', function () { showTrophyLbChrome(); });
     trophyLightbox.addEventListener('pointerdown', function () { showTrophyLbChrome(); });
     trophyLightbox.addEventListener('wheel', function () { showTrophyLbChrome(); }, { passive: true });
     trophyLightbox.addEventListener('focusin', function () { showTrophyLbChrome(); });
     trophyLightbox.addEventListener('pointerleave', function () {
-      if (trophyLightboxOpen) armTrophyLbIdle(LB_BLUR_MS);
+      if (trophyLightboxOpen) armTrophyLbIdle(LB_IDLE_MS);
     });
     trophyLbKeep.addEventListener('click', function (e) {
       e.stopPropagation();
       var rec = trophyCurrentRows[trophyLightboxIdx];
       if (rec) setTrophyKeep(rec, !rec.keep);
+    });
+    trophyLbDownload.addEventListener('click', function (e) {
+      e.stopPropagation();
+      downloadTrophyPng(trophyCurrentRows[trophyLightboxIdx]);
     });
     trophyLbPrev.addEventListener('click', function (e) {
       e.stopPropagation();
@@ -4158,6 +4378,8 @@
       if ((cell.name === 'Legendary' || cell.name === 'Secret') && cell.num.parentElement) {
         var saved = cell.name === 'Legendary' ? trophyCounts.Legendary : trophyCounts.Secret;
         cell.num.parentElement.title = cell.name + ' caught · click to view saved cards (24h: ' + saved + ')';
+      } else if ((cell.name === 'Halloween' || cell.name === 'Christmas') && cell.num.parentElement) {
+        cell.num.parentElement.title = cell.name + ' caught · click to view saved Halloween and Christmas cards (24h)';
       }
     });
     if (ui.unknownCell) ui.unknownCell.title = unknownTitle(book && book.worklist);
@@ -4324,13 +4546,21 @@
 
   function syncChimeTierButtons() {
     if (!ui.chimeTierButtons) return;
+    var master = !!rareChimePref;
     CHIME_TIER_KEYS.forEach(function (kind) {
       var btn = ui.chimeTierButtons[kind];
       if (!btn) return;
       var on = !!rareChimeTiers[kind];
-      btn.classList.toggle('on', on);
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-      btn.title = 'audition and toggle the ' + CHIME_TIER_LABELS[kind] + ' catch motif';
+      // The master switch silences everything. Grey the tiers out too, or a green grid beside an
+      // "off" master reads as a broken switch. The stored choices are untouched: turning the
+      // master back on restores exactly what was selected before.
+      btn.disabled = !master;
+      btn.setAttribute('aria-disabled', master ? 'false' : 'true');
+      btn.classList.toggle('on', on && master);
+      btn.setAttribute('aria-pressed', (on && master) ? 'true' : 'false');
+      btn.title = master
+        ? 'audition and toggle the ' + CHIME_TIER_LABELS[kind] + ' catch motif'
+        : 'turn on Rare catch chime first';
     });
   }
 
@@ -4360,6 +4590,8 @@
     if (ui.modeToggle) {
       ui.modeToggle.textContent = flow ? 'Flow' : 'Timed';
       ui.modeToggle.style.color = flow ? '#5ad18b' : '#9aa4ae';
+      // The moving gradient is a live-run signal, not a decoration on an idle mode switch.
+      ui.modeToggle.classList.toggle('flow-live', flow && (phase === 'running' || phase === 'waiting'));
     }
     if (ui.timedWrap) ui.timedWrap.style.display = flow ? 'none' : '';
     ui.winToggle.textContent = state.window.on ? 'on' : 'off';
@@ -4423,7 +4655,7 @@
       else if (phase === 'waiting') ui.mLeft.textContent = 'at ' + state.window.start;
       else ui.mLeft.textContent = minutesText(state.durationMs);
     }
-    ui.mCatches.textContent = String((stats.cards || state.catchCount || 0));
+          ui.mCatches.textContent = String(state.catchCount || 0);
     ui.mPresses.textContent = String(stats.presses || 0);
     ui.mToday.textContent = flow
       ? minutesText((state.todayMs || 0) + todaySessionMs())
@@ -4538,7 +4770,7 @@
     // Observable from the outside even though the shadow root is closed.
     if (host) {
       host.dataset.phase = phase;
-      host.dataset.catches = String(stats.cards || state.catchCount || 0);
+      host.dataset.catches = String(state.catchCount || 0);
       if (status && status.needsSeat) host.dataset.needsSeat = '1'; else delete host.dataset.needsSeat;
       if (status && status.gift && status.gift.open) host.dataset.gift = '1'; else delete host.dataset.gift;
       if (status && status.giftBlocked) host.dataset.giftBlocked = '1'; else delete host.dataset.giftBlocked;

@@ -26,6 +26,19 @@ test('only running time counts toward the session length', () => {
   assert.equal(state.fishingMs, 60_000);
 });
 
+test('a restored Flow catch count survives the new core and keeps counting', () => {
+  let { state } = reduce(createState({ mode: 'flow' }), {
+    type: 'start', at: T0,
+    restore: { fishingMs: 600_000, catchCount: 7, startedAt: T0 - 3_600_000 }
+  });
+  assert.equal(state.baseCatchCount, 7, 'the restored catches are the new core\'s base');
+  assert.equal(state.catchCount, 7);
+  ({ state } = reduce(state, { type: 'tick', at: T0 + 1_000, visible: true, catches: 0, errors: 0, todayMs: 0 }));
+  assert.equal(state.catchCount, 7, 'the fresh core\'s zero count must not erase the restored catches');
+  ({ state } = reduce(state, { type: 'tick', at: T0 + 2_000, visible: true, catches: 1, errors: 0, todayMs: 0 }));
+  assert.equal(state.catchCount, 8, 'a new catch adds to the restored count');
+});
+
 test('a stalled loop is not charged for the time it never fished', () => {
   let { state } = reduce(createState(), { type: 'start', at: T0 });
   ({ state } = reduce(state, { type: 'tick', at: T0 + 60_000, visible: true, catches: 0, errors: 0, todayMs: 0 }));
@@ -754,4 +767,34 @@ test('an unclaimed gift stops as gift-blocked instead of waiting forever', () =>
   const stopped = tick(held.state, T0 + 1000 + 30 * 60_000 + 1, { gift: true });
   assert.equal(stopped.state.phase, 'cooldown');
   assert.equal(stopped.state.stopReason, 'gift-blocked');
+});
+
+test('a continued Flow run restores elapsed time and catches, then posts one row at Stop', () => {
+  const restoredMs = 2 * 3600_000 + 14 * 60_000;
+  const startedAt = T0 - restoredMs;
+  const started = reduce(createState({ mode: 'flow' }), {
+    type: 'start',
+    at: T0,
+    restore: { fishingMs: restoredMs, catchCount: 68, startedAt }
+  });
+  assert.equal(started.state.phase, 'running', 'Continue starts the core');
+  assert.equal(started.state.fishingMs, restoredMs, 'elapsed fishing time is restored exactly');
+  assert.equal(started.state.catchCount, 68, 'the catch count is restored');
+  assert.equal(started.state.startedAt, startedAt, 'the run keeps its original start');
+  assert.equal(started.state.carriedMs, restoredMs, 'already-budgeted time is not counted again today');
+  assert.ok(started.actions.some((a) => a.type === 'startCore' && a.maxMinutes === 0), 'Flow starts without a duration cap');
+
+  const stopped = reduce(started.state, { type: 'stop', at: T0, reason: 'user' });
+  const row = stopped.actions.find((a) => a.type === 'sessionRow');
+  assert.ok(row, 'Stop still posts the normal session row');
+  assert.equal(row.minutes, Math.round(restoredMs / 60000), 'one row carries the whole restored run');
+  assert.equal(row.catches, 68, 'and its catches');
+  assert.equal(stopped.actions.filter((a) => a.type === 'sessionRow').length, 1, 'no second row is posted');
+});
+
+test('a fresh start still clears a previous Flow run', () => {
+  const fresh = reduce(createState({ mode: 'flow' }), { type: 'start', at: T0 });
+  assert.equal(fresh.state.fishingMs, 0);
+  assert.equal(fresh.state.catchCount, 0);
+  assert.equal(fresh.state.startedAt, T0);
 });
