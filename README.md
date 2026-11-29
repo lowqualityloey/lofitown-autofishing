@@ -18,9 +18,9 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 ## Status
 
-**Current release:** [3.9.78](docs/releases/3.9.78.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.78) · stable URL verified HTTP `200` · source/mirror SHA-256 `1e37fb44…` · **full test suite passing**.
+**Current release:** [3.9.78](docs/releases/3.9.78.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.78) · stable URL verified HTTP `200` · source/mirror SHA-256 `1e37fb44…` · **full test suite passing** · **fresh-profile install and panel mount passed 2026-11-29**.
 
-**Previous release:** [3.9.77](docs/releases/3.9.77.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.77) · last completed fresh-profile install; the 3.9.78 fresh-profile check is pending.
+**Previous release:** [3.9.77](docs/releases/3.9.77.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.77) · prior public release.
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
 

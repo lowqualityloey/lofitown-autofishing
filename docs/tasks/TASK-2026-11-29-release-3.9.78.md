@@ -1,6 +1,6 @@
 # TASK-2026-11-29-release-3.9.78
 
-**Status:** published 2026-11-29; source and mirror verified; fresh stable-install check pending
+**Status:** closed 2026-11-29; published; source, mirror, fresh-profile install and panel mount verified
 **Level:** 3 — release-critical
 **Owner / Approver:** owner requested release ("ready to release now", 2026-11-29)
 **Base:** `v3.9.77` public at `HEAD c5f2f61`
@@ -40,6 +40,14 @@ Prepare the next candidate on top of the public `v3.9.77` release:
 - `git diff --check` — clean.
 - `node scripts/release.js --check` — exit `0`; source, mirror and anonymous latest URL match the tagged build.
 - Stable URL — HTTP `200`, **613,667 bytes**, sha256 `1e37fb44…`, header/core `3.9.78`.
+- Fresh-profile install and panel mount — **passed 2026-11-29**. In a brand-new isolated Chrome
+  for Testing `158.0.8127.88` profile with Tampermonkey `5.5.1` and Chrome's **Allow User
+  Scripts** enabled, the stable URL installed **3.9.78**; the dashboard listed `3.9.78 / 613 KB`,
+  and the installed header showed `@version 3.9.78` with the stable `@updateURL`. Loading
+  `https://app.lofi.town/` landed on the sign-in screen, where `window.__panel.mounted` was
+  `true`, `#autofish-panel` measured 266 × 442 px, the panel header and `window.__fish.version`
+  read `3.9.78`, and `window.__panel.guard()` reported 0 tick errors. This verifies the mount
+  only, not a seated game session or trophy-store interaction.
 - Real-code gift probe in the preview browser:
   - `OPEN!` → `gift`, `colored 0.221`; neutral tag → `name-tag`, `colored 0`.
   - prompt taps `1`; Town Key claim clicks `1`; released stage `none`; unsafe variant blocked
@@ -51,8 +59,6 @@ Prepare the next candidate on top of the public `v3.9.77` release:
 
 - No live gift box: real prompt clickability, live claim acceptance, and box reach remain manual.
 - No live oversized trophy catch and no audible chime session; those remain manual.
-- Fresh stable-install check for `3.9.78` is **pending**. Publication is verified; a fresh-profile
-  install and panel mount are not.
 
 ## Human release steps
 
@@ -68,4 +74,4 @@ result.
    manual rather than claimed.
 4. The owner executed the tag, push, source release and mirror publication; the agent only verified
    and recorded them.
-5. Fresh-profile install for `3.9.78` remains pending and is not claimed.
+5. Fresh-profile install and panel mount for `3.9.78` passed on the sign-in screen; the release task is closed.
