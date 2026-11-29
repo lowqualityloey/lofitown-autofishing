@@ -22,7 +22,9 @@
 - **Fresh captures are not “to clean.”** `saveTrophyCard()` records `captureClean` with the actual
   `scrimPixels`, `edgeSpecks` and `removed`; `needsTrophyClean()` returns false for that marker. On the
   next list read, older scrubbed cards are checked once and receive `captureClean.backfilled` plus
-  `scrubCheckedAt`; already-cleaned records are skipped. Genuinely legacy cards still show `N to
+  `scrubCheckedAt`; already-cleaned records are skipped, and a record the pass cannot decode stays
+  unmarked (legacy work, retried on a later read). A pass that reports no stats is unknown, never
+  already clean. Genuinely legacy cards still show `N to
   clean`. Live: all 29 cards marked, the 3.9.81 Betta backfilled at 0 scrim pixels, Clean disabled and
   no “to clean” text.
 - **Flow control.** The 30×14 three-lane glyph has a front line, a quieter back line and a lighter

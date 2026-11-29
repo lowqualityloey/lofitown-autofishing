@@ -206,7 +206,109 @@ test('capture-time scrubbing is recorded and never counts as legacy cleanup', ()
   assert.ok(src.includes('async function markAlreadyScrubbed(rows)'), 'older scrubbed cards get a one-time backfill');
   assert.ok(src.includes('!rec.captureClean && !rec.cleanedAt && !rec.scrubCheckedAt'), 'already cleaned cards are not decoded again');
   assert.ok(src.includes('rec.captureClean = {'), 'the backfill writes the same marker');
-  assert.ok(src.includes('rec.scrubCheckedAt = checkedAt'), 'a genuine legacy card is not re-decoded on every list');
+  assert.ok(src.includes('rec.scrubCheckedAt = Date.now()'), 'a genuine legacy card is not re-decoded on every list');
+  assert.ok(src.includes('if (!result) continue;'), 'a card the pass could not read is not filed as checked');
+});
+
+function backfillHelpers(clean) {
+  const start = src.indexOf('async function markAlreadyScrubbed(rows)');
+  const end = src.indexOf('async function cleanSavedTrophies(');
+  assert.ok(start > 0 && end > start, 'the scrub backfill has stable sentinels');
+  const writes = [];
+  const calls = [];
+  const sandbox = {
+    window: { AutoFishTiming: {} },
+    cleanTrophyBlob: async (blob) => { calls.push(blob.name); return clean(blob); },
+    withTrophyStore: async (fn) => {
+      const tx = {};
+      const run = fn({ put(rec) { writes.push(rec.id); } }, tx);
+      tx.oncomplete();
+      return run;
+    },
+  };
+  vm.runInNewContext(
+    src.slice(start, end) + '\nthis.api = { markAlreadyScrubbed, needsTrophyClean };',
+    sandbox
+  );
+  return { api: sandbox.api, writes, calls };
+}
+
+test('the scrub backfill clears only cards a clean pass would leave untouched', async () => {
+  const fresh = { id: 'fresh', blob: { name: 'fresh' } };
+  const legacy = { id: 'legacy', blob: { name: 'legacy' } };
+  const unreadable = { id: 'unreadable', blob: { name: 'unreadable' } };
+  const cleaned = { id: 'cleaned', blob: { name: 'cleaned' }, cleanedAt: 1, cleanStats: { removed: 1, edgeSpecks: 1, scrimPixels: 1 } };
+  const clipped = { id: 'clipped', blob: null };
+  const { api, writes, calls } = backfillHelpers((blob) => {
+    if (blob.name === 'fresh') return { skipped: true, stats: { scrimPixels: 0 } };
+    if (blob.name === 'legacy') return { blob: { size: 64 }, stats: { removed: 2, edgeSpecks: 1, scrimPixels: 3 } };
+    return null;
+  });
+
+  await api.markAlreadyScrubbed([fresh, legacy, unreadable, cleaned, clipped]);
+
+  assert.deepEqual(calls, ['fresh', 'legacy', 'unreadable'], 'only unmarked, unreadable-or-older cards are inspected');
+  assert.deepEqual(writes, ['fresh', 'legacy'], 'a failed read persists no verdict');
+  assert.equal(fresh.captureClean.backfilled, true, 'an untouched card is marked as already scrubbed');
+  assert.equal(api.needsTrophyClean(fresh), false, 'and leaves the "to clean" count');
+  assert.equal(legacy.captureClean, undefined, 'a card the pass still changes is never called clean');
+  assert.equal(api.needsTrophyClean(legacy), true, 'it stays in the footer count');
+  assert.equal(typeof legacy.scrubCheckedAt, 'number', 'a checked legacy card is not decoded again');
+  assert.equal(unreadable.captureClean, undefined, 'a card that could not be read is not vouched for');
+  assert.equal(unreadable.scrubCheckedAt, undefined, 'and is not filed as checked');
+  assert.equal(api.needsTrophyClean(unreadable), true, 'so Clean still offers it');
+  assert.equal(api.needsTrophyClean(cleaned), false, 'an already-cleaned card is never legacy work');
+  assert.equal(api.needsTrophyClean(clipped), false, 'a record without a blob has nothing to clean');
+
+  calls.length = 0;
+  writes.length = 0;
+  await api.markAlreadyScrubbed([fresh, legacy, unreadable, cleaned, clipped]);
+  assert.deepEqual(calls, ['unreadable'], 'settled verdicts are not re-decoded; a failed card gets another chance');
+  assert.deepEqual(writes, []);
+});
+
+function cleanBlobHelpers(timing) {
+  const start = src.indexOf('function decodeTrophyImage(blob)');
+  const end = src.indexOf('async function cleanSavedTrophies(');
+  assert.ok(start > 0 && end > start, 'the saved-card pass has stable sentinels');
+  const ctx = {
+    drawImage() {},
+    getImageData() { return { data: new Uint8ClampedArray(4) }; },
+    createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4) }; },
+    putImageData() {},
+  };
+  const sandbox = {
+    window: { AutoFishTiming: timing },
+    createImageBitmap: async () => ({ width: 1, height: 1, close() {} }),
+    document: {
+      createElement() {
+        return { width: 0, height: 0, getContext: () => ctx, toBlob: (cb) => cb({ size: 32 }) };
+      },
+    },
+    URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} },
+    Image: function () {},
+  };
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = { cleanTrophyBlob };', sandbox);
+  return sandbox.api;
+}
+
+test('a saved-card pass that cannot report its work is not reported as already clean', async () => {
+  let specks = { d: new Uint8ClampedArray(4), w: 1, h: 1 };
+  const { cleanTrophyBlob } = cleanBlobHelpers({
+    stripCardScrim: () => ({ d: new Uint8ClampedArray(4), w: 1, h: 1, stats: { scrimPixels: 0 } }),
+    stripCardSpecks: () => specks,
+  });
+
+  assert.equal(await cleanTrophyBlob({ size: 1 }), null, 'a pass without stats cannot vouch for the card');
+
+  specks = { d: new Uint8ClampedArray(4), w: 1, h: 1, stats: { removed: 0, edgeSpecks: 0 } };
+  const untouched = await cleanTrophyBlob({ size: 1 });
+  assert.equal(untouched.skipped, true, 'a pass that changes nothing reports the card as already clean');
+
+  specks = { d: new Uint8ClampedArray(4), w: 1, h: 1, stats: { removed: 2, edgeSpecks: 0 } };
+  const changed = await cleanTrophyBlob({ size: 1 });
+  assert.ok(changed.blob && changed.stats.removed === 2, 'a real change returns the cleaned PNG');
+  assert.equal(changed.stats.scrimPixels, 0, 'the scrim count is folded into the stats');
 });
 
 test('saved-card cleanup is opt-in, backed up and reversible', () => {

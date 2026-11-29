@@ -1573,13 +1573,13 @@
       // Saved cards from older builds still carry the enclosed dim-scrim shadow the capture
       // pass now clears, so run the same scrim pass before the speck pass.
       var scrim = timing.stripCardScrim({ d: frame.data, w: w, h: h }, { pad: 8 });
-      if (!scrim || !scrim.d || !scrim.w || !scrim.h) return null;
+      if (!scrim || !scrim.d || !scrim.w || !scrim.h || !scrim.stats) return null;
       var cleaned = timing.stripCardSpecks({ d: scrim.d, w: scrim.w, h: scrim.h }, { pad: 8, minFrac: 0.01 });
-      if (!cleaned || !cleaned.d || !cleaned.w || !cleaned.h) return null;
-      var stats = Object.assign({}, cleaned.stats || {}, {
+      if (!cleaned || !cleaned.d || !cleaned.w || !cleaned.h || !cleaned.stats) return null;
+      var stats = Object.assign({}, cleaned.stats, {
         scrimPixels: (scrim.stats && scrim.stats.scrimPixels) || 0,
       });
-      if (!cleaned.stats || (!cleaned.stats.removed && !cleaned.stats.edgeSpecks && !stats.scrimPixels)) return { skipped: true, stats: stats };
+      if (!cleaned.stats.removed && !cleaned.stats.edgeSpecks && !stats.scrimPixels) return { skipped: true, stats: stats };
       var out = document.createElement('canvas');
       out.width = cleaned.w;
       out.height = cleaned.h;
@@ -1619,11 +1619,12 @@
       /** @type {any} */
       var result = null;
       try { result = await cleanTrophyBlob(rec.blob); } catch (e) { result = null; }
-      var checkedAt = Date.now();
-      rec.scrubCheckedAt = checkedAt;
-      if (result && result.skipped) {
+      // An unreadable card keeps no verdict: it stays legacy work and is retried on a later read.
+      if (!result) continue;
+      rec.scrubCheckedAt = Date.now();
+      if (result.skipped) {
         rec.captureClean = {
-          scrimPixels: 0, edgeSpecks: 0, removed: 0, scrubbedAt: checkedAt, backfilled: true,
+          scrimPixels: 0, edgeSpecks: 0, removed: 0, backfilled: true,
         };
       }
       await withTrophyStore(async function (store, tx) {
