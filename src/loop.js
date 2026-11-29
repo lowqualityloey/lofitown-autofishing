@@ -493,6 +493,7 @@
         const rung = (F.bubbleMiss = (F.bubbleMiss || 0) + 1);
         F.lastRung = rung;
         F.needsSeat = false;                                  // a prompt is up: the character is seated
+        F.seatProbeAt = 0; F.seatProofLogged = false;         // evidence resets the probe window
         const rec = castRecovery(rung);
         var isBox = b.via !== 'anywhere';
         if (isBox) {
@@ -655,6 +656,7 @@
           F.attempt.pendingLoss = null;
         }
         F.needsSeat = false;                                    // a dial means the cast took
+        F.seatProbeAt = 0; F.seatProofLogged = false;
         L('dial locked', { cx: g.cx, cy: g.cy, R: g.R, width: Math.round(g.width), arm: F.dialArm, attempt: F.attempt ? F.attempt.n : null, rung: F.lastRung || 0, cause: dcCause });
         const dialW = Number(g.width) || 0;
         if (F.attempt && dialW > 0) {
@@ -698,8 +700,31 @@
     if (seatWatch && !F.geo && !F.needsSeat && !F.resultMissing) {
       const idle = t - Math.max(F.lastPress || 0, F.lastBubbleAt || 0, F.geoAt || 0, F.startedAt, F.seatGraceAt || 0);
       if (idle > seatWatch) {
-        F.needsSeat = true;
-        L('needs a seat', { idleMs: Math.round(idle), why: 'no cast prompt: sit on a waterside chair' });
+        // A 30-press miss can leave the game silent for ~2 min while the character is still
+        // seated (live 2026-11-29: 8 cast retries and the first probe unanswered, then a prompt
+        // from the next probe). Ask the game first: a verified seat keeps retrying casts and never
+        // pauses; a standing avatar is claimed at once; an unreadable game needs two probe windows
+        // before the chair is called missing.
+        const seat = o.seatState ? o.seatState() : (F.seatState ? F.seatState() : null);
+        if (seat === true) {
+          F.seatGraceAt = t;
+          F.stats.seatVerified = (F.stats.seatVerified || 0) + 1;
+          if (!F.seatProofLogged) {
+            F.seatProofLogged = true;
+            L('seat verified', { idleMs: Math.round(idle) });
+          }
+        } else if (seat === false) {
+          F.needsSeat = true;
+          L('needs a seat', { idleMs: Math.round(idle), why: 'the avatar is standing' });
+        } else if (!F.seatProbeAt) {
+          F.seatProbeAt = t;
+          F.seatGraceAt = t;
+          F.stats.seatProbes = (F.stats.seatProbes || 0) + 1;
+          L('seat probe', { idleMs: Math.round(idle) });
+        } else {
+          F.needsSeat = true;
+          L('needs a seat', { idleMs: Math.round(idle), why: 'two probe windows without a prompt' });
+        }
       }
     }
   }

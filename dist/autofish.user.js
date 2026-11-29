@@ -2575,6 +2575,7 @@ const SPECIES = [
         const rung = (F.bubbleMiss = (F.bubbleMiss || 0) + 1);
         F.lastRung = rung;
         F.needsSeat = false;                                  // a prompt is up: the character is seated
+        F.seatProbeAt = 0; F.seatProofLogged = false;         // evidence resets the probe window
         const rec = castRecovery(rung);
         var isBox = b.via !== 'anywhere';
         if (isBox) {
@@ -2737,6 +2738,7 @@ const SPECIES = [
           F.attempt.pendingLoss = null;
         }
         F.needsSeat = false;                                    // a dial means the cast took
+        F.seatProbeAt = 0; F.seatProofLogged = false;
         L('dial locked', { cx: g.cx, cy: g.cy, R: g.R, width: Math.round(g.width), arm: F.dialArm, attempt: F.attempt ? F.attempt.n : null, rung: F.lastRung || 0, cause: dcCause });
         const dialW = Number(g.width) || 0;
         if (F.attempt && dialW > 0) {
@@ -2780,8 +2782,31 @@ const SPECIES = [
     if (seatWatch && !F.geo && !F.needsSeat && !F.resultMissing) {
       const idle = t - Math.max(F.lastPress || 0, F.lastBubbleAt || 0, F.geoAt || 0, F.startedAt, F.seatGraceAt || 0);
       if (idle > seatWatch) {
-        F.needsSeat = true;
-        L('needs a seat', { idleMs: Math.round(idle), why: 'no cast prompt: sit on a waterside chair' });
+        // A 30-press miss can leave the game silent for ~2 min while the character is still
+        // seated (live 2026-11-29: 8 cast retries and the first probe unanswered, then a prompt
+        // from the next probe). Ask the game first: a verified seat keeps retrying casts and never
+        // pauses; a standing avatar is claimed at once; an unreadable game needs two probe windows
+        // before the chair is called missing.
+        const seat = o.seatState ? o.seatState() : (F.seatState ? F.seatState() : null);
+        if (seat === true) {
+          F.seatGraceAt = t;
+          F.stats.seatVerified = (F.stats.seatVerified || 0) + 1;
+          if (!F.seatProofLogged) {
+            F.seatProofLogged = true;
+            L('seat verified', { idleMs: Math.round(idle) });
+          }
+        } else if (seat === false) {
+          F.needsSeat = true;
+          L('needs a seat', { idleMs: Math.round(idle), why: 'the avatar is standing' });
+        } else if (!F.seatProbeAt) {
+          F.seatProbeAt = t;
+          F.seatGraceAt = t;
+          F.stats.seatProbes = (F.stats.seatProbes || 0) + 1;
+          L('seat probe', { idleMs: Math.round(idle) });
+        } else {
+          F.needsSeat = true;
+          L('needs a seat', { idleMs: Math.round(idle), why: 'two probe windows without a prompt' });
+        }
       }
     }
   }
@@ -4103,6 +4128,64 @@ const SPECIES = [
       var type = String(el.type || '').toLowerCase();
       return !(type === 'button' || type === 'checkbox' || type === 'radio' || type === 'submit' || type === 'range');
     } catch (e) { return false; }
+  };
+
+  /** The game's own seat state for the watchdog: a silent game is not a lost chair. Best-effort and
+   * cached - the game object lives in a React hook ref, so this is a hint, never a gate. Returns
+   * true when the local player has a current seat or a sit animation, false when the avatar is
+   * demonstrably standing, and null when the game is not readable yet. Verified live 2026-11-29:
+   * a seated player reports animationState "sit_right" and currentSeatId "x440y336". */
+  F.seatState = function () {
+    try {
+      if (typeof document === 'undefined' || !document.body) return null;
+      var g = /** @type {any} */ (F._seatGame);
+      if (!g || !g.localPlayer) {
+        g = null;
+        var body = document.body;
+        var rk = /** @type {any} */ (null), ks = Object.keys(body);
+        for (var i = 0; i < ks.length; i++) {
+          if (ks[i].indexOf('__reactFiber$') === 0) { rk = ks[i]; break; }
+        }
+        if (!rk) return null;
+        var root = /** @type {any} */ (body[rk]), up = 0;
+        while (root && root.return && up++ < 100) root = root.return;
+        var seen = /** @type {any} */ (typeof WeakSet === 'function' ? new WeakSet() : null);
+        /** @param {any} o */
+        function isGame(o) {
+          try { return !!(o && typeof o === 'object' && 'localPlayer' in o && 'seats' in o); }
+          catch (e) { return false; }
+        }
+        /** @param {any} f @param {number} depth */
+        function scan(f, depth) {
+          if (!f || g || depth > 200 || (seen && seen.has(f))) return;
+          if (seen) seen.add(f);
+          var h = /** @type {any} */ (null);
+          try { h = f.memoizedState; } catch (e) {}
+          var d = 0;
+          while (h && typeof h === 'object' && d++ < 40 && h.next !== undefined) {
+            var s = /** @type {any} */ (null);
+            try { s = h.memoizedState; } catch (e) { break; }
+            if (isGame(s)) { g = s; break; }
+            if (s && typeof s === 'object') {
+              try { if (isGame(s.current)) { g = s.current; break; } } catch (e) {}
+            }
+            h = h.next;
+          }
+          scan(f.child, depth + 1);
+          scan(f.sibling, depth + 1);
+        }
+        scan(root, 0);
+        if (!g) return null;
+        F._seatGame = g;
+      }
+      var lp = g.localPlayer;
+      if (!lp) { F._seatGame = null; return null; }
+      if (lp.currentSeatId) return true;
+      var anim = String(lp.animationState || '');
+      if (/^sit/i.test(anim)) return true;
+      if (anim) return false;
+      return null;
+    } catch (e) { F._seatGame = null; return null; }
   };
 
   /** Close the game's message log when its own close button is on screen. Escape does not close it
@@ -5541,6 +5624,7 @@ const SPECIES = [
       frames: 0, errors: 0, cards: 0, catchSeq: 0,
       shapeHits: 0, cardTextFallbacks: 0, castRetries: 0, stalls: 0, pressAccepted: 0, pressRejected: 0, textGaps: 0, resultMissing: 0,
       firstPressHeld: 0, firstPressForced: 0, firstPressHeldForced: 0, holdPassesMax: 0, locksDisarmed: 0,
+      seatVerified: 0, seatProbes: 0,
     };
     F.arms = {}; F.dialArm = null; F.armCfg = null; F.attempt = null; F.attempts = [];
     F.bands = {}; F.widths = {}; F.rarities = {};
@@ -5567,6 +5651,7 @@ const SPECIES = [
     F.pend = null; F.outcomes = []; F.sweep = {}; F.bands = {}; F.dialLastPress = null;
     F.bubbleMiss = 0; F.stallRetry = 0; F.lastSpaceTry = 0; F.lastCastTry = 0; F.needsSeat = false;
     F.typing = false; F.typingAt = 0; F.seatGraceAt = 0; F.lastChatClose = 0; F.lossCardAt = 0;
+    F.seatProbeAt = 0; F.seatProofLogged = false; F._seatGame = null;
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
@@ -5649,6 +5734,7 @@ const SPECIES = [
       frames: 0, errors: 0, cards: 0, catchSeq: 0,
       shapeHits: 0, cardTextFallbacks: 0, castRetries: 0, stalls: 0, pressAccepted: 0, pressRejected: 0, textGaps: 0, resultMissing: 0,
       firstPressHeld: 0, firstPressForced: 0, firstPressHeldForced: 0, holdPassesMax: 0, locksDisarmed: 0,
+      seatVerified: 0, seatProbes: 0,
     };
     F.arms = {}; F.dialArm = null; F.armCfg = null; F.attempt = null; F.attempts = [];
     F.ghostGeo = null;
