@@ -439,6 +439,29 @@ test('simulator 6b: a prompt with no card still resolves lost once the card wind
   assert.equal(sim.F.attempts[0].why, 'cast prompt');
 });
 
+test('simulator 6c: the recorded 30-press timeline is caught when the card lands 4 s after the prompt', () => {
+  const sim = createHarness();
+  sim.F.startedAt = 1000;
+  sim.F.attempt = { n: 1, startedAt: 1000, touched: 1000, presses: 30, dials: 1, dialHits: 0, dialMisses: 1 };
+  sim.F.pendingWin = { closedAt: 1000, presses: 30, verdict: 'miss' };
+  sim.state.bubbleResult = { cx: 810, cy: 358, n: 60, via: 'box', glyph: true };
+
+  // The prompt returns at 1.5 s and is confirmed at 1.6 s; the loss grace then expires at 4.1 s
+  sim.stepAt(1500);
+  sim.stepAt(1600);
+  assert.ok(sim.F.attempt && sim.F.attempt.pendingLoss, 'loss armed while the card is pending');
+  sim.stepAt(4200);
+  assert.equal(sim.F.stats.lost, 0, 'the loss window is still holding at 2.6 s');
+
+  // The card only appears at 5.5 s, the same 4 s delay as the recorded live loss
+  sim.state.catchResult = { cx: 800, cy: 500, w: 320, h: 400, frac: 0.96, via: 'shape' };
+  sim.io.recordCatch = () => { sim.io.resolveAttempt('caught', 5500, null); return 'logged'; };
+  sim.stepAt(5500);
+  assert.equal(sim.F.stats.caught, 1, 'the slow card is the recorded catch');
+  assert.equal(sim.F.stats.lost, 0, 'the 30-press dial is not a miss');
+  assert.equal(sim.F.attempt, null);
+});
+
 test('simulator 9: a focused text field is typing, not a missing seat', () => {
   const sim = createHarness({ seatWatchdogMs: 1000, castRetryMs: 2000 });
   sim.F.startedAt = 1000;

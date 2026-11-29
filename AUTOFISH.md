@@ -27,9 +27,19 @@
 - **Friend's report.** Only the attached image is accessible (a dial screenshot captioned
   "Loooooeeee… it's not catching after i chatted with another person? Wait lemme show u"); no written
   review text exists in this session. Its actionable point — chatting stalls fishing — is the typing
-  fix above. A real 30-press dial with a delayed card was not reproduced live; the card fix is pinned
-  by simulator 6/6b and the recorded 3.9.79 loss (`30` presses, `catchCardPending: true`,
-  `why: "cast prompt"`, `18,003 ms`).
+  fix above.
+- **Delayed card, deterministic replay.** `scripts/replay-late-card.js` runs the recorded timeline
+  (30-press dial, confirmed prompt 0.5 s later, card at 5.5 s) through both loops. Pre-fix:
+  `2100 loss armed` → `4700 lost (cast prompt)` → `5500 card dismissed`, `caught 0 / lost 1`. Current:
+  `2100 loss armed` → `5500 caught`, `lost 0`. Pinned by simulator 6c; no real delayed-card catch was
+  observed live.
+- **Post-miss stall was a false hold, not standing.** After a 30-press miss the game ignored 8 cast
+  retries over 40 s, the watchdog claimed `needsSeat`, the 60 s probe cast, and 47 s later a CAST
+  prompt arrived and the run auto-resumed in 469 ms, then caught 6 fish. The game's own player state
+  read `animationState: "sit_right"`, `currentSeatId: "x440y336"` before and after. A standing
+  character cannot play a dial; the game was silent, not the chair. No loop behavior was changed for
+  this — the watchdog and probe intervals are unchanged; see
+  `docs/reviews/2026-11-29-3.9.81-live-typing-and-card-loss.md`.
 
 ## 2026-11-29 Trophy retention, enclosed-shadow cleanup, 12h clock & Flow pill (3.9.80)
 
