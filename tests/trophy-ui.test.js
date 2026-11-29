@@ -77,6 +77,23 @@ function trophyRetentionTextFor(info, now) {
   return retentionHelpers().trophyRetentionText(info, now);
 }
 
+test('retention predicts a duplicate trim instead of naming a card that survives it', () => {
+  const { trophyRetention, trophyRetentionText } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const rows = [
+    row('old-epic', now - 20 * 3600_000, { rarity: 'Epic', species: 'Sardine' }),
+    row('legendary', now - 600_000, { rarity: 'Legendary', species: 'Nessie' }),
+  ];
+  for (let i = 0; i < 38; i++) {
+    rows.push(row('chr' + i, now - (38 - i) * 60_000, { rarity: 'Christmas', species: 'Fish-Deer' }));
+  }
+  assert.equal(rows.length, 40);
+  const info = trophyRetention(rows, now);
+  assert.equal(info.evictAt.id, 'chr0', 'the oldest copy in the group the trim thins is named');
+  assert.equal(info.evictAt.species, 'Fish-Deer');
+  assert.doesNotMatch(trophyRetentionText(info, now), /Sardine|Nessie/, 'a card the plan keeps is never named');
+});
+
 test('a kept expired card survives the TTL but is still below the hard cap', () => {
   const { trophyRetention, trophyEvictionOrder } = retentionHelpers();
   const now = 1_800_000_000_000;

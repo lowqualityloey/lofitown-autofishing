@@ -18,9 +18,9 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 ## Status
 
-**Current release:** [3.9.79](docs/releases/3.9.79.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.79) · stable URL verified HTTP `200` · source/mirror SHA-256 `d49ba1c3…` · **full test suite passing** · **fresh-profile install and panel mount passed 2026-11-29**.
+**Current build:** [3.9.80](docs/releases/3.9.80.md) · local working tree, **not published** · trophy cards keep the capture that filled the store, duplicates thin to three per species and variant, enclosed card shadows are cleared, catch times read 12-hour AM/PM, and Flow is a wave pill · **full test suite passing** · `tsc --noEmit` clean.
 
-**Previous release:** [3.9.78](docs/releases/3.9.78.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.78) · gift-box gate and edge-safe trophy capture.
+**Current release:** [3.9.79](docs/releases/3.9.79.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.79) · stable URL verified HTTP `200` · source/mirror SHA-256 `d49ba1c3…` · **fresh-profile install and panel mount passed 2026-11-29**.
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.79
+// @version      3.9.80
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -3219,7 +3219,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.79" };
+  const F = { version: "3.9.80" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const {
@@ -9196,7 +9196,21 @@ const SPECIES = [
         }
       }
     });
-    var ordered = list.slice().sort(trophyEvictionOrder);
+    // Predict with the pruner's own plan, not a rank-only sort: a full store of one event fish is
+    // trimmed by group first, so naming the oldest ordinary card would name a card that survives.
+    // The probe card stands in for the next capture and is excluded from being its own victim.
+    /** @type {any} */
+    var evictAt = null;
+    if (list.length >= TROPHY_CAP) {
+      var probe = { id: '__next-capture', at: now, profile: (list[0] && list[0].profile) || 'default', species: '', rarity: '' };
+      var plan = trophyPrunePlan(list.concat([probe]), probe.profile, now, probe.id);
+      /** @type {Record<string, boolean>} */
+      var gone = {};
+      plan.remove.forEach(function (id) { gone[id] = true; });
+      list.filter(function (rec) { return gone[rec.id]; })
+        .sort(function (a, b) { return (Number(a.at) || 0) - (Number(b.at) || 0); })
+        .forEach(function (rec) { if (!evictAt) evictAt = rec; });
+    }
     return {
       total: list.length,
       cap: TROPHY_CAP,
@@ -9205,7 +9219,7 @@ const SPECIES = [
       missing: missing,
       oldestAt: oldestAt,
       nextExpiryAt: nextExpiryAt,
-      evictAt: list.length >= TROPHY_CAP && ordered.length ? ordered[0] : null,
+      evictAt: evictAt,
     };
   }
 
