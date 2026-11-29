@@ -6,7 +6,7 @@
 - **Current Milestone / Epic**: Milestone 2 — trustworthy accuracy and seat-aware sessions; Milestone 1 (in-game panel) & Milestone 3 (self-updating distribution) closed.
 - **Overall Status**: ACTIVE — **3.9.82 is a local working build, not published**: it rebuilds `dist/autofish.user.js` (646,519 bytes) with the 3.9.82 trophy clarity (24h from catch, trophy-only capture scope, fresh-capture clean marker that never marks an unreadable saved card, legacy-only hint) and visually checked three-lane Flow wave; `572/572` tests pass; all 29 live trophy cards carry `captureClean` (the Betta backfilled at 0 scrim px), so the viewer shows a disabled Clean button with no “to clean”. On top of the 3.9.81 typing/paused state (no seat hold while a text field has focus, casting on the first frame after blur), card-first loss resolution (a pending catch card is re-read before any `lost (cast prompt)`), and a seat watchdog that verifies the game's own localPlayer before pausing (a verified seat keeps retrying; anything else, including an unreadable game, needs two probe windows); the suite and `tsc --noEmit` exited `0`; the live tab was updated through 3.9.81 and then 3.9.82; the 3.9.82 audit re-read the live store at 29 cards (6 EPI, 1 SEC, 19 CHR, 3 variants), confirmed 12-hour times, cleaned all three Fish-Deer scrim pockets (4,338 → 0 px, 5 backups), and measured a fresh Betta capture at 0 translucent-dark pixels; the earlier 3.9.81 paths were exercised there (54 s typing with `needsSeat: false`, a dial 4.6 s after blur, and `seat verified` at `idleMs: 5011` with the panel running). **v3.9.79 is published** (focus hide copy/status, trophy dock with PNG download, HAL/CHR filters, Flow reload continuity, capture clarity): tag `v3.9.79` → release commit `c3b31c0`; source published `2026-11-29T07:37:51Z`, mirror `2026-11-29T07:38:05Z`; both assets **628,140 bytes** / sha256 `d49ba1c3…`; CI run `46238845461` succeeded at the release SHA; `release.js --check` exited `0` and both releases match the tagged build; `556/556` tests and `tsc --noEmit` exited `0`. **Fresh-profile install and panel checks for 3.9.79 passed 2026-11-29** in a brand-new isolated profile (Tampermonkey `5.5.1`, Chrome **Allow User Scripts**): stable install `3.9.79 / 628 KB`, panel header and `__fish.version` `3.9.79`, mounted at 266 × 472.875 px with 0 tick errors (expanded, sign-in screen); the focus toggle and its sign-in status fallback, all seven chime tiers, and the trophy-search keyboard island were exercised; actual prompt hiding remains the earlier live evidence. **v3.9.78** was the previous public release: source `v3.9.78` and the public mirror are published from tag `v3.9.78` → `353cf39`, both carrying the **613,667-byte** asset / sha256 `1e37fb44eadcbd6c8fd503a44ae1cbb11d19f44ff8b685223192d14bac73b646`; source published `2026-11-29T00:28:52Z`, mirror `2026-11-29T00:29:00Z`; the anonymous stable URL returned HTTP `200` with header and core `3.9.78`; `release.js --check` exited `0` and both releases match the tagged build. `538/538` tests and `tsc --noEmit` exited `0`. **Fresh-profile install and panel mount for 3.9.78 passed 2026-11-29** in a brand-new isolated profile (Tampermonkey `5.5.1`, Chrome **Allow User Scripts**): dashboard `3.9.78 / 613 KB`, stable Update URL, panel header and `__fish.version` `3.9.78`, mounted at 266 × 442 px with 0 tick errors (sign-in screen). **v3.9.77** was the previous public release (561,393 bytes / sha256 `86da6b5c…`); **v3.9.76** remains local-only; **v3.9.75** was prior public at 542,296 bytes / sha256 `dd6e0ad2…`; **v3.9.74** at 511,263 bytes / sha256 `3302b35b5340`.
 - **Current Working Branch**: `freebuff/trophy-card-rendering-and-autofish-audit` (local, unpushed; inspect and commit with WSL Git; see the Git client note below).
-- **Git Client**: Use WSL Git for status and commits in this checkout; native Windows Git falsely reports `run.sh` as mode `644`. Status command:
+- **Git Client**: Use WSL Git for status and commits in this checkout. The Windows checkout sets repo-local `core.fileMode=false` (2026-11-29), so native Windows Git no longer reports `run.sh`'s exec-bit artifact (a mode-only `100755 → 100644` diff) and a commit cannot pick it up. Status command:
   `wsl.exe -d Ubuntu --exec git -C /home/heyloey/personal/lofitown-autofishing status`
   Use the same prefix with `add` or `commit` in place of `status`.
 - **Last Updated**: 2026-11-29
@@ -24,7 +24,7 @@
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
 - **Active RFC / Spec**: `docs/specs/2026-11-29-3.9.79-focus-hide-trophy-dock.md` (owner-approved 3.9.79 plan; released in v3.9.79). `docs/releases/CHECKLIST.md` is the release gate; closed release `TASK-2026-11-29-release-3.9.78` and `PLAN-trophy-alerts-dashboard` remain implemented & verified.
-- **Active Task Spec**: `docs/tasks/TASK-2026-11-29-release-3.9.79.md` (Level 3 release task; closed 2026-11-29)
+- **Active Task Spec**: `docs/tasks/TASK-2026-11-29-release-3.9.82.md` (Level 3 release task; prepared 2026-11-29, not executed)
 - **Key Source Files (released)**: `session.js`, `panel.js`, `types.d.ts`, `tests/panel.test.js`, `tests/session.test.js`, `tests/trophy-ui.test.js`, `tests/trophy-render.test.js`, `build-userscript.js`, `dist/autofish.user.js`, `README.md`, `AUTOFISH.md`, `install.html`, `docs/releases/3.9.79.md`, `docs/releases/CHECKLIST.md`, `docs/reviews/2026-11-29-3.9.79-impeccable-audit.md`, `docs/tasks/TASK-2026-11-29-release-3.9.79.md`, `docs/*`.
 - **Verification Commands (Scoped)**:
   - Typecheck: `npm run typecheck` (`tsc --noEmit` via `typescript@7.0.2`, `checkJs: true`, `strictNullChecks: true`; `devDependencies` only)
@@ -39,18 +39,18 @@
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-11-29-release-3.9.79`
-- **Task Record**: `docs/tasks/TASK-2026-11-29-release-3.9.79.md`
+- **Task ID**: `TASK-2026-11-29-release-3.9.82`
+- **Task Record**: `docs/tasks/TASK-2026-11-29-release-3.9.82.md`
 - **Ceremony Level**: `3`
-- **Specification**: `docs/releases/CHECKLIST.md` plus the owner-approved 3.9.79 plan; released as v3.9.79 on top of public v3.9.78
-- **Execution Scope**: `docs/tasks/TASK-2026-11-29-release-3.9.79.md`, `docs/releases/CHECKLIST.md`, the released 3.9.79 files, release notes, README/STATE records and the fresh-profile evidence
-- **Execution State**: `release complete; tag v3.9.79 on c3b31c0, CI green, source and mirror published, read-only release check green, fresh-profile install/panel, focus-toggle/status-fallback, chime and keyboard checks passed; docs-only release record closes the task`
-- **Mapped `pk:tasks` Status**: `Done`
-- **Active Task Pointer**: `TASK-2026-11-29-release-3.9.79`
+- **Specification**: `docs/releases/CHECKLIST.md` plus the 3.9.82 audit and release notes; candidate on top of public v3.9.79
+- **Execution Scope**: `docs/tasks/TASK-2026-11-29-release-3.9.82.md`, `docs/releases/CHECKLIST.md`, the 11-commit 3.9.82 candidate, release notes, README/STATE records and the fresh-profile evidence
+- **Execution State**: `prepared, not executed; read-only preflight green through the gate (572/572, 646,519-byte dist) but blocked on the missing trailer, tag and CI; no release commit, push, publication or fresh-profile install`
+- **Mapped `pk:tasks` Status**: `In Progress`
+- **Active Task Pointer**: `TASK-2026-11-29-release-3.9.82`
 - **Owner / Current Actor**: Buffy (Freebuff session); owner approver
 - **Start Time**: `2026-11-29`
-- **Current Revision**: released `v3.9.79` tag → `c3b31c0`; previous public `v3.9.78` tag → `353cf39`
-- **Next Action**: No release action remains. The docs-only release record is committed; do not re-tag, rebuild or republish `v3.9.79`.
+- **Current Revision**: candidate HEAD `6407bf7` on `freebuff/trophy-card-rendering-and-autofish-audit`; public `v3.9.79` tag → `c3b31c0`
+- **Next Action**: Owner approval for the 3.9.82 runbook's remote steps. Create the release commit with the trailer, push `HEAD:main` for green CI, tag, publish, then run the blocking fresh-profile check.
 
 ---
 
