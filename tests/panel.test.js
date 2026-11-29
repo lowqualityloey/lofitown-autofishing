@@ -251,7 +251,8 @@ test('focus mode pauses the run, draws nothing over the game, and releases only 
 
 test('the focus status separates merged, unprepared, waiting, and hidden states without live-region churn', () => {
   const start = src.indexOf('function renderFocusStatus()');
-  const end = src.indexOf('/**\n   * Engage or release focus mode', start);
+  // Line-ending agnostic: this checkout uses CRLF (core.autocrlf=true).
+  const end = src.lastIndexOf('/**', src.indexOf('Engage or release focus mode', start));
   assert.ok(start > 0 && end > start, 'renderFocusStatus is a stable function');
 
   function fakeStatus() {
@@ -1427,7 +1428,23 @@ test('the Flow label carries a moving gradient only while Flow is running', () =
   assert.ok(src.includes('.icon.mode.flow-live{'), 'the live Flow style exists');
   assert.ok(src.includes('@keyframes af-flow-sheen{'), 'the gradient moves');
   assert.match(src, /classList\.toggle\('flow-live', flow && \(phase === 'running' \|\| phase === 'waiting'\)\)/, 'an idle mode switch is not animated');
-  assert.ok(src.includes('prefers-reduced-motion:reduce){.icon.mode.flow-live{animation:none'), 'reduced motion removes the animation');
+  assert.ok(src.includes('prefers-reduced-motion:reduce){.icon.mode.flow-live .mode-name{animation:none'), 'reduced motion removes the animation');
+});
+
+test('the Flow pill draws an animated wave beside its name, quiet in Timed mode', () => {
+  assert.ok(src.includes("createElementNS('http://www.w3.org/2000/svg', 'svg')"), 'the wave is inline SVG, not an icon font');
+  assert.match(src, /modeWave\.setAttribute\('class', 'mode-wave'\)/, 'the wave has a styling hook');
+  assert.match(src, /\[0, 24\]\.forEach/, 'two offset periods make the scroll seamless');
+  assert.ok(src.includes('.icon.mode.flow-on .mode-wave .wave-track{animation:af-flow-wave'), 'the wave only animates in Flow mode');
+  assert.ok(src.includes('.icon.mode .mode-wave{width:18px;height:10px;flex:none;overflow:hidden;opacity:0'), 'Timed keeps the wave hidden without moving the label');
+  assert.ok(src.includes('prefers-reduced-motion:reduce){.icon.mode .mode-wave .wave-track{animation:none'), 'reduced motion stops the wave');
+  assert.match(src, /classList\.toggle\('flow-on', flow\)/, 'the pill switches its Flow treatment with the mode');
+  assert.match(src, /if \(ui\.modeName\) ui\.modeName\.textContent = flow \? 'Flow' : 'Timed'/, 'only the name changes, so the wave node survives renders');
+});
+
+test('catch times render as a 12-hour clock with AM/PM', () => {
+  assert.match(src, /toLocaleTimeString\(\[\], \{ hour: 'numeric', minute: '2-digit', hour12: true \}\)/, 'the shared clock helper is 12-hour');
+  assert.ok(!/toLocaleTimeString\(\[\], \{ hour: '2-digit'/.test(src), 'no trophy or session time falls back to 24h');
 });
 
 test('Local capture is optional, prefilled, and probes before arming', () => {

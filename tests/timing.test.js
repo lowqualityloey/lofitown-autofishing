@@ -892,6 +892,33 @@ test('innerCardBox isolates interior flash from scrim and stripCardScrim clears 
   assert.equal(stripped.d[outlineIdx + 3], 255, 'opaque black card border stays intact');
   assert.equal(stripped.d[outlineIdx], 10, 'opaque dark border RGB unchanged');
 
+  // An enclosed translucent shadow is the game's dim layer or the card's own drop shadow, not
+  // art: live Fish-Deer saved rgba(0,0,0,191) inside the antlers because the old pass only
+  // cleared pixels connected to the crop border. Opaque dark ink must still survive.
+  const pw = 40, ph = 40;
+  const pocket = new Uint8ClampedArray(pw * ph * 4);
+  for (let y = 8; y < 32; y++) {
+    for (let x = 8; x < 32; x++) {
+      const i = (y * pw + x) * 4;
+      pocket[i] = 249; pocket[i + 1] = 238; pocket[i + 2] = 208; pocket[i + 3] = 255;
+    }
+  }
+  for (let y = 16; y < 24; y++) {
+    for (let x = 16; x < 24; x++) {
+      const i = (y * pw + x) * 4;
+      pocket[i] = 0; pocket[i + 1] = 0; pocket[i + 2] = 0; pocket[i + 3] = 191;
+    }
+  }
+  const ink = (10 * pw + 10) * 4;
+  pocket[ink] = 10; pocket[ink + 1] = 10; pocket[ink + 2] = 10; pocket[ink + 3] = 255;
+  const pocketClean = T.stripCardScrim({ d: pocket, w: pw, h: ph }, { pad: 0 });
+  assert.ok(pocketClean && pocketClean.crop, 'the card survives with its enclosed shadow removed');
+  assert.equal(pocketClean.stats.scrimPixels, 64, 'every enclosed shadow pixel is cleared');
+  const pocketAlpha = (x, y) => pocketClean.d[((y - pocketClean.crop.y) * pocketClean.w + (x - pocketClean.crop.x)) * 4 + 3];
+  assert.equal(pocketAlpha(20, 20) || 0, 0, 'the enclosed shadow becomes transparent');
+  assert.equal(pocketAlpha(10, 10), 255, 'opaque dark ink is not art-stripped');
+  assert.deepEqual(pocketClean.crop, { x: 8, y: 8, w: 24, h: 24 }, 'the card bounds still drive the crop');
+
   // All-scrim image returns null
   const allScrim = new Uint8ClampedArray(10 * 10 * 4);
   for (let p = 0; p < 100; p++) allScrim[p * 4 + 3] = 155;

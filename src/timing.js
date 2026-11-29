@@ -597,44 +597,22 @@
     const pad = Math.max(0, (cfg.pad != null ? cfg.pad : 8) | 0);
     const out = new Uint8ClampedArray(n * 4);
     out.set(r.d.length === n * 4 ? r.d : r.d.subarray(0, n * 4));
-    const seen = new Uint8Array(n);
-    const queue = new Int32Array(n);
-    let head = 0, tail = 0;
-
-    function isScrim(p) {
+    // Every dark translucent pixel is the game's dim layer or the card's own drop shadow,
+    // never card art: art and card outlines are opaque. Clearing only the border-connected
+    // ones left enclosed shadows behind, which read as a black patch inside antlers, fins
+    // or any other art that rings a gap (live Fish-Deer: rgba(0,0,0,191), 3,588 px).
+    let scrimPixels = 0;
+    for (let p = 0; p < n; p++) {
       const i = p * 4;
       const a = out[i + 3];
-      if (a <= 8) return true;
-      return a < maxAlpha && out[i] < maxRgb && out[i + 1] < maxRgb && out[i + 2] < maxRgb;
-    }
-
-    function push(p) {
-      if (seen[p] || !isScrim(p)) return;
-      seen[p] = 1;
-      queue[tail++] = p;
-    }
-
-    for (let x = 0; x < w; x++) {
-      push(x);
-      if (h > 1) push((h - 1) * w + x);
-    }
-    for (let y = 1; y < h - 1; y++) {
-      push(y * w);
-      if (w > 1) push(y * w + (w - 1));
-    }
-
-    while (head < tail) {
-      const p = queue[head++];
-      const i = p * 4;
-      out[i] = 0;
-      out[i + 1] = 0;
-      out[i + 2] = 0;
-      out[i + 3] = 0;
-      const x = p % w, y = (p - x) / w;
-      if (x > 0) push(p - 1);
-      if (x + 1 < w) push(p + 1);
-      if (y > 0) push(p - w);
-      if (y + 1 < h) push(p + w);
+      if (a <= 8) continue;
+      if (a < maxAlpha && out[i] < maxRgb && out[i + 1] < maxRgb && out[i + 2] < maxRgb) {
+        out[i] = 0;
+        out[i + 1] = 0;
+        out[i + 2] = 0;
+        out[i + 3] = 0;
+        scrimPixels++;
+      }
     }
 
     let minX = w, minY = h, maxX = -1, maxY = -1;
@@ -660,7 +638,11 @@
       const srcStart = ((cy + y) * w + cx) * 4;
       trimmed.set(out.subarray(srcStart, srcStart + cw * 4), y * cw * 4);
     }
-    return { d: trimmed, w: cw, h: ch, crop: { x: cx, y: cy, w: cw, h: ch } };
+    return {
+      d: trimmed, w: cw, h: ch,
+      crop: { x: cx, y: cy, w: cw, h: ch },
+      stats: { scrimPixels, maxAlpha, maxRgb },
+    };
   }
 
   /**

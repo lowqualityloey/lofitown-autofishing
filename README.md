@@ -80,7 +80,7 @@ The bot reads the game's rendered frames to find the **CAST!** and **REEL!** pro
 The panel has four surfaces:
 
 - **Main controls** - `Start / Pause`, `Stop`, elapsed/remaining timer, catches, presses and today's time.
-- **Catch history** - clickable `LEG` / `SEC` / `shiny·golden` trophy cards saved for 24h in IndexedDB, 1-click `CSV` export, and a header update check every 6 hours.
+- **Catch history** - clickable `LEG` / `SEC` / `shiny·golden` trophy cards saved for 24h in IndexedDB (at most three copies per species and variant, so one common event fish cannot fill the 40-card store), 1-click `CSV` export, and a header update check every 6 hours.
 - **Session & guards** - `Mode` (`Flow` / `Timed`), `Stop when hidden`, `Cozier popup`, `Pause & hide in focus` (pauses the run and clears the CAST!/REEL! bubble plus the lure/bait icon when the game keeps them on a separate UI layer), `Resume after reload` (also enabling bounded <=2/h recovery from `waiting-for-result` game locks), `Rare catch chime` with independent tier toggles (Epic, Legendary, Secret, Golden, Shiny and HAL/CHR; plain Rare is silent), `Local capture` and `Profile`.
 - **Diagnostics** - fps, frame times, accuracy and detector cost. Drag the header to move it; the `-` control collapses the panel to a small pill.
 

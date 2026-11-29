@@ -37,6 +37,9 @@
   var TROPHY_STORE = 'cards';
   var TROPHY_TTL_MS = 24 * 60 * 60 * 1000;
   var TROPHY_CAP = 40;
+  // The list groups identical species+variant cards as xN, so a handful of copies is enough
+  // history. Without this bound one common event fish could fill every slot.
+  var TROPHY_GROUP_CAP = 3;
   var TICK_MS = 1000;
   var LB_IDLE_MS = 3000;
   var LB_BLUR_MS = 1500;
@@ -802,7 +805,7 @@
       armed = true;
     } else {
       line = 'capture armed · ' + st.posts + (st.posts === 1 ? ' post' : ' posts') + ' · last ' +
-        new Date(st.last.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        clockTime(st.last.at);
       if (captureStale(st)) { line += ' · stale (fishserve gone?)'; tone = 'warn'; }
       else tone = 'on';
       armed = true;
@@ -1264,6 +1267,65 @@
     return (Number(a && a.at) || 0) - (Number(b && b.at) || 0);
   }
 
+  /** One visual group: the same species, rarity and variant the list renders as one row. */
+  function trophyGroupKey(rec) {
+    return String((rec && rec.species) || '') + '|' + String((rec && rec.rarity) || '') +
+      '|' + (rec && rec.shiny ? 's' : '') + '|' + (rec && rec.golden ? 'g' : '');
+  }
+
+  /**
+   * Decide which records one trophy write removes, without touching IndexedDB.
+   *
+   * `keepId` is the card this write just captured. It must survive even when every other slot
+   * is protection-ranked: with 40 event cards saved, the newcomer (an ordinary Epic) sorted
+   * first and was deleted in the same transaction, which is why the EPI tab stayed empty.
+   * Duplicates are thinned only when the store is actually over the cap, so simply opening the
+   * viewer never deletes anything.
+   * @param {any[]} rows
+   * @param {string} prof
+   * @param {number} now
+   * @param {string} [keepId]
+   */
+  function trophyPrunePlan(rows, prof, now, keepId) {
+    var all = Array.isArray(rows) ? rows.filter(Boolean) : [];
+    var target = String(prof || 'default');
+    var cutoff = now - TROPHY_TTL_MS;
+    /** @type {any[]} */
+    var remove = [];
+    /** @type {any[]} */
+    var kept = [];
+    all.forEach(function (rec) {
+      if (rec.id === keepId) { kept.push(rec); return; }
+      var expired = typeof rec.at !== 'number' || rec.at < cutoff;
+      if (!rec.keep && expired) { remove.push(rec.id); return; }
+      if ((rec.profile || 'default') === target) kept.push(rec);
+    });
+    if (kept.length > TROPHY_CAP) {
+      var perGroup = {};
+      kept.slice().sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); })
+        .forEach(function (rec) {
+          var key = trophyGroupKey(rec);
+          perGroup[key] = (perGroup[key] || 0) + 1;
+          if (perGroup[key] > TROPHY_GROUP_CAP && rec.id !== keepId) remove.push(rec.id);
+        });
+      if (remove.length) {
+        var gone = {};
+        remove.forEach(function (id) { gone[id] = 1; });
+        kept = kept.filter(function (rec) { return !gone[rec.id]; });
+      }
+    }
+    kept.sort(trophyEvictionOrder);
+    while (kept.length > TROPHY_CAP) {
+      var victim = -1;
+      for (var i = 0; i < kept.length; i++) {
+        if (kept[i].id !== keepId) { victim = i; break; }
+      }
+      if (victim < 0) break;
+      remove.push(kept.splice(victim, 1)[0].id);
+    }
+    return { remove: remove, kept: kept };
+  }
+
   /** Count, retention boundary and likely next eviction for one profile. */
   function trophyRetention(rows, now) {
     var list = Array.isArray(rows) ? rows.filter(Boolean) : [];
@@ -1340,32 +1402,20 @@
    * Chromium's IDBTransaction stays active for every store.delete() instead of throwing
    * TransactionInactiveError across Promise microtasks.
    */
-  function pruneTrophiesInStore(store, prof, now) {
+  function pruneTrophiesInStore(store, prof, now, keepId) {
     return new Promise(function (resolve) {
       try {
         var r = store.getAll();
         r.onsuccess = function () {
           var all = Array.isArray(r.result) ? r.result : [];
-          var cutoff = now - TROPHY_TTL_MS;
-          /** @type {any[]} */
-          var keptForProf = [];
-          all.forEach(function (rec) {
-            if (!rec) return;
-            var expired = typeof rec.at !== 'number' || rec.at < cutoff;
-            if (!rec.keep && expired) {
-              try { store.delete(rec.id); } catch (e) {}
-            } else if ((rec.profile || 'default') === prof) {
-              keptForProf.push(rec);
-            }
-          });
           // Ordinary cards evict first, then rare/variant cards, then kept cards. A kept card
           // survives the 24h TTL, but the hard cap still has the final say.
-          keptForProf.sort(trophyEvictionOrder);
-          while (keptForProf.length > TROPHY_CAP) {
-            var oldest = keptForProf.shift();
-            try { store.delete(oldest.id); } catch (e) {}
-          }
-          keptForProf.sort(function (a, b) { return b.at - a.at; });
+          var plan = trophyPrunePlan(all, prof, now, keepId);
+          plan.remove.forEach(function (id) {
+            if (id == null) return;
+            try { store.delete(id); } catch (e) {}
+          });
+          var keptForProf = plan.kept.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
           resolve(keptForProf);
         };
         r.onerror = function () { resolve([]); };
@@ -1380,8 +1430,9 @@
       var at = typeof row.t === 'number' ? row.t : Date.now();
       var prof = String(row.profile || profileName() || 'default');
       var clipped = !!(meta && meta.clipped);
+      var id = at + ':' + Math.random().toString(36).slice(2, 7);
       store.put({
-        id: at + ':' + Math.random().toString(36).slice(2, 7),
+        id: id,
         at: at,
         profile: prof,
         species: String(row.species || 'Unknown'),
@@ -1405,7 +1456,7 @@
         } : null,
         captureError: clipped ? 'edge-clipped' : (blob ? null : String(reason || 'no-png')),
       });
-      await pruneTrophiesInStore(store, prof, Date.now());
+      await pruneTrophiesInStore(store, prof, Date.now(), id);
       await txDone;
     }, undefined);
     await refreshTrophyCounts();
@@ -1482,7 +1533,7 @@
   /** Run the same speck cleanup used at capture time over one already-saved PNG. */
   async function cleanTrophyBlob(blob) {
     var timing = window.AutoFishTiming;
-    if (!timing || typeof timing.stripCardSpecks !== 'function') return null;
+    if (!timing || typeof timing.stripCardSpecks !== 'function' || typeof timing.stripCardScrim !== 'function') return null;
     var img = await decodeTrophyImage(blob);
     if (!img) return null;
     try {
@@ -1497,9 +1548,16 @@
       if (!ctx) return null;
       ctx.drawImage(source, 0, 0, w, h);
       var frame = ctx.getImageData(0, 0, w, h);
-      var cleaned = timing.stripCardSpecks({ d: frame.data, w: w, h: h }, { pad: 8, minFrac: 0.01 });
+      // Saved cards from older builds still carry the enclosed dim-scrim shadow the capture
+      // pass now clears, so run the same scrim pass before the speck pass.
+      var scrim = timing.stripCardScrim({ d: frame.data, w: w, h: h }, { pad: 8 });
+      if (!scrim || !scrim.d || !scrim.w || !scrim.h) return null;
+      var cleaned = timing.stripCardSpecks({ d: scrim.d, w: scrim.w, h: scrim.h }, { pad: 8, minFrac: 0.01 });
       if (!cleaned || !cleaned.d || !cleaned.w || !cleaned.h) return null;
-      if (!cleaned.stats || (!cleaned.stats.removed && !cleaned.stats.edgeSpecks)) return { skipped: true, stats: cleaned.stats || null };
+      var stats = Object.assign({}, cleaned.stats || {}, {
+        scrimPixels: (scrim.stats && scrim.stats.scrimPixels) || 0,
+      });
+      if (!cleaned.stats || (!cleaned.stats.removed && !cleaned.stats.edgeSpecks && !stats.scrimPixels)) return { skipped: true, stats: stats };
       var out = document.createElement('canvas');
       out.width = cleaned.w;
       out.height = cleaned.h;
@@ -1512,7 +1570,7 @@
         try { out.toBlob(resolve, 'image/png'); } catch (e) { resolve(null); }
       });
       if (!nextBlob) return null;
-      return { blob: nextBlob, stats: cleaned.stats, w: cleaned.w, h: cleaned.h };
+      return { blob: nextBlob, stats: stats, w: cleaned.w, h: cleaned.h };
     } catch (e) {
       return null;
     } finally {
@@ -1522,7 +1580,8 @@
 
   /** Cards never cleaned, or cleaned before the attached-edge pass, need one run. */
   function needsTrophyClean(rec) {
-    return !!(rec && rec.blob && (!rec.cleanedAt || !rec.cleanStats || rec.cleanStats.edgeSpecks == null));
+    return !!(rec && rec.blob && (!rec.cleanedAt || !rec.cleanStats ||
+      rec.cleanStats.edgeSpecks == null || rec.cleanStats.scrimPixels == null));
   }
 
   async function cleanSavedTrophies(prof) {
@@ -2954,10 +3013,19 @@
     '.chime-tier:active{transform:scale(.97)}',
     '.chime-tier.on{border-color:rgba(90,209,139,.42);background:rgba(90,209,139,.16);color:#5ad18b}',
     '.timedgrp{display:flex;flex-direction:column;gap:9px}',
-    '.icon.mode{width:auto;min-width:44px;padding:0 7px;font-size:11px;font-weight:600;border-radius:7px}',
-    '.icon.mode.flow-live{background:linear-gradient(90deg,#5ad18b,#8be9fd,#b58cff,#5ad18b);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent!important;animation:af-flow-sheen 4s linear infinite}',
+    '.icon.mode{display:inline-flex;align-items:center;gap:5px;width:auto;min-width:52px;min-height:28px;padding:0 8px;font-size:11px;font-weight:600;border-radius:99px;color:#9aa4ae;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}',
+    '.icon.mode .mode-wave{width:18px;height:10px;flex:none;overflow:hidden;opacity:0;transition:opacity var(--af-fast) var(--af-ease)}',
+    '.icon.mode .mode-wave path{fill:none;stroke:#5ad18b;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}',
+    '.icon.mode .mode-wave path.back{opacity:.6}',
+    '.icon.mode.flow-on{background:rgba(90,209,139,.12);border-color:rgba(90,209,139,.32);color:#5ad18b}',
+    '.icon.mode.flow-on .mode-wave{opacity:1}',
+    '.icon.mode.flow-on .mode-wave .wave-track{animation:af-flow-wave 2.4s linear infinite}',
+    '@keyframes af-flow-wave{from{transform:translateX(0)}to{transform:translateX(-24px)}}',
+    '@media (prefers-reduced-motion:reduce){.icon.mode .mode-wave .wave-track{animation:none}}',
+    '.icon.mode.flow-live{border-color:rgba(90,209,139,.5)}',
+    '.icon.mode.flow-live .mode-name{background:linear-gradient(90deg,#5ad18b,#8be9fd,#b58cff,#5ad18b);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:af-flow-sheen 4s linear infinite}',
     '@keyframes af-flow-sheen{from{background-position:0% 50%}to{background-position:200% 50%}}',
-    '@media (prefers-reduced-motion:reduce){.icon.mode.flow-live{animation:none;background:none;-webkit-text-fill-color:currentColor;color:#5ad18b!important}}',
+    '@media (prefers-reduced-motion:reduce){.icon.mode.flow-live .mode-name{animation:none;background:none;-webkit-text-fill-color:currentColor;color:#5ad18b}}',
     '.perfjson{margin:4px 0 0;max-height:150px;overflow:auto;font:10px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfd6dd;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text}',
     '.sec{border-top:1px solid rgba(255,255,255,.08)}',
     '.sechead{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;color:#aab4bf;font:inherit;font-size:11px;letter-spacing:.3px;padding:8px 0 7px;cursor:pointer;text-align:left;transition:transform var(--af-fast) var(--af-ease)}',
@@ -3121,9 +3189,31 @@
 
     var modeRow = el('div', 'row');
     var modeLabel = el('div', 'label', 'Mode');
-    var modeToggle = el('button', 'icon mode', 'Timed');
+    var modeToggle = el('button', 'icon mode');
     modeToggle.type = 'button';
     modeToggle.title = 'Flow: fish nonstop until Stop · Timed: bounded by session, cooldown and daily cap';
+    // A small wave rides beside the Flow name; two offset periods scroll one period left for a
+    // seamless loop. Timed keeps the pill quiet (the wave is hidden, not removed).
+    var modeWave = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    modeWave.setAttribute('class', 'mode-wave');
+    modeWave.setAttribute('viewBox', '0 0 24 12');
+    modeWave.setAttribute('aria-hidden', 'true');
+    modeWave.setAttribute('focusable', 'false');
+    var waveTrack = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    waveTrack.setAttribute('class', 'wave-track');
+    [0, 24].forEach(function (shift) {
+      [4.5, 8.5].forEach(function (y, lane) {
+        var wave = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        wave.setAttribute('d', 'M' + shift + ' ' + y +
+          ' Q' + (shift + 3) + ' ' + (y - 3) + ' ' + (shift + 6) + ' ' + y +
+          ' T' + (shift + 12) + ' ' + y + ' T' + (shift + 18) + ' ' + y + ' T' + (shift + 24) + ' ' + y);
+        if (lane) wave.setAttribute('class', 'back');
+        waveTrack.appendChild(wave);
+      });
+    });
+    modeWave.appendChild(waveTrack);
+    var modeName = el('span', 'mode-name', 'Timed');
+    modeToggle.append(modeWave, modeName);
     modeRow.append(modeLabel, modeToggle);
     setSec.body.appendChild(modeRow);
 
@@ -3556,7 +3646,7 @@
     Object.assign(ui, {
       wrap: wrap, card: card, head: head, dot: dot, ver: ver, chip: chip, minBtn: min,
       inlinePrompt: inlinePrompt, inlinePromptMsg: inlinePromptMsg, inlinePromptIn: inlinePromptIn, inlinePromptOk: inlinePromptOk, inlinePromptCancel: inlinePromptCancel, inlinePromptExtra: inlinePromptExtra,
-      modeToggle: modeToggle, timedWrap: timedWrap,
+      modeToggle: modeToggle, modeName: modeName, timedWrap: timedWrap,
       winToggle: winToggle, timeRow: timeRow, upsellToggle: upsellToggle,
       focusToggle: focusToggle, focusStatus: focusStatus,
       claimToggle: claimToggle,
@@ -4422,7 +4512,7 @@
     if (last.weight) bits.push(last.weight);
     if (last.rarity && last.rarity !== 'Unknown') bits.push((last.derived ? '~' : '') + last.rarity);
     else if (last.rarity === 'Unknown') bits.push('rarity unknown');
-    if (last.at) bits.push(new Date(last.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+    if (last.at) bits.push(clockTime(last.at));
     ui.lastCatch.textContent = bits.join(' · ');
     ui.lastCatch.title = last.rarity === 'Unknown'
       ? 'caught and logged, but the card printed no rarity and the species is not in the built-in catalogue'
@@ -4524,7 +4614,9 @@
   };
 
   function clockTime(at) {
-    return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    // Trophy rows, the lightbox and pause notes all read a wall-clock catch time; AM/PM is
+    // easier to scan than 24h in a narrow 264px panel.
+    return new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
   }
 
   /** '' unless the run is paused: the reason in plain words plus the clock time it happened. */
@@ -4588,10 +4680,11 @@
     ui.dot.className = 'dot ' + (stalled ? 'stalled' : phase);
     var flow = state.mode === 'flow';
     if (ui.modeToggle) {
-      ui.modeToggle.textContent = flow ? 'Flow' : 'Timed';
-      ui.modeToggle.style.color = flow ? '#5ad18b' : '#9aa4ae';
+      if (ui.modeName) ui.modeName.textContent = flow ? 'Flow' : 'Timed';
+      ui.modeToggle.classList.toggle('flow-on', flow);
       // The moving gradient is a live-run signal, not a decoration on an idle mode switch.
       ui.modeToggle.classList.toggle('flow-live', flow && (phase === 'running' || phase === 'waiting'));
+      ui.modeToggle.setAttribute('aria-label', 'Mode: ' + (flow ? 'Flow' : 'Timed') + '. Switch to ' + (flow ? 'Timed' : 'Flow') + '.');
     }
     if (ui.timedWrap) ui.timedWrap.style.display = flow ? 'none' : '';
     ui.winToggle.textContent = state.window.on ? 'on' : 'off';
@@ -4747,7 +4840,7 @@
     if (!stallNote && !seatNote && !focusNote && !banner && (phase === 'idle' || phase === 'cooldown') && state.stopReason) {
       stopNote = 'last stop: ' + state.stopReason;
       if (phase === 'cooldown' && state.cooldownUntil) {
-        stopNote += ' · start after ' + new Date(state.cooldownUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        stopNote += ' · start after ' + clockTime(state.cooldownUntil);
       } else if (state.window.on) {
         stopNote += ' · window ' + state.window.start + '–' + state.window.stop;
       }

@@ -1,5 +1,36 @@
 # AUTOFISH — lofi.town fishing bot
 
+## 2026-11-29 Trophy retention, enclosed-shadow cleanup, 12h clock & Flow pill (3.9.79 working tree)
+
+- **Why only event cards showed.** `trophyEvictionOrder()` ranks ordinary cards (Epic included) below
+  Legendary/Secret/event/variant, then sorts oldest first. Live 2026-11-29: 40 saved records were
+  36 Christmas copies + four kept cards, so a freshly captured Epic was the only rank-0 record and the
+  pruner deleted it in the same write. `trophyPrunePlan()` now takes the id of the card being saved
+  and never evicts it, and thins a species+rarity+variant group to `TROPHY_GROUP_CAP` (3) only when
+  the store is actually over the 40-card cap. Opening the viewer still deletes nothing.
+- **Expiry semantics (unchanged, now documented).** A card expires 24h after **its own catch time**
+  (`rec.at + TROPHY_TTL_MS`), not at local midnight. Pruning runs on the next save or list read, an
+  expired card is removed then, and a `keep` card survives the TTL while still counting against the cap.
+- **Black area inside art.** The game draws its dim layer and the card's drop shadow as semi-transparent
+  black. `stripCardScrim()` used a border-connected flood, so a shadow enclosed by art (Fish-Deer
+  antlers: `rgba(0,0,0,191)`, 3,588 px in a 4,338 px pocket) survived and read as a black blob. Every
+  pixel matching `alpha < 235 && rgb < 24` is now cleared; card outlines and art are opaque (live
+  audit: 0 opaque near-black pixels in all 40 saved cards), so they are untouched. This applies to any
+  fish whose silhouette rings a gap, not just the Fish-Deer. Cards saved before this build are
+  repaired by the existing **clean** action, which now runs the scrim pass before the speck pass
+  (`cleanStats.scrimPixels` re-queues cards cleaned by older builds).
+- **12-hour clock.** `clockTime()` renders `1:44 AM`; trophy rows, the lightbox metadata, the
+  cooldown note, last-catch line and capture line share it, so no panel time falls back to 24h.
+- **Flow pill.** The Mode control is a pill with an inline two-lane SVG wave beside the name. The wave
+  scrolls one 24-unit period while Flow is selected (seamless two-period track), and the pill turns
+  green in both Flow states. A live run adds the existing gradient to the name only, so the wave keeps
+  its solid stroke; `Timed` hides the wave with opacity only, and `prefers-reduced-motion` stops both
+  animations. No icon font or network request was added.
+- **Live audit (BrowserOS neo, 3.9.79).** 28 catches from 30 attempts in 20.7 min, 217/217 presses
+  accepted, 2 losses (both mid-width bands), 59 text-card fallbacks and 125 cast retries. The text
+  backstop is carrying a meaningful share of visual card detection and the cast retries are the largest
+  avoidable time cost; both are recorded here as the next investigation, not changed in this pass.
+
 ## 2026-11-29 Focus hide copy, trophy dock, Flow continuity & capture clarity (3.9.79)
 
 - **Pause & hide in focus** (`panel.js`): the old "Pause in focus sessions" label and its "the prompt stays visible" tooltip were wrong for the mask that has shipped since 3.9.41. One toggle now pauses the run and asks the core to clear every painted blob on the game's UI layer: the CAST!/REEL! bubble and the lure/bait icon. A live status line says `prompt hidden`, `waiting for the game UI` when no usable UI canvas exists yet, `waiting for the prompt`, or `prompt visible — merged game layer` when the layout cannot be cleared without punching a hole in the scenery. No blurred cover was added.

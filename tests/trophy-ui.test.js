@@ -11,15 +11,17 @@ const CAP = 40;
 
 function retentionHelpers() {
   const start = src.indexOf('/** kept cards leave the 24h TTL alone');
-  const end = src.indexOf('/**\n   * Run one IndexedDB readwrite operation');
+  // Locate the comment regardless of the checkout's line endings (core.autocrlf gives CRLF).
+  const end = src.lastIndexOf('/**', src.indexOf('Run one IndexedDB readwrite operation'));
   assert.ok(start > 0 && end > start, 'retention helpers have stable sentinels');
   const sandbox = {
     TROPHY_TTL_MS: TTL,
     TROPHY_CAP: CAP,
+    TROPHY_GROUP_CAP: 3,
     isProtectedTrophyRow: (row) => row && (row.rarity === 'Legendary' || row.rarity === 'Secret' ||
       row.rarity === 'Halloween' || row.rarity === 'Christmas' || !!row.shiny || !!row.golden),
   };
-  vm.runInNewContext(src.slice(start, end) + '\nthis.api = { trophyEvictionRank, trophyEvictionOrder, trophyRetention, trophySpan, trophyRetentionText };', sandbox);
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = { trophyEvictionRank, trophyEvictionOrder, trophyGroupKey, trophyPrunePlan, trophyRetention, trophySpan, trophyRetentionText };', sandbox);
   return sandbox.api;
 }
 
@@ -92,6 +94,60 @@ test('a kept expired card survives the TTL but is still below the hard cap', () 
   assert.equal(trophyRetention(full, now).evictAt.id, 'fill38', 'a kept card does not get evicted while an ordinary card can go');
 });
 
+test('a new Epic survives a store already full of protected event duplicates', () => {
+  // Live 3.9.79: 36 Christmas copies plus four kept cards filled all 40 slots. The newcomer is
+  // an ordinary Epic, so the old ordering sorted it first and deleted it in the same write.
+  const { trophyPrunePlan } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const rows = [];
+  for (let i = 0; i < 36; i++) {
+    rows.push(row('chr' + i, now - (40 - i) * 60_000, { rarity: 'Christmas', species: 'Fish-Deer' }));
+  }
+  rows.push(row('kept-secret', now - 48 * 3600_000, { rarity: 'Secret', keep: true }));
+  rows.push(row('kept-common', now - 30 * 3600_000, { rarity: 'Common', shiny: true, keep: true }));
+  rows.push(row('kept-rare', now - 26 * 3600_000, { rarity: 'Rare', shiny: true, keep: true }));
+  rows.push(row('kept-uncommon', now - 25 * 3600_000, { rarity: 'Uncommon', shiny: true, keep: true }));
+  assert.equal(rows.length, 40);
+
+  const incoming = row('incoming', now - 1000, { species: 'Whale Shark', rarity: 'Epic' });
+  const plan = trophyPrunePlan(rows.concat(incoming), 'default', now, 'incoming');
+  assert.ok(plan.kept.some((r) => r.id === 'incoming'), 'the Epic that just triggered the write is kept');
+  assert.ok(!plan.remove.includes('incoming'), 'a capture never evicts itself');
+  assert.equal(plan.kept.length, 8, 'duplicates thin to three and the four kept cards stay');
+  // Array.from keeps the comparison in the host realm: a vm array has a different prototype.
+  const chr = Array.from(plan.kept).filter((r) => r.rarity === 'Christmas');
+  assert.equal(chr.length, 3, 'one event species keeps three copies, not thirty-six');
+  assert.deepEqual(chr.map((r) => r.id).sort(), ['chr33', 'chr34', 'chr35'], 'the newest copies survive');
+  assert.equal(plan.remove.length, 33, 'the older duplicate copies are removed');
+});
+
+test('duplicates are only thinned when the store is actually over the cap', () => {
+  const { trophyPrunePlan } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const rows = [];
+  for (let i = 0; i < 40; i++) {
+    rows.push(row('chr' + i, now - (40 - i) * 60_000, { rarity: 'Christmas', species: 'Pinecone Fish' }));
+  }
+  const plan = trophyPrunePlan(rows, 'default', now);
+  assert.deepEqual(Array.from(plan.remove), [], 'opening the viewer deletes nothing at exactly the cap');
+  assert.equal(plan.kept.length, 40);
+});
+
+test('at the cap the oldest ordinary card goes, never the card being saved', () => {
+  const { trophyPrunePlan } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const rows = [];
+  for (let i = 0; i < 39; i++) {
+    rows.push(row('epic' + i, now - (39 - i) * 60_000, { rarity: 'Epic', species: 'Fish' + i }));
+  }
+  rows.push(row('legendary', now - 60_000, { rarity: 'Legendary', species: 'Nessie' }));
+  const incoming = row('fresh-epic', now, { rarity: 'Epic', species: 'Betta' });
+  const plan = trophyPrunePlan(rows.concat(incoming), 'default', now, 'fresh-epic');
+  assert.equal(plan.remove.length, 1);
+  assert.deepEqual(Array.from(plan.remove), ['epic0'], 'the oldest ordinary card makes room');
+  assert.ok(plan.kept.some((r) => r.id === 'fresh-epic' && r.rarity === 'Epic'));
+});
+
 test('retention handles the empty store and formats short deadlines', () => {
   const { trophyRetention, trophyRetentionText, trophySpan } = retentionHelpers();
   const info = trophyRetention([], 1_800_000_000_000);
@@ -108,8 +164,8 @@ test('the trophy viewer exposes retention, a reversible Keep control and shared 
   assert.ok(src.includes("el('button', 'trophy-lb-keep', 'Keep')"), 'the Keep action lives in the lightbox');
   assert.match(src, /setAttribute\('aria-pressed', rec\.keep \? 'true' : 'false'\)/, 'Keep exposes its pressed state');
   assert.ok(src.includes('Kept — survives 24h expiry; the 40-card cap still applies.'), 'the copy states both retention rules');
-  assert.match(src, /if \(!rec\.keep && expired\)/, 'expired kept cards are not deleted');
-  assert.match(src, /keptForProf\.sort\(trophyEvictionOrder\)/, 'pruning uses the shared eviction order');
+  assert.match(src, /if \(!rec\.keep && expired\) \{ remove\.push\(rec\.id\); return; \}/, 'expired kept cards are not deleted');
+  assert.match(src, /pruneTrophiesInStore\(store, prof, Date\.now\(\), id\)/, 'the saved card is named to the pruner');
   assert.match(src, /trophyCounts = \{ total: 0, missing: 0, Legendary: 0, Secret: 0, variant: 0, kept: 0/, 'the HUD count carries kept metadata');
   assert.match(src, /ui\.trophyHint\.textContent = trophyRetentionText\(info, Date\.now\(\)\)/, 'the footer uses the pure retention formatter');
 });
@@ -128,8 +184,9 @@ test('saved-card cleanup is opt-in, backed up and reversible', () => {
   assert.ok(fn.includes('cleanedAt: Date.now()'), 'cleaned cards are not reprocessed');
   assert.ok(fn.includes('cleanStats: finished.stats'), 'the cleanup stats are retained with the record');
   const imageFn = src.slice(src.indexOf('async function cleanTrophyBlob'), src.indexOf('async function cleanSavedTrophies'));
-  assert.match(imageFn, /stripCardSpecks\(\{ d: frame\.data, w: w, h: h \}, \{ pad: 8, minFrac: 0\.01 \}\)/, 'the saved-card pass uses the capture cleanup');
-  assert.match(imageFn, /!cleaned\.stats\.removed && !cleaned\.stats\.edgeSpecks/, 'edge-only cleanup still saves the new PNG');
+  assert.match(imageFn, /stripCardScrim\(\{ d: frame\.data, w: w, h: h \}, \{ pad: 8 \}\)/, 'the saved-card pass clears enclosed scrim pockets first');
+  assert.match(imageFn, /stripCardSpecks\(\{ d: scrim\.d, w: scrim\.w, h: scrim\.h \}, \{ pad: 8, minFrac: 0\.01 \}\)/, 'the saved-card pass uses the capture cleanup');
+  assert.match(imageFn, /!cleaned\.stats\.removed && !cleaned\.stats\.edgeSpecks && !stats\.scrimPixels/, 'scrim-only cleanup still saves the new PNG');
   assert.ok(fn.includes('already clean'), 'clean cards are reported separately');
   const restore = src.slice(src.indexOf('async function restoreTrophyOriginals'), src.indexOf('async function refreshTrophyCounts'));
   assert.ok(restore.includes('r.backupBlob'), 'restore selects only backed-up cards');
