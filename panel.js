@@ -1379,7 +1379,7 @@
   }
 
   function trophyRetentionText(info, now) {
-    if (!info || !info.total) return '0/' + TROPHY_CAP + ' saved · cards expire after 24h';
+    if (!info || !info.total) return '0/' + TROPHY_CAP + ' saved · cards expire 24h after catch';
     var parts = [info.total + '/' + info.cap + ' saved'];
     if (info.kept) parts.push(info.kept + ' kept');
     if (info.evictAt) parts.push('next capture evicts ' + (info.evictAt.species || 'the oldest'));
@@ -2294,7 +2294,7 @@
     }
     if (filter === 'variant') return 'No Shiny or Golden trophy cards saved in the last 24h.';
     if (filter !== 'all') return 'No ' + trophyFilterName(filter) + ' cards saved in the last 24h.';
-    return 'No saved trophy cards in the last 24h.';
+    return 'No saved trophy cards in the last 24h. Only Epic, Legendary, Secret, event, Shiny and Golden catches are saved.';
   }
 
   function trophyWeightKg(rec) {
@@ -2422,7 +2422,9 @@
   async function renderTrophyPop() {
     if (!ui.trophyPop || !ui.trophyList || !trophyPopOpen) return;
     revokeTrophyUrls();
-    if (ui.trophyTitle) ui.trophyTitle.textContent = 'Trophy cards (24h) · ' + profileName();
+    var trophyHeading = 'Trophy cards · 24h from catch · ' + profileName();
+    if (ui.trophyTitle) ui.trophyTitle.textContent = trophyHeading;
+    if (ui.trophyPop) ui.trophyPop.setAttribute('aria-label', trophyHeading);
     ui.trophyList.textContent = '';
     ui.trophyList.appendChild(el('div', 'trophy-empty', 'Loading trophy cards…'));
     var allForProf = await listTrophyCards(profileName());
@@ -2440,13 +2442,16 @@
     }
     if (ui.trophyClear) ui.trophyClear.disabled = !allForProf.length;
     var info = trophyRetention(allForProf, Date.now());
+    var cleanable = allForProf.filter(needsTrophyClean).length;
     if (ui.trophyHint) {
-      ui.trophyHint.textContent = trophyRetentionText(info, Date.now());
-      ui.trophyHint.title = 'Auto-expires after 24h. Kept cards survive expiry; the 40-card cap still applies.' +
+      var hintText = trophyRetentionText(info, Date.now());
+      if (cleanable) hintText += ' · ' + cleanable + ' to clean';
+      ui.trophyHint.textContent = hintText;
+      ui.trophyHint.title = 'Each card expires 24h after its catch time. Kept cards survive expiry; the 40-card cap still applies.' +
+        (cleanable ? ' · ' + cleanable + ' old card image' + (cleanable === 1 ? '' : 's') + ' can be cleaned; originals are kept.' : '') +
         (info.missing ? ' · ' + info.missing + ' missing screenshot' + (info.missing === 1 ? '' : 's') : '');
     }
     if (ui.trophyClean) {
-      var cleanable = allForProf.filter(needsTrophyClean).length;
       ui.trophyClean.disabled = trophyCleanBusy || !cleanable;
       ui.trophyClean.title = cleanable
         ? 'clean ' + cleanable + ' saved card image' + (cleanable === 1 ? '' : 's') + '; originals are kept for restore'
@@ -3031,15 +3036,18 @@
     // A bare wave and a word, no button chrome: the control sits in the row like a label until hovered.
     '.icon.mode{display:inline-flex;align-items:center;gap:7px;width:auto;min-height:28px;padding:2px 4px 2px 0;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;border:0;border-radius:6px;color:var(--af-dim);background:none}',
     '.icon.mode:hover{background:none;color:var(--af-text)}',
-    '.icon.mode .mode-wave{width:24px;height:12px;flex:none;overflow:hidden;opacity:.45}',
+    '.icon.mode .mode-wave{width:30px;height:14px;flex:none;overflow:hidden;opacity:.45}',
     '.icon.mode:hover .mode-wave{opacity:.8}',
-    '.icon.mode .mode-wave path{fill:none;stroke:url(#af-wave-grad);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}',
-    '.icon.mode .mode-wave path.back{opacity:.55}',
+    '.icon.mode .mode-wave path{fill:none;stroke:url(#af-wave-grad);stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}',
+    '.icon.mode .mode-wave path.back{opacity:.5;stroke-width:1.25}',
+    '.icon.mode .mode-wave path.current{opacity:.85;stroke-dasharray:3 5}',
     '.icon.mode.flow-on{color:#dff7e9}',
-    '.icon.mode.flow-on .mode-wave{opacity:1}',
-    '.icon.mode.flow-on .mode-wave .wave-track{animation:af-flow-wave 2.4s linear infinite}',
-    '@keyframes af-flow-wave{from{transform:translateX(0)}to{transform:translateX(-24px)}}',
-    '@media (prefers-reduced-motion:reduce){.icon.mode .mode-wave .wave-track{animation:none}}',
+    '.icon.mode.flow-on .mode-wave{opacity:1;filter:drop-shadow(0 0 3px rgba(126,231,199,.4))}',
+    '.icon.mode.flow-on .mode-wave .wave-track{animation:af-flow-wave 2.8s linear infinite}',
+    '.icon.mode.flow-on .mode-wave path.current{animation:af-flow-dash 1.4s linear infinite}',
+    '@keyframes af-flow-wave{from{transform:translateX(0)}to{transform:translateX(-30px)}}',
+    '@keyframes af-flow-dash{from{stroke-dashoffset:0}to{stroke-dashoffset:-16}}',
+    '@media (prefers-reduced-motion:reduce){.icon.mode .mode-wave .wave-track,.icon.mode .mode-wave path.current{animation:none}}',
     '.icon.mode.flow-on .mode-name{background:linear-gradient(90deg,#7ee7c7,#8be9fd,#c4a7ff,#ff9ec7,#7ee7c7);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:af-flow-sheen 5s linear infinite}',
     '@keyframes af-flow-sheen{from{background-position:0% 50%}to{background-position:300% 50%}}',
     '@media (prefers-reduced-motion:reduce){.icon.mode.flow-on .mode-name{animation:none;background:none;-webkit-text-fill-color:currentColor;color:#7ee7c7}}',
@@ -3209,11 +3217,12 @@
     var modeToggle = el('button', 'icon mode');
     modeToggle.type = 'button';
     modeToggle.title = 'Flow: fish nonstop until Stop · Timed: bounded by session, cooldown and daily cap';
-    // A colorful wave rides beside the name; two offset periods scroll one period left for a
-    // seamless loop. There is no pill: Timed shows the same wave dimmed and still.
+    modeToggle.setAttribute('aria-label', 'Mode: Timed. Switch to Flow.');
+    // Three offset lanes ride beside the name; the track scrolls one 30-unit period and a dashed
+    // current drifts along it. There is no pill: Timed shows the same wave dimmed and still.
     var modeWave = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     modeWave.setAttribute('class', 'mode-wave');
-    modeWave.setAttribute('viewBox', '0 0 24 12');
+    modeWave.setAttribute('viewBox', '0 0 30 14');
     modeWave.setAttribute('aria-hidden', 'true');
     modeWave.setAttribute('focusable', 'false');
     var waveDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
@@ -3221,7 +3230,7 @@
     waveGrad.setAttribute('id', 'af-wave-grad');
     waveGrad.setAttribute('gradientUnits', 'userSpaceOnUse');
     waveGrad.setAttribute('x1', '0'); waveGrad.setAttribute('y1', '0');
-    waveGrad.setAttribute('x2', '24'); waveGrad.setAttribute('y2', '0');
+    waveGrad.setAttribute('x2', '30'); waveGrad.setAttribute('y2', '0');
     [['0', '#7ee7c7'], ['.4', '#8be9fd'], ['.68', '#c4a7ff'], ['1', '#ff9ec7']].forEach(function (stop) {
       var s = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
       s.setAttribute('offset', stop[0]);
@@ -3232,13 +3241,14 @@
     modeWave.appendChild(waveDefs);
     var waveTrack = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     waveTrack.setAttribute('class', 'wave-track');
-    [0, 24].forEach(function (shift) {
-      [3.8, 8.6].forEach(function (y, lane) {
+    [0, 30].forEach(function (shift) {
+      [4.2, 7.6, 11].forEach(function (y, lane) {
         var wave = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         wave.setAttribute('d', 'M' + shift + ' ' + y +
-          ' Q' + (shift + 3) + ' ' + (y - 2.2) + ' ' + (shift + 6) + ' ' + y +
-          ' T' + (shift + 12) + ' ' + y + ' T' + (shift + 18) + ' ' + y + ' T' + (shift + 24) + ' ' + y);
-        if (lane) wave.setAttribute('class', 'back');
+          ' Q' + (shift + 3.75) + ' ' + (y - 2.3) + ' ' + (shift + 7.5) + ' ' + y +
+          ' T' + (shift + 15) + ' ' + y + ' T' + (shift + 22.5) + ' ' + y + ' T' + (shift + 30) + ' ' + y);
+        if (lane === 1) wave.setAttribute('class', 'back');
+        if (lane === 2) wave.setAttribute('class', 'current');
         waveTrack.appendChild(wave);
       });
     });
@@ -3530,10 +3540,10 @@
     var trophyPop = el('div', 'trophy-pop hide');
     trophyPop.setAttribute('role', 'dialog');
     trophyPop.setAttribute('aria-modal', 'true');
-    trophyPop.setAttribute('aria-label', 'Trophy cards (24h)');
+    trophyPop.setAttribute('aria-label', 'Trophy cards · 24h from catch');
     trophyPop.tabIndex = -1;
     var trophyHead = el('div', 'trophy-head');
-    var trophyTitle = el('div', 'trophy-title', 'Trophy cards (24h)');
+    var trophyTitle = el('div', 'trophy-title', 'Trophy cards · 24h from catch');
     var trophyClose = el('button', 'icon');
     trophyClose.type = 'button';
     trophyClose.appendChild(uiIcon('close', 'sm'));

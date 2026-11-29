@@ -171,10 +171,20 @@ test('retention handles the empty store and formats short deadlines', () => {
   assert.equal(info.total, 0);
   assert.equal(info.slots, CAP);
   assert.equal(info.evictAt, null);
-  assert.match(trophyRetentionText(info, 1_800_000_000_000), /0\/40 saved · cards expire after 24h/);
+  assert.match(trophyRetentionText(info, 1_800_000_000_000), /0\/40 saved · cards expire 24h after catch/);
   assert.equal(trophySpan(30_000), '1m');
   assert.equal(trophySpan(90 * 60_000), '1h 30m');
   assert.equal(trophySpan(0), 'soon');
+});
+
+test('the viewer explains catch-time expiry, capture scope and legacy cleaning', () => {
+  assert.ok(src.includes('cards expire 24h after catch'), 'empty retention says when the clock starts');
+  assert.ok(src.includes('Trophy cards · 24h from catch · '), 'the viewer title anchors the 24h window to the catch');
+  assert.ok(src.includes("ui.trophyPop.setAttribute('aria-label', trophyHeading)"), 'the dialog accessible name follows the same catch-time wording');
+  assert.ok(src.includes("trophyPop.setAttribute('aria-label', 'Trophy cards · 24h from catch')"), 'the first paint already says when the 24h starts');
+  assert.ok(src.includes("Only Epic, Legendary, Secret, event, Shiny and Golden catches are saved."), 'the All empty state says which catches become cards');
+  assert.match(src, /if \(cleanable\) hintText \+= ' · ' \+ cleanable \+ ' to clean'/, 'legacy cards surface the clean action');
+  assert.ok(src.includes("Each card expires 24h after its catch time."), 'the hint title spells out the TTL rule');
 });
 
 test('the trophy viewer exposes retention, a reversible Keep control and shared eviction rules', () => {
@@ -184,7 +194,8 @@ test('the trophy viewer exposes retention, a reversible Keep control and shared 
   assert.match(src, /if \(!rec\.keep && expired\) \{ remove\.push\(rec\.id\); return; \}/, 'expired kept cards are not deleted');
   assert.match(src, /pruneTrophiesInStore\(store, prof, Date\.now\(\), id\)/, 'the saved card is named to the pruner');
   assert.match(src, /trophyCounts = \{ total: 0, missing: 0, Legendary: 0, Secret: 0, variant: 0, kept: 0/, 'the HUD count carries kept metadata');
-  assert.match(src, /ui\.trophyHint\.textContent = trophyRetentionText\(info, Date\.now\(\)\)/, 'the footer uses the pure retention formatter');
+  assert.match(src, /var hintText = trophyRetentionText\(info, Date\.now\(\)\)/, 'the footer uses the pure retention formatter');
+  assert.match(src, /ui\.trophyHint\.textContent = hintText/, 'the footer renders the formatted retention line');
 });
 
 test('saved-card cleanup is opt-in, backed up and reversible', () => {
