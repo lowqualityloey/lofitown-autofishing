@@ -32,6 +32,24 @@ Copy this list into the release task and tick every item before and after publis
 - [ ] The release notes record the publish time, asset size/SHA-256 and the stable-install result.
 - [ ] `README.md` names the new version and notes, and `docs/STATE.md` records the release.
 
+**3.9.82 result (2026-11-29):** publishing checks **passed**. Source and mirror releases are published
+from tag `v3.9.82` → `29e727e`; CI run `46313991575` succeeded at that commit; the source release
+published `2026-11-29T21:46:56Z` and the mirror `2026-11-29T21:47:26Z`; both assets are 646,519 bytes /
+sha256 `f0a9af6b7…`; the anonymous stable URL serves the tagged build; and
+`node scripts/release.js --check` exited `0` with "both releases match the tagged build".
+**Fresh-profile install and panel mount for 3.9.82 — passed (2026-11-29).** In a brand-new isolated
+Chrome for Testing `158.0.8127.88` profile with Tampermonkey `5.5.1`, **Allow user scripts** was enabled
+before the stable URL installed **3.9.82**; the dashboard listed `3.9.82 / 646 KB`, and the editor
+carried `@version 3.9.82` with the stable `@downloadURL` and `@updateURL`. Loading `https://app.lofi.town/`
+landed on the sign-in screen, where `window.__panel.mounted` was `true`, `#autofish-panel` measured
+266 × 428 px, the closed-shadow header read **AutoFish v3.9.82**, `window.__fish.version` returned
+`3.9.82`, and `window.__panel.guard()` reported 0 tick errors. The empty trophy viewer showed
+`Trophy cards · 24h from catch · default`, the trophy-only capture scope, and
+`0/40 saved · cards expire 24h after catch`, with no `to clean` and a disabled Clean. This verifies the
+sign-in screen only, not a seated game session or a populated trophy store; the browser was headless
+and its temporary profile was removed afterwards. No shipped-code defect was found; the release was
+not re-cut.
+
 **3.9.79 result (2026-11-29):** publishing checks **passed**. Source and mirror releases are
 published from tag `v3.9.79` → `c3b31c0`; CI run `46238845461` succeeded at that commit; the source
 release published `2026-11-29T07:37:51Z` and the mirror `2026-11-29T07:38:05Z`; both assets are

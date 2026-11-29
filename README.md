@@ -18,9 +18,11 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 ## Status
 
-**Current build:** [3.9.82](docs/releases/3.9.82.md) · local working tree, **not published** · trophy copy makes the 24h-from-catch window and trophy-only capture scope explicit, captured cards record their scrub so only genuine legacy cards count as to clean, and the Mode control is a three-lane wave with a moving current · **full test suite passing** · `tsc --noEmit` clean.
+**Current build:** [3.9.82](docs/releases/3.9.82.md) · **published 2026-11-29** · trophy copy makes the 24h-from-catch window and trophy-only capture scope explicit, captured cards record their scrub so only genuine legacy cards count as to clean, and the Mode control is a three-lane wave with a moving current · **full test suite passing** · `tsc --noEmit` clean.
 
-**Current release:** [3.9.79](docs/releases/3.9.79.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.79) · stable URL verified HTTP `200` · source/mirror SHA-256 `d49ba1c3…` · **fresh-profile install and panel mount passed 2026-11-29**.
+**Current release:** [3.9.82](docs/releases/3.9.82.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.82) · anonymous stable URL serves the tagged build · source/mirror SHA-256 `f0a9af6b…` · **fresh-profile install and panel mount passed 2026-11-29**.
+
+**Previous release:** [3.9.79](docs/releases/3.9.79.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.79) · source/mirror SHA-256 `d49ba1c3…`.
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
 
@@ -52,11 +54,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.79`) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.82`) or this browser-console command:
 
 ```js
 __fish.version
-// 3.9.79
+// 3.9.82
 ```
 
 ### Nothing happened?
@@ -92,7 +94,7 @@ The panel header turns green when an update is available (click to update in Tam
   <sub>The full 3.9.77 main panel: timer, catch history, Flow mode, guards and diagnostics.</sub>
 </p>
 
-The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for 3.9.79. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).
+The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for 3.9.82. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).
 
 ## Limits and requirements
 
