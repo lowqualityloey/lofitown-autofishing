@@ -32,4 +32,11 @@ Copy this list into the release task and tick every item before and after publis
 - [ ] The release notes record the publish time, asset size/SHA-256 and the stable-install result.
 - [ ] `README.md` names the new version and notes, and `docs/STATE.md` records the release.
 
+**3.9.78 result (2026-11-29):** publishing checks **passed**. Source and mirror releases are
+published from tag `v3.9.78` → `353cf39`; both assets are 613,667 bytes / sha256
+`1e37fb44…`; the anonymous stable URL returned HTTP `200` with header/core `3.9.78`; and
+`node scripts/release.js --check` exited `0` with "both releases match the tagged build".
+**Fresh-profile install for 3.9.78 is pending**; the 3.9.77 result below is the last completed
+fresh-profile mount.
+
 **3.9.77 result (2026-11-29):** the fresh-profile installation and panel-mount result **passed**. In a brand-new isolated Chrome for Testing `158.0.8127.88` profile with Tampermonkey `5.5.1`, enabling Chrome's **Allow user scripts** and opening the stable URL installed **3.9.77**; the dashboard listed `3.9.77 / 561 KB`, and the editor's **Settings → Updates → Update URL** stored the stable URL above. Loading `https://app.lofi.town/` in that profile landed on the sign-in screen, where `window.__panel.mounted` was `true`, `#autofish-panel` was present at 266 × 403 px, and both the panel header and `window.__fish.version` read `3.9.77`. This verifies the fresh-profile panel mount on the sign-in screen, not a seated game session or trophy-store interaction. The earlier update-path check still reproduces the versioned-asset failure: the 3.9.75 asset stored its own versioned URL and answered "No update found, sry!" until changed to the stable path.

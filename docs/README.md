@@ -32,7 +32,7 @@
 | [tasks/TASK-2026-11-28-trophy-event-ui-followups.md](tasks/TASK-2026-11-28-trophy-event-ui-followups.md) | Task record for trophy retention/Keep, reversible saved-card cleanup, Event context, list triage, and unreadable-card resilience. |
 | [tasks/TASK-2026-11-28-trophy-capture-and-ui-audit.md](tasks/TASK-2026-11-28-trophy-capture-and-ui-audit.md) | Task record for edge-safe trophy capture, the flat lightbox scrim, glass/motion polish, inline Lucide icons, and independent chime-tier controls. |
 | [tasks/TASK-2026-11-28-gift-box-unblock.md](tasks/TASK-2026-11-28-gift-box-unblock.md) | Task record for the gift-box gate: colored OPEN! prompt classification, Town-Key-only claim, a `gift` session hold, and the honest manual fallback. |
-| [tasks/TASK-2026-11-29-release-3.9.78.md](tasks/TASK-2026-11-29-release-3.9.78.md) | Release task for the 3.9.78 candidate: gift-box gate, edge-safe trophy capture, verification evidence, and the human tag/publish steps. |
+| [tasks/TASK-2026-11-29-release-3.9.78.md](tasks/TASK-2026-11-29-release-3.9.78.md) | Release task for 3.9.78: gift-box gate, edge-safe trophy capture, verification evidence, and the 2026-11-29 publication record; fresh stable-install check pending. |
 | [reviews/2026-10-27-panel-verification.md](reviews/2026-10-27-panel-verification.md) | Panel verification review: observed versus reasoned. |
 | [reviews/2026-11-18-capture-address-live.md](reviews/2026-11-18-capture-address-live.md) | Live verification of capture arming and stale-address correction in the real game, with the closed shadow root and the failed-POST bug. |
 | [reviews/2026-11-23-catch-and-focus-live.md](reviews/2026-11-23-catch-and-focus-live.md) | Live verification of the rebuilt userscript's catch POST, focus takeover, seat warning and next catch. |
@@ -47,9 +47,9 @@
 
 | File | What it is |
 | :--- | :--- |
-| [releases/CHECKLIST.md](releases/CHECKLIST.md) | Release checklist: pre-tag, publish, the blocking fresh stable-install check, and the 3.9.77 fresh-profile installation and panel-mount result (passed; sign-in screen). |
+| [releases/CHECKLIST.md](releases/CHECKLIST.md) | Release checklist: pre-tag, publish, the blocking fresh stable-install check, the 3.9.78 publication result (publishing passed; fresh-profile install pending), and the 3.9.77 fresh-profile installation and panel-mount result (passed; sign-in screen). |
 | [releases/3.9.77.md](releases/3.9.77.md) | 3.9.77: Auto-hiding trophy lightbox chrome, glass panel surface, refined tier chimes, and icon/count polish. |
-| [releases/3.9.78.md](releases/3.9.78.md) | 3.9.78 candidate: Gift-box gate and edge-safe trophy capture, flat scrim, Lucide icons, and independent chime tiers. Prepared locally; not tagged or published. |
+| [releases/3.9.78.md](releases/3.9.78.md) | 3.9.78: Gift-box gate and edge-safe trophy capture, flat scrim, Lucide icons, and independent chime tiers. Published 2026-11-29; source and mirror verified; fresh-profile install pending. |
 | [releases/3.9.76.md](releases/3.9.76.md) | 3.9.76: Tiered catch chimes (Epic, Legendary, Secret, Golden, Shiny, HAL/CHR; plain Rare silent) and inline Material Symbols action icons. |
 | [releases/3.9.75.md](releases/3.9.75.md) | 3.9.75: Trophy retention/Keep, reversible saved-card cleanup, filter counts, species search/sort/grouping, visible-weight group ordering, and stale/unreadable card resilience. |
 | [releases/3.9.74.md](releases/3.9.74.md) | 3.9.74: Self-contained dashboard taste pass (system fonts, no Google Fonts) and `FISHSERVE_DASHBOARD` live override with a labelled amber fallback; userscript rebuild is version-only. |

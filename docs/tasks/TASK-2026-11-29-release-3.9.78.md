@@ -1,6 +1,6 @@
 # TASK-2026-11-29-release-3.9.78
 
-**Status:** release candidate prepared; tag, push, source release, and mirror publish pending human execution
+**Status:** published 2026-11-29; source and mirror verified; fresh stable-install check pending
 **Level:** 3 — release-critical
 **Owner / Approver:** owner requested release ("ready to release now", 2026-11-29)
 **Base:** `v3.9.77` public at `HEAD c5f2f61`
@@ -19,11 +19,15 @@ Prepare the next candidate on top of the public `v3.9.77` release:
 - Excluded pre-existing dirt: `.pkab/`, `run.sh`, `docs/releases/3.9.51.md`,
   `docs/releases/3.9.56.md`, `docs/reviews/2026-11-23-catch-and-focus-live.md`.
 
-## Candidate
+## Release
 
 - Version: `3.9.78`
+- Tag: `v3.9.78` → release commit `353cf399baa6c58947f4f2b3f7f0005763ebf7a0`
+- Source release: [v3.9.78](https://github.com/lowqualityloey/lofitown-autofishing/releases/tag/v3.9.78) — published `2026-11-29T00:28:52Z`
+- Mirror release: [v3.9.78](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.78) — published `2026-11-29T00:29:00Z`
 - Asset size: **613,667 bytes**
 - SHA-256: `1e37fb44eadcbd6c8fd503a44ae1cbb11d19f44ff8b685223192d14bac73b646`
+- Stable URL: [autofish.user.js](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js) — HTTP `200`, header/core `3.9.78`
 - Release notes: [docs/releases/3.9.78.md](../releases/3.9.78.md)
 - Review: [REVIEW-2026-11-28-trophy-capture-and-viewer-review](../reviews/2026-11-28-trophy-capture-and-viewer-review.md#REVIEW-2026-11-28-trophy-capture-and-viewer-review)
 
@@ -34,6 +38,8 @@ Prepare the next candidate on top of the public `v3.9.77` release:
 - `node build-userscript.js` — wrote `dist/autofish.user.js` with header/core `3.9.78`.
 - `node --check` on touched JS — exit `0`.
 - `git diff --check` — clean.
+- `node scripts/release.js --check` — exit `0`; source, mirror and anonymous latest URL match the tagged build.
+- Stable URL — HTTP `200`, **613,667 bytes**, sha256 `1e37fb44…`, header/core `3.9.78`.
 - Real-code gift probe in the preview browser:
   - `OPEN!` → `gift`, `colored 0.221`; neutral tag → `name-tag`, `colored 0`.
   - prompt taps `1`; Town Key claim clicks `1`; released stage `none`; unsafe variant blocked
@@ -45,28 +51,14 @@ Prepare the next candidate on top of the public `v3.9.77` release:
 
 - No live gift box: real prompt clickability, live claim acceptance, and box reach remain manual.
 - No live oversized trophy catch and no audible chime session; those remain manual.
-- No tag exists yet, so `node scripts/release.js --check` is intentionally **not run**. It can only
-  verify a tagged source and mirror release.
-- Fresh stable-install check for `3.9.78` is pending publication.
+- Fresh stable-install check for `3.9.78` is **pending**. Publication is verified; a fresh-profile
+  install and panel mount are not.
 
 ## Human release steps
 
-The local release commit will carry a `HeyLoey-Milestone:` trailer so the vault records it and
-`scripts/release.js` accepts the tag.
-
-```sh
-git tag -a v3.9.78 -m "AutoFish 3.9.78 — gift-box gate and edge-safe trophy capture"
-git push origin main
-git push origin v3.9.78
-gh release create v3.9.78 dist/autofish.user.js \
-  --title "AutoFish 3.9.78 — Gift-Box Gate & Edge-Safe Trophy Capture" \
-  --notes-file docs/releases/3.9.78.md
-node scripts/release.js
-node scripts/release.js --check
-```
-
-Then update the release record with the publish time, source/mirror SHA-256, and the fresh-profile
-stable-install result.
+Executed by the owner on 2026-11-29: annotated tag, branch push, source release, mirror publish and
+`release.js --check`. The agent did not run any protected action; it verified and recorded the
+result.
 
 ## Acceptance
 
@@ -74,5 +66,6 @@ stable-install result.
 2. Typecheck, build, full tests and `git diff --check` pass at the candidate.
 3. Gift gate and trophy follow-up are covered by executable tests; live-only checks are recorded as
    manual rather than claimed.
-4. No tag, push, source release, mirror publication, or deploy was executed by the agent; those
-   remain human actions under the project's action-authority rule.
+4. The owner executed the tag, push, source release and mirror publication; the agent only verified
+   and recorded them.
+5. Fresh-profile install for `3.9.78` remains pending and is not claimed.
