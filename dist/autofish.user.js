@@ -10880,19 +10880,21 @@ const SPECIES = [
     '.chime-tier:active{transform:scale(.97)}',
     '.chime-tier.on{border-color:rgba(90,209,139,.42);background:rgba(90,209,139,.16);color:#5ad18b}',
     '.timedgrp{display:flex;flex-direction:column;gap:9px}',
-    '.icon.mode{display:inline-flex;align-items:center;gap:5px;width:auto;min-width:52px;min-height:28px;padding:0 8px;font-size:11px;font-weight:600;border-radius:99px;color:#9aa4ae;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)}',
-    '.icon.mode .mode-wave{width:18px;height:10px;flex:none;overflow:hidden;opacity:0;transition:opacity var(--af-fast) var(--af-ease)}',
-    '.icon.mode .mode-wave path{fill:none;stroke:#5ad18b;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}',
-    '.icon.mode .mode-wave path.back{opacity:.6}',
-    '.icon.mode.flow-on{background:rgba(90,209,139,.12);border-color:rgba(90,209,139,.32);color:#5ad18b}',
+    // A bare wave and a word, no button chrome: the control sits in the row like a label until hovered.
+    '.icon.mode{display:inline-flex;align-items:center;gap:7px;width:auto;min-height:28px;padding:2px 4px 2px 0;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;border:0;border-radius:6px;color:var(--af-dim);background:none}',
+    '.icon.mode:hover{background:none;color:var(--af-text)}',
+    '.icon.mode .mode-wave{width:24px;height:12px;flex:none;overflow:hidden;opacity:.45}',
+    '.icon.mode:hover .mode-wave{opacity:.8}',
+    '.icon.mode .mode-wave path{fill:none;stroke:url(#af-wave-grad);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}',
+    '.icon.mode .mode-wave path.back{opacity:.55}',
+    '.icon.mode.flow-on{color:#dff7e9}',
     '.icon.mode.flow-on .mode-wave{opacity:1}',
     '.icon.mode.flow-on .mode-wave .wave-track{animation:af-flow-wave 2.4s linear infinite}',
     '@keyframes af-flow-wave{from{transform:translateX(0)}to{transform:translateX(-24px)}}',
     '@media (prefers-reduced-motion:reduce){.icon.mode .mode-wave .wave-track{animation:none}}',
-    '.icon.mode.flow-live{border-color:rgba(90,209,139,.5)}',
-    '.icon.mode.flow-live .mode-name{background:linear-gradient(90deg,#5ad18b,#8be9fd,#b58cff,#5ad18b);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:af-flow-sheen 4s linear infinite}',
-    '@keyframes af-flow-sheen{from{background-position:0% 50%}to{background-position:200% 50%}}',
-    '@media (prefers-reduced-motion:reduce){.icon.mode.flow-live .mode-name{animation:none;background:none;-webkit-text-fill-color:currentColor;color:#5ad18b}}',
+    '.icon.mode.flow-on .mode-name{background:linear-gradient(90deg,#7ee7c7,#8be9fd,#c4a7ff,#ff9ec7,#7ee7c7);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:af-flow-sheen 5s linear infinite}',
+    '@keyframes af-flow-sheen{from{background-position:0% 50%}to{background-position:300% 50%}}',
+    '@media (prefers-reduced-motion:reduce){.icon.mode.flow-on .mode-name{animation:none;background:none;-webkit-text-fill-color:currentColor;color:#7ee7c7}}',
     '.perfjson{margin:4px 0 0;max-height:150px;overflow:auto;font:10px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfd6dd;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text}',
     '.sec{border-top:1px solid rgba(255,255,255,.08)}',
     '.sechead{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;color:#aab4bf;font:inherit;font-size:11px;letter-spacing:.3px;padding:8px 0 7px;cursor:pointer;text-align:left;transition:transform var(--af-fast) var(--af-ease)}',
@@ -11059,20 +11061,34 @@ const SPECIES = [
     var modeToggle = el('button', 'icon mode');
     modeToggle.type = 'button';
     modeToggle.title = 'Flow: fish nonstop until Stop · Timed: bounded by session, cooldown and daily cap';
-    // A small wave rides beside the Flow name; two offset periods scroll one period left for a
-    // seamless loop. Timed keeps the pill quiet (the wave is hidden, not removed).
+    // A colorful wave rides beside the name; two offset periods scroll one period left for a
+    // seamless loop. There is no pill: Timed shows the same wave dimmed and still.
     var modeWave = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     modeWave.setAttribute('class', 'mode-wave');
     modeWave.setAttribute('viewBox', '0 0 24 12');
     modeWave.setAttribute('aria-hidden', 'true');
     modeWave.setAttribute('focusable', 'false');
+    var waveDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+    var waveGrad = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
+    waveGrad.setAttribute('id', 'af-wave-grad');
+    waveGrad.setAttribute('gradientUnits', 'userSpaceOnUse');
+    waveGrad.setAttribute('x1', '0'); waveGrad.setAttribute('y1', '0');
+    waveGrad.setAttribute('x2', '24'); waveGrad.setAttribute('y2', '0');
+    [['0', '#7ee7c7'], ['.4', '#8be9fd'], ['.68', '#c4a7ff'], ['1', '#ff9ec7']].forEach(function (stop) {
+      var s = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
+      s.setAttribute('offset', stop[0]);
+      s.setAttribute('stop-color', stop[1]);
+      waveGrad.appendChild(s);
+    });
+    waveDefs.appendChild(waveGrad);
+    modeWave.appendChild(waveDefs);
     var waveTrack = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     waveTrack.setAttribute('class', 'wave-track');
     [0, 24].forEach(function (shift) {
-      [4.5, 8.5].forEach(function (y, lane) {
+      [3.8, 8.6].forEach(function (y, lane) {
         var wave = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         wave.setAttribute('d', 'M' + shift + ' ' + y +
-          ' Q' + (shift + 3) + ' ' + (y - 3) + ' ' + (shift + 6) + ' ' + y +
+          ' Q' + (shift + 3) + ' ' + (y - 2.2) + ' ' + (shift + 6) + ' ' + y +
           ' T' + (shift + 12) + ' ' + y + ' T' + (shift + 18) + ' ' + y + ' T' + (shift + 24) + ' ' + y);
         if (lane) wave.setAttribute('class', 'back');
         waveTrack.appendChild(wave);
@@ -12549,8 +12565,6 @@ const SPECIES = [
     if (ui.modeToggle) {
       if (ui.modeName) ui.modeName.textContent = flow ? 'Flow' : 'Timed';
       ui.modeToggle.classList.toggle('flow-on', flow);
-      // The moving gradient is a live-run signal, not a decoration on an idle mode switch.
-      ui.modeToggle.classList.toggle('flow-live', flow && (phase === 'running' || phase === 'waiting'));
       ui.modeToggle.setAttribute('aria-label', 'Mode: ' + (flow ? 'Flow' : 'Timed') + '. Switch to ' + (flow ? 'Timed' : 'Flow') + '.');
     }
     if (ui.timedWrap) ui.timedWrap.style.display = flow ? 'none' : '';

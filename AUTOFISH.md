@@ -21,11 +21,19 @@
   (`cleanStats.scrimPixels` re-queues cards cleaned by older builds).
 - **12-hour clock.** `clockTime()` renders `1:44 AM`; trophy rows, the lightbox metadata, the
   cooldown note, last-catch line and capture line share it, so no panel time falls back to 24h.
-- **Flow pill.** The Mode control is a pill with an inline two-lane SVG wave beside the name. The wave
-  scrolls one 24-unit period while Flow is selected (seamless two-period track), and the pill turns
-  green in both Flow states. A live run adds the existing gradient to the name only, so the wave keeps
-  its solid stroke; `Timed` hides the wave with opacity only, and `prefers-reduced-motion` stops both
-  animations. No icon font or network request was added.
+- **Mode control, no pill.** The Mode control is a bare inline two-lane SVG wave and an uppercase
+  name — no border, fill or pill shape, so it sits in the row like a label. The wave strokes with its
+  own cyan→violet→pink gradient, scrolls one 24-unit period in Flow (seamless two-period track), and
+  sits dim and still in Timed. Flow's name carries the moving gradient; `prefers-reduced-motion`
+  stops both animations and leaves solid colors. No icon font or network request was added.
+- **Field report: “not catching after chatting” (3.9.79, 2026-11-29).** The live tab showed
+  `needsSeat: true`, doctor `not-seated`, no dial for 66 s, then a normal resume once a prompt
+  returned — the 45 s seat watchdog (`seatWatchdogMs`) had classified the silence as "not seated" and
+  the seat hold then probes the cast key only once a minute. Accuracy at that moment was healthy:
+  76/80 caught (95%), 542/543 presses accepted, with 2 mid-band and 2 full-band dial misses. The
+  hypothesis for a chat-triggered stall is a focused chat input making the game ignore the
+  synthesized Space, which looks identical to a lost seat to the watchdog; it was not reproduced, so
+  no loop behavior was changed.
 - **Retention prediction.** `trophyRetention()` no longer names the next eviction with a rank-only
   sort. It runs `trophyPrunePlan()` with a probe record for the next capture and reports the oldest
   card the plan would actually drop, so a full store of one event fish says "next capture evicts

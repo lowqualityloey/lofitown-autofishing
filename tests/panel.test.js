@@ -1424,21 +1424,29 @@ test('timed result-missing auto-reload writes one row from the heartbeat', () =>
   assert.equal(timed.state.catchCount, 0, 'the new timed run starts with no copied catches');
 });
 
-test('the Flow label carries a moving gradient only while Flow is running', () => {
-  assert.ok(src.includes('.icon.mode.flow-live{'), 'the live Flow style exists');
+test('the Flow label carries a moving gradient in Flow only', () => {
+  assert.ok(src.includes('.icon.mode.flow-on .mode-name{'), 'the Flow text style exists');
   assert.ok(src.includes('@keyframes af-flow-sheen{'), 'the gradient moves');
-  assert.match(src, /classList\.toggle\('flow-live', flow && \(phase === 'running' \|\| phase === 'waiting'\)\)/, 'an idle mode switch is not animated');
-  assert.ok(src.includes('prefers-reduced-motion:reduce){.icon.mode.flow-live .mode-name{animation:none'), 'reduced motion removes the animation');
+  assert.ok(src.includes('prefers-reduced-motion:reduce){.icon.mode.flow-on .mode-name{animation:none'), 'reduced motion removes the animation');
+  assert.ok(!src.includes('flow-live'), 'no separate live-run class is left behind');
 });
 
-test('the Flow pill draws an animated wave beside its name, quiet in Timed mode', () => {
+test('the Mode control is a bare wave and name, not a pill', () => {
+  assert.ok(src.includes('.icon.mode{display:inline-flex'), 'the control has no pill chrome');
+  assert.doesNotMatch(src, /\.icon\.mode\{[^}]*background:rgba/, 'no pill background remains');
+  assert.doesNotMatch(src, /\.icon\.mode\{[^}]*border:1px solid/, 'no pill border remains');
+  assert.doesNotMatch(src, /\.icon\.mode\{[^}]*border-radius:99px/, 'no pill radius remains');
+  assert.doesNotMatch(src, /\.icon\.mode\.flow-on\{[^}]*background/, 'Flow paints no pill either');
+  assert.ok(src.includes('text-transform:uppercase'), 'the mode name is uppercase');
   assert.ok(src.includes("createElementNS('http://www.w3.org/2000/svg', 'svg')"), 'the wave is inline SVG, not an icon font');
   assert.match(src, /modeWave\.setAttribute\('class', 'mode-wave'\)/, 'the wave has a styling hook');
   assert.match(src, /\[0, 24\]\.forEach/, 'two offset periods make the scroll seamless');
+  assert.ok(src.includes("waveGrad.setAttribute('id', 'af-wave-grad')"), 'the wave carries its own gradient');
+  assert.ok(src.includes('stroke:url(#af-wave-grad)'), 'the wave strokes with that gradient');
   assert.ok(src.includes('.icon.mode.flow-on .mode-wave .wave-track{animation:af-flow-wave'), 'the wave only animates in Flow mode');
-  assert.ok(src.includes('.icon.mode .mode-wave{width:18px;height:10px;flex:none;overflow:hidden;opacity:0'), 'Timed keeps the wave hidden without moving the label');
+  assert.ok(src.includes('.icon.mode .mode-wave{width:24px;height:12px;flex:none;overflow:hidden;opacity:.45'), 'Timed shows a dimmed, still wave');
   assert.ok(src.includes('prefers-reduced-motion:reduce){.icon.mode .mode-wave .wave-track{animation:none'), 'reduced motion stops the wave');
-  assert.match(src, /classList\.toggle\('flow-on', flow\)/, 'the pill switches its Flow treatment with the mode');
+  assert.match(src, /classList\.toggle\('flow-on', flow\)/, 'the control switches its Flow treatment with the mode');
   assert.match(src, /if \(ui\.modeName\) ui\.modeName\.textContent = flow \? 'Flow' : 'Timed'/, 'only the name changes, so the wave node survives renders');
 });
 
