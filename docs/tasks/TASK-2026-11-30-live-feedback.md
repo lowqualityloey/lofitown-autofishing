@@ -128,7 +128,7 @@ The six boundaries below are the complete pre-merge list; the Next Action and ST
 ## Acceptance
 
 1. Gift dialogs with an exact Open control are opened, then their Town Key claim is clicked; only dialogs that prove gift wording or a Town Key are considered, paid/upsell/profile dialogs remain untouched, the first Open waits 1.5 s after the prompt tap, the three-action cap holds, and the banner carries the dialog/prompt/box diagnostics.
-2. Dark Secret/event cards can settle without cream, with one bounded retry; every other rarity keeps the cream gate; a missing or clipped PNG shows species art rather than a blank card.
+2. Dark Secret/event cards can settle without cream, with one bounded retry; every other rarity keeps the cream gate; a missing or clipped PNG shows species art rather than a blank card; the blank card remains only if the species sprite itself is unavailable.
 3. Wide-art trophy cards display the card frame in both the list and lightbox; old records keep the contain fallback; download is the full PNG and says so.
 4. Flow is static text in a glass pill with no wave, gradient or animation.
 5. Event chimes use bell-shaped partials and distinct event motifs; the tier grid is three neutral-glass columns with full labels and a clear selected state. The subjective ear check remains owner-facing.
