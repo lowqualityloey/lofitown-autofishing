@@ -316,12 +316,13 @@ test('a normal portrait card fits the thumbnail without cropping its bottom', ()
   assert.equal(frame.children[0].style.top, '0%', 'a card that fills its PNG starts at the top');
 });
 
-test('a saved wide-art card fills the lightbox frame at the card aspect', () => {
+test('a saved wide-art card keeps its standard card height in the viewer', () => {
   const meta = {
     source: { x: 100, y: 50, w: 180, h: 203 },
     box: { x: 0, y: 0, w: 480, h: 480 },
     crop: { x: 0, y: 0, w: 480, h: 480 },
     output: { w: 480, h: 480 },
+    cardRect: { fx: 100 / 480, fy: 50 / 480, fw: 180 / 480, fh: 203 / 480 },
   };
   const rec = savedCardRecord(meta);
   const stage = fakeElement('div');
@@ -329,6 +330,7 @@ test('a saved wide-art card fills the lightbox frame at the card aspect', () => 
     document: fakeDocument(),
     URL: { createObjectURL() { return 'blob:lightbox'; }, revokeObjectURL() {} },
     el,
+    window: { innerWidth: 400, innerHeight: 700 },
     trophyLightboxRenderSeq: 1,
     trophyLightboxOpen: true,
     ui: { trophyLbStage: stage },
@@ -338,6 +340,7 @@ test('a saved wide-art card fills the lightbox frame at the card aspect', () => 
     revokeLightboxUrl() {},
     resolveTrophySprite: async () => null,
   };
+  stage.clientWidth = 256;
   vm.runInNewContext(
     section('function clampTrophyCardRect(', 'function paintTrophyThumb(') +
       section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
@@ -347,27 +350,109 @@ test('a saved wide-art card fills the lightbox frame at the card aspect', () => 
 
   sandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
   const frame = stage.children[0];
-  assert.equal(frame.className, 'trophy-lb-cardframe');
-  assert.ok(Math.abs(parseFloat(frame.style.aspectRatio) - 180 / 203) < 1e-9, 'the frame uses the card aspect, not the wide PNG');
   const img = frame.children[0];
-  assert.equal(img.className, 'trophy-lb-img trophy-card-img');
-  assert.equal(img.style.position, 'absolute');
-  assert.ok(parseFloat(img.style.width) > 100);
+  assert.equal(frame.style.width, '256.00px', 'the card fills the measured stage width');
+  assert.ok(Math.abs(parseFloat(frame.style.height) - 256 * 203 / 180) < 0.01,
+    'the card height follows its own aspect, not the PNG fit');
+  assert.equal(stage.children.length, 1, 'the viewer shows one image');
+  assert.equal(frame.className, 'trophy-lb-cardframe', 'the viewer sizes a card frame, not the whole PNG');
+  assert.ok(parseFloat(frame.style.height) > 0, 'the card frame has a standard height');
+  assert.equal(img.className, 'trophy-lb-img trophy-card-img', 'the full saved PNG is the image');
+  assert.equal(img.style.position, 'absolute', 'the PNG is positioned inside the card frame');
+  assert.ok(parseFloat(img.style.width) > 100, 'the PNG is larger than the card, so its art can overflow');
+  assert.ok(img.style.top, 'the image is offset so the card rectangle fills the frame');
   assert.equal(sandbox.trophyLightboxUrl, 'blob:lightbox');
 });
 
-test('a narrow viewport fits the whole lightbox card, not a clamped crop', () => {
+test('a detected card rect wins over a stale source aspect in the thumbnail', () => {
+  const meta = {
+    source: { x: 0, y: 0, w: 347, h: 421 },
+    box: { x: 0, y: 0, w: 448, h: 524 },
+    crop: { x: 0, y: 0, w: 448, h: 524 },
+    output: { w: 448, h: 524 },
+    cardRect: { fx: 51 / 448, fy: 118 / 524, fw: 346 / 448, fh: 385 / 524 },
+    cardRectFromImage: true,
+    cardRectPad: 8,
+  };
+  const rec = savedCardRecord(meta);
+  const sandbox = {
+    document: fakeDocument(),
+    URL: { createObjectURL() { return 'blob:walrus'; }, revokeObjectURL() {} },
+    el,
+    trophyUrls: [],
+    trophyPopOpen: true,
+    resolveTrophySprite: async () => null,
+    trophyMissingThumb: () => {},
+  };
+  vm.runInNewContext(
+    section('function clampTrophyCardRect(', 'async function renderTrophyPop(') +
+      '\nthis.api = { paintTrophyThumb };',
+    sandbox
+  );
+  const thumb = fakeElement('div');
+  const item = fakeElement('button');
+  sandbox.api.paintTrophyThumb(thumb, item, rec);
+  const frame = thumb.children[0];
+  const expectedAspect = 346 / 385;
+  assert.ok(Math.abs(parseFloat(frame.style.width) / parseFloat(frame.style.height) - expectedAspect) < 0.01,
+    'the thumbnail uses the detected card pixel aspect, not the stale source aspect');
+  const img = frame.children[0];
+  assert.ok(Math.abs(parseFloat(img.style.top) - (-(meta.cardRect.fy / meta.cardRect.fh) * 100)) < 1e-9,
+    'the thumbnail image top is positioned by the card rect');
+});
+
+test('a narrow viewport keeps the standard card height while the capture overflows', () => {
   const meta = {
     source: { x: 0, y: 0, w: 300, h: 420 },
     box: { x: 0, y: 0, w: 300, h: 420 },
     crop: { x: 0, y: 0, w: 300, h: 420 },
     output: { w: 300, h: 420 },
+    cardRect: { fx: 0.2, fy: 0.2, fw: 0.5, fh: 0.5 },
   };
   const rec = savedCardRecord(meta);
   const stage = fakeElement('div');
   const sandbox = {
     document: fakeDocument(),
     URL: { createObjectURL() { return 'blob:narrow'; }, revokeObjectURL() {} },
+    el,
+    window: { innerWidth: 400, innerHeight: 700 },
+    trophyLightboxRenderSeq: 1,
+    trophyLightboxOpen: true,
+    ui: { trophyLbStage: stage },
+    trophyLightboxUrl: null,
+    trophyMissingNode: () => fakeElement('div'),
+    trophyLightboxImageCurrent: () => false,
+    revokeLightboxUrl() {},
+    resolveTrophySprite: async () => null,
+  };
+  stage.clientWidth = 256;
+  vm.runInNewContext(
+    section('function clampTrophyCardRect(', 'function paintTrophyThumb(') +
+      section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
+      '\nthis.api = { paintTrophyLightboxArt };',
+    sandbox
+  );
+  sandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
+  const frame = stage.children[0];
+  const img = frame.children[0];
+  assert.equal(frame.className, 'trophy-lb-cardframe', 'the narrow viewer sizes the card, not the PNG');
+  assert.equal(frame.style.width, '256.00px', 'the narrow viewer uses the full stage width');
+  assert.ok(Math.abs(parseFloat(frame.style.height) - 256 * 1.4) < 0.01,
+    'the narrow viewer keeps the standard card height');
+  assert.equal(img.className, 'trophy-lb-img trophy-card-img', 'the PNG overflows the card');
+  assert.ok(Math.abs(parseFloat(img.style.width) - 200) < 0.01,
+    'the full PNG is wider than the card and is not shrunk to fit');
+});
+
+test('a metadata-less card gains a standard-height frame after the backfill', () => {
+  const meta = T.cardRectBackfillResult(null,
+    { fx: .2, fy: .2, fw: .5, fh: .5 }, 789, 8, { w: 300, h: 420 });
+  const rec = savedCardRecord(meta);
+  const stage = fakeElement('div');
+  stage.clientWidth = 256;
+  const sandbox = {
+    document: fakeDocument(),
+    URL: { createObjectURL() { return 'blob:backfilled'; }, revokeObjectURL() {} },
     el,
     window: { innerWidth: 400, innerHeight: 700 },
     trophyLightboxRenderSeq: 1,
@@ -387,11 +472,13 @@ test('a narrow viewport fits the whole lightbox card, not a clamped crop', () =>
   );
   sandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
   const frame = stage.children[0];
-  const w = parseFloat(frame.style.width);
-  const h = parseFloat(frame.style.height);
-  assert.ok(w <= 400 * 0.82 + 0.01, 'the frame stays inside 82vw at 400px');
-  assert.ok(h <= 700 * 0.72 + 0.01, 'the frame stays inside 72vh at 700px');
-  assert.ok(Math.abs(w / h - 300 / 420) < 0.01, 'the narrow frame still keeps the card aspect');
+  const img = frame.children[0];
+  assert.equal(frame.className, 'trophy-lb-cardframe', 'the backfilled record now gets a card frame');
+  assert.equal(frame.style.width, '256.00px');
+  assert.ok(Math.abs(parseFloat(frame.style.height) - 358.4) < 0.01,
+    'the card keeps its standard height');
+  assert.ok(Math.abs(parseFloat(img.style.width) - 200) < 0.01,
+    'the full saved PNG still overflows the card');
 });
 
 test('a missing non-clipped capture shows species art in both list and lightbox', async () => {

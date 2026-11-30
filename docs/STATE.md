@@ -2,10 +2,10 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project Name**: lofitown-autofishing (autofish 3.9.82 - trophy audit clarity; 3.9.81 typing/paused)
+- **Project Name**: lofitown-autofishing (autofish 3.9.83 - standard-height trophy cards, gift claims, live-feedback closeout)
 - **Current Milestone**: M2 active; M1/M3 closed.
-- **Overall Status**: ACTIVE - v3.9.82 published 2026-11-29 (tag `29e727e`); 3.9.83 live-feedback candidate **cleanly remounted and re-verified in lofi.town at 400x700** on `fix/live-feedback-3.9.83` (591/591 tests; headless DOM harness 4/4; live pass 4/4; seven-chime audition 7/7; live master/tier controls 8/8; original all-on chime settings restored). Closeout: real Walrus wide-card/legacy precision and full-art download verified; Ghost Shark missing-blob species fallback verified; synthetic tier gate 0/4 starts; owner accepted the ear verdict, the real Walrus card for the wide-card boundary and the three RNG-gated blocks; no source changed; docs committed locally; merge review pending. See `releases/3.9.82.md` and `tasks/TASK-2026-11-30-live-feedback.md`.
-- **Current Working Branch**: `main` in the WSL primary; this Windows worktree is on `fix/live-feedback-3.9.83` (base `77e7c77`, live-verified local commit; not pushed).
+- **Overall Status**: ACTIVE - v3.9.82 published 2026-11-29 (tag `29e727e`). 3.9.83 **cut locally** after the owner replied **“Cut 3.9.83”**: package/header/core `3.9.83`, release build 669,778 bytes / SHA-256 `e6df637c…`; 596/596 tests, typecheck 0, docs 4/4, doctor 0. Behavior candidate `ac971ba9…` live-verified at 400×700 (standard-height cards with visible overflow, nav clicks); ear accepted; three RNG boundaries accepted. **No push, merge, tag, release or publish**; CI and fresh-profile pending.
+- **Current Working Branch**: `main` in the WSL primary; this worktree is on `fix/live-feedback-3.9.83` (base `77e7c77`; local release commit; not pushed).
 - **Git Client**: use each checkout's native Git: WSL Git in the primary (`wsl.exe -d Ubuntu --exec git -C /home/heyloey/personal/lofitown-autofishing <cmd>`); native Windows Git in a Windows worktree (the Windows Git client's `core.autocrlf=true`; WSL Git cannot resolve the UNC gitdir).
 - **Last Updated**: 2026-11-30
 - **Engine Version**: v2.8.0 @ unknown
@@ -21,10 +21,10 @@
 
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
-- **Active RFC / Spec**: `docs/specs/2026-11-29-3.9.79-focus-hide-trophy-dock.md` (owner-approved 3.9.79 plan; released in v3.9.79). `docs/releases/CHECKLIST.md` is the release gate; closed release `TASK-2026-11-29-release-3.9.78` and `PLAN-trophy-alerts-dashboard` remain implemented & verified.
-- **Active Task Spec**: `docs/tasks/TASK-2026-11-30-live-feedback.md` (Level 2 live-feedback candidate; implementation complete with headless DOM/CSSOM proof, live in-game pass and live chime controls, committed locally, merge review pending)
+- **Active RFC / Spec**: `docs/releases/CHECKLIST.md` is the release gate; prior 3.9.78/3.9.79 specs shipped.
+- **Active Task Spec**: `docs/tasks/TASK-2026-11-30-live-feedback.md` (3.9.83 cut locally; remote publication pending)
 - **Key Source Files (released)**: `session.js`, `panel.js`, `types.d.ts`, `tests/panel.test.js`, `tests/session.test.js`, `tests/trophy-ui.test.js`, `tests/trophy-render.test.js`, `build-userscript.js`, `dist/autofish.user.js`, `README.md`, `AUTOFISH.md`, `install.html`, `docs/releases/3.9.79.md`, `docs/releases/CHECKLIST.md`, `docs/reviews/2026-11-29-3.9.79-impeccable-audit.md`, `docs/tasks/TASK-2026-11-29-release-3.9.79.md`, `docs/*`.
-- **Candidate Files (committed locally, not pushed)**: `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, `tests/gift.test.js`, `tests/timing.test.js`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/tasks/TASK-2026-11-30-live-feedback.md`, `docs/STATE.md`, `docs/README.md`.
+- **Release Files (committed, not pushed)**: the 10 source/test files, package files, `dist/autofish.user.js`, 3.9.83 notes/checklist, README, AUTOFISH, task record, this file and `docs/README.md`.
 - **Verification Commands (Scoped)**:
   - Typecheck: `npm run typecheck` (`tsc --noEmit` via `typescript@7.0.2`, `checkJs: true`, `strictNullChecks: true`; `devDependencies` only)
   - Unit Tests: `node --test` (never `node --test tests/` — fails on Node v24.22.1)
@@ -40,16 +40,16 @@
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
 - **Task ID**: `TASK-2026-11-30-live-feedback`
 - **Task Record**: `docs/tasks/TASK-2026-11-30-live-feedback.md`
-- **Ceremony Level**: `2`
-- **Specification**: The owner-approved live-feedback plan in the 2026-11-30 session (gift open/claim, Secret capture, card-first trophy display, static Flow control, event-bell chimes and tier chips, labeled trophy row)
-- **Execution Scope**: `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, `tests/gift.test.js`, `tests/timing.test.js`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, this record, `docs/STATE.md` and `docs/README.md`
-- **Execution State**: `implementation complete; candidate cleanly remounted at 400x700; six-boundary closeout complete — live wide-card and legacy precision verified on a real Walrus, Ghost Shark fallback verified, synthetic tier gate 0/4, owner accepted the ear verdict and the three RNG blocks; docs committed locally; merge review pending`
+- **Ceremony Level**: `3`
+- **Specification**: The owner-approved live-feedback plan in the 2026-11-30 session (gift open/claim, Secret capture, card-first list thumbnails with a standard-height card viewer whose full capture overflows, static Flow control, event-bell chimes and tier chips, labeled trophy row)
+- **Execution Scope**: `src/timing.js`, `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, `tests/timing.test.js`, `tests/gift.test.js`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/releases/3.9.83.md`, `docs/releases/CHECKLIST.md`, `README.md`, `AUTOFISH.md`, this record, `docs/STATE.md` and `docs/README.md`
+- **Execution State**: `release candidate cut locally as 3.9.83 after the owner lifted the merge hold; package/header/core at 3.9.83; 596/596 tests, typecheck 0, docs 4/4, doctor 0; release build 669,778 bytes / e6df637c…; no push, merge, tag, release or publish`
 - **Mapped `pk:tasks` Status**: `Review`
 - **Active Task Pointer**: `TASK-2026-11-30-live-feedback`
-- **Owner / Current Actor**: Buffy (Freebuff session); owner reviewer
+- **Owner / Current Actor**: Buffy (Freebuff session); owner release approver
 - **Start Time**: `2026-11-30`
-- **Current Revision**: `fix/live-feedback-3.9.83` from `77e7c77`; package/core remain `3.9.82` (no version bump in this task)
-- **Next Action**: Owner reviews the locally committed closeout and decides whether to merge. Do not push, tag, release or publish. The ear verdict and the three RNG blocks are recorded as accepted; no source changed.
+- **Current Revision**: `fix/live-feedback-3.9.83` from `77e7c77`; package/header/core `3.9.83`; release build 669,778 bytes / SHA-256 `e6df637c…`; behavior candidate `ac971ba9…`
+- **Next Action**: Human release owner merges, tags and publishes 3.9.83, then runs the blocking fresh-profile install. No remote action has been performed by the agent.
 
 ---
 
@@ -103,10 +103,7 @@ Staging area for rules observed during sessions but not yet approved as invarian
     prompt's scale/clickability, the real Open/claim controls' acceptance and whether a box always
     spawns within reach remain unmeasured. The owner accepted this as an RNG-gated pre-merge block on
     2026-11-30.
-  - The jsdom harness and the 2026-11-30 BrowserOS neo live pass now cover real DOM wiring, CSSOM,
-    live 264 px chip text layout (all one line), Trophy focus, decoded image geometry and the 400 px
-    stage budget (256 px between navs). A visual screenshot review of the in-game compositor was not
-    taken; the live measurements above replace the earlier pixel/geometry unknowns.
+    - The jsdom harness and the 2026-11-30 BrowserOS neo live pass now cover real DOM wiring, CSSOM, live 264 px chip text layout (all one line), Trophy focus, decoded image geometry, the pixel-detected card rectangle and the 400 px stage budget (256 px between navs). A visual screenshot review of the in-game compositor was not taken; the live measurements above replace the earlier pixel/geometry unknowns. The owner held merge until the real Walrus card mapping was re-measured; that fix now maps the detected card rectangle to the list thumbnail edges, and the owner's follow-up restored the standard card height in the viewer, with the complete saved capture overflowing the frame instead of shrinking the card.
   - The relaxed Secret/event cream gate and its one bounded retry remain unmeasured until the next
     live Secret/event catch. The real Ghost Shark missing-blob record was opened on the clean
     2026-11-30 candidate and rendered its species sprite in both list and lightbox; there is no Black
@@ -176,9 +173,11 @@ Compact record of pairing sessions (older rows archived in `docs/STATE-ARCHIVE.m
 | :--- | :--- | :--- | :--- |
 | 2026-11-29 | Buffy (Freebuff session, pk:ship) | 3.9.79/3.9.82 publication + fresh-profile verification | 3.9.79: tag `c3b31c0`, 628,140 bytes / `d49ba1c3…`, CI `46238845461`; 3.9.82: tag `29e727e`, 646,519 bytes / `f0a9af6b…`, CI `46313991575`; both `release.js --check` 0 and fresh-profile install/panel passed (sign-in scope). Full rows archived in `docs/STATE-ARCHIVE.md`. | `docs/releases/3.9.79.md`; `docs/releases/3.9.82.md`; `docs/STATE-ARCHIVE.md` |
 | 2026-11-29 | Buffy (Freebuff session) | PromptKit issue-set review & STATE archival | Cross-linked #829–#832; archived completed §8/§9 history. | `docs/STATE.md`; `docs/STATE-ARCHIVE.md` |
-| 2026-11-30 | Buffy (Freebuff session) | Live-feedback candidate + live/DOM proof | Implemented the approved gift/Secret/trophy/Flow/chime/trophy-row plan from `77e7c77`; 591/591 tests, typecheck 0, dist 661,843 bytes / `55842068…`; live 400×700 pass 4/4 (Flow/ARIA, seven one-line chips, Trophy focus, 256×106.66 frame) and headless DOM 4/4; fixed Halloween chip wrap. Details in task record §7-§8. | `docs/tasks/TASK-2026-11-30-live-feedback.md` |
+| 2026-11-30 | Buffy (Freebuff session) | Live-feedback candidate + live/DOM proof | Implemented the gift/Secret/trophy/Flow/chime/trophy-row plan; 591/591 tests, dist 661,843 bytes / `55842068…`; live 400×700 4/4 and headless DOM 4/4. Details in task record. | task record |
 | 2026-11-30 | Buffy (Freebuff session) | Live chime audition + master/tier control pass | Seven profiles auditioned at 96 kHz (305–824 ms in that run; Shiny 303 ms later; peaks 0.054–0.097; no clipping); real master + seven chips saved off/on and each played its signature; Legendary-off catch 0 ms; restored all-on, reread after remount; 35 cards. Full measurements in task record §9. | `docs/tasks/TASK-2026-11-30-live-feedback.md`; `docs/STATE.md` |
-| 2026-11-30 | Buffy (Freebuff session, pk:ship) | PromptKit 2.8.0 upgrade & worktree seed | Primary updated to promptkit-os 2.8.0; this worktree adopted the compacted STATE/archive pair (`77e7c77`); doctor exit 0; typecheck 0; 572/572 tests. | `PROMPTKIT.md`; `docs/STATE.md` |
+| 2026-11-30 | Buffy (Freebuff session) | Owner hold: pixel card-detection fix + live re-verification | Owner held merge after audit showed the old Walrus “0 px” claim was false. Added `cardRectFromPixels` in `src/timing.js` and PNG-pixel backfill in `panel.js`; pad 8, persisted `cardRectFromImage/cardRectPad`, card aspect `(fw*output.w)/(fh*output.h)`. Final dist 669,778 bytes / `ac971ba9…`; standard-height viewers with visible overflow for Walrus (256×284.859 frame), Cthulhu (328×358.547) and backfilled Moon Jellyfish; nav/dock/meta above the art, real previous click passed. Merge held. | `docs/tasks/TASK-2026-11-30-live-feedback.md`; `docs/STATE.md` |
+| 2026-11-30 | Buffy (Freebuff session, pk:ship) | PromptKit 2.8.0 upgrade & worktree seed | Adopted the compacted STATE/archive pair (`77e7c77`); doctor/typecheck 0; 572/572 tests. | `PROMPTKIT.md`; `docs/STATE.md` |
+| 2026-11-30 | Buffy (Freebuff session, pk:ship) | 3.9.83 release cut (local) | Owner replied **“Cut 3.9.83.”** Version/docs bumped; rebuilt 669,778 bytes / `e6df637c…`; no remote action. | `docs/releases/3.9.83.md`; task record |
 
 ---
 
@@ -192,6 +191,8 @@ Compact record of pairing sessions (older rows archived in `docs/STATE-ARCHIVE.m
 | 2026-11-30 (live-feedback candidate + DOM proof) | ~55 | host telemetry unavailable | not measured | duration=not tracked; repairs=not tracked (stale gift/Flow/trophy expectations, dark-card fixture below the new gate, cross-realm test comparisons, missing `cardInkMetrics` import, nullable lightbox frame, stale `Download` label, dist freshness, Flow `aria-pressed` wiring, jsdom IDB backfill fixture, CSSOM `background-clip` default, card-rect percentage factor, and the audit fixes: foreign-Open proof, 1.5 s prompt→Open gap, thumbnail aspect, anywhere-prompt box gate, accordion-open proof, stage-aware lightbox frame, inherited Flow transition/press scale, chip ellipsis, measured-stage branch and 400px padding math); interventions=0; verification=`npm run typecheck` exit 0, `node --test` 591/591, focused 193/193, headless 4/4, build exit 0; outcome=review-ready |
 | 2026-11-30 (live in-game verification + local commit) | ~5 | host telemetry unavailable | not measured | duration=not tracked; repairs=1 (selected-dot Halloween chip wrapped at 6 px side padding; fixed to 4 px); interventions=0; verification=BrowserOS neo live pass 4/4 at 400x700, `node --test` 591/591, typecheck exit 0, dist 661,843 bytes / sha256 `55842068…`; outcome=accepted (local commit, merge pending) |
 | 2026-11-30 (live chime audition + master/tier controls) | ~15 | host telemetry unavailable | not measured | duration=not tracked; repairs=0 source; interventions=0; verification=seven live previews 7/7 (303–824 ms across both passes, no clipping), real master + seven chips 8/8, Legendary-off catch 0 ms, fresh-remount restore all on, settings restored; outcome=accepted |
+| 2026-11-30 (owner hold: pixel card detection fix) | ~12 | host telemetry unavailable | not measured | duration=not tracked; repairs=4 (legacy frame aspect chosen from stale source; image top offset assumed card filled the frame; 4 px pad trimmed the real rounded frame; re-detect needed a pad-version marker); interventions=1 (owner chose hold/fix); verification=`node --test` 596/596, focused 108/108, typecheck 0, docs 4/4, doctor 0, dist 669,778 bytes / `ac971ba9…`, live Walrus list card edges mapped, standard-height viewers with overflowing art, no-metadata backfill passed, previous-nav pointer click passed; outcome=held-for-review |
+| 2026-11-30 (3.9.83 release cut) | ~4 | host telemetry unavailable | not measured | duration=not tracked; repairs=0 source; interventions=1 (owner chose **Cut 3.9.83**); verification=version 3.9.83, release build 669,778 bytes / `e6df637c…`, 596/596 tests, typecheck 0, docs 4/4, doctor 0; no remote action; outcome=release-cut-local |
 
 - **Running total**: `not measured` on current session (host telemetry unavailable); 128k–240k heuristic context payload preserved on the 2026-11-22 historical row. Refreshed by `pk:checkpoint`; one row per real work session.
 - **Note evidence**: use `duration=<value>; repairs=<count or not tracked>; interventions=<count or not tracked>; verification=<result or not tracked>; outcome=<accepted | rejected | incomplete | blocked | not tracked>`. Never infer `0`, `passed`, or `accepted` from missing evidence.

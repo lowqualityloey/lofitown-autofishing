@@ -6,6 +6,13 @@ The stable install URL is the only public install path:
 
 Copy this list into the release task and tick every item before and after publishing.
 
+**3.9.83 candidate (2026-11-30) — cut locally, not published.** Package, userscript header and
+core `F.version` are `3.9.83`; the local asset is **669,778 bytes** / SHA-256
+`e6df637cccda7315d4d10c3abfe93ddb48f22fa7d51f3a0a6f93e3be7d1fef40`. The release commit carries the
+required trailer on `fix/live-feedback-3.9.83`; merge, tag, CI, source/mirror releases, the anonymous
+stable-URL check and the fresh-profile install are **still pending**. Local gates: 596/596 tests,
+typecheck 0, docs 4/4, doctor 0, build and `node --check` clean.
+
 ## Before the tag
 
 - [ ] `package.json`, the `dist/autofish.user.js` header and the core `F.version` report the same version.

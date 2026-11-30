@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'panel.js'), 'utf8');
+const T = require('../src/timing.js');
 const TTL = 24 * 60 * 60 * 1000;
 const CAP = 40;
 
@@ -498,7 +499,7 @@ test('a stale lightbox image error cannot clear the current card', () => {
   const render = src.slice(src.indexOf('function renderTrophyLightbox('), src.indexOf('function openTrophyLightbox('));
   const paint = src.slice(src.indexOf('function paintTrophyLightboxArt('), src.indexOf('function renderTrophyLightbox('));
   assert.match(render, /var renderSeq = \+\+trophyLightboxRenderSeq/, 'every render gets a new sequence');
-  const onerror = paint.slice(paint.indexOf('img.onerror = function () {'), paint.indexOf('stage.appendChild(frame);'));
+  const onerror = paint.slice(paint.indexOf('img.onerror = function () {'), paint.indexOf('stage.appendChild(img);'));
   assert.match(onerror, /if \(!trophyLightboxImageCurrent\(frame \|\| img, renderSeq\)\) return;/, 'the current-image guard runs first');
   assert.ok(onerror.indexOf('trophyLightboxImageCurrent') < onerror.indexOf('revokeLightboxUrl()'), 'a stale error must not revoke the current URL');
 });
@@ -527,6 +528,36 @@ test('the lightbox image guard rejects stale and detached images', () => {
   img.isConnected = true;
   img.parentNode = {};
   assert.equal(current(img, 2), false, 'only the mounted stage may be repainted');
+});
+
+test('the real backfill detects a metadata-less blob and persists its geometry once', async () => {
+  const start = src.indexOf('async function backfillTrophyCardRects(');
+  const end = src.indexOf('async function cleanTrophyBlob(', start);
+  assert.ok(start > 0 && end > start, 'the card backfill has stable sentinels');
+  const writes = [];
+  const sandbox = {
+    window: { AutoFishTiming: T },
+    CARD_RECT_PAD: 8,
+    cardRectFromSavedPng: async () => ({
+      rect: { fx: .2, fy: .2, fw: .5, fh: .5 },
+      output: { w: 300, h: 420 },
+    }),
+    withTrophyStore: async (fn) => {
+      const store = { put(rec) { writes.push(rec.id); } };
+      const tx = { set oncomplete(res) { res(); }, set onerror(res) { res(); }, set onabort(res) { res(); } };
+      await fn(store, tx);
+    },
+  };
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = { backfillTrophyCardRects };', sandbox);
+  const legacy = { id: 'legacy-moon', blob: {} };
+  const clipped = { id: 'clipped', blob: {}, captureClipped: true };
+  const checked = { id: 'checked', blob: {}, captureMeta: { cardRectCheckedAt: 1 } };
+  const changed = await sandbox.api.backfillTrophyCardRects([legacy, clipped, checked]);
+  assert.equal(changed, 1, 'only the metadata-less blob is detected');
+  assert.deepEqual(writes, ['legacy-moon'], 'the backfilled record is written once');
+  assert.deepEqual(legacy.captureMeta.cardRect, { fx: .2, fy: .2, fw: .5, fh: .5 });
+  assert.deepEqual(legacy.captureMeta.output, { w: 300, h: 420 });
+  assert.equal(T.cardRectBackfillPlan(legacy.captureMeta), 'skip', 'the record is not detected again');
 });
 
 test('Keep preserves the open group and its current card', () => {

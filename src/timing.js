@@ -556,6 +556,101 @@
   }
 
   /**
+   * Locate the catch card inside an already-saved RGBA PNG.
+   *
+   * `captureMeta.source` is the game's *detected* card box. For an event card whose art spilled
+   * past the frame, the box detector can fall back to the centered `cardBox()` estimate; the saved
+   * PNG then shows the real card offset inside that estimate. The card itself is a large solid
+   * opaque rectangle, so the largest all-opaque rectangle in the saved pixels is a reliable card
+   * bound even when the reported source rectangle is not. A small pad restores the rounded border
+   * the maximal rectangle trims off. Returns null when the image has no card-sized solid area.
+   * @param {Uint8Array | Uint8ClampedArray} d
+   * @param {number} w
+   * @param {number} h
+   * @param {{ alpha?: number, pad?: number, minW?: number, minH?: number, maxWFrac?: number, maxHFrac?: number }} [o]
+   */
+  function cardRectFromPixels(d, w, h, o) {
+    const cfg = o || {};
+    const W = w | 0, H = h | 0;
+    if (!d || W <= 0 || H <= 0 || d.length < W * H * 4) return null;
+    const alpha = cfg.alpha != null ? cfg.alpha : 200;
+    const pad = Math.max(0, cfg.pad != null ? cfg.pad : 4);
+    const minW = cfg.minW != null ? cfg.minW : 80;
+    const minH = cfg.minH != null ? cfg.minH : 100;
+    const maxW = Math.max(1, Math.round(W * (cfg.maxWFrac != null ? cfg.maxWFrac : 0.98)));
+    const maxH = Math.max(1, Math.round(H * (cfg.maxHFrac != null ? cfg.maxHFrac : 0.98)));
+    const heights = new Int32Array(W);
+    const stack = new Int32Array(W + 1);
+    let best = { x: 0, y: 0, w: 0, h: 0, area: 0 };
+    for (let y = 0; y < H; y++) {
+      const row = y * W;
+      for (let x = 0; x < W; x++) {
+        heights[x] = d[(row + x) * 4 + 3] > alpha ? heights[x] + 1 : 0;
+      }
+      let top = 0;
+      for (let x = 0; x <= W; x++) {
+        const cur = x < W ? heights[x] : 0;
+        while (top > 0 && cur < heights[stack[top - 1]]) {
+          const hh = heights[stack[--top]];
+          const left = top > 0 ? stack[top - 1] + 1 : 0;
+          const ww = x - left;
+          if (hh > 0 && ww > 0) {
+            const area = ww * hh;
+            if (area > best.area) best = { x: left, y: y - hh + 1, w: ww, h: hh, area };
+          }
+        }
+        if (x < W && (top === 0 || cur >= heights[stack[top - 1]])) stack[top++] = x;
+      }
+    }
+    if (!best.area) return null;
+    const x0 = Math.max(0, best.x - pad);
+    const y0 = Math.max(0, best.y - pad);
+    const x1 = Math.min(W, best.x + best.w + pad);
+    const y1 = Math.min(H, best.y + best.h + pad);
+    const rw = x1 - x0, rh = y1 - y0;
+    if (rw < minW || rh < minH || rw > maxW || rh > maxH) return null;
+    return { x: x0, y: y0, w: rw, h: rh };
+  }
+
+  /**
+   * Whether a saved trophy's card rect still needs the pixel backfill. A failed attempt records
+   * cardRectCheckedAt, and the pad upgrade records cardRectPad, so neither state retries on every
+   * list open.
+   * @param {any} meta
+   */
+  function cardRectBackfillPlan(meta) {
+    if (!meta) return 'detect';
+    if (!meta.cardRectFromImage) return meta.cardRectCheckedAt ? 'skip' : 'detect';
+    return (meta.cardRectPad || 4) < 8 ? 'detect' : 'skip';
+  }
+
+  /**
+   * The pure state transition for one backfill attempt. A successful detect stores the rect and the
+   * upgrade marker; a failed attempt still records the newer pad so the record is not retried.
+   * @param {any} meta
+   * @param {{ fx: number, fy: number, fw: number, fh: number } | null} rect
+   * @param {number} now
+   * @param {number} [pad]
+   * @param {{ w: number, h: number }} [output]
+   */
+  function cardRectBackfillResult(meta, rect, now, pad, output) {
+    const p = pad || 8;
+    const out = Object.assign({}, meta || {});
+    out.cardRectCheckedAt = now;
+    if (rect) {
+      out.cardRect = rect;
+      out.cardRectFromImage = true;
+      out.cardRectPad = p;
+      if (output && output.w > 0 && output.h > 0 && (!out.output || !out.output.w || !out.output.h)) {
+        out.output = { w: output.w, h: output.h };
+      }
+    } else if (out.cardRectFromImage) {
+      out.cardRectPad = p;
+    }
+    return out;
+  }
+
+  /**
    * Wait until the catch card exits lofi.town's initial white-flash and mid-flip frames
    * (requiring opaque surface, low white flash, dark ink/art, and card parchment cream)
    * before taking a trophy screenshot.
@@ -977,6 +1072,9 @@
     widthBand,
     cardShapeOk,
     cardInkMetrics,
+    cardRectFromPixels,
+    cardRectBackfillPlan,
+    cardRectBackfillResult,
     isCardSettled,
     innerCardBox,
     stripCardScrim,

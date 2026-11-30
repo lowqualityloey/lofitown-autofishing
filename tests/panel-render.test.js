@@ -447,7 +447,7 @@ test('Trophy cards row sits above Catch history, opens the viewer with focus, an
   }
 });
 
-test('normal and wide cards fit the 46x52 thumbnail and the 400x700 lightbox without card crop', async () => {
+test('normal and wide cards fit the 46x52 thumbnail and the viewer keeps the standard card height', async () => {
   const normal = freshTrophy({ id: 'normal-card', species: 'Black Seadevil' });
   const wide = wideTrophy();
   const h2 = await mountPanel({ trophies: [normal, wide] });
@@ -462,7 +462,11 @@ test('normal and wide cards fit the 46x52 thumbnail and the 400x700 lightbox wit
     assert.equal(thumbRule.style.width, THUMB_W + 'px', 'the thumbnail box is the 46px box the harness uses');
     assert.equal(thumbRule.style.height, THUMB_H + 'px', 'the thumbnail box is the 52px box the harness uses');
     const frameRule = cssRule(h2.root, '.trophy-card-frame');
-    assert.equal(frameRule.style.overflow, 'hidden', 'the frame clips the surrounding PNG art, not the card');
+    assert.equal(frameRule.style.overflow, 'hidden', 'the thumb frame clips the surrounding PNG art, not the card');
+    assert.equal(cssRule(h2.root, '.trophy-lb-stage').style.zIndex, '0', 'the overflowing capture is below the controls');
+    assert.equal(cssRule(h2.root, '.trophy-lb-nav').style.zIndex, '2', 'the previous nav stays above the capture');
+    assert.equal(cssRule(h2.root, '.trophy-lb-dock').style.zIndex, '2', 'the dock stays above the capture');
+    assert.equal(cssRule(h2.root, '.trophy-lb-meta').style.zIndex, '2', 'metadata stays above the capture');
 
     const items = Array.from(pop.querySelectorAll('.trophy-item'));
     const byName = (name) => items.find((item) => item.querySelector('.trophy-name').textContent === name);
@@ -503,20 +507,20 @@ test('normal and wide cards fit the 46x52 thumbnail and the 400x700 lightbox wit
     wideItem.click();
     const lightbox = h2.root.querySelector('.trophy-lightbox');
     await waitFor(() => !lightbox.classList.contains('hide') &&
-      !!lightbox.querySelector('.trophy-lb-cardframe img'), 'the wide-card lightbox');
+      !!lightbox.querySelector('.trophy-lb-stage img'), 'the wide-card viewer');
     const frame = lightbox.querySelector('.trophy-lb-cardframe');
-    const img = frame.querySelector('img');
-    const frameW = parseFloat(frame.style.width);
-    const frameH = parseFloat(frame.style.height);
-    assert.equal(stage.clientWidth, stageW, 'the harness exercises the measured-stage branch');
-    assert.ok(frameW <= LIGHTBOX_W * 0.82 + 0.001, 'lightbox frame fits 82vw');
-    assert.ok(frameH <= LIGHTBOX_H * 0.72 + 0.001, 'lightbox frame fits 72vh');
-    assert.ok(frameW <= stageW + 0.001, 'lightbox frame fits the stage between the nav buttons');
-    assert.ok(Math.abs(frameW - stageW) < 0.01, 'the wide card uses the measured stage width');
-    assert.ok(frameW + 2 * navW + 2 * gap <= contentW + 0.001, 'lightbox frame and nav fit the padded shell');
-    assertImageUsesCardRect(img, wide, 'wide lightbox');
-    const box = visibleCardBox(frame, img, wide);
-    assertCardInsideFrame(box, frameW, frameH, 'wide lightbox');
+    const img = lightbox.querySelector('.trophy-lb-stage img');
+    assert.ok(frame, 'the viewer sizes the card, not the whole PNG');
+    assert.equal(cssRule(h2.root, '.trophy-lb-cardframe').style.overflow, 'visible',
+      'the frame lets the fish art spill out instead of cropping it');
+    assert.ok(Math.abs(parseFloat(frame.style.width) - 256) < 0.01, 'the viewer card uses the full 256px stage width');
+    assert.ok(Math.abs(parseFloat(frame.style.height) - 256 / 2.4) < 0.01,
+      'the wide card keeps its standard 106.67px height, not a full-PNG fit');
+    assert.ok(img.classList.contains('trophy-lb-img'), 'the full saved PNG is the viewer image');
+    assert.ok(img.classList.contains('trophy-card-img'), 'the PNG is aligned through its card rect');
+    assert.equal(img.style.position, 'absolute', 'the PNG is positioned inside the card frame');
+    assert.ok(parseFloat(img.style.width) > 100, 'the PNG is larger than the card, so its art can overflow');
+    assert.ok(parseFloat(frame.style.height) > 0, 'the card keeps a standard height');
     assert.equal(lightbox.querySelector('.trophy-lb-download').textContent, 'Download art');
   } finally {
     closePanel(h2);

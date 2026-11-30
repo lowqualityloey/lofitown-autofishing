@@ -30,7 +30,7 @@ function frames(rate, n, opts) {
 }
 
 test('timing core is present and exports the helpers', () => {
-  for (const k of ['wrap180', 'deltaOmega', 'fitOmega', 'fitStable', 'firstPressGate', 'planPress', 'sweepBias', 'omegaBand', 'widthBand', 'cardShapeOk', 'newTriangle', 'pressOutcome', 'castRecovery', 'perfRates', 'firstPressBudget', 'firstPressCanMature', 'markFirstPressForced', 'rearmReady', 'dialFallbackWait', 'dialGhost', 'dialStalled', 'ghostBlocked', 'spinAlive', 'lossDiagnostics', 'stripCardSpecks']) {
+  for (const k of ['wrap180', 'deltaOmega', 'fitOmega', 'fitStable', 'firstPressGate', 'planPress', 'sweepBias', 'omegaBand', 'widthBand', 'cardShapeOk', 'cardRectFromPixels', 'newTriangle', 'pressOutcome', 'castRecovery', 'perfRates', 'firstPressBudget', 'firstPressCanMature', 'markFirstPressForced', 'rearmReady', 'dialFallbackWait', 'dialGhost', 'dialStalled', 'ghostBlocked', 'spinAlive', 'lossDiagnostics', 'stripCardSpecks']) {
     assert.equal(typeof T[k], 'function', k);
   }
 });
@@ -468,6 +468,46 @@ test('cardShapeOk accepts a measured catch card and rejects the reel panel', () 
   assert.deepEqual(T.cardShapeOk({ w: 336, h: 436, ink: 0.12 }), { card: true, why: 'ok' });
   assert.equal(T.cardShapeOk({ w: 204, h: 272, ink: 0.5 }).card, false);
   assert.equal(T.cardShapeOk({ w: 204, h: 272, ink: 0.5 }).why, 'narrow');
+});
+
+test('cardRectFromPixels recovers the saved card from its opaque pixels', () => {
+  const w = 200, h = 300, d = new Uint8ClampedArray(w * h * 4);
+  for (let y = 30; y < 250; y++) {
+    for (let x = 40; x < 160; x++) {
+      const i = (y * w + x) * 4;
+      d[i] = 249; d[i + 1] = 238; d[i + 2] = 208; d[i + 3] = 255;
+    }
+  }
+  assert.deepEqual(T.cardRectFromPixels(d, w, h, { pad: 4, minW: 80, minH: 100 }),
+    { x: 36, y: 26, w: 128, h: 228 }, 'largest solid rect plus the rounded-border pad');
+  assert.equal(T.cardRectFromPixels(new Uint8ClampedArray(w * h * 4), w, h), null,
+    'a fully transparent image has no card');
+});
+
+test('card-rect backfill upgrades once and a failed attempt does not retry', () => {
+  assert.equal(T.cardRectBackfillPlan(null), 'detect');
+  assert.equal(T.cardRectBackfillPlan({ cardRectCheckedAt: 1 }), 'skip');
+  assert.equal(T.cardRectBackfillPlan({ cardRectFromImage: true, cardRectPad: 4 }), 'detect');
+  assert.equal(T.cardRectBackfillPlan({ cardRectFromImage: true, cardRectPad: 8 }), 'skip');
+
+  const old = { cardRectFromImage: true, cardRectPad: 4, cardRect: { fx: 0, fy: 0, fw: 1, fh: 1 } };
+  const failed = T.cardRectBackfillResult(old, null, 123, 8);
+  assert.notEqual(failed, old, 'the transition returns a new meta object');
+  assert.equal(failed.cardRectPad, 8, 'a failed pad upgrade records the attempted pad');
+  assert.equal(failed.cardRectCheckedAt, 123);
+  assert.equal(failed.cardRect.fw, 1, 'the old rect is retained when detection fails');
+  assert.equal(T.cardRectBackfillPlan(failed), 'skip', 'a failed upgrade is not retried forever');
+
+  const success = T.cardRectBackfillResult(old, { fx: .1, fy: .2, fw: .7, fh: .7 }, 456, 8);
+  assert.equal(success.cardRectFromImage, true);
+  assert.equal(success.cardRectPad, 8);
+  assert.equal(success.cardRectCheckedAt, 456);
+  assert.deepEqual(success.cardRect, { fx: .1, fy: .2, fw: .7, fh: .7 });
+
+  const legacy = T.cardRectBackfillResult(null, { fx: .2, fy: .2, fw: .5, fh: .5 }, 789, 8, { w: 300, h: 420 });
+  assert.deepEqual(legacy.cardRect, { fx: .2, fy: .2, fw: .5, fh: .5 }, 'a metadata-less record gains its detected card rect');
+  assert.deepEqual(legacy.output, { w: 300, h: 420 }, 'and the image dimensions the viewer needs for its aspect');
+  assert.equal(T.cardRectBackfillPlan(legacy), 'skip', 'the backfilled record is not detected again');
 });
 
 test('cardShapeOk separates on ink once the panel is wide enough', () => {
