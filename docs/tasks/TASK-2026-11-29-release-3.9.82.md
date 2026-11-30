@@ -1,5 +1,18 @@
 # TASK-2026-11-29-release-3.9.82
 
+## Execution-Control Projection
+
+- **Task ID**: `TASK-2026-11-29-release-3.9.82`
+- **Execution State**: `release complete; tag v3.9.82 on 29e727e, CI green, source and mirror published, read-only release check green, fresh-profile install/panel and empty trophy viewer passed; the docs-only release record closes the task`
+- **Active Task Pointer**: `TASK-2026-11-29-release-3.9.82`
+- **Next Action**: No release action remains. The docs-only release record is committed; do not re-tag, rebuild or republish `v3.9.82`.
+- **Current Actor**: Buffy (Freebuff session); owner approver
+- **Ceremony Level**: `3`
+- **Specification**: `docs/releases/CHECKLIST.md` plus the 3.9.82 audit and release notes; released as v3.9.82 on top of public v3.9.79
+- **Execution Scope**: `docs/tasks/TASK-2026-11-29-release-3.9.82.md`, `docs/releases/CHECKLIST.md`, the 11-commit 3.9.82 candidate, release notes, README/STATE records and the fresh-profile evidence
+- **Start Time**: `2026-11-29`
+- **Mapped `pk:tasks` Status**: `Done`
+
 **Status:** **closed** — v3.9.82 published 2026-11-29; the release commit, CI, tag, source release, mirror publish, read-only release check and fresh-profile install/panel checks passed. No shipped-code defect was found, and the release was not re-cut.
 **Level:** 3 — release-critical
 **Owner / Approver:** owner approved the 3.9.82 release and requested the runbook be executed end to end (2026-11-29)
