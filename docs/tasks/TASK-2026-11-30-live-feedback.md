@@ -3,9 +3,9 @@
 ## Execution-Control Projection
 
 - **Task ID**: `TASK-2026-11-30-live-feedback`
-- **Execution State**: `implementation complete; live-verified at 400x700; seven-chime audition and master/tier control pass passed; committed locally on fix/live-feedback-3.9.83; merge review pending`
+- **Execution State**: `implementation complete; candidate cleanly remounted at 400x700; six-boundary closeout complete — live wide-card and legacy precision verified on a real Walrus, Ghost Shark fallback verified, synthetic tier gate 0/4, owner accepted the ear verdict and the three RNG blocks; docs committed locally; merge review pending`
 - **Active Task Pointer**: `TASK-2026-11-30-live-feedback`
-- **Next Action**: Owner reviews the live-verified local commit and decides whether to merge. Do not push, tag, release or publish from this task. All six boundaries in **Remaining before merge** remain open, led by the live gift box and next Secret/event catch; chime audition, master/tier controls and restored settings are live-verified.
+- **Next Action**: Owner reviews the locally committed closeout and decides whether to merge. Do not push, tag, release or publish. The ear verdict and the three RNG blocks are recorded as accepted; no source changed.
 - **Current Actor**: Buffy (Freebuff session); owner reviewer
 - **Ceremony Level**: `2`
 - **Specification**: The owner-approved live-feedback plan in the 2026-11-30 session (gift open/claim, Secret capture, card-first trophy display, static Flow control, event-bell chimes and tier chips, labeled trophy row)
@@ -13,9 +13,9 @@
 - **Start Time**: `2026-11-30`
 - **Mapped `pk:tasks` Status**: `Review`
 
-**Status:** **implementation complete — live-verified and locally committed**; branch `fix/live-feedback-3.9.83` from `77e7c77`; `591/591` tests, typecheck `0`, dist rebuilt, headless DOM harness `4/4`, live in-game pass `4/4`, seven-chime audition `7/7`, live master/tier controls `8/8`; original all-on chime settings restored. Local commit only; no push, tag, release or publish was made.
+**Status:** **implementation complete — six-boundary closeout complete; docs committed locally**; branch `fix/live-feedback-3.9.83` from `77e7c77`; `591/591` tests, typecheck `0`, dist rebuilt, headless DOM harness `4/4`, live in-game pass `4/4`, seven-chime audition `7/7`, live master/tier controls `8/8`; original all-on chime settings restored. The 2026-11-30 closeout exposed that the browser tab was still running the published `646,519`-byte build, not the `661,843`-byte candidate; a clean candidate remount is now proven, and the real Walrus wide-card/legacy geometry plus the Ghost Shark missing-blob fallback were re-measured on it. The owner then accepted the seven-chime ear verdict, the real Walrus card as sufficient for the wide-card boundary, and the three RNG-gated blocks. No source changed. Merge review remains; no push, tag, release or publish was made.
 **Level:** 2 — multi-component behavior, no schema or public contract change
-**Owner / Approver:** owner approved the plan on 2026-11-30 and will review the candidate
+**Owner / Approver:** owner approved the plan and accepted the closeout on 2026-11-30; merge review pending
 **Base:** `77e7c77` (detached worktree base); local branch `fix/live-feedback-3.9.83`
 **Version:** remains `3.9.82`; this task does not bump the package, userscript header or core version
 
@@ -95,6 +95,22 @@ Five live-feedback images from the owner's 3.9.82 session:
 - **Restored and reread.** A fresh remount loaded master on / all seven on from storage, matching the original saved settings. Final page state was a closed-shadow 3.9.82 panel with 35 trophy cards and the viewport at 1282×917. No source changed; the worktree was clean at `58f147b` before this record edit.
 - **Boundaries.** The catch path used the real hook with a synthetic Legendary row, not an organic game catch. Motif identity was matched by live duration/centroid signatures and the chip-to-kind mapping, not a note-by-note classifier. The temporary capture harness and fishserve were stopped; no test settings remain.
 
+### 10. 2026-11-30 six-boundary closeout (clean candidate remount)
+
+- **Candidate identity corrected.** The tab had been running the published 3.9.82 build (646,519 bytes / `f0a9af6b…`), not the 661,843-byte candidate (`55842068…`). The giveaway was live behavior: no `trophyCardRect`/`trophy-card-img`, and `giftProbe().gift` had no `openTries`/`boxTries`/`actionTries`. The candidate bundle guards on `window.__autofishInstalled`; after unmounting the published panel, stopping its fish, and clearing that flag, the candidate was injected from 8741 into the page's main world. `giftProbe().gift` then exposed all counters and `__panel.mounted` was true. This is a harness correction, not a production change.
+- **Live wide card (Walrus, real saved PNG).** At 400×700 the Walrus lightbox frame/stage measured **256×310.578** at (72,142.406); the 448×524 saved PNG rendered **330.5×386.562** at (50.984,111.797); prev/next were **33.12 px** at (25.44,281.128)/(341.44,281.128), leaving 12.88 px clear of the frame. The card filled the frame; it was not a tiny fish or a cropped card. **Download art** returned the full PNG: **18,835 bytes, 448×524**, `autofish-walrus-christmas-2026-11-30.png`, SHA-256 `5dfb23eebf5de856a3f7887a36a6a0696067691ea828a70bed489b65f10f13c3`. No Megalodon record exists in the store; this is the real saved card that exercises a non-trivial card rectangle, not the temporary decoded fixture.
+- **Legacy precision (same Walrus, no `cardRect`).** Both Walrus records carry legacy `source`/`box`/`crop`/`output` and no `cardRect`: `source` 347×421 at (442.5,193.5), `box` 555×682 at (339,42), `crop` 448×524 at (75,110), `output` 448×524. The formula gives fx `(442.5−339−75)/448 = .063616`, fy `.079198`, fw `.774554`, fh `.803435`; the rendered image/frame positions differ from those values by ≤0.03 px (expected left 50.98 vs actual 50.984; top 111.80 vs 111.797; frame 255.99×310.57 vs 256×310.578). Offset is **0 px** for this record. Because `crop == output`, this record carries no speck-strip offset; other legacy records were not raster-tested.
+- **Missing-blob fallback (Ghost Shark).** The real Ghost Shark record (`1795996927057:l7d5j`, `blob:null`, `inner-not-settled`) shows a species sprite in the list and the lightbox: list title “No card screenshot saved; showing species art instead.”, lightbox `alt="Ghost Shark species art"`, 42×34 natural data URL, no `.trophy-lb-missing` node. This is fallback verification, not a new live catch. There is no Black Seadevil record in the live 35.
+- **Tier gate (synthetic fallback).** Master on; the real Legendary chip was clicked off (all other tiers unchanged) and the real `__fish.onCatch({species:'Synthetic Legendary',rarity:'Legendary'})` path produced **0** oscillator starts. Clicking the real chip back on produced **4** starts for the same row. The original master-on/all-seven-on-except-Epic state was restored. This is the labelled synthetic row; an organic catch with the tier disabled remains open.
+- **Owner sign-off.** The owner listened to the seven-chime WAV and accepted it as “bell-like and distinct”; accepted the real Walrus card as sufficient for the wide-card boundary; and accepted the three RNG-gated blocks (live gift box, next live Secret/event catch, organic tier-disabled catch). No live gift box appeared (`giftProbe().gift.stage = none`, all counters 0); no new live Secret/event catch occurred; no organic tier-disabled catch occurred. The WAV was **8.7466 s, 22.05 kHz mono 16-bit PCM, 385,770 bytes**, SHA-256 `fe436b3d…`; it is not a repo artifact and was removed after the verdict.
+
+### 11. Owner sign-off (2026-11-30)
+
+- **Ear verdict.** Owner listened to the seven-chime WAV and accepted the set as “bell-like and distinct.”
+- **Wide-card boundary.** Owner accepted the real Walrus card as sufficient for the live wide-card boundary; no Megalodon source is required for this closeout.
+- **RNG blocks accepted.** Owner accepted the three documented blocks — live gift box, next live Secret/event catch, organic tier-disabled catch — as pre-merge boundaries. They remain unverified live, not silently passed.
+- **Closeout verdict.** The six-boundary list is closed: wide-card and legacy precision verified on the real Walrus; Ghost Shark fallback verified; tier gate verified synthetically (0/4 starts); ear verdict accepted; gift, next Secret/event catch and organic tier-disabled catch explicitly accepted as RNG-gated. No source changed; docs-only local commit.
+
 ## Verification
 
 | Check | Result |
@@ -107,6 +123,11 @@ Five live-feedback images from the owner's 3.9.82 session:
 | SHA-256 | `55842068f7c0dc7b5345656815173b2bb465c8f68df86ab5e4c149dcd0930780` |
 | Dist freshness (`tests/fishserve.test.js`) | pass in the final full suite after the build |
 | Live BrowserOS neo pass (400 x 700) | **4/4** — Flow/ARIA/static, seven one-line tier labels, Trophy open/focus/return, 256 px wide-card frame with decoded image; no crop |
+| Live clean candidate remount | **pass** — published 646,519-byte build identified and replaced; 661,843-byte candidate mounted from 8741 after clearing `__autofishInstalled`; `giftProbe().gift` exposed `openTries/boxTries/actionTries` |
+| Live Walrus wide-card/legacy (400 x 700) | **pass** — frame 256×310.578, PNG 330.5×386.562, nav gap 12.88 px, full 448×524 download, 0 px legacy offset |
+| Live Ghost Shark missing-blob fallback | **pass (fallback)** — species sprite in list and lightbox; no blank placeholder; not a new catch |
+| Live tier gate, synthetic Legendary row | **pass (synthetic)** — real chip off: 0 oscillator starts; chip on: 4 starts; state restored |
+| Owner sign-off (2026-11-30) | ear accepted “bell-like and distinct”; real Walrus accepted for the wide-card boundary; three RNG blocks accepted |
 | Live chime audition | **7/7** — all profiles rendered at 96 kHz; 305–824 ms in the audition run (303 ms Shiny on the later chip pass), peaks 0.054–0.097, no clipping |
 | Live chime controls | **8/8** — real master plus all seven tier chips; off/on state saved, each on played its matching signature |
 | Live chime gating/persistence | Legendary catch with the tier off produced **0 ms**; forced master preview 575 ms; restored catch 583 ms; fresh remount read master on / all seven on |
@@ -114,16 +135,16 @@ Five live-feedback images from the owner's 3.9.82 session:
 | `node --test tests/docs.test.js` | **4/4 pass** |
 | `git diff --check` | clean, exit `0` |
 
-## Remaining before merge (not verified)
+## Pre-merge boundaries — closed (2026-11-30)
 
-The six boundaries below are the complete pre-merge list; the Next Action and STATE projections point here.
+The six boundaries below are closed for this task: two are live-verified, two are verified through the real page/fallback paths, and the owner explicitly accepted the three RNG-gated blocks. The previous “all six open” wording and the false “existing Megalodon uses the legacy path” statement are corrected here.
 
-- **Live gift box.** No box was present in this pass. The Open-only, Open→Claim, paid/upsell, cap and probe paths are synthetic tests; the live prompt's scale, the real Open control's acceptance and whether the box opens on the first tap remain unmeasured. The next live box should be checked with `__fish.giftProbe()` before and after.
-- **Next Secret catch.** The Black Seadevil record is unchanged and was not opened live in this pass. The tested missing-blob fallback should render its species art; the relaxed capture applies to the next Secret/event catch, not retroactively. No dark-card frame was available to capture.
-- **Subjective ear verdict.** All seven motifs were played and captured live, and the event motifs are structurally distinct; the agent cannot hear audio, so the final “bell” judgment remains the owner's. The temporary WAV was written to the OS temp folder (22.05 kHz mono PCM); it is not a repo artifact.
-- **Organic catch with a tier disabled.** Gating was exercised through the real `__fish.onCatch` hook with a synthetic Legendary row, not an in-game catch. The master-on preview is intentionally forced and bypasses the tier map; actual catches remain gated.
-- **Live wide-card source.** No original Megalodon record remained in the 35-card store, so the 400 x 700 lightbox geometry was measured with two temporary local fixtures carrying real decoded PNGs and explicit card rectangles. They were removed after the pass; the real store and profile were not migrated. The screenshot compositor was not visually reviewed, but Chrome layout, decoded image dimensions, frame/nav boxes and focus were read live.
-- **Legacy rectangle precision.** Old records do not store the speck-strip crop offset, so a legacy `source`/`box`/`crop`/`output` derivation can be a few pixels off. The existing Megalodon record uses that path; new captures store the exact `captureMeta.cardRect`. The render harness seeds a wide card with an explicit `cardRect`; the legacy derivation is covered by `tests/trophy-render.test.js`, not by a rasterized legacy PNG.
+- **Live gift box — ACCEPTED RNG BLOCK (owner, 2026-11-30).** No box was present in the 2026-11-30 closeout. `giftProbe().gift` stayed at `stage: none` with `tries/openTries/boxTries/actionTries/claimTries` all 0. The Open-only, Open→Claim, paid/upsell, cap and probe paths remain synthetic tests; the live prompt's scale, the real Open control's acceptance and whether the box opens on the first tap remain unmeasured. The next live box should be checked with `__fish.giftProbe()` before and after.
+- **Next Secret/event catch — ACCEPTED RNG BLOCK (owner, 2026-11-30).** No new Secret/event catch occurred, so the relaxed settle gate and one bounded retry were not exercised live. The real Ghost Shark missing-blob record (`1795996927057:l7d5j`, `inner-not-settled`) **was opened live on the candidate** and rendered its species sprite in both list and lightbox (see §10); that is fallback verification, not a new capture. There is no Black Seadevil record in the live 35. No dark-card frame was available to capture; the next Secret/event catch remains the accepted gate.
+- **Subjective ear verdict — ACCEPTED (owner, 2026-11-30).** The owner listened to the seven-chime WAV and accepted the set as “bell-like and distinct.” The WAV was 8.7466 s, 22.05 kHz mono 16-bit PCM, 385,770 bytes, SHA-256 `fe436b3d…`; it was a temporary OS-temp/.verify artifact and was removed after the verdict. No source changed after the capture, so it did not need regeneration.
+- **Organic catch with a tier disabled — ACCEPTED RNG BLOCK (owner, 2026-11-30).** On the clean candidate, the real Legendary chip was clicked off with master on, and the real `__fish.onCatch` hook with a synthetic Legendary row produced **0** oscillator starts; clicking the chip back on produced **4** starts. The original master-on/all-seven-on-except-Epic state was restored. This is the labelled synthetic fallback; an in-game catch with the tier disabled remains unmeasured and is accepted as RNG-gated. The master-on preview is intentionally forced and bypasses the tier map.
+- **Live wide-card source — VERIFIED on a real Walrus card; owner accepted Walrus sufficiency.** The 35-card store has no Megalodon, but it contains two real saved Walrus PNGs with non-trivial capture rectangles. On the clean candidate at 400×700 the Walrus frame/stage was 256×310.578, the 448×524 PNG rendered 330.5×386.562 inside it, navs were 12.88 px clear, the card was card-first and uncropped, and **Download art** returned the full 448×524 PNG (18,835 bytes, SHA-256 `5dfb23e…`). This replaces the temporary decoded fixture for the card-first/full-PNG check; it is not a 720×300 Megalodon, and the owner accepted it as sufficient.
+- **Legacy rectangle precision — VERIFIED on a real Walrus record.** The two Walrus records have no `cardRect` and carry real legacy `source`/`box`/`crop`/`output`; the derived `.063616/.079198/.774554/.803435` rectangle matched the rendered frame within 0.03 px, i.e. **0 px offset** for this record. Because `crop == output`, this record has no speck-strip offset. No Megalodon record exists and no other legacy record was raster-tested; the previous “existing Megalodon uses the legacy path” statement was false and is corrected here.
 
 ## Acceptance
 
@@ -131,8 +152,9 @@ The six boundaries below are the complete pre-merge list; the Next Action and ST
 2. Dark Secret/event cards can settle without cream, with one bounded retry; every other rarity keeps the cream gate; a missing or clipped PNG shows species art rather than a blank card; the blank card remains only if the species sprite itself is unavailable.
 3. Wide-art trophy cards display the card frame in both the list and lightbox; old records keep the contain fallback; download is the full PNG and says so.
 4. Flow is static text in a glass pill with no wave, gradient or animation.
-5. Event chimes use bell-shaped partials and distinct event motifs; the tier grid is three neutral-glass columns with full labels and a clear selected state. The subjective ear check remains owner-facing.
+5. Event chimes use bell-shaped partials and distinct event motifs; the tier grid is three neutral-glass columns with full labels and a clear selected state. The owner accepted the live audition as “bell-like and distinct” on 2026-11-30.
 6. The Trophy cards row is a full-width labeled control above Catch history and opens the viewer; CSV stays in the header.
 7. The task record and STATE projection/continuity rows are updated; the live-verified candidate is committed locally for owner merge review, with no push, tag or release.
 8. A headless jsdom harness executes the shipped panel: the Session & guards accordion is opened before its controls are read, Flow flips label and aria state without animated markup, tier chips are three columns with full labels and selected state, the Trophy cards row opens a focused viewer and restores focus, normal and wide cards fit the 46×52 thumbnail, and a wide card fits the 400×700 lightbox's stage/82vw × 72vh frame without card crop or nav overlap.
 9. The live chime master and all seven tier chips were exercised: master-off disables and rejects, each chip saves off/on and plays its motif, a deselected Legendary catch is silent while the master preview is the documented forced audition, and the original all-on settings were restored and reread after a fresh remount.
+10. The owner accepted the ear verdict, the real Walrus card as sufficient for the wide-card boundary, and the three RNG-gated blocks; the record/STATE/docs index are updated and the docs-only closeout is committed locally.

@@ -4,7 +4,7 @@
 ## 1. Executive Summary & Current Position
 - **Project Name**: lofitown-autofishing (autofish 3.9.82 - trophy audit clarity; 3.9.81 typing/paused)
 - **Current Milestone**: M2 active; M1/M3 closed.
-- **Overall Status**: ACTIVE - v3.9.82 published 2026-11-29 (tag `29e727e`); 3.9.83 live-feedback candidate **live-verified in lofi.town at 400x700 and committed locally** on `fix/live-feedback-3.9.83` (591/591 tests; headless DOM harness 4/4; live pass 4/4; seven-chime audition 7/7; live master/tier controls 8/8; original all-on chime settings restored); fresh-profile and 3.9.75/3.9.79 -> 3.9.82 update path passed; merge review pending. See `releases/3.9.82.md` and `tasks/TASK-2026-11-30-live-feedback.md`.
+- **Overall Status**: ACTIVE - v3.9.82 published 2026-11-29 (tag `29e727e`); 3.9.83 live-feedback candidate **cleanly remounted and re-verified in lofi.town at 400x700** on `fix/live-feedback-3.9.83` (591/591 tests; headless DOM harness 4/4; live pass 4/4; seven-chime audition 7/7; live master/tier controls 8/8; original all-on chime settings restored). Closeout: real Walrus wide-card/legacy precision and full-art download verified; Ghost Shark missing-blob species fallback verified; synthetic tier gate 0/4 starts; owner accepted the ear verdict, the real Walrus card for the wide-card boundary and the three RNG-gated blocks; no source changed; docs committed locally; merge review pending. See `releases/3.9.82.md` and `tasks/TASK-2026-11-30-live-feedback.md`.
 - **Current Working Branch**: `main` in the WSL primary; this Windows worktree is on `fix/live-feedback-3.9.83` (base `77e7c77`, live-verified local commit; not pushed).
 - **Git Client**: use each checkout's native Git: WSL Git in the primary (`wsl.exe -d Ubuntu --exec git -C /home/heyloey/personal/lofitown-autofishing <cmd>`); native Windows Git in a Windows worktree (the Windows Git client's `core.autocrlf=true`; WSL Git cannot resolve the UNC gitdir).
 - **Last Updated**: 2026-11-30
@@ -43,13 +43,13 @@
 - **Ceremony Level**: `2`
 - **Specification**: The owner-approved live-feedback plan in the 2026-11-30 session (gift open/claim, Secret capture, card-first trophy display, static Flow control, event-bell chimes and tier chips, labeled trophy row)
 - **Execution Scope**: `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, `tests/gift.test.js`, `tests/timing.test.js`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, this record, `docs/STATE.md` and `docs/README.md`
-- **Execution State**: `implementation complete; live-verified at 400x700; seven-chime audition and master/tier control pass passed; committed locally on fix/live-feedback-3.9.83; merge review pending`
+- **Execution State**: `implementation complete; candidate cleanly remounted at 400x700; six-boundary closeout complete — live wide-card and legacy precision verified on a real Walrus, Ghost Shark fallback verified, synthetic tier gate 0/4, owner accepted the ear verdict and the three RNG blocks; docs committed locally; merge review pending`
 - **Mapped `pk:tasks` Status**: `Review`
 - **Active Task Pointer**: `TASK-2026-11-30-live-feedback`
 - **Owner / Current Actor**: Buffy (Freebuff session); owner reviewer
 - **Start Time**: `2026-11-30`
 - **Current Revision**: `fix/live-feedback-3.9.83` from `77e7c77`; package/core remain `3.9.82` (no version bump in this task)
-- **Next Action**: Owner reviews the live-verified local commit and decides whether to merge. Do not push, tag, release or publish from this task. All six boundaries in **Remaining before merge** remain open, led by the live gift box and next Secret/event catch; chime audition, master/tier controls and restored settings are live-verified.
+- **Next Action**: Owner reviews the locally committed closeout and decides whether to merge. Do not push, tag, release or publish. The ear verdict and the three RNG blocks are recorded as accepted; no source changed.
 
 ---
 
@@ -99,21 +99,26 @@ Staging area for rules observed during sessions but not yet approved as invarian
     bubbles) is unmeasured at window sizes nobody has run.
   - The gift gate's canvas signature, Open→Claim loop, three-action cap and box-sprite fallback
     were exercised against synthetic fixtures and the attached screenshots, never a live box. The
-    live prompt's real scale/clickability, the real Open control's acceptance, the claim control's
-    acceptance and whether a box always spawns within reach remain unmeasured.
+    2026-11-30 closeout still saw `giftProbe().gift.stage = none` with every counter 0, so the live
+    prompt's scale/clickability, the real Open/claim controls' acceptance and whether a box always
+    spawns within reach remain unmeasured. The owner accepted this as an RNG-gated pre-merge block on
+    2026-11-30.
   - The jsdom harness and the 2026-11-30 BrowserOS neo live pass now cover real DOM wiring, CSSOM,
     live 264 px chip text layout (all one line), Trophy focus, decoded image geometry and the 400 px
     stage budget (256 px between navs). A visual screenshot review of the in-game compositor was not
     taken; the live measurements above replace the earlier pixel/geometry unknowns.
-  - The relaxed Secret/event cream gate, its one bounded retry and the species-art fallback are
-    synthetic-test verified; the next live Secret/event catch remains unmeasured. The current Black
-    Seadevil record should now show its species sprite through the test-backed missing-blob fallback;
-    it was not opened live in this pass.
+  - The relaxed Secret/event cream gate and its one bounded retry remain unmeasured until the next
+    live Secret/event catch. The real Ghost Shark missing-blob record was opened on the clean
+    2026-11-30 candidate and rendered its species sprite in both list and lightbox; there is no Black
+    Seadevil record in the live 35. That is fallback verification, not a new capture. The owner accepted
+    the next live Secret/event catch as an RNG-gated pre-merge block.
   - The live chime pass auditioned all seven profiles, exercised the real master and every tier chip,
     confirmed each on-selection saved and played its signature, and restored the original all-on
     settings. The master-on confirmation preview intentionally plays Legendary even when that tier is
     deselected; actual catches remain tier-gated (synthetic `__fish.onCatch` with Legendary off was
-    silent). An organic catch with a tier disabled and a subjective ear check remain owner-facing.
+    silent). On 2026-11-30 the real Legendary chip off produced 0 oscillator starts and chip-on 4.
+    The owner accepted the ear verdict as “bell-like and distinct” and accepted the organic
+    tier-disabled catch as an RNG-gated pre-merge block.
 - **Technical Debt & Risks**:
   - **Zen frame budget unmeasured.** Every timing figure in AUTOFISH.md from 3.8.2 on is Chromium. A
     Gecko readback is not a Chromium one; measure with `__fish.perf()` before changing a throttle.
