@@ -3,17 +3,17 @@
 ## Execution-Control Projection
 
 - **Task ID**: `TASK-2026-11-30-live-feedback`
-- **Execution State**: `implementation complete, live-verified in lofi.town at 400x700, and committed locally on fix/live-feedback-3.9.83; merge review pending`
+- **Execution State**: `implementation complete; live-verified at 400x700; seven-chime audition and master/tier control pass passed; committed locally on fix/live-feedback-3.9.83; merge review pending`
 - **Active Task Pointer**: `TASK-2026-11-30-live-feedback`
-- **Next Action**: Owner reviews the live-verified local commit and decides whether to merge; do not push, tag, release or publish from this task.
+- **Next Action**: Owner reviews the live-verified local commit and decides whether to merge. Do not push, tag, release or publish from this task. All six boundaries in **Remaining before merge** remain open, led by the live gift box and next Secret/event catch; chime audition, master/tier controls and restored settings are live-verified.
 - **Current Actor**: Buffy (Freebuff session); owner reviewer
 - **Ceremony Level**: `2`
 - **Specification**: The owner-approved live-feedback plan in the 2026-11-30 session (gift open/claim, Secret capture, card-first trophy display, static Flow control, event-bell chimes and tier chips, labeled trophy row)
-- **Execution Scope**: `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, `tests/gift.test.js`, `tests/timing.test.js`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, this record and `docs/STATE.md`
+- **Execution Scope**: `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, `tests/gift.test.js`, `tests/timing.test.js`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, this record, `docs/STATE.md` and `docs/README.md`
 - **Start Time**: `2026-11-30`
 - **Mapped `pk:tasks` Status**: `Review`
 
-**Status:** **implementation complete — live-verified and locally committed**; branch `fix/live-feedback-3.9.83` from `77e7c77`; `591/591` tests, typecheck `0`, dist rebuilt, headless DOM harness `4/4`, live in-game pass `4/4`. Local commit only; no push, tag, release or publish was made.
+**Status:** **implementation complete — live-verified and locally committed**; branch `fix/live-feedback-3.9.83` from `77e7c77`; `591/591` tests, typecheck `0`, dist rebuilt, headless DOM harness `4/4`, live in-game pass `4/4`, seven-chime audition `7/7`, live master/tier controls `8/8`; original all-on chime settings restored. Local commit only; no push, tag, release or publish was made.
 **Level:** 2 — multi-component behavior, no schema or public contract change
 **Owner / Approver:** owner approved the plan on 2026-11-30 and will review the candidate
 **Base:** `77e7c77` (detached worktree base); local branch `fix/live-feedback-3.9.83`
@@ -86,6 +86,15 @@ Five live-feedback images from the owner's 3.9.82 session:
 - A temporary local trophy group with two decoded 1200 x 800 PNG fixtures and 720 x 300 card rectangles opened at 400 x 700 with both 36 px nav buttons visible. The stage measured 256 px, the frame was 256 x 106.66 px, the card region was 255.99 x 106.66 px entirely inside it, and the navs sat at 24-60 px and 340-376 px with the frame between them. `Download art` remained the full-PNG action. Both temporary records were deleted; the owner's store is back to 35 records and the viewport was restored.
 - The live pass exposed one remaining visual defect: 6 px side padding plus the selected dot wrapped `Halloween` to a second line (35.28 px chip height). It is fixed at 4 px and re-measured at 30 px for every chip.
 
+### 9. Live chime audition and control pass
+
+- **Seven-chime audition.** All seven `__panel.previewChime` paths rendered through the live panel's real Web Audio graph at 96 kHz: Epic, Legendary, Secret, Golden, Shiny, Halloween and Christmas. Every context was running; the audition run's active durations were 305–824 ms with peaks 0.054–0.097, and the later chip pass measured Shiny at 303 ms, so the combined range is 303–824 ms, with no clipping. A temporary 8.75 s WAV (22.05 kHz mono PCM, peak −10.1 dB) was captured for the owner in the OS temp folder; it is not a repo artifact. The event motifs are structurally different in source, and the live duration/centroid signatures are distinct, but the agent cannot hear, so the subjective ear verdict remains the owner's.
+- **Real master and tier controls.** The saved state was master on / all seven on. Turning the real master off saved `false`, preserved every tier choice, disabled all seven chips, rejected a real click with “Element is disabled”, and created no AudioContext. Turning it on saved `true`, restored all choices, and previewed Legendary at 582 ms / 1209 Hz.
+- **Chip persistence and playback.** Each chip was clicked off (saved false), then on (saved true and captured): Epic 366 ms / 1316 Hz, Legendary 574 / 1241, Secret 644 / 807, Golden 623 / 467, Shiny 303 / 1332, Halloween 823 / 473, Christmas 671 / 1145. All seven signatures match their profiles; every transition was written to `autofish.prefs`.
+- **Gating.** With Legendary deselected but master on, a Legendary row through the real `__fish.onCatch` hook produced 0 ms of audio. Toggling the master off/on with Legendary still deselected saved `true` / `false` and played the intentional forced Legendary master preview at 575 ms; restoring Legendary made the same catch path play 583 ms. Actual catches respect the tier map; the master's confirmation preview is the documented exception.
+- **Restored and reread.** A fresh remount loaded master on / all seven on from storage, matching the original saved settings. Final page state was a closed-shadow 3.9.82 panel with 35 trophy cards and the viewport at 1282×917. No source changed; the worktree was clean at `58f147b` before this record edit.
+- **Boundaries.** The catch path used the real hook with a synthetic Legendary row, not an organic game catch. Motif identity was matched by live duration/centroid signatures and the chip-to-kind mapping, not a note-by-note classifier. The temporary capture harness and fishserve were stopped; no test settings remain.
+
 ## Verification
 
 | Check | Result |
@@ -98,15 +107,21 @@ Five live-feedback images from the owner's 3.9.82 session:
 | SHA-256 | `55842068f7c0dc7b5345656815173b2bb465c8f68df86ab5e4c149dcd0930780` |
 | Dist freshness (`tests/fishserve.test.js`) | pass in the final full suite after the build |
 | Live BrowserOS neo pass (400 x 700) | **4/4** — Flow/ARIA/static, seven one-line tier labels, Trophy open/focus/return, 256 px wide-card frame with decoded image; no crop |
+| Live chime audition | **7/7** — all profiles rendered at 96 kHz; 305–824 ms in the audition run (303 ms Shiny on the later chip pass), peaks 0.054–0.097, no clipping |
+| Live chime controls | **8/8** — real master plus all seven tier chips; off/on state saved, each on played its matching signature |
+| Live chime gating/persistence | Legendary catch with the tier off produced **0 ms**; forced master preview 575 ms; restored catch 583 ms; fresh remount read master on / all seven on |
 | `node --check dist/autofish.user.js` | exit `0` |
 | `node --test tests/docs.test.js` | **4/4 pass** |
 | `git diff --check` | clean, exit `0` |
 
-## Not verified
+## Remaining before merge (not verified)
+
+The six boundaries below are the complete pre-merge list; the Next Action and STATE projections point here.
 
 - **Live gift box.** No box was present in this pass. The Open-only, Open→Claim, paid/upsell, cap and probe paths are synthetic tests; the live prompt's scale, the real Open control's acceptance and whether the box opens on the first tap remain unmeasured. The next live box should be checked with `__fish.giftProbe()` before and after.
-- **Next Secret catch.** The Black Seadevil record is unchanged and now shows its species art immediately in this build; the relaxed capture applies to the next Secret/event catch, not retroactively. No dark-card frame was available to capture.
-- **Audio.** The new motifs are structurally tested and gated; the Halloween and Christmas timbres were not auditioned by ear. Gains and tails are conservative.
+- **Next Secret catch.** The Black Seadevil record is unchanged and was not opened live in this pass. The tested missing-blob fallback should render its species art; the relaxed capture applies to the next Secret/event catch, not retroactively. No dark-card frame was available to capture.
+- **Subjective ear verdict.** All seven motifs were played and captured live, and the event motifs are structurally distinct; the agent cannot hear audio, so the final “bell” judgment remains the owner's. The temporary WAV was written to the OS temp folder (22.05 kHz mono PCM, peak −10.1 dB); it is not a repo artifact.
+- **Organic catch with a tier disabled.** Gating was exercised through the real `__fish.onCatch` hook with a synthetic Legendary row, not an in-game catch. The master-on preview is intentionally forced and bypasses the tier map; actual catches remain gated.
 - **Live wide-card source.** No original Megalodon record remained in the 35-card store, so the 400 x 700 lightbox geometry was measured with two temporary local fixtures carrying real decoded PNGs and explicit card rectangles. They were removed after the pass; the real store and profile were not migrated. The screenshot compositor was not visually reviewed, but Chrome layout, decoded image dimensions, frame/nav boxes and focus were read live.
 - **Legacy rectangle precision.** Old records do not store the speck-strip crop offset, so a legacy `source`/`box`/`crop`/`output` derivation can be a few pixels off. The existing Megalodon record uses that path; new captures store the exact `captureMeta.cardRect`. The render harness seeds a wide card with an explicit `cardRect`; the legacy derivation is covered by `tests/trophy-render.test.js`, not by a rasterized legacy PNG.
 
@@ -116,7 +131,8 @@ Five live-feedback images from the owner's 3.9.82 session:
 2. Dark Secret/event cards can settle without cream, with one bounded retry; every other rarity keeps the cream gate; a missing or clipped PNG shows species art rather than a blank card.
 3. Wide-art trophy cards display the card frame in both the list and lightbox; old records keep the contain fallback; download is the full PNG and says so.
 4. Flow is static text in a glass pill with no wave, gradient or animation.
-5. Event chimes are bell-shaped and distinct; the tier grid is three neutral-glass columns with full labels and a clear selected state.
+5. Event chimes use bell-shaped partials and distinct event motifs; the tier grid is three neutral-glass columns with full labels and a clear selected state. The subjective ear check remains owner-facing.
 6. The Trophy cards row is a full-width labeled control above Catch history and opens the viewer; CSV stays in the header.
 7. The task record and STATE projection/continuity rows are updated; the live-verified candidate is committed locally for owner merge review, with no push, tag or release.
 8. A headless jsdom harness executes the shipped panel: the Session & guards accordion is opened before its controls are read, Flow flips label and aria state without animated markup, tier chips are three columns with full labels and selected state, the Trophy cards row opens a focused viewer and restores focus, normal and wide cards fit the 46×52 thumbnail, and a wide card fits the 400×700 lightbox's stage/82vw × 72vh frame without card crop or nav overlap.
+9. The live chime master and all seven tier chips were exercised: master-off disables and rejects, each chip saves off/on and plays its motif, a deselected Legendary catch is silent while the master preview is the documented forced audition, and the original all-on settings were restored and reread after a fresh remount.
