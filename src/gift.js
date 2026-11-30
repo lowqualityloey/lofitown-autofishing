@@ -41,6 +41,15 @@
   }
 
   /**
+   * Normalise a control label just enough to accept the game's decorative punctuation ("Open!",
+   * "Claim »") without loosening the exact-word policy: the whole label still has to match.
+   * @param {any} el
+   */
+  function controlLabel(el) {
+    return textOf(el).replace(/[!！»›→]+$/g, '').trim();
+  }
+
+  /**
    * Visible means laid out and not display/visibility/opacity hidden. A detached or zero-size
    * control is not clickable, so treating it as visible would let the core click into nothing.
    * @param {any} el
@@ -129,8 +138,9 @@
 
   /**
    * Read the visible claim/gift dialog without touching it. Returns null when there is no visible
-   * gift-shaped dialog. Paid, profile and Cozier dialogs are returned too, flagged, so the core can
-   * stand down instead of guessing from their buttons.
+   * dialog that proves gift wording or a Town Key; an unrelated modal with an "Open" button is
+   * never ours. Paid, profile and Cozier dialogs that also prove gift wording are returned too,
+   * flagged, so the core can stand down instead of guessing from their buttons.
    * @param {Document | null | undefined} doc
    * @returns {Record<string, any> | null}
    */
@@ -165,10 +175,14 @@
       var claim = null;
       /** @type {any} */
       var open = null;
+      /** @type {Array<{ text: string, className: string }>} */
+      var controls = [];
       for (var n = 0; n < buttons.length; n++) {
         var btn = buttons[n];
         if (!visible(btn) || inPanel(btn)) continue;
-        var label = textOf(btn);
+        var label = controlLabel(btn);
+        if (!label) continue;
+        if (controls.length < 12) controls.push({ text: label, className: String(btn.className || '') });
         if (!claim && CLAIM_TEXT.test(label)) claim = btn;
         if (!open && OPEN_TEXT.test(label)) open = btn;
       }
@@ -181,19 +195,22 @@
       var profile = PROFILE_TEXT.test(text);
       var townKey = TOWN_KEY.test(text);
       var gift = GIFT_TEXT.test(text);
-      // A dialog is only ours when it has an Open control or gift words. A random modal with a
-      // "Claim" button is not a gift box, so a claim alone cannot make it ours.
-      if (!open && !gift) continue;
+      // Proof comes from the dialog, never from a bare button. A Settings modal can also have an
+      // Open control, and a random modal with a Claim button is not a gift box. Only gift wording
+      // or a Town Key makes the dialog ours; then the exact Open/Claim controls are considered.
+      if (!gift && !townKey) continue;
       return {
         visible: true,
         text: text,
         claim: claim,
         open: open,
+        controls: controls,
         townKey: townKey,
         paid: paid,
         profile: profile,
         upsell: upsell,
-        key: String(root.className || '') + '|' + text.slice(0, 120) + '|' + (claim ? textOf(claim) : ''),
+        key: String(root.className || '') + '|' + text.slice(0, 120) + '|' +
+          (claim ? controlLabel(claim) : '') + '|' + (open ? controlLabel(open) : ''),
       };
     }
     return null;
@@ -205,6 +222,7 @@
    *
    * Actions:
    *   tap-prompt   — tap the confirmed OPEN! bubble once (the core's guarded path)
+   *   click-open   — click the exact visible Open control; the box's first step
    *   click-claim  — click the exact visible claim control; only with a proven Town Key
    *   wait         — the prompt was just tapped; give the dialog a moment
    *   blocked      — no more input; the owner must clear it
@@ -224,9 +242,12 @@
       if (d.profile) return { action: 'none', reason: 'profile-dialog' };
       if (d.upsell) return { action: 'none', reason: 'upsell' };
       if (d.paid) return { action: 'blocked', reason: 'paid-dialog' };
+      // The box has two shapes: an Open step first, then a Town Key Claim. The Open control is
+      // only safe inside a dialog that already proved gift words (readGiftDialog refuses the rest).
+      if (d.claim && d.townKey) return { action: 'click-claim', reason: 'town-key-claim' };
+      if (d.open) return { action: 'click-open', reason: 'gift-open' };
       if (!d.claim) return { action: 'blocked', reason: 'claim-control-missing' };
-      if (!d.townKey) return { action: 'blocked', reason: 'claim-not-town-key' };
-      return { action: 'click-claim', reason: 'town-key-claim' };
+      return { action: 'blocked', reason: 'claim-not-town-key' };
     }
     if (r.prompt && r.prompt.kind === 'gift') {
       if (r.lastActAt && r.now != null && r.now - r.lastActAt < 1500) {

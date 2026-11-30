@@ -490,7 +490,7 @@ test('unreadable cards fall back instead of showing a broken image', () => {
   assert.ok(src.includes('thumbBroken'), 'a later sprite cannot overwrite the failure fallback');
   assert.ok(src.includes('Captured before failure reasons were recorded.'), 'legacy records are explained');
   assert.ok(src.includes('trophy-lb-missing-why'), 'the stored failure reason remains visible');
-  assert.ok(src.includes("el('button', 'trophy-lb-download', 'Download')"), 'the dock has a Download action');
+  assert.ok(src.includes("el('button', 'trophy-lb-download', 'Download art')"), 'the dock labels its download as the full art');
   assert.ok(src.includes('ui.trophyLbDownload.disabled = !canDownload'), 'a clipped or missing capture cannot be downloaded as the wrong image');
 });
 
@@ -498,8 +498,8 @@ test('a stale lightbox image error cannot clear the current card', () => {
   const render = src.slice(src.indexOf('function renderTrophyLightbox('), src.indexOf('function openTrophyLightbox('));
   const paint = src.slice(src.indexOf('function paintTrophyLightboxArt('), src.indexOf('function renderTrophyLightbox('));
   assert.match(render, /var renderSeq = \+\+trophyLightboxRenderSeq/, 'every render gets a new sequence');
-  const onerror = paint.slice(paint.indexOf('img.onerror = function () {'), paint.indexOf('stage.appendChild(img);'));
-  assert.match(onerror, /if \(!trophyLightboxImageCurrent\(img, renderSeq\)\) return;/, 'the current-image guard runs first');
+  const onerror = paint.slice(paint.indexOf('img.onerror = function () {'), paint.indexOf('stage.appendChild(frame);'));
+  assert.match(onerror, /if \(!trophyLightboxImageCurrent\(frame \|\| img, renderSeq\)\) return;/, 'the current-image guard runs first');
   assert.ok(onerror.indexOf('trophyLightboxImageCurrent') < onerror.indexOf('revokeLightboxUrl()'), 'a stale error must not revoke the current URL');
 });
 

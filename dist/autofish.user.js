@@ -3027,6 +3027,15 @@ const SPECIES = [
   }
 
   /**
+   * Normalise a control label just enough to accept the game's decorative punctuation ("Open!",
+   * "Claim »") without loosening the exact-word policy: the whole label still has to match.
+   * @param {any} el
+   */
+  function controlLabel(el) {
+    return textOf(el).replace(/[!！»›→]+$/g, '').trim();
+  }
+
+  /**
    * Visible means laid out and not display/visibility/opacity hidden. A detached or zero-size
    * control is not clickable, so treating it as visible would let the core click into nothing.
    * @param {any} el
@@ -3115,8 +3124,9 @@ const SPECIES = [
 
   /**
    * Read the visible claim/gift dialog without touching it. Returns null when there is no visible
-   * gift-shaped dialog. Paid, profile and Cozier dialogs are returned too, flagged, so the core can
-   * stand down instead of guessing from their buttons.
+   * dialog that proves gift wording or a Town Key; an unrelated modal with an "Open" button is
+   * never ours. Paid, profile and Cozier dialogs that also prove gift wording are returned too,
+   * flagged, so the core can stand down instead of guessing from their buttons.
    * @param {Document | null | undefined} doc
    * @returns {Record<string, any> | null}
    */
@@ -3151,10 +3161,14 @@ const SPECIES = [
       var claim = null;
       /** @type {any} */
       var open = null;
+      /** @type {Array<{ text: string, className: string }>} */
+      var controls = [];
       for (var n = 0; n < buttons.length; n++) {
         var btn = buttons[n];
         if (!visible(btn) || inPanel(btn)) continue;
-        var label = textOf(btn);
+        var label = controlLabel(btn);
+        if (!label) continue;
+        if (controls.length < 12) controls.push({ text: label, className: String(btn.className || '') });
         if (!claim && CLAIM_TEXT.test(label)) claim = btn;
         if (!open && OPEN_TEXT.test(label)) open = btn;
       }
@@ -3167,19 +3181,22 @@ const SPECIES = [
       var profile = PROFILE_TEXT.test(text);
       var townKey = TOWN_KEY.test(text);
       var gift = GIFT_TEXT.test(text);
-      // A dialog is only ours when it has an Open control or gift words. A random modal with a
-      // "Claim" button is not a gift box, so a claim alone cannot make it ours.
-      if (!open && !gift) continue;
+      // Proof comes from the dialog, never from a bare button. A Settings modal can also have an
+      // Open control, and a random modal with a Claim button is not a gift box. Only gift wording
+      // or a Town Key makes the dialog ours; then the exact Open/Claim controls are considered.
+      if (!gift && !townKey) continue;
       return {
         visible: true,
         text: text,
         claim: claim,
         open: open,
+        controls: controls,
         townKey: townKey,
         paid: paid,
         profile: profile,
         upsell: upsell,
-        key: String(root.className || '') + '|' + text.slice(0, 120) + '|' + (claim ? textOf(claim) : ''),
+        key: String(root.className || '') + '|' + text.slice(0, 120) + '|' +
+          (claim ? controlLabel(claim) : '') + '|' + (open ? controlLabel(open) : ''),
       };
     }
     return null;
@@ -3191,6 +3208,7 @@ const SPECIES = [
    *
    * Actions:
    *   tap-prompt   — tap the confirmed OPEN! bubble once (the core's guarded path)
+   *   click-open   — click the exact visible Open control; the box's first step
    *   click-claim  — click the exact visible claim control; only with a proven Town Key
    *   wait         — the prompt was just tapped; give the dialog a moment
    *   blocked      — no more input; the owner must clear it
@@ -3210,9 +3228,12 @@ const SPECIES = [
       if (d.profile) return { action: 'none', reason: 'profile-dialog' };
       if (d.upsell) return { action: 'none', reason: 'upsell' };
       if (d.paid) return { action: 'blocked', reason: 'paid-dialog' };
+      // The box has two shapes: an Open step first, then a Town Key Claim. The Open control is
+      // only safe inside a dialog that already proved gift words (readGiftDialog refuses the rest).
+      if (d.claim && d.townKey) return { action: 'click-claim', reason: 'town-key-claim' };
+      if (d.open) return { action: 'click-open', reason: 'gift-open' };
       if (!d.claim) return { action: 'blocked', reason: 'claim-control-missing' };
-      if (!d.townKey) return { action: 'blocked', reason: 'claim-not-town-key' };
-      return { action: 'click-claim', reason: 'town-key-claim' };
+      return { action: 'blocked', reason: 'claim-not-town-key' };
     }
     if (r.prompt && r.prompt.kind === 'gift') {
       if (r.lastActAt && r.now != null && r.now - r.lastActAt < 1500) {
@@ -3302,7 +3323,7 @@ const SPECIES = [
   } = /** @type {any} */ (window.AutoFishVision);
   const {
     wrap180, deltaOmega, fitOmega, planPress, sweepBias, omegaBand, widthBand, cardShapeOk,
-    isCardSettled, innerCardBox, stripCardScrim, stripCardSpecks, padCardBox, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
+    isCardSettled, cardInkMetrics, innerCardBox, stripCardScrim, stripCardSpecks, padCardBox, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
     firstPressGate, firstPressBudget, firstPressCanMature, markFirstPressForced, rearmReady,
     dialFallbackWait, dialGhost, dialStalled, ghostBlocked, spinAlive, lossDiagnostics,
   } = /** @type {any} */ (window.AutoFishTiming);
@@ -4554,15 +4575,15 @@ const SPECIES = [
   }
 
   /** Pick the UI canvas once it holds settled card pixels; never fall back to gameCanvas when uiCanvas exists. */
-  function pickSettledCardSurface(box) {
+  function pickSettledCardSurface(box, settle) {
     const inner = innerCardBox(box, 0.6);
     if (!inner) return null;
     if (uiCanvas) {
       const uiRaw = readUI(inner.x, inner.y, inner.w, inner.h);
-      return isCardSettled(uiRaw) ? uiCanvas : null;
+      return isCardSettled(uiRaw, settle) ? uiCanvas : null;
     }
     const gameRaw = gameCanvas ? readCanvasPixels(gameCanvas, inner.x, inner.y, inner.w, inner.h) : null;
-    return isCardSettled(gameRaw) ? gameCanvas : null;
+    return isCardSettled(gameRaw, settle) ? gameCanvas : null;
   }
 
   /**
@@ -4570,13 +4591,15 @@ const SPECIES = [
    * to full transparency, verify the stripped card core is settled (never white flash or mid-flip),
    * and encode as lossless PNG.
    */
-  function captureCardBlob(card, targetCanvas, cb) {
+  function captureCardBlob(card, targetCanvas, cb, opts) {
+    const o = opts || {};
     const c = targetCanvas || uiCanvas;
     if (!c || typeof document === 'undefined' || !card) return cb(null, 'no-canvas-or-card');
-    const base = F.lastCardRect || cardBox(c.width, c.height);
+    const base = (o.box && o.box.w && o.box.h) ? o.box : (F.lastCardRect || cardBox(c.width, c.height));
+    const settle = o.settle || null;
     const inner = innerCardBox(base, 0.6);
     const innerRaw = inner ? readCanvasPixels(c, inner.x, inner.y, inner.w, inner.h) : null;
-    if (!innerRaw || !isCardSettled(innerRaw)) return cb(null, 'inner-not-settled');
+    if (!innerRaw || !isCardSettled(innerRaw, settle)) return cb(null, 'inner-not-settled');
     // Large legendary/secret art can reach beyond the default 30% side / 36% top headroom.
     // Grow the read once or twice until no opaque content reaches its source edge; transparent
     // scrim padding must not count. If the canvas itself is the limit, report the last frame clipped.
@@ -4608,7 +4631,23 @@ const SPECIES = [
       const srcStart = ((cleanInner.y + y) * cleaned.w + cleanInner.x) * 4;
       cleanCore.set(cleaned.d.subarray(srcStart, srcStart + cleanInner.w * 4), y * cleanInner.w * 4);
     }
-    if (!isCardSettled({ d: cleanCore, w: cleanInner.w, h: cleanInner.h })) return cb(null, 'post-strip-not-settled');
+    if (!isCardSettled({ d: cleanCore, w: cleanInner.w, h: cleanInner.h }, settle)) return cb(null, 'post-strip-not-settled');
+    // The saved PNG may be much wider than the card (oversized Legendary/Secret art). Keep the
+    // card rectangle as fractions of the cleaned image so the viewer can show the card at its
+    // normal height, while Download still serves the full art.
+    const cropX = chosen.box.x + chosen.clean.crop.x + (cleaned.crop ? cleaned.crop.x : 0);
+    const cropY = chosen.box.y + chosen.clean.crop.y + (cleaned.crop ? cleaned.crop.y : 0);
+    /** @type {{ fx: number, fy: number, fw: number, fh: number } | null} */
+    let cardRect = null;
+    if (cleaned.w > 0 && cleaned.h > 0) {
+      const x0 = Math.max(0, Math.min(1, (base.x - cropX) / cleaned.w));
+      const y0 = Math.max(0, Math.min(1, (base.y - cropY) / cleaned.h));
+      const x1 = Math.max(0, Math.min(1, (base.x + base.w - cropX) / cleaned.w));
+      const y1 = Math.max(0, Math.min(1, (base.y + base.h - cropY) / cleaned.h));
+      if (x1 - x0 > 0.08 && y1 - y0 > 0.08) {
+        cardRect = { fx: x0, fy: y0, fw: x1 - x0, fh: y1 - y0 };
+      }
+    }
     try {
       const src = document.createElement('canvas');
       src.width = cleaned.w; src.height = cleaned.h;
@@ -4633,6 +4672,7 @@ const SPECIES = [
           {
             source: base, box: chosen.box, crop: chosen.clean.crop,
             output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped,
+            cardRect: cardRect,
             scrubbed: true,
             scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
@@ -4645,20 +4685,38 @@ const SPECIES = [
     } catch (e) { cb(null, 'encode-exception'); }
   }
 
+  /** Dark Secret/event cards can be almost entirely ink and still be fully settled. */
+  function isDarkCaptureRarity(rarity) {
+    return rarity === 'Secret' || rarity === 'Halloween' || rarity === 'Christmas';
+  }
+
+  /** One retry only, and only for a dark card that had not finished its reveal. */
+  function shouldRetryDarkCapture(reason, attempt, rarity) {
+    return reason === 'inner-not-settled' && attempt < 1 && isDarkCaptureRarity(rarity);
+  }
+
+  /** Only the cream gate is relaxed; the white-flash, dark and opaque gates stay as they were. */
+  function captureSettleOpts(rarity) {
+    return isDarkCaptureRarity(rarity) ? { minCream: 0.02 } : undefined;
+  }
+
   F.recordCatch = function (card) {
     const rec = F.parseCatch();
     if (!rec) return 'pending';
     const info = describeCatch(rec);
+    const settleOpts = captureSettleOpts(info.rarity);
     /** @type {HTMLCanvasElement | null} */
     let cardSurface = null;
+    /** @type {{ x: number, y: number, w: number, h: number } | null} */
+    let trophyBox = null;
     if (isTrophyCatch({ rarity: info.rarity, shiny: info.shiny, golden: info.golden })) {
       const settleMs = F.opts && F.opts.trophySettleMs != null ? F.opts.trophySettleMs : 2500;
       const animMs = F.opts && F.opts.trophyAnimMs != null ? F.opts.trophyAnimMs : 450;
       const ref = uiCanvas || gameCanvas;
-      const box = F.lastCardRect || (ref ? cardBox(ref.width, ref.height) : null);
+      trophyBox = F.lastCardRect || (ref ? cardBox(ref.width, ref.height) : null);
       const at = now();
       if (!F.trophyWaitAt) F.trophyWaitAt = at;
-      cardSurface = pickSettledCardSurface(box);
+      cardSurface = pickSettledCardSurface(trophyBox, settleOpts);
       if (cardSurface) {
         if (!F.trophySettledAt) F.trophySettledAt = at;
         if (animMs > 0 && at - F.trophySettledAt < animMs && at - F.trophyWaitAt < settleMs) {
@@ -4667,7 +4725,14 @@ const SPECIES = [
       } else {
         F.trophySettledAt = 0;
         if (at - F.trophyWaitAt < settleMs) return 'trophy-wait';
-        L('trophy settle timeout', { species: rec.species, elapsedMs: Math.round(at - F.trophyWaitAt) });
+        // Name the actual gate that failed; the old line only said "timeout", which cannot tell a
+        // dark Secret card (low cream) from a white flash or a mid-flip frame.
+        const inner = innerCardBox(trophyBox, 0.6);
+        const raw = ref && inner ? readCanvasPixels(ref, inner.x, inner.y, inner.w, inner.h) : null;
+        L('trophy settle timeout', {
+          species: rec.species, rarity: info.rarity, elapsedMs: Math.round(at - F.trophyWaitAt),
+          ink: raw ? cardInkMetrics(raw) : null,
+        });
       }
     }
     F.trophyWaitAt = 0;
@@ -4718,21 +4783,35 @@ const SPECIES = [
     }
     if (typeof F.onCatch === 'function') { try { F.onCatch(row); } catch (e) {} }
     if (isTrophyCatch(row) && typeof F.onTrophy === 'function') {
-      try {
-        captureCardBlob(card, cardSurface, (blob, reason, meta) => {
-          const why = blob ? null : (reason || 'no-png');
-          if (!blob) L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: why });
-          else if (meta && meta.clipped) L('trophy capture edge-clipped', {
-            species: row.species, rarity: row.rarity, extra: meta.extra, source: meta.source,
-            box: meta.box, crop: meta.crop, output: meta.output
-          });
-          try { F.onTrophy(row, blob, why, meta); } catch (e) {}
+      const finish = (blob, reason, meta) => {
+        const why = blob ? null : (reason || 'no-png');
+        if (!blob) L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: why });
+        else if (meta && meta.clipped) L('trophy capture edge-clipped', {
+          species: row.species, rarity: row.rarity, extra: meta.extra, source: meta.source,
+          box: meta.box, crop: meta.crop, output: meta.output
         });
-      } catch (e) {
-        const why = 'capture-threw';
-        L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: why, err: String((e && e.message) || e) });
-        try { F.onTrophy(row, null, why); } catch (e2) {}
-      }
+        try { F.onTrophy(row, blob, why, meta); } catch (e) {}
+      };
+      /** @param {number} attempt */
+      const runCapture = (attempt) => {
+        try {
+          captureCardBlob(card, cardSurface, (blob, reason, meta) => {
+            // A dark Secret/event card can still be finishing its reveal at the settle deadline.
+            // One short retry on the same card box; a second failure is reported as before.
+            if (!blob && shouldRetryDarkCapture(reason, attempt, row.rarity)) {
+              setTimeout(() => {
+                try { runCapture(attempt + 1); } catch (e) { finish(null, 'capture-threw', null); }
+              }, 180);
+              return;
+            }
+            finish(blob, reason, meta);
+          }, { settle: settleOpts, box: trophyBox });
+        } catch (e) {
+          L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: 'capture-threw', err: String((e && e.message) || e) });
+          finish(null, 'capture-threw', null);
+        }
+      };
+      runCapture(0);
     }
     return 'logged';
   };
@@ -5328,7 +5407,7 @@ const SPECIES = [
    * claim control whose dialog proves a Town Key, and otherwise holds with an honest reason. */
   function emptyGiftState() {
     return {
-      stage: 'none', since: 0, tries: 0, claimTries: 0, lastActAt: 0,
+      stage: 'none', since: 0, tries: 0, claimTries: 0, openTries: 0, boxTries: 0, actionTries: 0, lastActAt: 0,
       candidate: null, candidateAt: 0, clean: 0, blocked: false, blockedReason: '',
       refusedAt: 0, refusedSeenAt: 0, dialogKey: '', lastDialog: null, lastDomAt: 0,
     };
@@ -5351,6 +5430,9 @@ const SPECIES = [
       refusedMs: g.refusedSeenAt ? t - g.refusedSeenAt : null,
       lastActAt: g.lastActAt || 0,
       tries: g.tries || 0,
+      openTries: g.openTries || 0,
+      boxTries: g.boxTries || 0,
+      actionTries: g.actionTries || 0,
       now: t,
     };
   };
@@ -5364,7 +5446,7 @@ const SPECIES = [
     if (!F.running || F.paused) return false;
     if (typeof planGiftClear !== 'function') return false;
     var dialog = F.gift.lastDialog || null;
-    var throttle = F.gift.stage === 'claim' ? 0 : (F.giftOpen ? 250 : 500);
+    var throttle = (F.gift.stage === 'claim' || F.gift.stage === 'open') ? 0 : (F.giftOpen ? 250 : 500);
     if (!F.gift.lastDomAt || t - F.gift.lastDomAt >= throttle) {
       dialog = typeof readGiftDialog === 'function' && typeof document !== 'undefined' ? readGiftDialog(document) : null;
       F.gift.lastDomAt = t;
@@ -5373,10 +5455,15 @@ const SPECIES = [
     var read = F.readGift(dialog);
     var plan = planGiftClear(read);
 
-    if (F.gift.stage === 'claim') {
-      if (t - (F.gift.lastActAt || 0) < 1000) return true;   // let the dialog close
+    var actionGap = F.opts && F.opts.giftActionGapMs != null ? F.opts.giftActionGapMs : 1500;
+    // The gap starts at the prompt/box tap too, not only after an Open: the first Open must wait
+    // the same 1.5 s as the following Claim. A dialog appearing immediately is not chased.
+    if (F.gift.lastActAt && t - F.gift.lastActAt < actionGap &&
+      (F.gift.stage === 'claim' || F.gift.stage === 'open' ||
+        plan.action === 'click-open' || plan.action === 'click-claim')) return true;
+    if (F.gift.stage === 'claim' || F.gift.stage === 'open') {
       if (!read.dialog || !read.dialog.visible) {
-        F.clearGift('claim-cleared');
+        F.clearGift('dialog-cleared');
         return false;                                      // let the prompt detector look again
       }
     }
@@ -5384,7 +5471,10 @@ const SPECIES = [
     // A block is a hold on input, not a reason to stop observing: findBubble still runs after this
     // returns false, so a removed prompt can release the hold without ever pressing the water.
     if (F.gift.blocked) {
-      if (read.dialog && read.dialog.visible && plan.action === 'blocked') return true;
+      // A capped Open/Claim must keep holding while the dialog it could not finish is still up.
+      // Only 'none' means another surface owns the pause; every actionable plan is a hold here.
+      if (read.dialog && read.dialog.visible &&
+        (plan.action === 'blocked' || plan.action === 'click-open' || plan.action === 'click-claim')) return true;
       var promptRecent = !!(read.prompt && read.prompt.kind === 'gift');
       var refusedRecent = read.refusedMs != null && read.refusedMs < ((F.opts && F.opts.giftUnreadableMs) || 5000);
       if (!promptRecent && !refusedRecent) {
@@ -5399,32 +5489,43 @@ const SPECIES = [
       return false;
     }
 
-    if (plan.action === 'click-claim') {
-      if ((F.gift.claimTries || 0) >= 3) {
-        F.gift.blocked = true; F.gift.blockedReason = 'claim-attempts'; F.gift.stage = 'blocked';
+    if (plan.action === 'click-claim' || plan.action === 'click-open') {
+      // Open + Claim share one budget so a dialog cannot loop forever across two controls.
+      if ((F.gift.actionTries || 0) >= 3) {
+        F.gift.blocked = true; F.gift.blockedReason = 'gift-action-attempts'; F.gift.stage = 'blocked';
         F.giftOpen = true; F.giftBlocked = true;
-        L('gift blocked', { reason: F.gift.blockedReason });
+        L('gift blocked', { reason: F.gift.blockedReason, controls: read.dialog && read.dialog.controls });
         return true;
       }
       var claim = read.dialog && read.dialog.claim;
-      var ok = typeof F.clickElement === 'function' ? F.clickElement(claim) : F.pressElement(claim);
+      var open = read.dialog && read.dialog.open;
+      var control = plan.action === 'click-open' ? open : claim;
+      var ok = typeof F.clickElement === 'function' ? F.clickElement(control) : F.pressElement(control);
       if (ok) {
-        F.gift.stage = 'claim'; F.gift.lastActAt = t; F.gift.clean = 0;
-        F.gift.claimTries = (F.gift.claimTries || 0) + 1;
+        F.gift.stage = plan.action === 'click-open' ? 'open' : 'claim';
+        F.gift.lastActAt = t; F.gift.clean = 0;
+        F.gift.actionTries = (F.gift.actionTries || 0) + 1;
+        if (plan.action === 'click-open') F.gift.openTries = (F.gift.openTries || 0) + 1;
+        else F.gift.claimTries = (F.gift.claimTries || 0) + 1;
         F.gift.dialogKey = (read.dialog && read.dialog.key) || '';
         F.giftOpen = true; F.giftBlocked = false;
-        L('gift claim', { key: F.gift.dialogKey, try: F.gift.claimTries });
+        L(plan.action === 'click-open' ? 'gift open' : 'gift claim', {
+          key: F.gift.dialogKey, try: F.gift.actionTries,
+          openTries: F.gift.openTries, claimTries: F.gift.claimTries,
+          controls: read.dialog && read.dialog.controls,
+        });
         return true;
       }
-      F.gift.blocked = true; F.gift.blockedReason = 'claim-click-failed';
+      F.gift.blocked = true;
+      F.gift.blockedReason = plan.action === 'click-open' ? 'open-click-failed' : 'claim-click-failed';
       F.gift.stage = 'blocked'; F.giftOpen = true; F.giftBlocked = true;
-      L('gift blocked', { reason: F.gift.blockedReason });
+      L('gift blocked', { reason: F.gift.blockedReason, controls: read.dialog && read.dialog.controls });
       return true;
     }
     if (plan.action === 'blocked') {
       F.gift.blocked = true; F.gift.blockedReason = plan.reason; F.gift.stage = 'blocked';
       F.giftOpen = true; F.giftBlocked = true;
-      L('gift blocked', { reason: plan.reason });
+      L('gift blocked', { reason: plan.reason, controls: read.dialog && read.dialog.controls });
       return true;
     }
     if (read.dialog && read.dialog.visible) {
@@ -5462,6 +5563,21 @@ const SPECIES = [
     var gap = F.opts && F.opts.giftOpenGapMs != null ? F.opts.giftOpenGapMs : 1500;
     var maxTries = F.opts && F.opts.giftOpenTries != null ? F.opts.giftOpenTries : 3;
     if (t - (F.gift.lastActAt || 0) < gap) return true;
+    // One bounded fallback: the bubble is the label, but the box sprite below it can own the
+    // click. The prompt was already classified as a gift, and 'anywhere' means it was not found
+    // in the normal box channel, so that case gets no blind box tap.
+    if ((F.gift.tries || 0) >= 1 && !(F.gift.boxTries || 0) && b.via !== 'anywhere') {
+      var bx = Math.round(b.cx);
+      var by = Math.round(b.cy + (b.h || 0) * 1.6);
+      var cw = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.width : 0;
+      var ch = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.height : 0;
+      if (cw > 0) bx = Math.max(0, Math.min(cw - 1, bx));
+      if (ch > 0) by = Math.max(0, Math.min(ch - 1, by));
+      var boxOk = tap(bx, by);
+      F.gift.lastActAt = t; F.gift.boxTries = 1; F.gift.clean = 0;
+      L('gift box tap', { x: bx, y: by, ok: boxOk, promptTries: F.gift.tries });
+      return true;
+    }
     if ((F.gift.tries || 0) >= maxTries) {
       F.gift.blocked = true; F.gift.blockedReason = 'open-attempts'; F.gift.stage = 'blocked';
       F.giftBlocked = true;
@@ -5519,10 +5635,17 @@ const SPECIES = [
         text: dom.text, townKey: dom.townKey, paid: dom.paid, profile: dom.profile, upsell: dom.upsell,
         claim: dom.claim ? { text: String(dom.claim.textContent || '').trim(), rect: rect(dom.claim) } : null,
         open: dom.open ? { text: String(dom.open.textContent || '').trim(), rect: rect(dom.open) } : null,
-        key: dom.key,
+        controls: dom.controls || [], key: dom.key,
       } : null,
-      candidate: b ? { cx: b.cx, cy: b.cy, w: b.w, h: b.h, via: b.via, glyph: b.glyph, gdark: b.gdark, gsoft: b.gsoft, colored: b.colored, kind: b.kind } : null,
-      gift: { open: !!F.giftOpen, blocked: !!F.giftBlocked, stage: g.stage || 'none', tries: g.tries || 0, claimTries: g.claimTries || 0, reason: g.blockedReason || null },
+      candidate: b ? {
+        cx: b.cx, cy: b.cy, w: b.w, h: b.h, via: b.via, glyph: b.glyph, gdark: b.gdark, gsoft: b.gsoft, colored: b.colored, kind: b.kind,
+        boxPoint: { x: Math.round(b.cx), y: Math.round(b.cy + (b.h || 0) * 1.6) },
+      } : null,
+      gift: {
+        open: !!F.giftOpen, blocked: !!F.giftBlocked, stage: g.stage || 'none',
+        tries: g.tries || 0, openTries: g.openTries || 0, boxTries: g.boxTries || 0,
+        actionTries: g.actionTries || 0, claimTries: g.claimTries || 0, reason: g.blockedReason || null,
+      },
       needsSeat: !!F.needsSeat,
       lastBubble: F.lastBubble ? { cx: F.lastBubble.cx, cy: F.lastBubble.cy, w: F.lastBubble.w, h: F.lastBubble.h, via: F.lastBubble.via, glyph: F.lastBubble.glyph, gdark: F.lastBubble.gdark, gsoft: F.lastBubble.gsoft, colored: F.lastBubble.colored, kind: F.lastBubble.kind } : null,
     };
@@ -5571,6 +5694,7 @@ const SPECIES = [
       seatWatchdogMs: 45000,        // no dial, no press, no prompt this long -> the character is not seated
       seatHoldRetryMs: 60000,       // a seat hold probes the keybind this often, so a stuck line can recover
       giftOpenGapMs: 1500,          // wait this long between OPEN! taps
+      giftActionGapMs: 1500,        // and between the dialog's Open and Claim clicks
       giftOpenTries: 3,             // then hold; the owner can clear the box and resume
       giftPromptFreshMs: 2500,      // a prompt sighting stays evidence this long
       giftUnreadableMs: 5000,       // an unreadable white bubble holds after this long
@@ -6304,6 +6428,21 @@ const SPECIES = [
         tries: F.gift.tries || 0,
         blocked: !!F.gift.blocked,
         reason: F.gift.blockedReason || null,
+        // Compact, plain-data evidence for the panel banner; DOM nodes stay out of the status.
+        dialog: F.gift.lastDialog ? {
+          text: String(F.gift.lastDialog.text || '').slice(0, 120),
+          controls: (F.gift.lastDialog.controls || []).slice(0, 12).map(function (c) {
+            return { text: String(c.text || ''), className: String(c.className || '') };
+          }),
+        } : null,
+        prompt: F.gift.candidate ? {
+          cx: F.gift.candidate.cx, cy: F.gift.candidate.cy, w: F.gift.candidate.w, h: F.gift.candidate.h,
+          via: F.gift.candidate.via,
+        } : null,
+        boxPoint: F.gift.candidate ? {
+          x: Math.round(F.gift.candidate.cx),
+          y: Math.round(F.gift.candidate.cy + (F.gift.candidate.h || 0) * 1.6),
+        } : null,
       } : null,
       giftOpen: !!F.giftOpen,
       giftBlocked: !!F.giftBlocked,
@@ -9015,14 +9154,15 @@ const SPECIES = [
   /* ---------------------------------------------- Web Audio catch chimes ---- */
   /**
    * One short, soft motif per tier. The old gate sounded on plain Rare and missed Epic; the
-   * optional bass/shimmer layers are deliberately quiet. The compressor below is the ceiling,
-   * not a loudness feature. Event motifs keep their original notes; step/tail are seconds.
+   * optional bass/shimmer/partial layers are deliberately quiet. The compressor below is the
+   * ceiling, not a loudness feature. Step and tail are seconds; partials are simultaneous overtones.
    * @type {Record<string, {
    *   wave: OscillatorType, notes: number[], step: number, tail: number, gain: number,
    *   cutoff?: number, detune?: number,
    *   bass?: { freq: number, gain: number },
    *   shimmer?: { freq: number, at: number, gain: number },
-   *   echo?: { detune: number, gain: number }
+   *   echo?: { detune: number, gain: number },
+   *   partials?: Array<{ mul: number, gain: number, tail?: number }>
    * }>}
    */
   var CHIME_PROFILES = {
@@ -9031,8 +9171,18 @@ const SPECIES = [
     secret:    { wave: 'sine', notes: [587.33, 698.46, 880.00, 1046.50], step: 0.095, tail: 0.50, gain: 0.050, cutoff: 4600 },
     golden:    { wave: 'triangle', notes: [783.99, 987.77, 1174.66], step: 0.075, tail: 0.62, gain: 0.052, cutoff: 5000, bass: { freq: 392.00, gain: 0.018 } },
     shiny:     { wave: 'sine', notes: [1174.66, 1760.00], step: 0.09, tail: 0.30, gain: 0.038, cutoff: 7000, detune: 5, echo: { detune: -5, gain: 0.012 } },
-    halloween: { wave: 'triangle', notes: [659.25, 523.25, 440.00], step: 0.11, tail: 0.40, gain: 0.052, cutoff: 4200 },
-    christmas: { wave: 'sine', notes: [523.25, 659.25, 783.99, 1046.50], step: 0.08, tail: 0.45, gain: 0.050, cutoff: 5200 }
+    // A low minor toll with a quiet high shimmer and inharmonic bell partials: haunted, not harsh.
+    halloween: {
+      wave: 'sine', notes: [329.63, 440.00, 523.25], step: 0.16, tail: 0.68, gain: 0.040, cutoff: 2800,
+      bass: { freq: 110.00, gain: 0.012 }, shimmer: { freq: 1046.50, at: 0.12, gain: 0.005 },
+      partials: [{ mul: 2.01, gain: 0.006, tail: 0.55 }, { mul: 3.01, gain: 0.003, tail: 0.45 }]
+    },
+    // A bright E5–C5 doorbell with octave/fifth overtones and a short echo: festive bells.
+    christmas: {
+      wave: 'sine', notes: [659.25, 523.25], step: 0.20, tail: 0.65, gain: 0.045, cutoff: 6000,
+      bass: { freq: 130.81, gain: 0.012 }, echo: { detune: 4, gain: 0.009 },
+      partials: [{ mul: 2, gain: 0.007, tail: 0.50 }, { mul: 3, gain: 0.0035, tail: 0.40 }]
+    }
   };
 
   function isEventRarity(rarity) {
@@ -9159,11 +9309,23 @@ const SPECIES = [
     try {
       var t = ctx.currentTime;
       var out = chimeOutput(ctx);
-      profile.notes.forEach(function (freq, idx) {
-        playChimeTone(ctx, out, freq, t + idx * profile.step, {
-          wave: profile.wave, tail: profile.tail, gain: profile.gain,
-          cutoff: profile.cutoff, detune: profile.detune
+      // Bell partials are simultaneous overtones of each note, not extra melody notes. They stay
+      // well under the fundamental so a motif reads as a chime rather than an alarm.
+      var playNote = function (freq, at, tail, gain, detune) {
+        playChimeTone(ctx, out, freq, at, {
+          wave: profile.wave, tail: tail, gain: gain,
+          cutoff: profile.cutoff, detune: detune
         });
+        if (profile.partials) {
+          profile.partials.forEach(function (p) {
+            playChimeTone(ctx, out, freq * p.mul, at, {
+              wave: 'sine', tail: Math.min(tail, p.tail || tail), gain: p.gain, cutoff: profile.cutoff
+            });
+          });
+        }
+      };
+      profile.notes.forEach(function (freq, idx) {
+        playNote(freq, t + idx * profile.step, profile.tail, profile.gain, profile.detune);
       });
       var echo = profile.echo;
       if (echo) {
@@ -9474,6 +9636,7 @@ const SPECIES = [
           box: meta.box || null,
           crop: meta.crop || null,
           output: meta.output || null,
+          cardRect: meta.cardRect || null,
           extra: Number(meta.extra) || 0,
           clipped: clipped,
         } : null,
@@ -10069,7 +10232,7 @@ const SPECIES = [
     trophyLightboxReturnEl = null;
     try {
       if (target && target.isConnected) target.focus();
-      else if (ui.logTrophiesBtn) ui.logTrophiesBtn.focus();
+      else if (ui.trophyRowBtn) ui.trophyRowBtn.focus();
     } catch (e) {}
   }
 
@@ -10134,8 +10297,8 @@ const SPECIES = [
       stage.isConnected;
   }
 
-  function trophySpriteFallback(rec, stage, renderSeq, note, slide) {
-    var unavailable = 'Card art was clipped; species art unavailable.';
+  function trophySpriteFallback(rec, stage, renderSeq, note, slide, unavailableNote) {
+    var unavailable = unavailableNote || 'Card art was clipped; species art unavailable.';
     resolveTrophySprite(rec).then(function (url) {
       if (!trophyLightboxStageCurrent(stage, renderSeq)) return;
       if (!url) {
@@ -10161,29 +10324,68 @@ const SPECIES = [
     });
   }
 
-  /** Paint the stage for one lightbox record; clipped records never touch a blob URL. */
+  /** Paint the stage for one lightbox record; clipped/missing records never touch a blob URL. */
   function paintTrophyLightboxArt(rec, stage, renderSeq, slide) {
     if (rec.captureClipped) {
       trophySpriteFallback(rec, stage, renderSeq,
         'Card capture reached the screen edge; showing species art instead.', slide);
-    } else if (rec.blob && typeof URL !== 'undefined' && URL.createObjectURL) {
+      return;
+    }
+    if (rec.blob && typeof URL !== 'undefined' && URL.createObjectURL) {
       var img = document.createElement('img');
-      img.className = 'trophy-lb-img' + (slide ? ' slide-' + slide : '');
+      var rect = trophyCardRect(rec);
+      img.className = 'trophy-lb-img' + (slide ? ' slide-' + slide : '') + (rect ? ' trophy-card-img' : '');
       trophyLightboxUrl = URL.createObjectURL(rec.blob);
       img.src = trophyLightboxUrl;
       img.alt = rec.species + ' catch card';
+      /** @type {HTMLElement | null} */
+      var frame = null;
+      if (rect) {
+        var frameEl = el('div', 'trophy-lb-cardframe' + (slide ? ' slide-' + slide : ''));
+        frame = frameEl;
+        if (frameEl) {
+          var aspect = trophyCardAspect(rec, rect);
+          var viewportW = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+          var viewportH = (typeof window !== 'undefined' && window.innerHeight) || 800;
+          // 82vw x 72vh is the ceiling, not the target: the shell's two 36px nav buttons and
+          // their 12px gaps sit beside the stage. Filling 82vw inside that row made a wide card
+          // (Megalodon) overlap the nav. Use the stage's actual width when layout has run; the
+          // fallback reserves the same chrome *and* the lightbox's 24px padding on each side, so
+          // a 400px viewport leaves 256px for the stage rather than overfitting at 272px.
+          var shellW = Math.min(viewportW * 0.92, 560);
+          var contentW = Math.min(shellW, Math.max(0, viewportW - 2 * 24));
+          var stageW = ui.trophyLbStage && ui.trophyLbStage.clientWidth;
+          var availableW = stageW > 0 ? stageW : Math.max(0, contentW - 2 * 36 - 2 * 12);
+          var maxW = Math.min(viewportW * 0.82, availableW);
+          var maxH = viewportH * 0.72;
+          var frameW = Math.min(maxW, maxH * aspect);
+          var frameH = frameW / aspect;
+          frameEl.style.aspectRatio = String(aspect);
+          frameEl.style.width = frameW.toFixed(2) + 'px';
+          frameEl.style.height = frameH.toFixed(2) + 'px';
+        }
+        applyCardImageRect(img, rect);
+      }
       img.onerror = function () {
-        // A revoked image can report an error after the lightbox has moved on. Ignore any
-        // error that does not belong to the image currently mounted for this render.
-        if (!trophyLightboxImageCurrent(img, renderSeq)) return;
+        // A revoked image can report an error after the lightbox has moved on. Check the mounted
+        // node (the frame when the card is cropped) rather than only the image.
+        if (!trophyLightboxImageCurrent(frame || img, renderSeq)) return;
         revokeLightboxUrl();
         stage.textContent = '';
         stage.appendChild(trophyMissingNode(rec, 'Card screenshot could not be read.'));
       };
-      stage.appendChild(img);
-    } else {
-      stage.appendChild(trophyMissingNode(rec, 'No card screenshot saved'));
+      if (frame) {
+        frame.appendChild(img);
+        stage.appendChild(frame);
+      } else {
+        stage.appendChild(img);
+      }
+      return;
     }
+    // A missing screenshot (including a settle failure) still has species art to show.
+    trophySpriteFallback(rec, stage, renderSeq,
+      'No card screenshot saved; showing species art instead.', slide,
+      'No card screenshot saved; species art unavailable.');
   }
 
   function renderTrophyLightbox() {
@@ -10210,7 +10412,7 @@ const SPECIES = [
       var canDownload = !!(rec.blob && !rec.captureClipped);
       ui.trophyLbDownload.disabled = !canDownload;
       ui.trophyLbDownload.setAttribute('aria-disabled', canDownload ? 'false' : 'true');
-      ui.trophyLbDownload.title = canDownload ? 'Download the saved card PNG' : 'No saved PNG for this card';
+      ui.trophyLbDownload.title = canDownload ? 'Download the saved full-art PNG' : 'No saved PNG for this card';
     }
     if (ui.trophyLbMeta) {
       ui.trophyLbMeta.textContent = '';
@@ -10413,11 +10615,63 @@ const SPECIES = [
    * Paint one trophy-list thumbnail. A clipped record deliberately has no blob, so it must
    * enter the species-sprite branch and still degrade to the shared placeholder if that art fails.
    */
+  /** Clamp a card rectangle to fractions of the saved image, refusing a useless sliver. */
+  function clampTrophyCardRect(r) {
+    var fx = Number(r && r.fx), fy = Number(r && r.fy), fw = Number(r && r.fw), fh = Number(r && r.fh);
+    if (!isFinite(fx) || !isFinite(fy) || !isFinite(fw) || !isFinite(fh)) return null;
+    var x0 = Math.max(0, Math.min(1, fx));
+    var y0 = Math.max(0, Math.min(1, fy));
+    var x1 = Math.max(0, Math.min(1, fx + fw));
+    var y1 = Math.max(0, Math.min(1, fy + fh));
+    if (x1 - x0 < 0.08 || y1 - y0 < 0.08) return null;
+    return { fx: x0, fy: y0, fw: x1 - x0, fh: y1 - y0 };
+  }
+
+  /** The card's own aspect, used to fit its frame on both surfaces. */
+  function trophyCardAspect(rec, rect) {
+    var source = rec && rec.captureMeta && rec.captureMeta.source;
+    if (source && source.w > 0 && source.h > 0) return source.w / source.h;
+    return rect && rect.fw > 0 && rect.fh > 0 ? rect.fw / rect.fh : 0.75;
+  }
+
+  /** Scale and offset the saved PNG so its card rectangle exactly fills the mounted frame. */
+  function applyCardImageRect(img, rect) {
+    img.style.position = 'absolute';
+    img.style.width = (100 / rect.fw) + '%';
+    img.style.maxWidth = 'none';
+    img.style.maxHeight = 'none';
+    img.style.height = 'auto';
+    img.style.left = (-rect.fx / rect.fw * 100) + '%';
+    img.style.top = (-rect.fy / rect.fh * 100) + '%';
+  }
+
+  /**
+   * The card's rectangle as fractions of the saved PNG. New records carry captureMeta.cardRect;
+   * older records still have source/box/crop/output, which locate the card inside the same PNG.
+   */
+  function trophyCardRect(rec) {
+    var meta = rec && rec.captureMeta;
+    if (!meta) return null;
+    if (meta.cardRect) {
+      var saved = clampTrophyCardRect(meta.cardRect);
+      if (saved) return saved;
+    }
+    var source = meta.source, box = meta.box, crop = meta.crop, output = meta.output;
+    if (!source || !box || !crop || !output) return null;
+    if (!(source.w > 0 && source.h > 0 && output.w > 0 && output.h > 0)) return null;
+    return clampTrophyCardRect({
+      fx: (source.x - box.x - crop.x) / output.w,
+      fy: (source.y - box.y - crop.y) / output.h,
+      fw: source.w / output.w,
+      fh: source.h / output.h,
+    });
+  }
+
   function paintTrophyThumb(thumb, item, rec) {
     var thumbBroken = false;
+    var rect = rec.blob && !rec.captureClipped ? trophyCardRect(rec) : null;
     if (rec.blob && !rec.captureClipped && typeof URL !== 'undefined' && URL.createObjectURL) {
       var img = document.createElement('img');
-      img.className = 'trophy-img';
       var objUrl = URL.createObjectURL(rec.blob);
       trophyUrls.push(objUrl);
       img.src = objUrl;
@@ -10429,16 +10683,37 @@ const SPECIES = [
         if (at >= 0) trophyUrls.splice(at, 1);
         if (thumb.isConnected) trophyMissingThumb(thumb, rec, 'Card screenshot could not be read.');
       };
-      thumb.appendChild(img);
-    } else if (!rec.captureClipped) {
-      trophyMissingThumb(thumb, rec, 'No card screenshot saved');
-    }
-    if (rec.blob || rec.captureClipped) {
+      if (rect) {
+        // The saved PNG can include oversized art; show the card frame, not the whole canvas.
+        img.className = 'trophy-img trophy-card-img';
+        applyCardImageRect(img, rect);
+        var frame = el('div', 'trophy-card-frame');
+        // Fit the card's own aspect inside the 46x52 thumbnail instead of stretching a normal
+        // portrait card across the fixed box and cropping its bottom. The thumb is already in
+        // the DOM when it is painted; fall back to the CSS size if layout has not run yet.
+        var aspect = trophyCardAspect(rec, rect);
+        var stageW = thumb.clientWidth || 46;
+        var stageH = thumb.clientHeight || 52;
+        var frameW = Math.min(stageW, stageH * aspect);
+        var frameH = frameW / aspect;
+        frame.style.width = frameW.toFixed(2) + 'px';
+        frame.style.height = frameH.toFixed(2) + 'px';
+        frame.appendChild(img);
+        thumb.appendChild(frame);
+      } else {
+        img.className = 'trophy-img';
+        thumb.appendChild(img);
+      }
+    } else {
+      // A missing screenshot (including one that failed to settle) still has species art to show.
       resolveTrophySprite(rec).then(function (spriteUrl) {
         if (!spriteUrl || thumbBroken || !trophyPopOpen || !thumb.isConnected) {
-          if (rec.captureClipped && thumb.isConnected) {
-            item.title = 'Card art was clipped; species art unavailable.';
-            trophyMissingThumb(thumb, rec, 'Card art was clipped; species art unavailable.');
+          if (thumb.isConnected) {
+            var note = rec.captureClipped
+              ? 'Card art was clipped; species art unavailable.'
+              : 'No card screenshot saved; species art unavailable.';
+            item.title = note;
+            trophyMissingThumb(thumb, rec, note);
           }
           return;
         }
@@ -10450,17 +10725,23 @@ const SPECIES = [
         sp.onerror = function () {
           if (!trophyPopOpen || !thumb.isConnected) return;
           thumbBroken = true;
-          if (rec.captureClipped) item.title = 'Card art was clipped; species art unavailable.';
-          trophyMissingThumb(thumb, rec, rec.captureClipped
+          var note = rec.captureClipped
             ? 'Card art was clipped; species art unavailable.'
-            : 'Card screenshot could not be read.');
+            : 'No card screenshot saved; species art unavailable.';
+          item.title = note;
+          trophyMissingThumb(thumb, rec, note);
         };
-        if (rec.captureClipped) item.title = 'Card art was clipped; showing species art instead.';
+        item.title = rec.captureClipped
+          ? 'Card art was clipped; showing species art instead.'
+          : 'No card screenshot saved; showing species art instead.';
         thumb.appendChild(sp);
       }).catch(function () {
-        if (rec.captureClipped && trophyPopOpen && thumb.isConnected) {
-          item.title = 'Card art was clipped; species art unavailable.';
-          trophyMissingThumb(thumb, rec, 'Card art was clipped; species art unavailable.');
+        if (trophyPopOpen && thumb.isConnected) {
+          var note = rec.captureClipped
+            ? 'Card art was clipped; species art unavailable.'
+            : 'No card screenshot saved; species art unavailable.';
+          item.title = note;
+          trophyMissingThumb(thumb, rec, note);
         }
       });
     }
@@ -11039,6 +11320,13 @@ const SPECIES = [
     '.inline-prompt-btn.ok{background:#2f7d5a;border-color:#2f7d5a;color:#eafff2}',
     '.inline-prompt-btn.danger{background:#a33a3a;border-color:#a33a3a;color:#ffecec}',
     '.logbox{display:flex;flex-direction:column;gap:4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)}',
+    '.trophy-bar{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:6px 9px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.05);color:#dfe5ea;font:inherit;font-size:11.5px;font-weight:600;text-align:left;cursor:pointer;transition:transform var(--af-fast) var(--af-ease)}',
+    '.trophy-bar:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.22)}',
+    '.trophy-bar:active{transform:scale(.995)}',
+    '.trophy-bar .trophy-bar-label{flex:1;min-width:0}',
+    '.trophy-bar .trophy-bar-count{min-width:22px;padding:1px 6px;border-radius:99px;background:rgba(255,255,255,.08);color:#aab4bf;font-size:11px;font-variant-numeric:tabular-nums;text-align:center}',
+    '.trophy-bar.has-cards .trophy-bar-count{color:#8fe6c0;background:rgba(126,231,199,.10)}',
+    '.trophy-bar .msi{flex:none}',
     '.loghead{display:flex;align-items:center;gap:4px}',
     '.logmeta{font-size:11px;color:var(--af-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.logmeta.clickable,.tier.clickable{cursor:pointer;border-radius:6px;padding:1px 3px;transition:transform var(--af-fast) var(--af-ease)}',
@@ -11070,34 +11358,31 @@ const SPECIES = [
     '.subhead{font-size:11px;font-weight:600;letter-spacing:.4px;text-transform:uppercase;color:#8b95a0;padding-top:4px;border-top:1px solid rgba(255,255,255,.06)}',
     '.subhead:first-child{padding-top:0;border-top:0}',
     '.chime-tiers-label{font-size:11px;color:#8b95a0;letter-spacing:.2px;margin-top:-2px}',
-    '.chime-tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}',
-    '.chime-tier{min-width:0;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#aab4bf;font:inherit;font-size:11px;padding:2px 3px;min-height:28px;border-radius:7px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:transform var(--af-fast) var(--af-ease)}',
-    '.chime-tier:hover{background:rgba(255,255,255,.10);color:#e8ecef}',
+    // Three columns fit the full labels; the seventh (Christmas) sits centred on its own row.
+    '.chime-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}',
+    // No ellipsis or hidden overflow on a chip: a narrow frame may wrap a label, but it can never
+    // turn "Legendary" into "Legend…". Three tracks leave room for the longest label un-wrapped.
+    // 4px side padding leaves enough track for the longest label plus the selected dot. The old
+    // 6px padding wrapped "Halloween" onto a second line at the live 264px panel width.
+    '.chime-tier{min-width:0;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.045);color:#aab4bf;font:inherit;font-size:11px;line-height:1.15;padding:4px;min-height:30px;border-radius:8px;cursor:pointer;white-space:normal;overflow:visible;text-overflow:clip;transition:transform var(--af-fast) var(--af-ease)}',
+    '.chime-tier:last-child{grid-column:2}',
+    '.chime-tier:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.20);color:#e8ecef}',
     '.chime-tier:disabled{opacity:.42;cursor:default;background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08);color:#7f8993}',
     '.focus-status{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
     '.focus-status.on{color:#5ad18b}',
     '.focus-status.warn{color:#f2c14e}',
     '.chime-tier:active{transform:scale(.97)}',
-    '.chime-tier.on{border-color:rgba(90,209,139,.42);background:rgba(90,209,139,.16);color:#5ad18b}',
+    '.chime-tier.on{border-color:rgba(126,231,199,.42);background:rgba(126,231,199,.10);color:#8fe6c0}',
+    '.chime-tier.on::before{content:\'\';display:inline-block;width:5px;height:5px;border-radius:50%;background:#8fe6c0;margin-right:5px;vertical-align:1px;box-shadow:0 0 6px rgba(126,231,199,.5)}',
     '.timedgrp{display:flex;flex-direction:column;gap:9px}',
-    // A bare wave and a word, no button chrome: the control sits in the row like a label until hovered.
-    '.icon.mode{display:inline-flex;align-items:center;gap:7px;width:auto;min-height:28px;padding:2px 4px 2px 0;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;border:0;border-radius:6px;color:var(--af-dim);background:none}',
-    '.icon.mode:hover{background:none;color:var(--af-text)}',
-    '.icon.mode .mode-wave{width:30px;height:14px;flex:none;overflow:hidden;opacity:.45}',
-    '.icon.mode:hover .mode-wave{opacity:.8}',
-    '.icon.mode .mode-wave path{fill:none;stroke:url(#af-wave-grad);stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}',
-    '.icon.mode .mode-wave path.back{opacity:.5;stroke-width:1.25}',
-    '.icon.mode .mode-wave path.current{opacity:.72;stroke-width:1.2;stroke-dasharray:2.5 5.5}',
-    '.icon.mode.flow-on{color:#dff7e9}',
-    '.icon.mode.flow-on .mode-wave{opacity:1;filter:drop-shadow(0 0 3px rgba(126,231,199,.4))}',
-    '.icon.mode.flow-on .mode-wave .wave-track{animation:af-flow-wave 2.8s linear infinite}',
-    '.icon.mode.flow-on .mode-wave path.current{animation:af-flow-dash 1.4s linear infinite}',
-    '@keyframes af-flow-wave{from{transform:translateX(0)}to{transform:translateX(-30px)}}',
-    '@keyframes af-flow-dash{from{stroke-dashoffset:0}to{stroke-dashoffset:-16}}',
-    '@media (prefers-reduced-motion:reduce){.icon.mode .mode-wave .wave-track,.icon.mode .mode-wave path.current{animation:none}}',
-    '.icon.mode.flow-on .mode-name{background:linear-gradient(90deg,#7ee7c7,#8be9fd,#c4a7ff,#ff9ec7,#7ee7c7);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:af-flow-sheen 5s linear infinite}',
-    '@keyframes af-flow-sheen{from{background-position:0% 50%}to{background-position:300% 50%}}',
-    '@media (prefers-reduced-motion:reduce){.icon.mode.flow-on .mode-name{animation:none;background:none;-webkit-text-fill-color:currentColor;color:#7ee7c7}}',
+    // A static glass word: no wave, no gradient, no motion. Flow is mint; Timed is muted.
+    // Base .icon owns a transform transition for the small icon buttons. Override it here: the Mode
+    // pill must not inherit that transition, and it has no press transform of its own.
+    '.icon.mode{display:inline-flex;align-items:center;justify-content:center;width:auto;min-height:28px;padding:4px 11px;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;border:1px solid rgba(255,255,255,.12);border-radius:8px;color:#9aa4ae;background:rgba(255,255,255,.05);transition-property:none}',
+    '.icon.mode:hover{color:#e8ecef;border-color:rgba(255,255,255,.22);background:rgba(255,255,255,.08)}',
+    '.icon.mode:active{transform:none}',
+    '.icon.mode.flow-on{color:#8fe6c0;border-color:rgba(126,231,199,.36);background:rgba(126,231,199,.08)}',
+    '.icon.mode .mode-name{line-height:1}',
     '.perfjson{margin:4px 0 0;max-height:150px;overflow:auto;font:10px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfd6dd;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text}',
     '.sec{border-top:1px solid rgba(255,255,255,.08)}',
     '.sechead{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;color:#aab4bf;font:inherit;font-size:11px;letter-spacing:.3px;padding:8px 0 7px;cursor:pointer;text-align:left;transition:transform var(--af-fast) var(--af-ease)}',
@@ -11152,6 +11437,9 @@ const SPECIES = [
     '.trophy-thumb{width:46px;height:52px;flex:none;border-radius:6px;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;overflow:hidden}',
     '.trophy-thumb.golden{border-color:rgba(255,217,112,.55);background:radial-gradient(circle,rgba(255,217,112,.16),rgba(0,0,0,.36));box-shadow:inset 0 0 10px rgba(255,217,112,.22)}',
     '.trophy-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}',
+    '.trophy-card-frame{position:relative;flex:none;overflow:hidden;border-radius:6px;background:rgba(0,0,0,.18)}',
+    '.trophy-card-img{position:absolute;max-width:none!important;max-height:none!important;height:auto;object-fit:initial}',
+    '.trophy-lb-cardframe{position:relative;height:72vh;max-height:74vh;max-width:82vw;overflow:hidden;border-radius:10px;background:rgba(0,0,0,.18);flex:none}',
     '.trophy-sprite{image-rendering:pixelated}',
     '.trophy-lb-img.trophy-sprite{min-width:140px;min-height:140px}',
     '.trophy-none{opacity:.55}',
@@ -11265,47 +11553,10 @@ const SPECIES = [
     modeToggle.type = 'button';
     modeToggle.title = 'Flow: fish nonstop until Stop · Timed: bounded by session, cooldown and daily cap';
     modeToggle.setAttribute('aria-label', 'Mode: Timed. Switch to Flow.');
-    // Three offset lanes ride beside the name; the track scrolls one 30-unit period and a dashed
-    // current drifts along it. There is no pill: Timed shows the same wave dimmed and still.
-    var modeWave = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    modeWave.setAttribute('class', 'mode-wave');
-    modeWave.setAttribute('viewBox', '0 0 30 14');
-    modeWave.setAttribute('aria-hidden', 'true');
-    modeWave.setAttribute('focusable', 'false');
-    var waveDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-    var waveGrad = document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient');
-    waveGrad.setAttribute('id', 'af-wave-grad');
-    waveGrad.setAttribute('gradientUnits', 'userSpaceOnUse');
-    waveGrad.setAttribute('x1', '0'); waveGrad.setAttribute('y1', '0');
-    // Two periods span 60 units; a symmetric loop means every scroll position is colored and the
-    // 60→0 seam is mint-on-mint. A 30-unit gradient went flat pink on the second period.
-    waveGrad.setAttribute('x2', '60'); waveGrad.setAttribute('y2', '0');
-    [['0', '#7ee7c7'], ['.25', '#8be9fd'], ['.5', '#c4a7ff'], ['.75', '#ff9ec7'], ['1', '#7ee7c7']].forEach(function (stop) {
-      var s = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
-      s.setAttribute('offset', stop[0]);
-      s.setAttribute('stop-color', stop[1]);
-      waveGrad.appendChild(s);
-    });
-    waveDefs.appendChild(waveGrad);
-    modeWave.appendChild(waveDefs);
-    var waveTrack = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    waveTrack.setAttribute('class', 'wave-track');
-    [0, 30].forEach(function (shift) {
-      // [baseline, amplitude]: the dashed lane needs a smaller swing or its trough clips at 14.
-      [[4.2, 2.3], [7.6, 2.3], [10.7, 1.8]].forEach(function (lane, index) {
-        var y = lane[0], amp = lane[1];
-        var wave = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        wave.setAttribute('d', 'M' + shift + ' ' + y +
-          ' Q' + (shift + 3.75) + ' ' + (y - amp) + ' ' + (shift + 7.5) + ' ' + y +
-          ' T' + (shift + 15) + ' ' + y + ' T' + (shift + 22.5) + ' ' + y + ' T' + (shift + 30) + ' ' + y);
-        if (index === 1) wave.setAttribute('class', 'back');
-        if (index === 2) wave.setAttribute('class', 'current');
-        waveTrack.appendChild(wave);
-      });
-    });
-    modeWave.appendChild(waveTrack);
+    modeToggle.setAttribute('aria-pressed', 'false');
+    // The mode control is a word in a static glass pill: no wave, no gradient, no motion.
     var modeName = el('span', 'mode-name', 'Timed');
-    modeToggle.append(modeWave, modeName);
+    modeToggle.append(modeName);
     modeRow.append(modeLabel, modeToggle);
     setSec.body.appendChild(modeRow);
 
@@ -11510,6 +11761,19 @@ const SPECIES = [
     actions.append(primary, secondary);
     body.appendChild(actions);
 
+    // Trophy cards used to be a small icon beside CSV. A full-width, labeled row is the one place
+    // the owner can see the saved collection without knowing what the icon means.
+    var trophyRowBtn = el('button', 'trophy-bar');
+    trophyRowBtn.type = 'button';
+    trophyRowBtn.appendChild(uiIcon('trophy', 'sm'));
+    trophyRowBtn.appendChild(el('span', 'trophy-bar-label', 'Trophy cards'));
+    var trophyRowCount = el('span', 'trophy-bar-count', '0');
+    trophyRowBtn.appendChild(trophyRowCount);
+    trophyRowBtn.appendChild(uiIcon('chevron_right', 'sm'));
+    trophyRowBtn.title = 'view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards (kept 24h)';
+    trophyRowBtn.setAttribute('aria-label', 'View 24-hour trophy cards (0 saved)');
+    body.appendChild(trophyRowBtn);
+
     // Catch history. The core writes it on every parsed catch; the panel only reads it, so a
     // reload of the game still shows yesterday's ledger.
     var logBox = el('div', 'logbox');
@@ -11538,13 +11802,6 @@ const SPECIES = [
     tierCells.push({ name: 'Unknown', num: unknownNum, cell: unknownCell });
     var logHead = el('div', 'loghead');
     var logLabel = el('div', 'label', 'Catch history');
-    var logTrophiesBtn = el('button', 'icon csv');
-    logTrophiesBtn.type = 'button';
-    logTrophiesBtn.appendChild(uiIcon('trophy', 'sm'));
-    var logTrophiesLabel = el('span', 'btn-label');
-    logTrophiesBtn.appendChild(logTrophiesLabel);
-    logTrophiesBtn.title = 'view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards (kept 24h)';
-    logTrophiesBtn.setAttribute('aria-label', 'View 24-hour trophy cards');
     var logCsvBtn = el('button', 'icon csv');
     logCsvBtn.type = 'button';
     logCsvBtn.appendChild(uiIcon('download', 'sm'));
@@ -11554,7 +11811,7 @@ const SPECIES = [
     var logToggle = el('button', 'icon', 'all');
     logToggle.type = 'button';
     logToggle.title = 'switch the rarity strip between all-time and today';
-    logHead.append(logLabel, logTrophiesBtn, logCsvBtn, logToggle);
+    logHead.append(logLabel, logCsvBtn, logToggle);
     var logTotal = el('div', 'last', 'all 0 · today 0');
     var logMeta = el('div', 'logmeta', '');
     var lastCatch = el('div', 'last', 'no catches yet');
@@ -11711,10 +11968,10 @@ const SPECIES = [
     trophyLbKeep.type = 'button';
     trophyLbKeep.setAttribute('aria-label', 'Keep this trophy card past 24h expiry');
     trophyLbKeep.setAttribute('aria-pressed', 'false');
-    var trophyLbDownload = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-download', 'Download'));
+    var trophyLbDownload = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-download', 'Download art'));
     trophyLbDownload.type = 'button';
-    trophyLbDownload.setAttribute('aria-label', 'Download this trophy card as a PNG');
-    trophyLbDownload.title = 'Download the saved card PNG';
+    trophyLbDownload.setAttribute('aria-label', 'Download this trophy card’s full art as a PNG');
+    trophyLbDownload.title = 'Download the saved full-art PNG';
     var trophyLbClose = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-close'));
     trophyLbClose.type = 'button';
     trophyLbClose.appendChild(uiIcon('close', 'sm'));
@@ -11747,7 +12004,7 @@ const SPECIES = [
       profile: profSel, profileAdd: profAdd, profileReset: profReset,
       primary: primary, secondary: secondary, banner: bannerEl, pill: pill,
       tierCells: tierCells, unknownCell: unknownCell, lastCatch: lastCatch,
-      logTrophiesBtn: logTrophiesBtn, logTrophiesLabel: logTrophiesLabel, logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
+      trophyRowBtn: trophyRowBtn, trophyRowCount: trophyRowCount, logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
       trophyPop: trophyPop, trophyTitle: trophyTitle, trophyStatus: trophyStatus, trophyTabs: trophyTabs, trophyList: trophyList, trophyHint: trophyHint,
       trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
@@ -11988,7 +12245,7 @@ const SPECIES = [
         }
       });
     });
-    logTrophiesBtn.addEventListener('click', function () { openTrophyPop('all'); });
+    trophyRowBtn.addEventListener('click', function () { openTrophyPop('all'); });
     logCsvBtn.addEventListener('click', downloadLedgerCsv);
     logToggle.addEventListener('click', function () {
       logScope = logScope === 'today' ? 'all' : 'today';
@@ -12030,7 +12287,7 @@ const SPECIES = [
     });
     function closePopWithFocus() {
       closeTrophyPop();
-      try { if (ui.logTrophiesBtn) ui.logTrophiesBtn.focus(); } catch (e) {}
+      try { if (ui.trophyRowBtn) ui.trophyRowBtn.focus(); } catch (e) {}
     }
     trophyClose.addEventListener('click', closePopWithFocus);
     trophySearch.addEventListener('input', function () {
@@ -12565,12 +12822,13 @@ const SPECIES = [
       }
     });
     if (ui.unknownCell) ui.unknownCell.title = unknownTitle(book && book.worklist);
-    if (ui.logTrophiesBtn) {
+    if (ui.trophyRowBtn) {
       var missingCards = trophyCounts.missing || 0;
-      if (ui.logTrophiesLabel) ui.logTrophiesLabel.textContent = String(trophyCounts.total || 0);
-      ui.logTrophiesBtn.style.color = trophyCounts.total ? '#5ad18b' : '#b8c2cc';
-      ui.logTrophiesBtn.setAttribute('aria-label', 'View 24-hour trophy cards (' + (trophyCounts.total || 0) + ' saved)');
-      ui.logTrophiesBtn.title = 'view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards (kept 24h)' +
+      var savedTotal = trophyCounts.total || 0;
+      if (ui.trophyRowCount) ui.trophyRowCount.textContent = String(savedTotal);
+      ui.trophyRowBtn.classList.toggle('has-cards', !!savedTotal);
+      ui.trophyRowBtn.setAttribute('aria-label', 'View 24-hour trophy cards (' + savedTotal + ' saved)');
+      ui.trophyRowBtn.title = 'view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards (kept 24h)' +
         (missingCards ? ' · ' + missingCards + ' missing screenshot' + (missingCards === 1 ? '' : 's') : '');
     }
     if (ui.logToggle) {
@@ -12686,8 +12944,33 @@ const SPECIES = [
       if (reason === 'claim-control-missing') return 'gift box — claim control not found; claim it yourself';
       return 'gift box — open it and claim the Town Key to continue';
     }
-    if (status.gift.stage === 'claim') return 'gift box — claiming the Town Key';
+        if (status.gift.stage === 'claim') return 'gift box — claiming the Town Key';
     return 'gift box — opening it; the clock is paused';
+  }
+
+  /**
+   * The banner keeps its short sentence; the title/accessible name carry the evidence that used to
+   * require __fish.giftProbe(): stage, reason, control labels/classes, and the prompt/box points.
+   */
+  function giftBannerDiag(status) {
+    var g = status && status.gift;
+    if (!g) return '';
+    var bits = [];
+    if (g.stage) bits.push('stage=' + g.stage);
+    if (g.reason) bits.push('reason=' + g.reason);
+    var d = g.dialog;
+    if (d) {
+      if (d.text) bits.push('dialog="' + String(d.text).slice(0, 60) + '"');
+      var controls = (d.controls || []).slice(0, 6).map(function (c) {
+        var cls = String((c && c.className) || '').split(/\s+/).filter(Boolean)[0];
+        return String((c && c.text) || '?') + (cls ? ' [' + cls + ']' : '');
+      });
+      if (controls.length) bits.push('controls=' + controls.join(', '));
+    }
+    var p = g.prompt;
+    if (p) bits.push('prompt=' + [p.cx, p.cy, p.w, p.h].join(','));
+    if (g.boxPoint) bits.push('box=' + g.boxPoint.x + ',' + g.boxPoint.y);
+    return bits.join(' · ');
   }
 
   /* The phase chip says "paused"; it never said why or since when, and that answer lived in
@@ -12776,6 +13059,7 @@ const SPECIES = [
       if (ui.modeName) ui.modeName.textContent = flow ? 'Flow' : 'Timed';
       ui.modeToggle.classList.toggle('flow-on', flow);
       ui.modeToggle.setAttribute('aria-label', 'Mode: ' + (flow ? 'Flow' : 'Timed') + '. Switch to ' + (flow ? 'Timed' : 'Flow') + '.');
+      ui.modeToggle.setAttribute('aria-pressed', flow ? 'true' : 'false');
     }
     if (ui.timedWrap) ui.timedWrap.style.display = flow ? 'none' : '';
     ui.winToggle.textContent = state.window.on ? 'on' : 'off';
@@ -12944,6 +13228,10 @@ const SPECIES = [
     }
     var note = stallNote || resultNote || typingNote || giftNote || seatNote || focusModeNote || focusNote || playerNote || blindNote || castNote || pauseNote || banner || stopNote;
     ui.banner.textContent = note;
+    var giftDiag = giftNote ? giftBannerDiag(status) : '';
+    ui.banner.title = giftDiag ? 'gift diagnostics — ' + giftDiag : '';
+    if (giftDiag) ui.banner.setAttribute('aria-label', note + '. ' + giftDiag);
+    else ui.banner.removeAttribute('aria-label');
     if (stallNote) ui.banner.className = 'banner stall';
     else if (resultNote) ui.banner.className = 'banner result';
     else if (typingNote) ui.banner.className = 'banner typing';

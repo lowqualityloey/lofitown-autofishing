@@ -618,7 +618,9 @@ test('panel UI polish: semantic pill, global focus-visible, Escape dialog, Troph
   assert.ok(src.includes("var pill = el('button', 'pill hide', '🎣')"), 'collapsed pill is a focusable <button>');
   assert.ok(src.includes('button:focus-visible,.pill:focus-visible,[role="button"]:focus-visible'), 'global green :focus-visible outline exists');
   assert.ok(src.includes("e.key === 'Escape' && trophyPopOpen") && src.includes("'role', 'dialog'"), 'trophy viewer supports dialog semantics and Escape close');
-  assert.ok(src.includes("uiIcon('trophy'") && src.includes('logTrophiesLabel'), 'explicit trophy button sits beside CSV and scope toggles');
+  assert.ok(src.includes("uiIcon('trophy'") && src.includes('trophy-bar') && src.includes('trophyRowCount'), 'labeled Trophy cards row replaces the header icon');
+  assert.ok(src.includes('logHead.append(logLabel, logCsvBtn, logToggle)'), 'CSV and scope toggles stay in the log header');
+  assert.ok(!src.includes('logHead.append(logLabel, logTrophiesBtn'), 'the old header trophy button is gone');
   assert.ok(src.includes("chainToggle.style.color = state.chain ? '#5ad18b'"), 'chainToggle renders green active color when on');
   assert.ok(src.includes("daysKept === 1 ? ' day kept' : ' days kept'"), 'singular day pluralization fixed');
   assert.ok(src.includes("'confirm?'") && src.includes("clearConfirmUntil"), 'destructive trophy clear requires 2-step confirmation');
@@ -934,6 +936,42 @@ test('chime voices stay soft, short, distinct and filtered', () => {
   assert.ok(!/type = 'square'|type = 'sawtooth'/.test(src), 'no harsh oscillator type is introduced');
 });
 
+test('event chimes are bell-shaped and the tier chips are neutral glass with full labels', () => {
+  const start = src.indexOf('var CHIME_PROFILES');
+  const end = src.indexOf('function isTrophyCatchRow(');
+  const sandbox = {};
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = CHIME_PROFILES;', sandbox);
+  const profiles = sandbox.api;
+
+  assert.ok(src.includes('partials?: Array<{ mul: number, gain: number, tail?: number }>'), 'the engine documents simultaneous overtones');
+  assert.ok(src.includes('profile.partials.forEach'), 'partials are scheduled for every note that has them');
+  assert.ok(src.includes('playChimeTone(ctx, out, freq * p.mul'), 'a partial is the fundamental times its ratio, not a melody note');
+  assert.ok(Array.isArray(profiles.halloween.partials) && profiles.halloween.partials.length >= 2, 'Halloween has bell partials');
+  assert.ok(Array.isArray(profiles.christmas.partials) && profiles.christmas.partials.length >= 2, 'Christmas has bell partials');
+  assert.deepEqual(Array.from(profiles.halloween.notes), [329.63, 440.00, 523.25], 'Halloween tolls an A-minor shape');
+  assert.deepEqual(Array.from(profiles.christmas.notes), [659.25, 523.25], 'Christmas keeps its E5→C5 ding-dong');
+  assert.notDeepEqual(profiles.halloween.notes, profiles.christmas.notes, 'the event motifs stay distinct');
+  assert.equal(profiles.halloween.shimmer.freq, 1046.50, 'Halloween keeps a quiet high shimmer');
+  assert.equal(profiles.christmas.bass.freq, 130.81, 'Christmas gets a low C3 support');
+
+  assert.ok(src.includes("legendary: 'Legendary', secret: 'Secret', golden: 'Golden'"), 'the chip labels are spelled out, never abbreviated');
+  assert.ok(src.includes("shiny: 'Shiny', halloween: 'Halloween', christmas: 'Christmas'"), 'the event labels are full words');
+  assert.ok(src.includes('grid-template-columns:repeat(3,minmax(0,1fr))'), 'three columns fit the full labels');
+  assert.ok(src.includes('.chime-tier.on{border-color:rgba(126,231,199,.42);background:rgba(126,231,199,.10);color:#8fe6c0}'), 'the selected chip is mint glass');
+  assert.ok(src.includes('.chime-tier.on::before'), 'the selected chip carries a small dot');
+  assert.ok(!src.includes('background:rgba(90,209,139,.16)'), 'the saturated green fill is gone');
+});
+
+test('the labeled Trophy cards row sits above Catch history and keeps the CSV action in the header', () => {
+  assert.ok(src.includes("var trophyRowBtn = el('button', 'trophy-bar')"), 'the row is a real button');
+  assert.ok(src.includes("uiIcon('trophy'") && src.includes("el('span', 'trophy-bar-label', 'Trophy cards')"), 'the row names itself');
+  assert.ok(src.includes("el('span', 'trophy-bar-count', '0')"), 'the count has a visible badge');
+  assert.ok(src.includes('body.appendChild(trophyRowBtn)'), 'the row is mounted above Catch history');
+  assert.ok(src.includes("trophyRowBtn.addEventListener('click', function () { openTrophyPop('all'); })"), 'the row opens the viewer');
+  assert.ok(src.includes("logCsvBtn.addEventListener('click', downloadLedgerCsv)"), 'CSV still works from the header');
+  assert.ok(!src.includes('logTrophiesBtn'), 'the old header icon button is fully removed');
+});
+
 test('glass tokens keep the panel translucent with a readable fallback', () => {
   assert.ok(src.includes('--af-bg:rgba(17,23,28,.82)'), 'the ordinary glass token exists');
   assert.ok(src.includes('--af-glass-strong:rgba(17,23,28,.94)'), 'the readable chrome token exists');
@@ -993,7 +1031,7 @@ test('viewer, surfaces and tier controls share the new motion and accessibility 
 
   assert.match(src, /trophySpriteFallback[\s\S]{0,1800}\.catch\(function \(\)/, 'a rejected species-art fallback reaches the missing-card state');
   assert.match(src, /img\.onerror = function \(\) \{[\s\S]{0,320}trophyMissingNode\(rec, unavailable\)/, 'a broken species-art image reaches the missing-card state');
-  assert.match(src, /resolveTrophySprite\(rec\)\.then\(function \(spriteUrl\)[\s\S]{0,1200}\.catch\(function \(\)/, 'a rejected list thumbnail fallback reaches the placeholder');
+  assert.match(src, /resolveTrophySprite\(rec\)\.then\(function \(spriteUrl\)[\s\S]{0,2400}\.catch\(function \(\)/, 'a rejected list thumbnail fallback reaches the placeholder');
 });
 
 test('motion transitions stay on opacity/transform except the measured accordion', () => {
@@ -1043,7 +1081,7 @@ test('Lucide static paths are inlined and used without a CDN, icon font or runti
   }
   assert.ok(src.includes("min.appendChild(uiIcon('remove', 'sm'))"), 'collapse uses a minimize icon');
   assert.ok(src.includes("uiIcon('image_not_supported', 'sm')"), 'missing thumbnails use an inline icon');
-  assert.match(src, /logTrophiesLabel\.textContent = String\(trophyCounts\.total \|\| 0\)/, 'the trophy count is visible at zero');
+  assert.match(src, /trophyRowCount\.textContent = String\(savedTotal\)/, 'the trophy row count is visible at zero');
   assert.ok(src.includes("document.createElementNS('http://www.w3.org/2000/svg', 'svg')"), 'icons are real inline SVG');
   assert.ok(src.includes("setAttribute('aria-hidden', 'true')"), 'decorative icons are hidden from screen readers');
   assert.ok(src.includes('lucide.dev/license'), 'the vendored icon license is documented in source');
@@ -1052,7 +1090,7 @@ test('Lucide static paths are inlined and used without a CDN, icon font or runti
   assert.ok(!/https?:\/\/(api\.iconify\.design|fonts\.googleapis\.com)/.test(src), 'no runtime icon network request');
 });
 
-test('missing trophy cards keep their placeholder; only a genuinely clipped capture falls back to species art', () => {
+test('missing and clipped trophy cards fall back to species art; the placeholder is the last resort', () => {
   assert.match(src, /var clipped = !!\(meta && meta\.clipped\);/, 'the clipped state is resolved before storage');
   assert.match(src, /blob: clipped \? null : \(blob \|\| null\)/, 'a clipped capture does not store its cut PNG');
   assert.match(src, /captureError: clipped \? 'edge-clipped' : \(blob \? null : String\(reason \|\| 'no-png'\)\)/, 'the clipped reason is recorded without pretending a PNG exists');
@@ -1060,6 +1098,7 @@ test('missing trophy cards keep their placeholder; only a genuinely clipped capt
   assert.ok(src.includes('captureMeta: meta ?'), 'clipped capture diagnostics are still stored');
   assert.ok(src.includes('captureClipped'), 'the viewer can identify a clipped record');
   assert.ok(src.includes('rec.blob && !rec.captureClipped'), 'the list never renders a blob for a clipped record');
+  assert.ok(src.includes('No card screenshot saved; showing species art instead.'), 'a failed capture still shows species art, not a blank card');
   assert.match(src, /trophyCounts\.missing/, 'the HUD counts missing screenshots');
   assert.match(src, /trophy-lb-dock/, 'metadata and actions share one glass dock');
   assert.match(src, /trophy-lb-missing-note/);
@@ -1429,37 +1468,22 @@ test('timed result-missing auto-reload writes one row from the heartbeat', () =>
   assert.equal(timed.state.catchCount, 0, 'the new timed run starts with no copied catches');
 });
 
-test('the Flow label carries a moving gradient in Flow only', () => {
-  assert.ok(src.includes('.icon.mode.flow-on .mode-name{'), 'the Flow text style exists');
-  assert.ok(src.includes('@keyframes af-flow-sheen{'), 'the gradient moves');
-  assert.ok(src.includes('prefers-reduced-motion:reduce){.icon.mode.flow-on .mode-name{animation:none'), 'reduced motion removes the animation');
-  assert.ok(!src.includes('flow-live'), 'no separate live-run class is left behind');
-});
-
-test('the Mode control is a bare wave and name, not a pill', () => {
-  assert.ok(src.includes('.icon.mode{display:inline-flex'), 'the control has no pill chrome');
-  assert.doesNotMatch(src, /\.icon\.mode\{[^}]*background:rgba/, 'no pill background remains');
-  assert.doesNotMatch(src, /\.icon\.mode\{[^}]*border:1px solid/, 'no pill border remains');
-  assert.doesNotMatch(src, /\.icon\.mode\{[^}]*border-radius:99px/, 'no pill radius remains');
-  assert.doesNotMatch(src, /\.icon\.mode\.flow-on\{[^}]*background/, 'Flow paints no pill either');
-  assert.ok(src.includes('text-transform:uppercase'), 'the mode name is uppercase');
-  assert.ok(src.includes("createElementNS('http://www.w3.org/2000/svg', 'svg')"), 'the wave is inline SVG, not an icon font');
-  assert.match(src, /modeWave\.setAttribute\('class', 'mode-wave'\)/, 'the wave has a styling hook');
-  assert.match(src, /\[0, 30\]\.forEach/, 'two offset periods make the scroll seamless');
-  assert.ok(src.includes("waveGrad.setAttribute('id', 'af-wave-grad')"), 'the wave carries its own gradient');
-  assert.ok(src.includes('stroke:url(#af-wave-grad)'), 'the wave strokes with that gradient');
-  assert.ok(src.includes('.icon.mode.flow-on .mode-wave .wave-track{animation:af-flow-wave'), 'the wave only animates in Flow mode');
-  assert.ok(src.includes('.icon.mode .mode-wave{width:30px;height:14px;flex:none;overflow:hidden;opacity:.45'), 'Timed shows a dimmed, still wave');
-  assert.ok(src.includes('.icon.mode .mode-wave path.current{opacity:.72;stroke-width:1.2;stroke-dasharray:2.5 5.5}'), 'the third lane is a light dashed current');
-  assert.ok(src.includes('.icon.mode.flow-on .mode-wave path.current{animation:af-flow-dash'), 'the current drifts only in Flow');
-  assert.ok(src.includes('@keyframes af-flow-dash{'), 'the current has its own dash animation');
-  assert.match(src, /\[\[4\.2, 2\.3\], \[7\.6, 2\.3\], \[10\.7, 1\.8\]\]\.forEach/, 'three lanes ride with a smaller bottom swing');
-  assert.ok(src.includes("waveGrad.setAttribute('x2', '60')"), 'the gradient covers both scrolling periods');
-  assert.ok(src.includes("['1', '#7ee7c7']"), 'the 60-unit gradient loops back to mint');
-  assert.ok(src.includes('prefers-reduced-motion:reduce){.icon.mode .mode-wave .wave-track,.icon.mode .mode-wave path.current{animation:none'), 'reduced motion stops every wave animation');
-  assert.ok(src.includes("modeToggle.setAttribute('aria-label', 'Mode: Timed. Switch to Flow.')"), 'the control has a mode-aware accessible name from first paint');
+test('the Flow control is one static glass word, with no wave or gradient', () => {
+  assert.ok(src.includes('.icon.mode{display:inline-flex'), 'the static glass pill exists');
+  assert.match(src, /\.icon\.mode\{[^}]*border:1px solid rgba\(255,255,255,\.12\)/, 'the pill has a light glass edge');
+  assert.match(src, /\.icon\.mode\{[^}]*background:rgba\(255,255,255,\.05\)/, 'the pill has a light glass fill');
+  assert.ok(src.includes('.icon.mode.flow-on{color:#8fe6c0'), 'Flow uses mint text');
+  assert.match(src, /\.icon\.mode\.flow-on\{[^}]*border-color:rgba\(126,231,199,\.36\)/, 'Flow adds a mint edge, not a fill');
+  assert.ok(!src.includes('af-flow'), 'no Flow animation or gradient remains');
+  assert.ok(!src.includes('mode-wave'), 'the SVG wave is gone');
+  assert.ok(!src.includes('af-wave-grad'), 'the wave gradient is gone');
+  assert.ok(!src.includes('background-clip:text'), 'the label is not gradient-filled');
+  assert.ok(src.includes('modeToggle.append(modeName)'), 'the control appends only the text');
+  assert.ok(!src.includes('modeToggle.append(modeWave'), 'no wave node is appended');
   assert.match(src, /classList\.toggle\('flow-on', flow\)/, 'the control switches its Flow treatment with the mode');
-  assert.match(src, /if \(ui\.modeName\) ui\.modeName\.textContent = flow \? 'Flow' : 'Timed'/, 'only the name changes, so the wave node survives renders');
+  assert.match(src, /if \(ui\.modeName\) ui\.modeName\.textContent = flow \? 'Flow' : 'Timed'/, 'only the label changes between modes');
+  assert.ok(src.includes("modeToggle.setAttribute('aria-label', 'Mode: Timed. Switch to Flow.')"), 'the accessible name is present from first paint');
+  assert.ok(!src.includes('flow-live'), 'no separate live-run class is left behind');
 });
 
 test('catch times render as a 12-hour clock with AM/PM', () => {

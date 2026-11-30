@@ -62,7 +62,7 @@
   } = /** @type {any} */ (window.AutoFishVision);
   const {
     wrap180, deltaOmega, fitOmega, planPress, sweepBias, omegaBand, widthBand, cardShapeOk,
-    isCardSettled, innerCardBox, stripCardScrim, stripCardSpecks, padCardBox, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
+    isCardSettled, cardInkMetrics, innerCardBox, stripCardScrim, stripCardSpecks, padCardBox, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
     firstPressGate, firstPressBudget, firstPressCanMature, markFirstPressForced, rearmReady,
     dialFallbackWait, dialGhost, dialStalled, ghostBlocked, spinAlive, lossDiagnostics,
   } = /** @type {any} */ (window.AutoFishTiming);
@@ -1314,15 +1314,15 @@
   }
 
   /** Pick the UI canvas once it holds settled card pixels; never fall back to gameCanvas when uiCanvas exists. */
-  function pickSettledCardSurface(box) {
+  function pickSettledCardSurface(box, settle) {
     const inner = innerCardBox(box, 0.6);
     if (!inner) return null;
     if (uiCanvas) {
       const uiRaw = readUI(inner.x, inner.y, inner.w, inner.h);
-      return isCardSettled(uiRaw) ? uiCanvas : null;
+      return isCardSettled(uiRaw, settle) ? uiCanvas : null;
     }
     const gameRaw = gameCanvas ? readCanvasPixels(gameCanvas, inner.x, inner.y, inner.w, inner.h) : null;
-    return isCardSettled(gameRaw) ? gameCanvas : null;
+    return isCardSettled(gameRaw, settle) ? gameCanvas : null;
   }
 
   /**
@@ -1330,13 +1330,15 @@
    * to full transparency, verify the stripped card core is settled (never white flash or mid-flip),
    * and encode as lossless PNG.
    */
-  function captureCardBlob(card, targetCanvas, cb) {
+  function captureCardBlob(card, targetCanvas, cb, opts) {
+    const o = opts || {};
     const c = targetCanvas || uiCanvas;
     if (!c || typeof document === 'undefined' || !card) return cb(null, 'no-canvas-or-card');
-    const base = F.lastCardRect || cardBox(c.width, c.height);
+    const base = (o.box && o.box.w && o.box.h) ? o.box : (F.lastCardRect || cardBox(c.width, c.height));
+    const settle = o.settle || null;
     const inner = innerCardBox(base, 0.6);
     const innerRaw = inner ? readCanvasPixels(c, inner.x, inner.y, inner.w, inner.h) : null;
-    if (!innerRaw || !isCardSettled(innerRaw)) return cb(null, 'inner-not-settled');
+    if (!innerRaw || !isCardSettled(innerRaw, settle)) return cb(null, 'inner-not-settled');
     // Large legendary/secret art can reach beyond the default 30% side / 36% top headroom.
     // Grow the read once or twice until no opaque content reaches its source edge; transparent
     // scrim padding must not count. If the canvas itself is the limit, report the last frame clipped.
@@ -1368,7 +1370,23 @@
       const srcStart = ((cleanInner.y + y) * cleaned.w + cleanInner.x) * 4;
       cleanCore.set(cleaned.d.subarray(srcStart, srcStart + cleanInner.w * 4), y * cleanInner.w * 4);
     }
-    if (!isCardSettled({ d: cleanCore, w: cleanInner.w, h: cleanInner.h })) return cb(null, 'post-strip-not-settled');
+    if (!isCardSettled({ d: cleanCore, w: cleanInner.w, h: cleanInner.h }, settle)) return cb(null, 'post-strip-not-settled');
+    // The saved PNG may be much wider than the card (oversized Legendary/Secret art). Keep the
+    // card rectangle as fractions of the cleaned image so the viewer can show the card at its
+    // normal height, while Download still serves the full art.
+    const cropX = chosen.box.x + chosen.clean.crop.x + (cleaned.crop ? cleaned.crop.x : 0);
+    const cropY = chosen.box.y + chosen.clean.crop.y + (cleaned.crop ? cleaned.crop.y : 0);
+    /** @type {{ fx: number, fy: number, fw: number, fh: number } | null} */
+    let cardRect = null;
+    if (cleaned.w > 0 && cleaned.h > 0) {
+      const x0 = Math.max(0, Math.min(1, (base.x - cropX) / cleaned.w));
+      const y0 = Math.max(0, Math.min(1, (base.y - cropY) / cleaned.h));
+      const x1 = Math.max(0, Math.min(1, (base.x + base.w - cropX) / cleaned.w));
+      const y1 = Math.max(0, Math.min(1, (base.y + base.h - cropY) / cleaned.h));
+      if (x1 - x0 > 0.08 && y1 - y0 > 0.08) {
+        cardRect = { fx: x0, fy: y0, fw: x1 - x0, fh: y1 - y0 };
+      }
+    }
     try {
       const src = document.createElement('canvas');
       src.width = cleaned.w; src.height = cleaned.h;
@@ -1393,6 +1411,7 @@
           {
             source: base, box: chosen.box, crop: chosen.clean.crop,
             output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped,
+            cardRect: cardRect,
             scrubbed: true,
             scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
@@ -1405,20 +1424,38 @@
     } catch (e) { cb(null, 'encode-exception'); }
   }
 
+  /** Dark Secret/event cards can be almost entirely ink and still be fully settled. */
+  function isDarkCaptureRarity(rarity) {
+    return rarity === 'Secret' || rarity === 'Halloween' || rarity === 'Christmas';
+  }
+
+  /** One retry only, and only for a dark card that had not finished its reveal. */
+  function shouldRetryDarkCapture(reason, attempt, rarity) {
+    return reason === 'inner-not-settled' && attempt < 1 && isDarkCaptureRarity(rarity);
+  }
+
+  /** Only the cream gate is relaxed; the white-flash, dark and opaque gates stay as they were. */
+  function captureSettleOpts(rarity) {
+    return isDarkCaptureRarity(rarity) ? { minCream: 0.02 } : undefined;
+  }
+
   F.recordCatch = function (card) {
     const rec = F.parseCatch();
     if (!rec) return 'pending';
     const info = describeCatch(rec);
+    const settleOpts = captureSettleOpts(info.rarity);
     /** @type {HTMLCanvasElement | null} */
     let cardSurface = null;
+    /** @type {{ x: number, y: number, w: number, h: number } | null} */
+    let trophyBox = null;
     if (isTrophyCatch({ rarity: info.rarity, shiny: info.shiny, golden: info.golden })) {
       const settleMs = F.opts && F.opts.trophySettleMs != null ? F.opts.trophySettleMs : 2500;
       const animMs = F.opts && F.opts.trophyAnimMs != null ? F.opts.trophyAnimMs : 450;
       const ref = uiCanvas || gameCanvas;
-      const box = F.lastCardRect || (ref ? cardBox(ref.width, ref.height) : null);
+      trophyBox = F.lastCardRect || (ref ? cardBox(ref.width, ref.height) : null);
       const at = now();
       if (!F.trophyWaitAt) F.trophyWaitAt = at;
-      cardSurface = pickSettledCardSurface(box);
+      cardSurface = pickSettledCardSurface(trophyBox, settleOpts);
       if (cardSurface) {
         if (!F.trophySettledAt) F.trophySettledAt = at;
         if (animMs > 0 && at - F.trophySettledAt < animMs && at - F.trophyWaitAt < settleMs) {
@@ -1427,7 +1464,14 @@
       } else {
         F.trophySettledAt = 0;
         if (at - F.trophyWaitAt < settleMs) return 'trophy-wait';
-        L('trophy settle timeout', { species: rec.species, elapsedMs: Math.round(at - F.trophyWaitAt) });
+        // Name the actual gate that failed; the old line only said "timeout", which cannot tell a
+        // dark Secret card (low cream) from a white flash or a mid-flip frame.
+        const inner = innerCardBox(trophyBox, 0.6);
+        const raw = ref && inner ? readCanvasPixels(ref, inner.x, inner.y, inner.w, inner.h) : null;
+        L('trophy settle timeout', {
+          species: rec.species, rarity: info.rarity, elapsedMs: Math.round(at - F.trophyWaitAt),
+          ink: raw ? cardInkMetrics(raw) : null,
+        });
       }
     }
     F.trophyWaitAt = 0;
@@ -1478,21 +1522,35 @@
     }
     if (typeof F.onCatch === 'function') { try { F.onCatch(row); } catch (e) {} }
     if (isTrophyCatch(row) && typeof F.onTrophy === 'function') {
-      try {
-        captureCardBlob(card, cardSurface, (blob, reason, meta) => {
-          const why = blob ? null : (reason || 'no-png');
-          if (!blob) L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: why });
-          else if (meta && meta.clipped) L('trophy capture edge-clipped', {
-            species: row.species, rarity: row.rarity, extra: meta.extra, source: meta.source,
-            box: meta.box, crop: meta.crop, output: meta.output
-          });
-          try { F.onTrophy(row, blob, why, meta); } catch (e) {}
+      const finish = (blob, reason, meta) => {
+        const why = blob ? null : (reason || 'no-png');
+        if (!blob) L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: why });
+        else if (meta && meta.clipped) L('trophy capture edge-clipped', {
+          species: row.species, rarity: row.rarity, extra: meta.extra, source: meta.source,
+          box: meta.box, crop: meta.crop, output: meta.output
         });
-      } catch (e) {
-        const why = 'capture-threw';
-        L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: why, err: String((e && e.message) || e) });
-        try { F.onTrophy(row, null, why); } catch (e2) {}
-      }
+        try { F.onTrophy(row, blob, why, meta); } catch (e) {}
+      };
+      /** @param {number} attempt */
+      const runCapture = (attempt) => {
+        try {
+          captureCardBlob(card, cardSurface, (blob, reason, meta) => {
+            // A dark Secret/event card can still be finishing its reveal at the settle deadline.
+            // One short retry on the same card box; a second failure is reported as before.
+            if (!blob && shouldRetryDarkCapture(reason, attempt, row.rarity)) {
+              setTimeout(() => {
+                try { runCapture(attempt + 1); } catch (e) { finish(null, 'capture-threw', null); }
+              }, 180);
+              return;
+            }
+            finish(blob, reason, meta);
+          }, { settle: settleOpts, box: trophyBox });
+        } catch (e) {
+          L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: 'capture-threw', err: String((e && e.message) || e) });
+          finish(null, 'capture-threw', null);
+        }
+      };
+      runCapture(0);
     }
     return 'logged';
   };
@@ -2088,7 +2146,7 @@
    * claim control whose dialog proves a Town Key, and otherwise holds with an honest reason. */
   function emptyGiftState() {
     return {
-      stage: 'none', since: 0, tries: 0, claimTries: 0, lastActAt: 0,
+      stage: 'none', since: 0, tries: 0, claimTries: 0, openTries: 0, boxTries: 0, actionTries: 0, lastActAt: 0,
       candidate: null, candidateAt: 0, clean: 0, blocked: false, blockedReason: '',
       refusedAt: 0, refusedSeenAt: 0, dialogKey: '', lastDialog: null, lastDomAt: 0,
     };
@@ -2111,6 +2169,9 @@
       refusedMs: g.refusedSeenAt ? t - g.refusedSeenAt : null,
       lastActAt: g.lastActAt || 0,
       tries: g.tries || 0,
+      openTries: g.openTries || 0,
+      boxTries: g.boxTries || 0,
+      actionTries: g.actionTries || 0,
       now: t,
     };
   };
@@ -2124,7 +2185,7 @@
     if (!F.running || F.paused) return false;
     if (typeof planGiftClear !== 'function') return false;
     var dialog = F.gift.lastDialog || null;
-    var throttle = F.gift.stage === 'claim' ? 0 : (F.giftOpen ? 250 : 500);
+    var throttle = (F.gift.stage === 'claim' || F.gift.stage === 'open') ? 0 : (F.giftOpen ? 250 : 500);
     if (!F.gift.lastDomAt || t - F.gift.lastDomAt >= throttle) {
       dialog = typeof readGiftDialog === 'function' && typeof document !== 'undefined' ? readGiftDialog(document) : null;
       F.gift.lastDomAt = t;
@@ -2133,10 +2194,15 @@
     var read = F.readGift(dialog);
     var plan = planGiftClear(read);
 
-    if (F.gift.stage === 'claim') {
-      if (t - (F.gift.lastActAt || 0) < 1000) return true;   // let the dialog close
+    var actionGap = F.opts && F.opts.giftActionGapMs != null ? F.opts.giftActionGapMs : 1500;
+    // The gap starts at the prompt/box tap too, not only after an Open: the first Open must wait
+    // the same 1.5 s as the following Claim. A dialog appearing immediately is not chased.
+    if (F.gift.lastActAt && t - F.gift.lastActAt < actionGap &&
+      (F.gift.stage === 'claim' || F.gift.stage === 'open' ||
+        plan.action === 'click-open' || plan.action === 'click-claim')) return true;
+    if (F.gift.stage === 'claim' || F.gift.stage === 'open') {
       if (!read.dialog || !read.dialog.visible) {
-        F.clearGift('claim-cleared');
+        F.clearGift('dialog-cleared');
         return false;                                      // let the prompt detector look again
       }
     }
@@ -2144,7 +2210,10 @@
     // A block is a hold on input, not a reason to stop observing: findBubble still runs after this
     // returns false, so a removed prompt can release the hold without ever pressing the water.
     if (F.gift.blocked) {
-      if (read.dialog && read.dialog.visible && plan.action === 'blocked') return true;
+      // A capped Open/Claim must keep holding while the dialog it could not finish is still up.
+      // Only 'none' means another surface owns the pause; every actionable plan is a hold here.
+      if (read.dialog && read.dialog.visible &&
+        (plan.action === 'blocked' || plan.action === 'click-open' || plan.action === 'click-claim')) return true;
       var promptRecent = !!(read.prompt && read.prompt.kind === 'gift');
       var refusedRecent = read.refusedMs != null && read.refusedMs < ((F.opts && F.opts.giftUnreadableMs) || 5000);
       if (!promptRecent && !refusedRecent) {
@@ -2159,32 +2228,43 @@
       return false;
     }
 
-    if (plan.action === 'click-claim') {
-      if ((F.gift.claimTries || 0) >= 3) {
-        F.gift.blocked = true; F.gift.blockedReason = 'claim-attempts'; F.gift.stage = 'blocked';
+    if (plan.action === 'click-claim' || plan.action === 'click-open') {
+      // Open + Claim share one budget so a dialog cannot loop forever across two controls.
+      if ((F.gift.actionTries || 0) >= 3) {
+        F.gift.blocked = true; F.gift.blockedReason = 'gift-action-attempts'; F.gift.stage = 'blocked';
         F.giftOpen = true; F.giftBlocked = true;
-        L('gift blocked', { reason: F.gift.blockedReason });
+        L('gift blocked', { reason: F.gift.blockedReason, controls: read.dialog && read.dialog.controls });
         return true;
       }
       var claim = read.dialog && read.dialog.claim;
-      var ok = typeof F.clickElement === 'function' ? F.clickElement(claim) : F.pressElement(claim);
+      var open = read.dialog && read.dialog.open;
+      var control = plan.action === 'click-open' ? open : claim;
+      var ok = typeof F.clickElement === 'function' ? F.clickElement(control) : F.pressElement(control);
       if (ok) {
-        F.gift.stage = 'claim'; F.gift.lastActAt = t; F.gift.clean = 0;
-        F.gift.claimTries = (F.gift.claimTries || 0) + 1;
+        F.gift.stage = plan.action === 'click-open' ? 'open' : 'claim';
+        F.gift.lastActAt = t; F.gift.clean = 0;
+        F.gift.actionTries = (F.gift.actionTries || 0) + 1;
+        if (plan.action === 'click-open') F.gift.openTries = (F.gift.openTries || 0) + 1;
+        else F.gift.claimTries = (F.gift.claimTries || 0) + 1;
         F.gift.dialogKey = (read.dialog && read.dialog.key) || '';
         F.giftOpen = true; F.giftBlocked = false;
-        L('gift claim', { key: F.gift.dialogKey, try: F.gift.claimTries });
+        L(plan.action === 'click-open' ? 'gift open' : 'gift claim', {
+          key: F.gift.dialogKey, try: F.gift.actionTries,
+          openTries: F.gift.openTries, claimTries: F.gift.claimTries,
+          controls: read.dialog && read.dialog.controls,
+        });
         return true;
       }
-      F.gift.blocked = true; F.gift.blockedReason = 'claim-click-failed';
+      F.gift.blocked = true;
+      F.gift.blockedReason = plan.action === 'click-open' ? 'open-click-failed' : 'claim-click-failed';
       F.gift.stage = 'blocked'; F.giftOpen = true; F.giftBlocked = true;
-      L('gift blocked', { reason: F.gift.blockedReason });
+      L('gift blocked', { reason: F.gift.blockedReason, controls: read.dialog && read.dialog.controls });
       return true;
     }
     if (plan.action === 'blocked') {
       F.gift.blocked = true; F.gift.blockedReason = plan.reason; F.gift.stage = 'blocked';
       F.giftOpen = true; F.giftBlocked = true;
-      L('gift blocked', { reason: plan.reason });
+      L('gift blocked', { reason: plan.reason, controls: read.dialog && read.dialog.controls });
       return true;
     }
     if (read.dialog && read.dialog.visible) {
@@ -2222,6 +2302,21 @@
     var gap = F.opts && F.opts.giftOpenGapMs != null ? F.opts.giftOpenGapMs : 1500;
     var maxTries = F.opts && F.opts.giftOpenTries != null ? F.opts.giftOpenTries : 3;
     if (t - (F.gift.lastActAt || 0) < gap) return true;
+    // One bounded fallback: the bubble is the label, but the box sprite below it can own the
+    // click. The prompt was already classified as a gift, and 'anywhere' means it was not found
+    // in the normal box channel, so that case gets no blind box tap.
+    if ((F.gift.tries || 0) >= 1 && !(F.gift.boxTries || 0) && b.via !== 'anywhere') {
+      var bx = Math.round(b.cx);
+      var by = Math.round(b.cy + (b.h || 0) * 1.6);
+      var cw = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.width : 0;
+      var ch = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.height : 0;
+      if (cw > 0) bx = Math.max(0, Math.min(cw - 1, bx));
+      if (ch > 0) by = Math.max(0, Math.min(ch - 1, by));
+      var boxOk = tap(bx, by);
+      F.gift.lastActAt = t; F.gift.boxTries = 1; F.gift.clean = 0;
+      L('gift box tap', { x: bx, y: by, ok: boxOk, promptTries: F.gift.tries });
+      return true;
+    }
     if ((F.gift.tries || 0) >= maxTries) {
       F.gift.blocked = true; F.gift.blockedReason = 'open-attempts'; F.gift.stage = 'blocked';
       F.giftBlocked = true;
@@ -2279,10 +2374,17 @@
         text: dom.text, townKey: dom.townKey, paid: dom.paid, profile: dom.profile, upsell: dom.upsell,
         claim: dom.claim ? { text: String(dom.claim.textContent || '').trim(), rect: rect(dom.claim) } : null,
         open: dom.open ? { text: String(dom.open.textContent || '').trim(), rect: rect(dom.open) } : null,
-        key: dom.key,
+        controls: dom.controls || [], key: dom.key,
       } : null,
-      candidate: b ? { cx: b.cx, cy: b.cy, w: b.w, h: b.h, via: b.via, glyph: b.glyph, gdark: b.gdark, gsoft: b.gsoft, colored: b.colored, kind: b.kind } : null,
-      gift: { open: !!F.giftOpen, blocked: !!F.giftBlocked, stage: g.stage || 'none', tries: g.tries || 0, claimTries: g.claimTries || 0, reason: g.blockedReason || null },
+      candidate: b ? {
+        cx: b.cx, cy: b.cy, w: b.w, h: b.h, via: b.via, glyph: b.glyph, gdark: b.gdark, gsoft: b.gsoft, colored: b.colored, kind: b.kind,
+        boxPoint: { x: Math.round(b.cx), y: Math.round(b.cy + (b.h || 0) * 1.6) },
+      } : null,
+      gift: {
+        open: !!F.giftOpen, blocked: !!F.giftBlocked, stage: g.stage || 'none',
+        tries: g.tries || 0, openTries: g.openTries || 0, boxTries: g.boxTries || 0,
+        actionTries: g.actionTries || 0, claimTries: g.claimTries || 0, reason: g.blockedReason || null,
+      },
       needsSeat: !!F.needsSeat,
       lastBubble: F.lastBubble ? { cx: F.lastBubble.cx, cy: F.lastBubble.cy, w: F.lastBubble.w, h: F.lastBubble.h, via: F.lastBubble.via, glyph: F.lastBubble.glyph, gdark: F.lastBubble.gdark, gsoft: F.lastBubble.gsoft, colored: F.lastBubble.colored, kind: F.lastBubble.kind } : null,
     };
@@ -2331,6 +2433,7 @@
       seatWatchdogMs: 45000,        // no dial, no press, no prompt this long -> the character is not seated
       seatHoldRetryMs: 60000,       // a seat hold probes the keybind this often, so a stuck line can recover
       giftOpenGapMs: 1500,          // wait this long between OPEN! taps
+      giftActionGapMs: 1500,        // and between the dialog's Open and Claim clicks
       giftOpenTries: 3,             // then hold; the owner can clear the box and resume
       giftPromptFreshMs: 2500,      // a prompt sighting stays evidence this long
       giftUnreadableMs: 5000,       // an unreadable white bubble holds after this long
@@ -3064,6 +3167,21 @@
         tries: F.gift.tries || 0,
         blocked: !!F.gift.blocked,
         reason: F.gift.blockedReason || null,
+        // Compact, plain-data evidence for the panel banner; DOM nodes stay out of the status.
+        dialog: F.gift.lastDialog ? {
+          text: String(F.gift.lastDialog.text || '').slice(0, 120),
+          controls: (F.gift.lastDialog.controls || []).slice(0, 12).map(function (c) {
+            return { text: String(c.text || ''), className: String(c.className || '') };
+          }),
+        } : null,
+        prompt: F.gift.candidate ? {
+          cx: F.gift.candidate.cx, cy: F.gift.candidate.cy, w: F.gift.candidate.w, h: F.gift.candidate.h,
+          via: F.gift.candidate.via,
+        } : null,
+        boxPoint: F.gift.candidate ? {
+          x: Math.round(F.gift.candidate.cx),
+          y: Math.round(F.gift.candidate.cy + (F.gift.candidate.h || 0) * 1.6),
+        } : null,
       } : null,
       giftOpen: !!F.giftOpen,
       giftBlocked: !!F.giftBlocked,

@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
+const vm = require('node:vm');
 
 const SRC = readFileSync(join(__dirname, '..', 'autofish.js'), 'utf8');
 const TIMING_SRC = readFileSync(join(__dirname, '..', 'src', 'timing.js'), 'utf8');
@@ -935,9 +936,43 @@ test('innerCardBox isolates interior flash from scrim and stripCardScrim clears 
 
   // Structural guards: uiCanvas-only when present, post-trim core re-check, 2500ms budget, txtAt flush on new pendingWin
   assert.match(SRC, /if \(uiCanvas\) \{\s*const uiRaw = readUI/, 'pickSettledCardSurface locks to uiCanvas when present');
-  assert.match(SRC, /if \(!isCardSettled\(\{ d: cleanCore, w: cleanInner\.w, h: cleanInner\.h \}\)\) return cb\(null, 'post-strip-not-settled'\)/, 'post-strip core validation');
+  assert.match(SRC, /if \(!isCardSettled\(\{ d: cleanCore, w: cleanInner\.w, h: cleanInner\.h \}, settle\)\) return cb\(null, 'post-strip-not-settled'\)/, 'post-strip core validation');
   assert.match(SRC, /trophySettleMs != null \? F\.opts\.trophySettleMs : 2500/, '2500ms settle cap for slow epic reveals');
   assert.match(SRC, /clearPendingWin:\s*\(\)\s*=>\s*\{\s*clearPendingWin\(\);\s*F\.txtAt = now\(\);/, 'clearPendingWin in loopIo flushes stale txtAt');
+});
+
+test('a dark Secret card gets a relaxed cream gate and one bounded capture retry', () => {
+  // The Black Seadevil Secret card is almost all dark ink; its cream parchment is tiny. The
+  // normal gate still rejects it, while the dark-card option accepts a settled frame.
+  const dark = { opaqueFrac: 1, dark: 0.72, white: 0.01, cream: 0.025 };
+  assert.equal(T.isCardSettled(dark), false, 'the normal gate still requires cream');
+  assert.equal(T.isCardSettled(dark, { minCream: 0.02 }), true, 'the dark option accepts a settled ink card');
+  assert.equal(T.isCardSettled({ opaqueFrac: 1, dark: 0.15, white: 0.85, cream: 0.006 }, { minCream: 0.02 }), false, 'the white flash is still rejected');
+  assert.equal(T.isCardSettled({ opaqueFrac: 1, dark: 0.027, white: 0, cream: 0.006 }, { minCream: 0.02 }), false, 'the mid-flip frame still rejects');
+  assert.equal(T.isCardSettled({ opaqueFrac: 0.1, dark: 0.72, white: 0, cream: 0.006 }, { minCream: 0.02 }), false, 'transparent frames still reject');
+  assert.equal(T.isCardSettled({ opaqueFrac: 1, dark: 0.72, white: 0, cream: 0.006 }, { minCream: 0.02 }), false, 'a nearly cream-free frame is not a settled card');
+
+  assert.match(SRC, /function isDarkCaptureRarity\(rarity\) \{\s*return rarity === 'Secret' \|\| rarity === 'Halloween' \|\| rarity === 'Christmas';/, 'only Secret and event rarities relax');
+  assert.match(SRC, /return isDarkCaptureRarity\(rarity\) \? \{ minCream: 0\.02 \} : undefined;/, 'every other rarity keeps the cream gate');
+  assert.match(SRC, /shouldRetryDarkCapture\(reason, attempt, row\.rarity\)/, 'the capture loop uses the bounded dark-rarity retry');
+  assert.match(SRC, /function shouldRetryDarkCapture\(reason, attempt, rarity\) \{\s*return reason === 'inner-not-settled' && attempt < 1 && isDarkCaptureRarity\(rarity\);/, 'the retry helper names the only allowed failure and attempt');
+  assert.match(SRC, /ink: raw \? cardInkMetrics\(raw\) : null/, 'the timeout records the actual ink metrics');
+  assert.match(SRC, /pickSettledCardSurface\(trophyBox, settleOpts\)/, 'the settle wait uses the same dark-card gate');
+});
+
+test('the dark capture retry is one bounded attempt for the right failure', () => {
+  const start = SRC.indexOf('function isDarkCaptureRarity(');
+  const end = SRC.indexOf('F.recordCatch = function', start);
+  assert.ok(start > 0 && end > start, 'the capture settle helpers have stable boundaries');
+  const sandbox = {};
+  vm.runInNewContext(SRC.slice(start, end) + '\nthis.api = { shouldRetryDarkCapture };', sandbox);
+  const retry = sandbox.api.shouldRetryDarkCapture;
+  assert.equal(retry('inner-not-settled', 0, 'Secret'), true, 'a Secret gets the first retry');
+  assert.equal(retry('inner-not-settled', 1, 'Secret'), false, 'a second failure is final');
+  assert.equal(retry('inner-not-settled', 2, 'Secret'), false, 'no third capture runs');
+  assert.equal(retry('inner-not-settled', 0, 'Halloween'), true, 'event cards use the same dark path');
+  assert.equal(retry('inner-not-settled', 0, 'Epic'), false, 'normal cards do not get the cream relaxation');
+  assert.equal(retry('post-strip-not-settled', 0, 'Secret'), false, 'only the inner settle is retried');
 });
 
 test('stripCardSpecks keeps an unusually shaped detached fin at or above the area floor', () => {

@@ -245,7 +245,13 @@ interface Rect {
     hint?: Point | null;
     pxScale?: number | null;
     needsSeat: boolean;
-    gift?: { open: boolean; stage: string; tries: number; blocked: boolean; reason: string | null } | null;
+    gift?: {
+      open: boolean; stage: string; tries: number; openTries?: number; boxTries?: number; actionTries?: number; claimTries?: number;
+      blocked: boolean; reason: string | null;
+      dialog?: { text: string; controls: Array<{ text: string; className: string }> } | null;
+      prompt?: { cx?: number; cy?: number; w?: number; h?: number; via?: string } | null;
+      boxPoint?: { x: number; y: number } | null;
+    } | null;
     giftOpen?: boolean;
     giftBlocked?: boolean;
     resultMissing: boolean;

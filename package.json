@@ -19,6 +19,8 @@
     "sync": "node scripts/sync-main.js"
   },
   "devDependencies": {
+    "fake-indexeddb": "6.2.4",
+    "jsdom": "31.0.1",
     "typescript": "7.0.2"
   }
 }

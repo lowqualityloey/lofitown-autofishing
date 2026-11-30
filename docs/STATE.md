@@ -4,8 +4,8 @@
 ## 1. Executive Summary & Current Position
 - **Project Name**: lofitown-autofishing (autofish 3.9.82 - trophy audit clarity; 3.9.81 typing/paused)
 - **Current Milestone**: M2 active; M1/M3 closed.
-- **Overall Status**: ACTIVE - v3.9.82 published 2026-11-29 (tag `29e727e`); 572/572 tests; fresh-profile and 3.9.75/3.9.79 -> 3.9.82 update path passed; see `releases/3.9.82.md`.
-- **Current Working Branch**: `main` in the WSL primary; each linked worktree carries its own branch.
+- **Overall Status**: ACTIVE - v3.9.82 published 2026-11-29 (tag `29e727e`); 3.9.83 live-feedback candidate **live-verified in lofi.town at 400x700 and committed locally** on `fix/live-feedback-3.9.83` (591/591 tests; headless DOM harness 4/4; live pass 4/4); fresh-profile and 3.9.75/3.9.79 -> 3.9.82 update path passed; merge review pending. See `releases/3.9.82.md` and `tasks/TASK-2026-11-30-live-feedback.md`.
+- **Current Working Branch**: `main` in the WSL primary; this Windows worktree is on `fix/live-feedback-3.9.83` (base `77e7c77`, live-verified local commit; not pushed).
 - **Git Client**: use each checkout's native Git: WSL Git in the primary (`wsl.exe -d Ubuntu --exec git -C /home/heyloey/personal/lofitown-autofishing <cmd>`); native Windows Git in a Windows worktree (the Windows Git client's `core.autocrlf=true`; WSL Git cannot resolve the UNC gitdir).
 - **Last Updated**: 2026-11-30
 - **Engine Version**: v2.8.0 @ unknown
@@ -22,8 +22,9 @@
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
 - **Active RFC / Spec**: `docs/specs/2026-11-29-3.9.79-focus-hide-trophy-dock.md` (owner-approved 3.9.79 plan; released in v3.9.79). `docs/releases/CHECKLIST.md` is the release gate; closed release `TASK-2026-11-29-release-3.9.78` and `PLAN-trophy-alerts-dashboard` remain implemented & verified.
-- **Active Task Spec**: `docs/tasks/TASK-2026-11-29-release-3.9.82.md` (Level 3 release task; released and closed 2026-11-29)
+- **Active Task Spec**: `docs/tasks/TASK-2026-11-30-live-feedback.md` (Level 2 live-feedback candidate; implementation complete with headless DOM/CSSOM proof and live in-game pass, committed locally, merge review pending)
 - **Key Source Files (released)**: `session.js`, `panel.js`, `types.d.ts`, `tests/panel.test.js`, `tests/session.test.js`, `tests/trophy-ui.test.js`, `tests/trophy-render.test.js`, `build-userscript.js`, `dist/autofish.user.js`, `README.md`, `AUTOFISH.md`, `install.html`, `docs/releases/3.9.79.md`, `docs/releases/CHECKLIST.md`, `docs/reviews/2026-11-29-3.9.79-impeccable-audit.md`, `docs/tasks/TASK-2026-11-29-release-3.9.79.md`, `docs/*`.
+- **Candidate Files (committed locally, not pushed)**: `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, `tests/gift.test.js`, `tests/timing.test.js`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/tasks/TASK-2026-11-30-live-feedback.md`, `docs/STATE.md`.
 - **Verification Commands (Scoped)**:
   - Typecheck: `npm run typecheck` (`tsc --noEmit` via `typescript@7.0.2`, `checkJs: true`, `strictNullChecks: true`; `devDependencies` only)
   - Unit Tests: `node --test` (never `node --test tests/` — fails on Node v24.22.1)
@@ -37,18 +38,18 @@
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-11-29-release-3.9.82`
-- **Task Record**: `docs/tasks/TASK-2026-11-29-release-3.9.82.md`
-- **Ceremony Level**: `3`
-- **Specification**: `docs/releases/CHECKLIST.md` plus the 3.9.82 audit and release notes; released as v3.9.82 on top of public v3.9.79
-- **Execution Scope**: `docs/tasks/TASK-2026-11-29-release-3.9.82.md`, `docs/releases/CHECKLIST.md`, the 11-commit 3.9.82 candidate, release notes, README/STATE records and the fresh-profile evidence
-- **Execution State**: `release complete; tag v3.9.82 on 29e727e, CI green, source and mirror published, read-only release check green, fresh-profile install/panel and empty trophy viewer passed; the docs-only release record closes the task`
-- **Mapped `pk:tasks` Status**: `Done`
-- **Active Task Pointer**: `TASK-2026-11-29-release-3.9.82`
-- **Owner / Current Actor**: Buffy (Freebuff session); owner approver
-- **Start Time**: `2026-11-29`
-- **Current Revision**: released `v3.9.82` tag → `29e727e`; previous public `v3.9.79` tag → `c3b31c0`
-- **Next Action**: No release action remains. The docs-only release record is committed; do not re-tag, rebuild or republish `v3.9.82`.
+- **Task ID**: `TASK-2026-11-30-live-feedback`
+- **Task Record**: `docs/tasks/TASK-2026-11-30-live-feedback.md`
+- **Ceremony Level**: `2`
+- **Specification**: owner-approved 2026-11-30 live-feedback plan (gift open/claim, Secret capture, card-first trophy display, static Flow pill, event-bell chimes and tier chips, labeled trophy row)
+- **Execution Scope**: `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, the focused implementation test files plus `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, the task record and this STATE update
+- **Execution State**: `implementation complete, DOM/CSSOM-verified and live-verified in lofi.town at 400x700; committed locally on fix/live-feedback-3.9.83; 591/591 tests, headless DOM harness 4/4, live pass 4/4, typecheck 0; merge review pending`
+- **Mapped `pk:tasks` Status**: `Review`
+- **Active Task Pointer**: `TASK-2026-11-30-live-feedback`
+- **Owner / Current Actor**: Buffy (Freebuff session); owner reviewer
+- **Start Time**: `2026-11-30`
+- **Current Revision**: `fix/live-feedback-3.9.83` from `77e7c77`; package/core remain `3.9.82` (no version bump in this task)
+- **Next Action**: Owner reviews the live-verified local commit and decides whether to merge; do not push, tag, release or publish from this task. Live gift, next Secret catch and audio audition remain not run.
 
 ---
 
@@ -96,9 +97,14 @@ Staging area for rules observed during sessions but not yet approved as invarian
     field; only an overnight run shows what they cost when they do.
   - The whole-surface prompt scan's false-positive rate against other white UI (name tags, chat
     bubbles) is unmeasured at window sizes nobody has run.
-  - The gift gate's canvas signature and Town Key claim were exercised against a synthetic fixture
-    and the attached screenshot, not a live box. The live prompt's real scale/clickability, the
-    claim control's acceptance and whether a box always spawns within reach remain unmeasured.
+  - The gift gate's canvas signature, Open→Claim loop, three-action cap and box-sprite fallback
+    were exercised against synthetic fixtures and the attached screenshots, never a live box. The
+    live prompt's real scale/clickability, the real Open control's acceptance, the claim control's
+    acceptance and whether a box always spawns within reach remain unmeasured.
+  - The jsdom harness and the 2026-11-30 BrowserOS neo live pass now cover real DOM wiring, CSSOM,
+    live 264 px chip text layout (all one line), Trophy focus, decoded image geometry and the 400 px
+    stage budget (256 px between navs). A visual screenshot review of the in-game compositor was not
+    taken; the live measurements above replace the earlier pixel/geometry unknowns.
 - **Technical Debt & Risks**:
   - **Zen frame budget unmeasured.** Every timing figure in AUTOFISH.md from 3.8.2 on is Chromium. A
     Gecko readback is not a Chromium one; measure with `__fish.perf()` before changing a throttle.
@@ -157,6 +163,9 @@ Compact record of pairing sessions (older rows archived in `docs/STATE-ARCHIVE.m
 | 2026-11-29 | Buffy (Freebuff session, pk:ship) | 3.9.79 publication and fresh-profile verification | Tag `v3.9.79` → `c3b31c0`; source published `2026-11-29T07:37:51Z`, mirror `2026-11-29T07:38:05Z`; both 628,140 bytes / sha256 `d49ba1c3…`; CI `46238845461` success; `release.js --check` exit `0`. Fresh isolated Chrome for Testing `158.0.8127.88` / Tampermonkey `5.5.1`: stable URL install through Utilities, dashboard `3.9.79 / 628 KB`, sign-in panel mounted at 266 × 472.875 px, header/`__fish.version` 3.9.79, 0 tick errors; focus toggle status fallback honest for no UI surface (actual hiding not re-run), all seven chime tiers disabled with master off, and `betta` in trophy search leaked zero document/window key events. Sign-in scope only; no defect, no re-cut. | `README.md`; `docs/README.md`; `docs/STATE.md`; `docs/releases/3.9.79.md`; `docs/releases/CHECKLIST.md`; `docs/tasks/TASK-2026-11-29-release-3.9.79.md` |
 | 2026-11-29 | Buffy (Freebuff session, pk:ship) | 3.9.82 publication and fresh-profile verification | Owner approved end-to-end release execution. Release commit `29e727e` with `HeyLoey-Milestone`; push `83d3a73..29e727e` (fast-forward); CI `46313991575` success; tag `v3.9.82` → `29e727e`; source published `2026-11-29T21:46:56Z`, mirror `2026-11-29T21:47:26Z`; both 646,519 bytes / sha256 `f0a9af6b…`; `release.js --check` exit `0`. Fresh isolated Chrome for Testing `158.0.8127.88` / Tampermonkey `5.5.1` with Allow user scripts: stable-URL install showed 3.9.82 and the stable `@downloadURL`/`@updateURL`; dashboard `3.9.82 / 646 KB`; sign-in panel 266 × 428, header AutoFish v3.9.82, `__fish.version` 3.9.82, 0 tick errors; empty trophy viewer showed the 24h-from-catch heading, trophy-only scope, `0/40 saved · cards expire 24h after catch`, no `to clean`, Clean disabled. Sign-in scope only; browser/profile cleaned up. | `README.md`; `docs/README.md`; `docs/STATE.md`; `docs/releases/3.9.82.md`; `docs/releases/CHECKLIST.md`; `docs/tasks/TASK-2026-11-29-release-3.9.82.md` |
 | 2026-11-29 | Buffy (Freebuff session) | PromptKit issue-set review & STATE archival | Added cross-links for #829–#832; archived completed §8/§9 history to restore the state guard. | docs/STATE.md; docs/STATE-ARCHIVE.md |
+| 2026-11-30 | Buffy (Freebuff session, pk:auto) | Live-feedback candidate: gift Open/Claim, Secret capture, card-first trophy, static Flow, event bells, trophy row | Implemented the approved plan on `fix/live-feedback-3.9.83` from `77e7c77`; no commit/push/tag/release. Gift now opens an exact Open control then claims the Town Key in one three-action loop (1.5 s apart) with one bounded box-sprite fallback and richer `__fish.giftProbe()` diagnostics. Secret/event rarities relax only the cream gate to `.02` with one 180 ms retry and logged ink metrics; any missing blob now shows species art. `captureMeta.cardRect` gives the list and lightbox a clipped card-first frame while Full art downloads the whole PNG. Flow is a static glass text pill; Halloween/Christmas have bell partials; tier chips are 3-column neutral glass with full labels; Trophy cards is a labeled full-width row above Catch history; the gift banner title carries dialog controls, prompt rect and box point. 591/591 tests, typecheck 0, dist rebuilt. Live gift, next Secret catch and audio audition are not run. | `src/gift.js`; `autofish.js`; `panel.js`; `types.d.ts`; `tests/gift.test.js`; `tests/timing.test.js`; `tests/trophy-render.test.js`; `tests/trophy-ui.test.js`; `tests/panel.test.js`; `dist/autofish.user.js`; `docs/tasks/TASK-2026-11-30-live-feedback.md`; `docs/STATE.md` |
+| 2026-11-30 | Buffy (Freebuff session) | Live in-game panel pass + local commit | Loaded the rebuilt 661,843-byte / sha256 `55842068…` candidate into the signed-in `app.lofi.town` tab in BrowserOS neo after unmounting the published panel; mounted 3.9.82 with a closed shadow root. Real 400×700 emulation: Flow ↔ Timed with matching aria and no transition/animation/SVG; all seven tier chips in three 74.66 px tracks, full labels and 30 px one-line height; Trophy row (label/count 35/two icons) opened the focused dialog and returned focus to the row; two temporary decoded 1200×800 wide-card fixtures produced a 256×106.66 frame between 36 px navs with the card 255.99×106.66 inside. The live pass found and fixed `Halloween` wrapping at 6 px side padding (chip 35.28 px); 4 px padding makes every chip 30 px. Test records deleted (35 remain), viewport restored, clean closed-shadow candidate left loaded. Local commit only; no push. | `panel.js`; `tests/panel-render.test.js`; `dist/autofish.user.js`; `docs/tasks/TASK-2026-11-30-live-feedback.md`; `docs/STATE.md` |
+| 2026-11-30 | Buffy (Freebuff session) | Headless panel DOM proof | Added `tests/panel-render.test.js` (jsdom + fake-indexeddb, test-only exact devDependencies) to execute the shipped panel mount, seeded trophy IndexedDB, shadow DOM and listeners. It opens the real Session & guards accordion before reading controls and proves Flow label/aria/static-glass state, three-column full-label chip grid with selected state, Trophy row ordering/focus/open/close, normal and wide card fits at 46×52, and wide card fit in the 400×700 lightbox's 256 px stage/82vw×72vh frame without nav overlap. Fixed the gaps it found: Mode now exposes `aria-pressed`, the tests no longer click inert children, the lightbox frame is stage-aware, the Flow pill overrides the inherited `.icon` transition and cancels the base press scale, chip CSS can no longer ellipsize/hide a label, the measured 256 px stage branch is exercised, and the close wait is event-driven. 4/4 harness, focused/full suites green, typecheck 0, dist rebuilt; no commit. Pixel raster/decode, live gift, next Secret catch and audio remain open. | `tests/panel-render.test.js`; `panel.js`; `package.json`; `package-lock.json`; `tests/gift.test.js`; `dist/autofish.user.js`; `docs/tasks/TASK-2026-11-30-live-feedback.md`; `docs/STATE.md` |
 | 2026-11-30 | Buffy (Freebuff session, pk:ship) | PromptKit OS 2.7.0 -> 2.8.0 upgrade & worktree seed | Primary checkout updated with `npx promptkit-os@2.8.0 --update` (courier verified the v2.8.0 tag-archive SHA-256 before the atomic swap; balanced profile, local tracker and opencode+cline hosts preserved). 2.8.0's fail-closed `docs-drift` flagged the closed 3.9.82 Task Record for exposing none of the canonical projection headers, so the record now carries the canonical 13-line `- **Label**: value` projection with values mapped from STATE 3A. This worktree adopted the primary's compacted STATE/STATE-ARCHIVE pair (the 2026-11-29 section 8/9 archival) after the gitignored kit and host directives were seeded, then added this row and moved the four completed Section 7 items to the archive; 174 lines / 5,233 tokens. `check-doctor.sh` exit `0` in both checkouts when run from each checkout's native shell (worktree: native Git Bash, because WSL Git cannot resolve its UNC gitdir; `branch-freshness` there is SKIP(no-upstream)). `npm run typecheck` exit `0`; `node --test` 572/572. No source, release or deployment change. | `AGENTS.md`; `PROMPTKIT.md`; `.clinerules/promptkit.md`; `.opencode/rules.md`; `docs/tasks/TASK-2026-11-29-release-3.9.82.md`; `docs/STATE.md`; `docs/STATE-ARCHIVE.md` |
 
 ---
@@ -168,6 +177,8 @@ Compact record of pairing sessions (older rows archived in `docs/STATE-ARCHIVE.m
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-11-29 (issue-set review & archival) | ~8 | host telemetry unavailable | not measured | verification=doctor green |
 | 2026-11-30 (PromptKit 2.8.0 upgrade & worktree seed) | ~14 | host telemetry unavailable | not measured | duration=not tracked; repairs=1 (canonical projection headers added to the closed 3.9.82 Task Record); interventions=1 (plan approval for the outside-checkout update); verification=`check-doctor.sh` exit 0 in both checkouts, `npm run typecheck` exit 0, `node --test` 572/572; outcome=accepted |
+| 2026-11-30 (live-feedback candidate + DOM proof) | ~55 | host telemetry unavailable | not measured | duration=not tracked; repairs=not tracked (stale gift/Flow/trophy expectations, dark-card fixture below the new gate, cross-realm test comparisons, missing `cardInkMetrics` import, nullable lightbox frame, stale `Download` label, dist freshness, Flow `aria-pressed` wiring, jsdom IDB backfill fixture, CSSOM `background-clip` default, card-rect percentage factor, and the audit fixes: foreign-Open proof, 1.5 s prompt→Open gap, thumbnail aspect, anywhere-prompt box gate, accordion-open proof, stage-aware lightbox frame, inherited Flow transition/press scale, chip ellipsis, measured-stage branch and 400px padding math); interventions=0; verification=`npm run typecheck` exit 0, `node --test` 591/591, focused 193/193, headless 4/4, build exit 0; outcome=review-ready |
+| 2026-11-30 (live in-game verification + local commit) | ~5 | host telemetry unavailable | not measured | duration=not tracked; repairs=1 (selected-dot Halloween chip wrapped at 6 px side padding; fixed to 4 px); interventions=0; verification=BrowserOS neo live pass 4/4 at 400x700, `node --test` 591/591, typecheck exit 0, dist 661,843 bytes / sha256 `55842068…`; outcome=accepted (local commit, merge pending) |
 
 - **Running total**: `not measured` on current session (host telemetry unavailable); 128k–240k heuristic context payload preserved on the 2026-11-22 historical row. Refreshed by `pk:checkpoint`; one row per real work session.
 - **Note evidence**: use `duration=<value>; repairs=<count or not tracked>; interventions=<count or not tracked>; verification=<result or not tracked>; outcome=<accepted | rejected | incomplete | blocked | not tracked>`. Never infer `0`, `passed`, or `accepted` from missing evidence.

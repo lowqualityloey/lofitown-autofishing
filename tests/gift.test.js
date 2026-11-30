@@ -118,7 +118,26 @@ test('the DOM reader returns a Town Key dialog and its exact Claim control', () 
   assert.equal(read.claim, buttons[0]);
   assert.equal(read.profile, false);
   assert.equal(read.upsell, false);
+  assert.ok(!('gift' in read), 'the reader exposes no dead gift boolean');
   assert.equal(GIFT.planGiftClear({ dialog: read, now: T0, tries: 0 }).action, 'click-claim');
+});
+
+test('a gift dialog with only an Open control is opened before any claim', () => {
+  const live = giftDialog('Gift box — open it to see your reward', ['Open gift box']);
+  const read = GIFT.readGiftDialog(live.doc);
+  assert.ok(read && read.visible);
+  assert.equal(read.open, live.buttons[0]);
+  assert.equal(read.claim, null);
+  assert.equal(GIFT.planGiftClear({ dialog: read, now: T0 }).action, 'click-open');
+  assert.equal(GIFT.planGiftClear({ dialog: read, now: T0 }).reason, 'gift-open');
+
+  // The game's decorative punctuation is accepted, but the whole label still has to match.
+  const punctuated = giftDialog('Gift box — open it', ['Open!']);
+  assert.ok(GIFT.readGiftDialog(punctuated.doc).open, 'Open! is still the exact Open control');
+  const wrong = giftDialog('Gift box — open it', ['Open profile']);
+  assert.equal(GIFT.readGiftDialog(wrong.doc).open, null, 'Open profile is not a gift control');
+  const foreign = giftDialog('Settings — Audio — Graphics', ['Open']);
+  assert.equal(GIFT.readGiftDialog(foreign.doc), null, 'a non-gift Open dialog is never ours');
 });
 
 test('a gift dialog without a Town Key is blocked, never auto-claimed', () => {
@@ -134,6 +153,9 @@ test('paid, profile and Cozier dialogs stand down before any gift control is con
   const paid = GIFT.readGiftDialog(giftDialog('Cozier gift box — subscribe for $4.99', ['Claim gift box']).doc);
   assert.equal(paid.paid, true);
   assert.equal(GIFT.planGiftClear({ dialog: paid, now: T0 }).reason, 'paid-dialog');
+  const paidOpen = GIFT.readGiftDialog(giftDialog('Cozier gift box — subscribe for $4.99', ['Open gift box']).doc);
+  assert.equal(paidOpen.paid, true);
+  assert.equal(GIFT.planGiftClear({ dialog: paidOpen, now: T0 }).action, 'blocked', 'an Open control never bypasses the paid gate');
   const profile = GIFT.readGiftDialog(giftDialog('Gift box — Player profile — Send DM', ['Claim gift box']).doc);
   assert.equal(profile.profile, true);
   assert.equal(GIFT.planGiftClear({ dialog: profile, now: T0 }).action, 'none');
@@ -149,9 +171,24 @@ test('an invisible or foreign dialog is not read as a gift', () => {
   assert.equal(GIFT.readGiftDialog(none), null);
 });
 
-test('the open prompt is tapped at most three times, with a settle delay', () => {
+test('the first Open waits 1.5 s after the prompt tap, even when the dialog appears immediately', () => {
+  const live = giftDialog('Gift box — open it', ['Open gift box']);
+  const clock = { t: 1000 };
+  const h = coreHarness(live.doc, clock);
+  delete h.F.opts.giftActionGapMs;   // exercise the shipped default, not a test override
+  assert.equal(h.api.noteGiftPrompt({ kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 }, 1000), true);
+  assert.equal(h.taps.length, 1, 'the prompt tap is the first action');
+  assert.equal(h.api.tryClearGift(1499), true);
+  assert.equal(h.clicks.length, 0, 'the first Open stays inside the 1.5 s gap');
+  assert.equal(h.api.tryClearGift(2500), true);
+  assert.equal(h.clicks.length, 1, 'the Open is clicked after the gap');
+});
+
+test('the open prompt is tapped at most three times, with one box fallback and a settle delay', () => {
   assert.equal(GIFT.planGiftClear({ prompt: { kind: 'gift' }, now: T0, tries: 0 }).action, 'tap-prompt');
   assert.equal(GIFT.planGiftClear({ prompt: { kind: 'gift' }, now: T0 + 1000, tries: 1, lastActAt: T0 }).action, 'wait');
+  assert.equal(GIFT.planGiftClear({ prompt: { kind: 'gift' }, now: T0 + 1499, tries: 1, lastActAt: T0 }).action, 'wait');
+  assert.equal(GIFT.planGiftClear({ prompt: { kind: 'gift' }, now: T0 + 1500, tries: 1, lastActAt: T0 }).action, 'tap-prompt');
   assert.equal(GIFT.planGiftClear({ prompt: { kind: 'gift' }, now: T0, tries: 3 }).reason, 'open-attempts');
   assert.equal(GIFT.planGiftClear({ hidden: true, prompt: { kind: 'gift' } }).action, 'none');
 });
@@ -169,7 +206,7 @@ function method(name) {
 
 function emptyGift() {
   return {
-    stage: 'none', since: 0, tries: 0, claimTries: 0, lastActAt: 0,
+    stage: 'none', since: 0, tries: 0, claimTries: 0, openTries: 0, boxTries: 0, actionTries: 0, lastActAt: 0,
     candidate: null, candidateAt: 0, clean: 0, blocked: false, blockedReason: '',
     refusedAt: 0, refusedSeenAt: 0, dialogKey: '', lastDialog: null, lastDomAt: 0,
   };
@@ -180,7 +217,7 @@ function coreHarness(doc, clock) {
   const F = {
     running: true, paused: false, needsSeat: false, giftOpen: false, giftBlocked: false,
     gift: emptyGift(),
-    opts: { giftOpenGapMs: 0, giftOpenTries: 3, giftPromptFreshMs: 2500, giftUnreadableMs: 5000 },
+    opts: { giftOpenGapMs: 0, giftActionGapMs: 0, giftOpenTries: 3, giftPromptFreshMs: 2500, giftUnreadableMs: 5000 },
     profileOpen() { return false; },
     pressElement(el) { clicks.push(el); return true; },
     clickElement(el) { clicks.push(el); return true; },
@@ -243,21 +280,83 @@ test('the real core holds a non-Town-Key gift without clicking its Claim', () =>
   assert.equal(h.clicks.length, 0);
 });
 
-test('three open taps bound the prompt; a fourth frame sends nothing', () => {
+test('three open taps and one box fallback bound the prompt; the next frame holds', () => {
   const clock = { t: 3000 };
   const h = coreHarness(makeDoc([]), clock);
   h.F.opts.giftOpenGapMs = 1500;
   const prompt = { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 };
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     clock.t = 3000 + i * 1600;
     assert.equal(h.api.noteGiftPrompt(prompt, clock.t), true);
   }
-  assert.equal(h.taps.length, 3);
-  clock.t = 3000 + 3 * 1600;
+  assert.equal(h.taps.filter((t) => t.y === 200).length, 3, 'the prompt itself is tapped three times');
+  assert.equal(h.taps.filter((t) => t.y !== 200).length, 1, 'the box below the first failed tap is tried once');
+  clock.t = 3000 + 4 * 1600;
   assert.equal(h.api.noteGiftPrompt(prompt, clock.t), true);
-  assert.equal(h.taps.length, 3, 'the fourth sighting is a hold, not a tap');
+  assert.equal(h.taps.length, 4, 'the next sighting is a hold, not another tap');
   assert.equal(h.F.giftBlocked, true);
   assert.equal(h.F.gift.blockedReason, 'open-attempts');
+});
+
+test('a gift prompt found anywhere gets no blind box tap', () => {
+  const clock = { t: 3000 };
+  const h = coreHarness(makeDoc([]), clock);
+  h.F.opts.giftOpenGapMs = 1500;
+  const prompt = { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2, via: 'anywhere' };
+  assert.equal(h.api.noteGiftPrompt(prompt, 3000), true);
+  clock.t = 5000;
+  assert.equal(h.api.noteGiftPrompt(prompt, 5000), true);
+  assert.equal(h.taps.length, 2, 'both taps stay on the prompt');
+  assert.ok(h.taps.every((tap) => tap.x === 100 && tap.y === 200), 'no tap lands below an anywhere prompt');
+});
+
+test('the real core opens a gift dialog, then claims its Town Key, then releases', () => {
+  const openDialog = giftDialog('Gift box — open it to see your reward', ['Open gift box']);
+  const clock = { t: 1000 };
+  const h = coreHarness(openDialog.doc, clock);
+  h.api.noteGiftPrompt({ kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 }, 1000);
+
+  // First frame: the box's Open control is the only safe action.
+  assert.equal(h.api.tryClearGift(1100), true);
+  assert.equal(h.clicks.length, 1);
+  assert.equal(h.clicks[0].textContent, 'Open gift box');
+  assert.equal(h.F.gift.stage, 'open');
+
+  // The game swaps the dialog to the Town Key claim after the Open.
+  const claimButtons = [makeEl({ text: 'Claim gift box' })];
+  openDialog.root.innerText = 'Starter gift — a Town Key for your town';
+  openDialog.root.textContent = openDialog.root.innerText;
+  openDialog.root.querySelectorAll = (sel) => (sel.indexOf('button') >= 0 ? claimButtons : []);
+  assert.equal(h.api.tryClearGift(2300), true);
+  assert.equal(h.clicks.length, 2);
+  assert.equal(h.clicks[1].textContent, 'Claim gift box');
+  assert.equal(h.F.gift.stage, 'claim');
+
+  // The dialog closes; the hold releases and normal fishing can resume.
+  openDialog.doc.querySelectorAll = () => [];
+  assert.equal(h.api.tryClearGift(3400), false);
+  assert.equal(h.F.giftOpen, false);
+  assert.equal(h.F.gift.stage, 'none');
+  assert.equal(h.clicks.length, 2, 'a stale dialog is never clicked twice');
+});
+
+test('open and claim share a three-action cap, then the core holds', () => {
+  const live = giftDialog('Gift box — open it to see your reward', ['Open gift box']);
+  const clock = { t: 1000 };
+  const h = coreHarness(live.doc, clock);
+  for (let i = 0; i < 3; i++) {
+    clock.t = 1000 + i * 1100;
+    assert.equal(h.api.tryClearGift(clock.t), true);
+  }
+  assert.equal(h.clicks.length, 3, 'the Open control is clicked at most three times');
+  clock.t = 6000;
+  assert.equal(h.api.tryClearGift(clock.t), true, 'the next frame is the block');
+  assert.equal(h.F.gift.blocked, true);
+  assert.equal(h.F.gift.blockedReason, 'gift-action-attempts');
+  assert.equal(h.clicks.length, 3, 'a blocked dialog sends no further input');
+  clock.t = 7200;
+  assert.equal(h.api.tryClearGift(clock.t), true, 'the blocked dialog keeps holding the water');
+  assert.equal(h.clicks.length, 3);
 });
 
 test('the real core refuses to click a paid or profile dialog', () => {
@@ -291,6 +390,40 @@ test('an unreadable white bubble holds after five seconds and stays held while i
   assert.equal(h.F.giftBlocked, true);
   assert.equal(h.F.gift.blockedReason, 'prompt-unreadable');
   assert.equal(h.F.giftOpen, true);
+});
+
+test('the gift probe exposes the dialog controls, box point and bounded counters', () => {
+  const live = giftDialog('Gift box — open it', ['Open gift box']);
+  const F = {
+    version: 'test-build',
+    gift: Object.assign(emptyGift(), {
+      stage: 'open', openTries: 1, boxTries: 1, actionTries: 2, claimTries: 0, lastActAt: 1000,
+      dialogKey: 'cozy-giftbox-scroll|Gift box|Open gift box',
+    }),
+    giftOpen: true, giftBlocked: false, needsSeat: true,
+    lastBubble: { cx: 100, cy: 200, w: 108, h: 50, via: 'box', glyph: true, gdark: 0.2, gsoft: 0.1, colored: 0.08, kind: 'gift' },
+    profileOpen() { return false; },
+  };
+  const ctx = {
+    F,
+    document: live.doc,
+    window: { innerWidth: 1000, innerHeight: 800, devicePixelRatio: 1 },
+    uiCanvas: null,
+    readGiftDialog: GIFT.readGiftDialog,
+  };
+  vm.runInNewContext(method('giftProbe') + '\nthis.api = F.giftProbe;', ctx);
+
+  const probe = ctx.api();
+  assert.equal(probe.version, 'test-build');
+  assert.equal(probe.dialog.open.text, 'Open gift box');
+  assert.equal(probe.dialog.controls[0].text, 'Open gift box');
+  assert.equal(probe.dialog.controls[0].className, '');
+  assert.equal(probe.candidate.boxPoint.x, 100);
+  assert.equal(probe.candidate.boxPoint.y, 280, 'the fallback point is below the OPEN! bubble');
+  assert.equal(probe.gift.stage, 'open');
+  assert.equal(probe.gift.openTries, 1);
+  assert.equal(probe.gift.boxTries, 1);
+  assert.equal(probe.gift.actionTries, 2);
 });
 
 test('loop order: a gift prompt is handled before any cast, and giftOpen blocks the water', () => {
@@ -420,13 +553,30 @@ test('the panel carries the gift fact, suppresses the chair note, and shows its 
   const src = fs.readFileSync(path.join(__dirname, '..', 'panel.js'), 'utf8');
   const block = src.slice(src.indexOf('function seatNoteFor('), src.indexOf('function render()'));
   const sandbox = {};
-  vm.runInNewContext(block + '\nthis.seatNoteFor = seatNoteFor; this.giftNoteFor = giftNoteFor;', sandbox);
+  vm.runInNewContext(block + '\nthis.seatNoteFor = seatNoteFor; this.giftNoteFor = giftNoteFor; this.giftBannerDiag = giftBannerDiag;', sandbox);
   const gift = { gift: { open: true, stage: 'blocked', blocked: true, reason: 'claim-not-town-key' }, needsSeat: true, giftBlocked: true };
   assert.equal(sandbox.seatNoteFor(gift, 'running', false), '', 'a gift must not show the chair note');
   assert.match(sandbox.giftNoteFor(gift, 'running', false), /claim it yourself/);
   assert.match(sandbox.giftNoteFor({ gift: { open: true, stage: 'claim', blocked: false } }, 'paused', false), /claiming the Town Key/);
   assert.equal(sandbox.giftNoteFor(gift, 'running', true), '', 'focus owns the banner');
   assert.equal(sandbox.giftNoteFor({ gift: { open: false } }, 'running', false), '');
+
+  const diag = sandbox.giftBannerDiag({
+    gift: {
+      stage: 'open', reason: 'gift-open',
+      dialog: { text: 'Gift box — open it', controls: [
+        { text: 'Open gift box', className: 'cozy-btn primary' },
+        { text: 'Claim gift box', className: 'cozy-btn' },
+      ] },
+      prompt: { cx: 100, cy: 200, w: 108, h: 50 },
+      boxPoint: { x: 100, y: 280 },
+    },
+  });
+  assert.match(diag, /controls=Open gift box \[cozy-btn\], Claim gift box \[cozy-btn\]/, 'the banner names the dialog controls and classes');
+  assert.match(diag, /prompt=100,200,108,50/, 'the banner carries the prompt rect');
+  assert.match(diag, /box=100,280/, 'the banner carries the fallback box point');
+  assert.equal(sandbox.giftBannerDiag({}), '', 'no gift fact means no diagnostic');
+  assert.ok(src.includes("ui.banner.title = giftDiag ? 'gift diagnostics — ' + giftDiag : ''"), 'the banner exposes the diagnostic as its title');
 
   assert.ok(src.includes('giftNote || seatNote'), 'the gift note outranks the chair note');
   assert.ok(src.includes('host.dataset.gift = \'1\''), 'the gift state is observable outside the closed root');
