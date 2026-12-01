@@ -98,6 +98,9 @@ const TRAILER_EXEMPT = {
   // 3.9.74 was tagged and its source release created before this gate ran, so the tag cannot move.
   // The vault note was logged by hand on 2026-11-29; this entry records the exception.
   'v3.9.74': 'published 2026-11-28 without the trailer; tag cannot move; vault note logged 2026-11-29',
+  // 3.9.83 was tagged and its source release created without the trailer, so the tag cannot move.
+  // The vault note was logged by hand on 2026-12-01; this entry records the exception.
+  'v3.9.83': 'published 2026-12-01 without the trailer; tag cannot move; vault note logged 2026-12-01',
 };
 
 function milestoneText(body) {
