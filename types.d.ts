@@ -582,6 +582,7 @@ declare module 'node:path' { const x: any; export = x; }
 declare module 'http' { const x: any; export = x; }
 declare module 'os' { const x: any; export = x; }
 declare module 'crypto' { const x: any; export = x; }
+declare module 'stream' { const x: any; export = x; }
 declare module 'child_process' {
   export const execFileSync: any;
   export const spawnSync: any;

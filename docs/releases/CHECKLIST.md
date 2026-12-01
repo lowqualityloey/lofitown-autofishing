@@ -8,7 +8,7 @@ Copy this list into the release task and tick every item before and after publis
 
 For **3.9.83**, this checklist delegates execution to the pinned [internal runbook](3.9.83-runbook.md). Do not rebuild the 3.9.83 sequence from the generic template below; the generic sections remain the default release reference and historical record.
 
-**3.9.83 status (2026-12-01) — published; interactive fresh-profile install pending.** The release pin moved from `3c4ed94`
+**3.9.83 status (2026-12-01) — published; fresh-profile install passed from the tagged asset (automated).** The release pin moved from `3c4ed94`
 to green CI-only `c000e36`; the release asset is unchanged at **669,778 bytes** / SHA-256
 `e6df637cccda7315d4d10c3abfe93ddb48f22fa7d51f3a0a6f93e3be7d1fef40`. `origin/main` was
 fast-forwarded append-only `3c4ed94..c000e36`, then `c000e36..96d1bba` for the `TRAILER_EXEMPT`
@@ -16,18 +16,21 @@ entry the already-published tag required (vault note logged 2026-12-01; no publi
 PR CI `46546848059` and `main` CI `46547202444` are green for `c000e36`. Tag `v3.9.83` → `c000e36`;
 source release published `2026-12-01T00:58:02Z`, mirror `2026-12-01T01:15:37Z`; `releases/latest`
 resolves to `v3.9.83`; `node scripts/release.js --check` exits `0` from clean `main`. The automated
-stable-URL fetch/static proof passed; the interactive fresh-profile Tampermonkey install is the
-**still-pending owner manual step**. Local gates: 596/596 tests, typecheck 0, docs 4/4,
+stable-URL fetch/static proof passed; the fresh-profile install and panel mount passed on 2026-12-01
+via `node scripts/fresh-profile-check.js`. Local gates: 596/596 tests, typecheck 0, docs 4/4,
 doctor 0, build and `node --check` clean.
 
-**3.9.84 status (2026-12-01) — published; interactive fresh-profile install pending.** Fast-forward
+**3.9.84 status (2026-12-01) — published; fresh-profile install passed (automated).** Fast-forward
 push `99b27e2..4b594f6`; `main` CI run `46565193988` concluded `success` at the exact SHA; tag
 `v3.9.84` → `4b594f6`; source release published `2026-12-01T03:00:25Z`, mirror
 `2026-12-01T03:00:58Z`; both assets **660,147 bytes** / SHA-256
 `6acb5ef6bb39423cb1a95326fe3701532c949df0b96f6ffd6ded1225ed7579f9`; `releases/latest` resolves to
 `v3.9.84`; `node scripts/release.js --check` exits `0`. Local gates: 593/593 tests, typecheck 0,
-docs 4/4, build and dist-freshness clean. **Fresh-profile stable install and panel mount for 3.9.84 —
-pending (owner manual step).**
+docs 4/4, build and dist-freshness clean. **Fresh-profile stable install and panel mount for 3.9.84 — passed (2026-12-01, automated).**
+`node scripts/fresh-profile-check.js` installed the stable URL into a temporary Chrome for Testing
+158.0.8127.88 profile with Tampermonkey 5.5.1 and reported `__fish.version` 3.9.84, `__panel.mounted`
+true, `__panel.guard()` 0 tick errors and a 266 × 487 px panel (sign-in screen; the harness does not
+read the dashboard list or the closed-shadow panel header).
 
 ## Before the tag
 
@@ -44,6 +47,8 @@ pending (owner manual step).**
 
 ## Stable install (blocking)
 
+- [ ] Run `node scripts/fresh-profile-check.js` (add `--version X --url <asset>` for an older build). It provisions Chrome for Testing + Tampermonkey 5.5.1 in a temporary profile, enables **Allow User Scripts**, installs the URL, and fails unless `__fish.version`, `__panel.mounted` and `__panel.guard()` agree; it reports the panel box. The manual bullets below remain the fallback.
+
 - [ ] In a fresh Tampermonkey profile, open the stable URL above - not a versioned asset - and let Tampermonkey install it.
 - [ ] The Tampermonkey dashboard lists the new version, and the script's **Update URL** field is the stable URL above.
 - [ ] In Chrome 138+, enable **Allow User Scripts** for Tampermonkey in `chrome://extensions` before the panel check.
@@ -55,13 +60,13 @@ pending (owner manual step).**
 - [ ] The release notes record the publish time, asset size/SHA-256 and the stable-install result.
 - [ ] `README.md` names the new version and notes, and `docs/STATE.md` records the release.
 
-**3.9.83 result (2026-12-01):** publishing checks **passed**; interactive install **pending**. Source and mirror releases are published
+**3.9.83 result (2026-12-01):** publishing checks **passed**; fresh-profile install/panel **passed** from the tagged asset (automated, 2026-12-01). Source and mirror releases are published
 from tag `v3.9.83` → `c000e36`; CI runs `46546848059` (PR) and `46547202444` (`main`) succeeded at that commit; the source release
 published `2026-12-01T00:58:02Z` and the mirror `2026-12-01T01:15:37Z`; both assets are 669,778 bytes /
 sha256 `e6df637c…`; the anonymous stable URL returned HTTP `200` with header `3.9.83` and bytes identical to the tagged build;
 `node --check` passes on the served bytes; and `node scripts/release.js --check` exited `0` with "both releases match the tagged build"
 from a clean `main` checkout. The served header targets `@match https://app.lofi.town/*` with the stable `@updateURL` and `@grant none`.
-**Fresh-profile interactive install and panel mount for 3.9.83 — pending (owner manual step).** No Tampermonkey profile has installed or run 3.9.83 in a page yet; the dashboard version, `__fish.version`, panel header/mount shape and `__panel.guard()` remain unobserved. This verifies the serving path only, not a seated game session or a populated trophy store. No shipped-code defect was found; the release was
+**Fresh-profile install and panel mount for 3.9.83 — passed (2026-12-01, automated, tagged asset).** `node scripts/fresh-profile-check.js --version 3.9.83 --url https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/download/v3.9.83/autofish.user.js` installed the tagged asset into a temporary Chrome for Testing 158.0.8127.88 profile with Tampermonkey 5.5.1 and reported `__fish.version` 3.9.83, `__panel.mounted` true, `__panel.guard()` 0 tick errors and a 266 × 487 px panel (sign-in screen). The asset's header carries the stable `@updateURL`; the stable URL itself now serves 3.9.84, so a historical stable-URL install of 3.9.83 cannot be replayed. This verifies the serving path only, not a seated game session or a populated trophy store. No shipped-code defect was found; the release was
 not re-cut. Still owed at landing: sync the final notes to both release bodies (they still carry the pre-publication wording) and rerun `node scripts/release.js --check`. `install.html` is unchanged: its 3.9.75/3.9.79 → 3.9.82 note is accurate history and there is no 3.9.83 update-path evidence to add.
 
 **3.9.82 result (2026-11-29):** publishing checks **passed**. Source and mirror releases are published

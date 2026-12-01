@@ -18,11 +18,11 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 ## Status
 
-**Current build:** [3.9.84](docs/releases/3.9.84.md) · **published 2026-12-01** · trophy cards are back to the 3.9.82 list and viewer (whole saved capture, species-art thumbs), the card-first detector and its PNG backfill are gone, and the trophy view animates its card height · **full test suite passing** · `tsc --noEmit` clean · automated stable-URL proof passed; interactive fresh-profile install pending.
+**Current build:** [3.9.84](docs/releases/3.9.84.md) · **published 2026-12-01** · trophy cards are back to the 3.9.82 list and viewer (whole saved capture, species-art thumbs), the card-first detector and its PNG backfill are gone, and the trophy view animates its card height · **full test suite passing** · `tsc --noEmit` clean · automated stable-URL proof and fresh-profile install/panel passed 2026-12-01.
 
-**Current published release:** [3.9.84](docs/releases/3.9.84.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.84) · anonymous stable URL serves the tagged build · source/mirror SHA-256 `6acb5ef6…` · **automated fetch/static proof passed 2026-12-01; interactive fresh-profile install pending**.
+**Current published release:** [3.9.84](docs/releases/3.9.84.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.84) · anonymous stable URL serves the tagged build · source/mirror SHA-256 `6acb5ef6…` · **automated fetch/static proof and fresh-profile install/panel passed 2026-12-01**.
 
-**Previous release:** [3.9.83](docs/releases/3.9.83.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.83) · source/mirror SHA-256 `e6df637c…` · **automated stable-URL proof passed 2026-12-01; interactive fresh-profile install pending**.
+**Previous release:** [3.9.83](docs/releases/3.9.83.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.83) · source/mirror SHA-256 `e6df637c…` · **automated stable-URL proof passed 2026-12-01; fresh-profile install/panel passed from the tagged asset (the stable URL now serves 3.9.84)**.
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
 
@@ -144,7 +144,10 @@ node --test                 # full suite; never "node --test tests/"
 node build-userscript.js    # assemble src/ modules + core/panel/session/layout into dist/
 npm run serve               # start optional local capture server (node fishserve.js)
 node scripts/release.js --check
+node scripts/fresh-profile-check.js   # Chrome for Testing + Tampermonkey + install URL, 3.9.84
 ```
+
+The fresh-profile check provisions Chrome for Testing and Tampermonkey 5.5.1 in a throwaway profile, enables Chrome's **Allow User Scripts**, installs from the stable URL, and exits non-zero unless `__fish.version`, `__panel.mounted` and `__panel.guard()` agree; it reports the panel box. `--version X --url <asset>` checks an older build; `--keep` keeps the temporary profile.
 
 The committed `dist/autofish.user.js` is checked against `package.json`; rebuild it before committing browser changes. Shared domain logic lives under `src/` (`diagnostics.js`, `ledger.js`, `vision.js`, `timing.js`, `loop.js`) and is assembled alongside `autofish.js`, `session.js`, `layout.js`, and `panel.js`. The design record, measurements and every fix are in [AUTOFISH.md](AUTOFISH.md). Current position, specs and verification history are in [docs/STATE.md](docs/STATE.md).
 

@@ -93,7 +93,7 @@ accordion height and the animated card-view height as the sole layout exceptions
   `releases/latest` resolves to `v3.9.84`.
 - `node scripts/release.js --check` — exit `0`, both releases match the tagged build, anonymous
   latest URL match.
-- Fresh-profile stable install and panel mount — pending (owner manual step).
+- Fresh-profile stable install and panel mount — passed (2026-12-01, automated). `node scripts/fresh-profile-check.js` installed the stable URL into a temporary Chrome for Testing `158.0.8127.88` profile with Tampermonkey `5.5.1`; `__fish.version` read `3.9.84`, `__panel.mounted` was `true`, `__panel.guard()` reported 0 tick errors and `#autofish-panel` measured 266 × 487 px (sign-in screen; the harness does not read the Tampermonkey dashboard list or the closed-shadow panel header).
 
 ## Boundaries
 
