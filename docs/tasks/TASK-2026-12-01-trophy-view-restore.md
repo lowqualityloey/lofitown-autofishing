@@ -84,6 +84,17 @@ accordion height and the animated card-view height as the sole layout exceptions
 - Not verified: the sprite art itself depends on the live game atlas; the harness proved layout and
   motion, not the exact thumbnails of a real capture in the owner's session.
 
+## Publication (2026-12-01)
+
+- Release commit: `4b594f6` (`release: v3.9.84`), tagged `v3.9.84`.
+- `main` fast-forwarded `99b27e2..4b594f6`; CI run `46565193988` concluded `success` at that exact SHA.
+- Source release published `2026-12-01T03:00:25Z`; public mirror release `03:00:58Z`; both assets
+  660,147 bytes / SHA-256 `6acb5ef6bb39423cb1a95326fe3701532c949df0b96f6ffd6ded1225ed7579f9`;
+  `releases/latest` resolves to `v3.9.84`.
+- `node scripts/release.js --check` — exit `0`, both releases match the tagged build, anonymous
+  latest URL match.
+- Fresh-profile stable install and panel mount — pending (owner manual step).
+
 ## Boundaries
 
 - Release: this task's commit is the 3.9.84 release commit; the annotated tag `v3.9.84`, the source

@@ -20,6 +20,15 @@ stable-URL fetch/static proof passed; the interactive fresh-profile Tampermonkey
 **still-pending owner manual step**. Local gates: 596/596 tests, typecheck 0, docs 4/4,
 doctor 0, build and `node --check` clean.
 
+**3.9.84 status (2026-12-01) — published; interactive fresh-profile install pending.** Fast-forward
+push `99b27e2..4b594f6`; `main` CI run `46565193988` concluded `success` at the exact SHA; tag
+`v3.9.84` → `4b594f6`; source release published `2026-12-01T03:00:25Z`, mirror
+`2026-12-01T03:00:58Z`; both assets **660,147 bytes** / SHA-256
+`6acb5ef6bb39423cb1a95326fe3701532c949df0b96f6ffd6ded1225ed7579f9`; `releases/latest` resolves to
+`v3.9.84`; `node scripts/release.js --check` exits `0`. Local gates: 593/593 tests, typecheck 0,
+docs 4/4, build and dist-freshness clean. **Fresh-profile stable install and panel mount for 3.9.84 —
+pending (owner manual step).**
+
 ## Before the tag
 
 - [ ] `package.json`, the `dist/autofish.user.js` header and the core `F.version` report the same version.
