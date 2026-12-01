@@ -32,6 +32,12 @@ docs 4/4, build and dist-freshness clean. **Fresh-profile stable install and pan
 true, `__panel.guard()` 0 tick errors and a 266 × 487 px panel (sign-in screen; the harness does not
 read the dashboard list or the closed-shadow panel header).
 
+**3.9.85 status (2026-12-01) — release prepared; publication pending.** Release commit cut from
+`488086f` on top of `898f4c9` (the 3.9.84 publication record); version, `dist` header and core
+`F.version` are 3.9.85; `dist/autofish.user.js` is **670,235 bytes**. Local gates: 605/605 tests,
+typecheck 0, docs green, build and dist-freshness clean. Push, exact-SHA CI, tag `v3.9.85`, the
+source/mirror releases and the fresh-profile check are recorded here at publication.
+
 ## Before the tag
 
 - [ ] `package.json`, the `dist/autofish.user.js` header and the core `F.version` report the same version.

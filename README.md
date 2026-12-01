@@ -18,7 +18,7 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 ## Status
 
-**Current build:** [3.9.84](docs/releases/3.9.84.md) · **published 2026-12-01** · trophy cards are back to the 3.9.82 list and viewer (whole saved capture, species-art thumbs), the card-first detector and its PNG backfill are gone, and the trophy view animates its card height · **full test suite passing** · `tsc --noEmit` clean · automated stable-URL proof and fresh-profile install/panel passed 2026-12-01.
+**Current build:** [3.9.85](docs/releases/3.9.85.md) · **release prepared 2026-12-01** · the focus mask clears every disconnected part of a merged prompt/frenzy/bait blob, reports `prompt hidden` only after a real clear, refuses dense or world-overlapping surfaces, and the header update badge is a drag-safe native link · **full test suite passing** · `tsc --noEmit` clean.
 
 **Current published release:** [3.9.84](docs/releases/3.9.84.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.84) · anonymous stable URL serves the tagged build · source/mirror SHA-256 `6acb5ef6…` · **automated fetch/static proof and fresh-profile install/panel passed 2026-12-01**.
 
@@ -54,11 +54,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.84` or newer) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.85` or newer) or this browser-console command:
 
 ```js
 __fish.version
-// 3.9.84 or newer
+// 3.9.85 or newer
 ```
 
 ### Nothing happened?
@@ -94,7 +94,7 @@ The panel header turns green when an update is available (click to update in Tam
   <sub>The full 3.9.77 main panel: timer, catch history, Flow mode, guards and diagnostics.</sub>
 </p>
 
-The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for 3.9.84. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).
+The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for 3.9.85. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).
 
 ## Limits and requirements
 
@@ -144,7 +144,7 @@ node --test                 # full suite; never "node --test tests/"
 node build-userscript.js    # assemble src/ modules + core/panel/session/layout into dist/
 npm run serve               # start optional local capture server (node fishserve.js)
 node scripts/release.js --check
-node scripts/fresh-profile-check.js   # Chrome for Testing + Tampermonkey + install URL, 3.9.84
+node scripts/fresh-profile-check.js   # Chrome for Testing + Tampermonkey + install URL, 3.9.85
 ```
 
 The fresh-profile check provisions Chrome for Testing and Tampermonkey 5.5.1 in a throwaway profile, enables Chrome's **Allow User Scripts**, installs from the stable URL, and exits non-zero unless `__fish.version`, `__panel.mounted` and `__panel.guard()` agree; it reports the panel box. `--version X --url <asset>` checks an older build; `--keep` keeps the temporary profile.

@@ -2,10 +2,10 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project Name**: lofitown-autofishing (autofish 3.9.84 - trophy list/viewer restored to 3.9.82, smooth card-view motion)
+- **Project Name**: lofitown-autofishing (autofish 3.9.85 - single-surface focus mask, truthful clear status, drag-safe update link)
 - **Current Milestone**: M2 active; M1/M3 closed.
-- **Overall Status**: ACTIVE - **3.9.84 published 2026-12-01** (tag `v3.9.84` → `4b594f6`; source `03:00:25Z`, mirror `03:00:58Z`, 660,147 bytes / SHA-256 `6acb5ef6…`; `release.js --check` 0 from clean `main`; CI `46565193988` success). The trophy list and viewer are back to the 3.9.82 rendering, the card-first detector/backfill is removed, and the trophy view animates its card height. Previously `3.9.83` published 2026-12-01 (tag `v3.9.83` → `c000e36`, 669,778 bytes / `e6df637c…`). **Fresh-profile installs passed 2026-12-01 (automated `scripts/fresh-profile-check.js`): 3.9.84 from the stable URL and 3.9.83 from its tagged asset, both mounted with 0 guard errors on the sign-in screen.**
-- **Current Working Branch**: `trophy-3.9.84` at `4b594f6`; local `main` = `origin/main` = `4b594f6` (release commit, pushed).
+- **Overall Status**: ACTIVE - **3.9.85 release prepared 2026-12-01** (publication pending; release commit, CI and fresh-profile record live in `docs/tasks/TASK-2026-12-01-focus-mask.md`). Last published: **3.9.84**, 2026-12-01 (tag `v3.9.84` → `4b594f6`; source `03:00:25Z`, mirror `03:00:58Z`, 660,147 bytes / SHA-256 `6acb5ef6…`; `release.js --check` 0 from clean `main`; CI `46565193988` success). The trophy list and viewer are back to the 3.9.82 rendering, the card-first detector/backfill is removed, and the trophy view animates its card height. Previously `3.9.83` published 2026-12-01 (tag `v3.9.83` → `c000e36`, 669,778 bytes / `e6df637c…`). **Fresh-profile installs passed 2026-12-01 (automated `scripts/fresh-profile-check.js`): 3.9.84 from the stable URL and 3.9.83 from its tagged asset, both mounted with 0 guard errors on the sign-in screen.**
+- **Current Working Branch**: `trophy-3.9.84` at `488086f` (feature head; release commit follows); `origin/main` = `898f4c9` (3.9.84 publication record, ancestor of the release commit).
 - **Git Client**: native Git per checkout: WSL Git in the primary, Windows Git in this worktree (`core.autocrlf=true`).
 - **Last Updated**: 2026-12-01
 - **Engine Version**: v2.8.0 @ unknown
@@ -22,26 +22,26 @@
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
 - **Active RFC / Spec**: `docs/releases/CHECKLIST.md` is the release gate; prior 3.9.78/3.9.79 specs shipped.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-01-trophy-view-restore.md` (3.9.84 published 2026-12-01; trophy list/viewer restored to 3.9.82 plus card-view motion). Prior: `docs/tasks/TASK-2026-11-30-live-feedback.md` (3.9.83 published 2026-12-01; fresh-profile install/panel passed 2026-12-01, automated)
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-01-focus-mask.md` (3.9.85 release prepared 2026-12-01; single-surface focus mask, truthful clear status, drag-safe update link; publication pending). Prior: `docs/tasks/TASK-2026-12-01-trophy-view-restore.md` (3.9.84 published 2026-12-01; trophy list/viewer restored to 3.9.82 plus card-view motion)
 - **Key Source Files (released)**: `session.js`, `panel.js`, `types.d.ts`, `tests/panel.test.js`, `tests/session.test.js`, `tests/trophy-ui.test.js`, `tests/trophy-render.test.js`, `build-userscript.js`, `dist/autofish.user.js`, `README.md`, `AUTOFISH.md`, `install.html`, `docs/releases/3.9.79.md`, `docs/releases/CHECKLIST.md`, `docs/reviews/2026-11-29-3.9.79-impeccable-audit.md`, `docs/tasks/TASK-2026-11-29-release-3.9.79.md`, `docs/*`.
-- **Release Files (committed and pushed)**: the 10 source/test files, package files, `dist/autofish.user.js` (660,147 bytes), 3.9.84 notes, README, AUTOFISH, task record, this file and `docs/README.md`; tag `v3.9.84` and both releases are live.
+- **Release Files (3.9.85, release commit)**: `autofish.js`, `panel.js`, `session.js`, `src/gift.js`, `src/loop.js`, `scripts/fresh-profile-check.js`, the focus/session/gift/panel tests, package files, `dist/autofish.user.js` (670,235 bytes), 3.9.85 notes, README, AUTOFISH, task record, `docs/releases/CHECKLIST.md`, this file and `docs/README.md`; tag and releases follow the green CI run.
 - **Verification Commands (Scoped)**: `npm run typecheck`, `node --test`, `node build-userscript.js`, `node scripts/release.js --check`; for capture/overnight work, use the fishserve smoke, overnight report and capture review documented in their files.
 
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-11-30-live-feedback`
-- **Task Record**: `docs/tasks/TASK-2026-11-30-live-feedback.md`
+- **Task ID**: `TASK-2026-12-01-focus-mask`
+- **Task Record**: `docs/tasks/TASK-2026-12-01-focus-mask.md`
 - **Ceremony Level**: `3`
-- **Specification**: The owner-approved live-feedback plan in the 2026-11-30 session (gift open/claim, Secret capture, card-first list thumbnails with a standard-height card viewer whose full capture overflows, static Flow control, event-bell chimes and tier chips, labeled trophy row)
-- **Execution Scope**: `src/timing.js`, `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, `tests/timing.test.js`, `tests/gift.test.js`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/releases/3.9.83.md`, `docs/releases/3.9.83-runbook.md`, `docs/releases/CHECKLIST.md`, `.github/workflows/test.yml`, `README.md`, `AUTOFISH.md`, this record, `docs/STATE.md` and `docs/README.md`
-- **Execution State**: `3.9.84 published 2026-12-01: tag v3.9.84 -> 4b594f6; source release 03:00:25Z, mirror 03:00:58Z; both 660,147 bytes / 6acb5ef6…; release.js --check 0; CI 46565193988 success; fresh-profile installs for 3.9.83/3.9.84 passed via scripts/fresh-profile-check.js (2026-12-01)`
-- **Mapped `pk:tasks` Status**: `Review`
-- **Active Task Pointer**: `TASK-2026-11-30-live-feedback`
+- **Specification**: The owner-approved 3.9.85 ship plan (2026-12-01): single-surface focus mask clearing every disconnected component of a merged prompt/frenzy/bait blob, truthful prompt-hidden status, drag-safe header update link, per-incident session retries, fruitless-gift ignore, rebuild and publish
+- **Execution Scope**: `autofish.js`, `panel.js`, `session.js`, `src/gift.js`, `src/loop.js`, `tests/promptmask.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `tests/session.test.js`, `tests/gift.test.js`, `tests/profile-guard.test.js`, `scripts/fresh-profile-check.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/releases/3.9.85.md`, `docs/releases/CHECKLIST.md`, `README.md`, `AUTOFISH.md`, this record, `docs/STATE.md` and `docs/README.md`
+- **Execution State**: `3.9.85 release prepared 2026-12-01 from 488086f: version/header/core 3.9.85; dist 670,235 bytes; 605/605 tests, typecheck 0, docs 0, build/check/whitespace 0; push, exact-SHA CI, tag, source/mirror releases and fresh-profile check pending`
+- **Mapped `pk:tasks` Status**: `Execution`
+- **Active Task Pointer**: `TASK-2026-12-01-focus-mask`
 - **Owner / Current Actor**: Buffy (Freebuff session); owner release approver
-- **Start Time**: `2026-11-30`
-- **Current Revision**: `4b594f6` (release commit and tag target); published build 3.9.84, 660,147 bytes / SHA-256 `6acb5ef6…`; `origin/main` at the publication record commit that follows it
-- **Next Action**: Owner reloads the installed 3.9.84 script and checks Trophy cards against a real capture (species-art list, whole-capture viewer, smooth open/close). The fresh-profile install/panel check is automated (`node scripts/fresh-profile-check.js`) and passed 2026-12-01 for 3.9.84 and 3.9.83; layout and the height animation were measured in the local Chromium harness (`.tmp/preview/`, see the task record). The in-game thumbnails still need the owner's session.
+- **Start Time**: `2026-12-01`
+- **Current Revision**: `488086f` (feature head); release commit cut from it on top of `898f4c9`; release build 3.9.85, 670,235 bytes
+- **Next Action**: Run the local gates, commit with the `HeyLoey-Milestone:` trailer, push `main`, require exact-SHA CI green, then tag `v3.9.85`, publish the source and mirror releases, and run `node scripts/fresh-profile-check.js`.
 
 ---
 
@@ -116,6 +116,7 @@ Compact record of pairing sessions (older rows archived in `docs/STATE-ARCHIVE.m
 | 2026-12-01 | Buffy (Freebuff session, pk:ship) | 3.9.83 tag + source/mirror publication | Tag `v3.9.83` → `c000e36`; source published `00:58:02Z`, mirror `01:15:37Z`, both 669,778 bytes / `e6df637c…`; vault note + `TRAILER_EXEMPT` landed on `origin/main` as `96d1bba`; `release.js --check` 0 from clean `main`; automated stable-URL fetch/static proof passed; interactive fresh-profile install pending (owner manual step). | `docs/releases/3.9.83.md`; `docs/releases/CHECKLIST.md`; task record |
 | 2026-12-01 | Buffy (Freebuff session, pk:ship) | 3.9.84 tag + source/mirror publication | Fast-forwarded `main` `99b27e2..4b594f6`; CI `46565193988` success at the exact SHA; tag `v3.9.84` → `4b594f6`; source release `03:00:25Z`, mirror `03:00:58Z`, both 660,147 bytes / `6acb5ef6…`; `releases/latest` resolves to `v3.9.84`; `release.js --check` exit 0; interactive fresh-profile install pending (owner manual step). | `docs/releases/3.9.84.md`; `docs/releases/CHECKLIST.md`; task record |
 | 2026-12-01 | Buffy (Freebuff session) | Reusable fresh-profile check + 3.9.83/3.9.84 evidence | Added `scripts/fresh-profile-check.js`: provisions Chrome for Testing `158.0.8127.88` and Tampermonkey `5.5.1` in a temporary profile, enables Chrome's **Allow User Scripts**, installs a URL, and fails unless `__fish.version`, `__panel.mounted`, `__panel.guard()` and the panel box agree. Ran it for 3.9.84 (stable URL: 3.9.84, mounted, 0 guard errors, 266 × 487 px) and 3.9.83 (tagged asset: 3.9.83, mounted, 0 guard errors, 266 × 487 px); both sign-in screen. `tsc --noEmit` 0. | `scripts/fresh-profile-check.js`; `types.d.ts`; release docs; `docs/STATE.md` |
+| 2026-12-01 | Buffy (Freebuff session, pk:ship) | 3.9.85 release prepared | Version/header/core 3.9.85; rebuilt `dist/autofish.user.js` at 670,235 bytes; 605/605 tests, typecheck 0, docs green, dist freshness clean; release note, L3 task record, checklist and version copy written. No remote action yet. | `docs/releases/3.9.85.md`; `docs/tasks/TASK-2026-12-01-focus-mask.md`; `docs/STATE.md` |
 
 ---
 
@@ -133,6 +134,7 @@ Compact record of pairing sessions (older rows archived in `docs/STATE-ARCHIVE.m
 | 2026-11-30 (3.9.83 release cut) | ~4 | host telemetry unavailable | not measured | duration=not tracked; repairs=0 source; interventions=1 (owner chose **Cut 3.9.83**); verification=version 3.9.83, release build 669,778 bytes / `e6df637c…`, 596/596 tests, typecheck 0, docs 4/4, doctor 0; no remote action; outcome=release-cut-local |
 | 2026-12-01 (3.9.83 pin recovery) | ~6 | host telemetry unavailable | not measured | duration=not tracked; repairs=1 (CI test job now installs dev dependencies); interventions=1 (owner approved pin move to `c000e36`); verification=PR CI `46546848059` success, `main` CI `46547202444` success, release asset 669,778 bytes / `e6df637c…` unchanged, docs 4/4, doctor 0; outcome=approved-pin-ready |
 | 2026-12-01 (3.9.84 publication) | ~6 | host telemetry unavailable | not measured | duration=not tracked; repairs=0 source; interventions=1 (owner approved **push, tag and release now**); verification=CI `46565193988` success, `release.js --check` 0, both assets 660,147 bytes / `6acb5ef6…`, docs 4/4; outcome=published |
+| 2026-12-01 (3.9.85 release) | ~4 | host telemetry unavailable | not measured | duration=not tracked; repairs=0 source; interventions=0 (owner approved the ship plan); verification=version/header/core 3.9.85, 605/605 tests, typecheck 0, docs green, dist 670,235 bytes / freshness clean; outcome=prepared-pending-publication |
 
 - **Running total**: `not measured` on current session (host telemetry unavailable); 128k–240k heuristic context payload preserved on the 2026-11-22 historical row. Refreshed by `pk:checkpoint`; one row per real work session.
 - **Note evidence**: use `duration=<value>; repairs=<count or not tracked>; interventions=<count or not tracked>; verification=<result or not tracked>; outcome=<accepted | rejected | incomplete | blocked | not tracked>`. Never infer `0`, `passed`, or `accepted` from missing evidence.
