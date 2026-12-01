@@ -86,6 +86,8 @@ accordion height and the animated card-view height as the sole layout exceptions
 
 ## Boundaries
 
-- Not a release: no tag, no GitHub release, no push.
+- Release: this task's commit is the 3.9.84 release commit; the annotated tag `v3.9.84`, the source
+  release and the public mirror release are cut from it, and the notes live in
+  `docs/releases/3.9.84.md`.
 - No change to capture, storage, retention or the ledger.
 - The 3.9.83 install observation from the release record is untouched by this task.
