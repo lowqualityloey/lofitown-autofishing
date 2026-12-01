@@ -85,6 +85,9 @@ test('no prompt and no dial 90 s after a catch pauses as cast-stall, not no-catc
   const r = tick(state, T0 + 10_000 + 95_000, { sinceBubbleMs: 95_000, sinceDialMs: 95_000 });
   assert.equal(r.state.phase, 'paused');
   assert.equal(r.state.pauseReason, 'cast-stall');
+  assert.deepEqual(r.actions.map(a => a.type), ['holdCasts', 'persist'],
+    '3.9.87: the core keeps watching with the casts held');
+  assert.equal(r.state.stallSince, T0 + 105_000, 'the hold is dated for its evidence');
   // without the new telemetry the old 10-minute no-catch still owns the watchdog
   let { state: s2 } = reduce(createState(), { type: 'start', at: T0 });
   const r2 = tick(s2, T0 + 95_000);
@@ -95,7 +98,9 @@ test('the panel passes the new telemetry and names both stalls', () => {
   assert.match(PANEL, /sinceBubbleMs: status && typeof status\.sinceBubbleMs === 'number' \? status\.sinceBubbleMs : null/);
   assert.match(PANEL, /playerBlocked: !!\(status && status\.playerBlocked\)/);
   assert.match(PANEL, /player in the way — move spots or close the profile/);
-  assert.match(PANEL, /cast stalled — retrying, check for a profile popup/);
+  assert.ok(PANEL.includes('cast stalled — no prompt or dial for '), 'the banner names the measured silence');
+  assert.ok(PANEL.includes("'retrying ' + (usedTries + 1) + ' of ' + maxTries"), 'and the retry count');
+  assert.ok(!PANEL.includes('check for a profile popup'), 'the profile guess is gone');
   assert.match(PANEL, /host\.dataset\.playerBlocked = '1'/);
   assert.match(SESSION_SRC, /var CAST_STALL_MS = 90 \* 1000;/);
 });

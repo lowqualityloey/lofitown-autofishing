@@ -369,7 +369,7 @@ test('the frame report is on the panel, because a browser may take no console at
   // The Zen tab takes no synthetic keystrokes, so __fish.perf() cannot be read there. The numbers
   // still have to be reachable: on the panel, and from a screenshot.
   assert.ok(src.includes('perfLine: perfLine'), 'the line is registered for render');
-  assert.ok(src.includes('perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, perfJson)'), 'the block is built in the card');
+  assert.ok(src.includes('perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, perfJson)'), 'the block is built in the card, with the last hold and stall evidence above the JSON');
   const fn = src.slice(src.indexOf('function renderPerf('), src.indexOf('function render()'));
   assert.ok(fn.length > 0, 'renderPerf exists');
   assert.ok(fn.includes('fish().perf()'), 'the numbers are perf()\'s, not re-derived counters');
@@ -569,7 +569,7 @@ test('a capture that died or cannot post heals itself, without a click', () => {
 });
 
 test('a stop says what stopped it, and the hidden threshold is configurable', () => {
-  assert.ok(src.includes("stopNote = 'last stop: ' + state.stopReason"), 'the reason is shown');
+  assert.ok(src.includes("stopNote = 'last stop: ' + (STOP_WHY[state.stopReason] || state.stopReason)"), 'the reason is shown in words, never as a raw id');
   assert.ok(src.includes("start after '"), 'and when the cooldown ends');
   assert.ok(src.includes("stepperRow('Stop when hidden', 'hidden')"), 'the hidden stop has a stepper');
   assert.match(src, /field: 'hiddenStopMs'/, 'the stepper writes the reducer field');
@@ -1394,10 +1394,21 @@ test('a recent Flow reload offers Continue Flow without posting a second row', (
 });
 
 const AUTO_RELOAD_AUTO = src.slice(src.indexOf('function maybeAutoReloadResultMissing(status)'), src.indexOf('/** The profile picker'));
+// The hold predicate the reload path keys off, sliced alone so the vm gets the real rule.
+const AUTO_RELOAD_NOW = (function () {
+  const at = src.indexOf('function resultMissingNow()');
+  const end = src.indexOf('function versionLabel()');
+  return src.slice(at, end).trim();
+})();
+const STALL_REPAIR = (function () {
+  const at = src.indexOf('stallExhausted: function ()');
+  const end = src.indexOf('wakeLock: function ()', at);
+  return src.slice(at, end).replace(/,\s*$/, '');
+})();
 const AUTO_RELOAD_HEARTBEAT = src.slice(src.indexOf('function liveHeartbeat()'), src.indexOf('function checkInterrupted()'));
 const AUTO_RELOAD_CHECK = src.slice(src.indexOf('function checkInterrupted()'), src.indexOf('/* -------------------------------------------------------------- DOM'));
 
-function autoReloadHarness(mode, durationMs) {
+function autoReloadHarness(mode, durationMs, opts) {
   const T0 = 1_800_000_000_000;
   const runMode = mode || 'flow';
   const runMs = durationMs || 600_000;
@@ -1420,44 +1431,60 @@ function autoReloadHarness(mode, durationMs) {
   function postSessionRow(reason, minutes, catches, startedAt) {
     rows.push({ reason: reason, minutes: minutes, catches: catches, startedAt: startedAt || state.startedAt });
   }
+  let persistNow = function () {};
   function dispatch(action) {
     const out = Session.reduce(state, action);
     replaceState(out.state);
     (out.actions || []).forEach(function (a) {
       if (a.type === 'sessionRow') postSessionRow(a.reason, a.minutes, a.catches, undefined);
+      if (a.type === 'persist') persistNow();
     });
     return out;
   }
 
   const sandbox = {
     state: state,
-    resultMissingSince: now - 15_001,
+    baseTodayMs: 0,
     banner: '',
+    lastStall: null,
+    autoReloadAt: 0,
     LIVE_KEY: 'autofish.live',
     RELOAD_GUARD_KEY: 'autofish.reloads',
-    RESULT_MISSING_RELOAD_GRACE_MS: 15_000,
+    RESULT_MISSING_RELOAD_GRACE_MS: 60_000,
     FLOW_RESUME_WINDOW_MS: 15 * 60_000,
     window: {
-      __panel: { resumeAfterReload: true },
-      AutoFishSession: { reloadGate: function () { return { allow: true, times: [now] }; } },
-      location: { reload: function () { reloads.push(now); } }
+      __panel: { resumeAfterReload: true, autoRecover: true },
+      AutoFishSession: {
+        MAX_RETRIES: 3,
+        CAST_STALL_MS: 90_000,
+        reloadGate: function () {
+          return (opts && opts.denyReload) ? { allow: false, times: [] } : { allow: true, times: [now] };
+        }
+      },
+      location: { reload: function () {
+        reloads.push(now);
+        if (opts && opts.throwReload) throw new Error('reload refused');
+      } }
     },
     Date: { now: function () { return now; } },
     localStorage: { removeItem: function (key) { store.delete(key); } },
     readJSON: readJSON,
     writeJSON: writeJSON,
-    loadPrefs: function () { return { resumeAfterReload: true }; },
+    loadPrefs: function () { return { resumeAfterReload: true, autoRecover: true }; },
     minutesText: function (ms) { return Math.floor(ms / 60_000) + 'm'; },
+    todaySessionMs: function () { return Math.max(0, (state.fishingMs || 0) - (state.carriedMs || 0)); },
     showInlinePrompt: function (cfg) { prompts.push(cfg); },
     showTempBanner: function (msg, tone) { banners.push({ msg: msg, tone: tone }); },
     postSessionRow: postSessionRow,
     dispatch: dispatch
   };
   vm.runInNewContext(
-    [AUTO_RELOAD_AUTO, AUTO_RELOAD_HEARTBEAT, AUTO_RELOAD_CHECK,
-      'this.api = { auto: maybeAutoReloadResultMissing, check: checkInterrupted };'].join('\n'),
+    [AUTO_RELOAD_NOW, AUTO_RELOAD_AUTO, AUTO_RELOAD_HEARTBEAT, AUTO_RELOAD_CHECK,
+      'this.repair = { ' + STALL_REPAIR + ' };',
+      'this.api = { auto: maybeAutoReloadResultMissing, stall: this.repair.stallExhausted, check: checkInterrupted };'].join('\n'),
     sandbox
   );
+  persistNow = function () { sandbox.writeHeartbeat(); };
 
   // Build the paused result-missing state through the real session reducer.
   replaceState(Session.reduce(state, { type: 'start', at: T0 }).state);
@@ -1477,29 +1504,93 @@ function autoReloadHarness(mode, durationMs) {
     banners: banners,
     reloads: reloads,
     store: store,
-    auto: function () { sandbox.api.auto({ resultMissing: true }); },
+    auto: function () { sandbox.api.auto({ resultMissing: true, resultMissingAt: now - 60_001 }); },
     check: function () { return sandbox.api.check(); },
+    /** The same plain write the periodic block and persist() make after a tick. */
+    heartbeat: function () { return sandbox.writeHeartbeat(); },
+    setLastStall: function (ev) { sandbox.lastStall = ev; },
     reset: function () { replaceState(Session.createState({ mode: runMode })); },
-    dispatch: dispatch
+    dispatch: dispatch,
+    window: sandbox.window,
+    get banner() { return sandbox.banner; },
+    /** Drive the real reducer to the spent-retry hand-off, then run the panel's repair exactly once. */
+    stall: function () {
+      replaceState(Session.createState({ mode: runMode }));
+      replaceState(Session.reduce(state, { type: 'start', at: T0 }).state);
+      replaceState(Session.reduce(state, {
+        type: 'tick', at: T0 + 10_000, visible: true, catches: 7, errors: 0, todayMs: 0
+      }).state);
+      replaceState(Session.reduce(state, {
+        type: 'tick', at: T0 + 106_000, visible: true, catches: 7, errors: 0, todayMs: 0,
+        sinceBubbleMs: 106_000, sinceDialMs: 106_000
+      }).state);
+      state.retries = 3;                 // three retries already spent on the same stall
+      state.retryAt = now - 1;
+      const out = Session.reduce(state, {
+        type: 'tick', at: now, visible: true, catches: 7, errors: 0, todayMs: 0,
+        sinceBubbleMs: Math.max(106_000, now - T0), sinceDialMs: Math.max(106_000, now - T0)
+      });
+      replaceState(out.state);
+      const fired = (out.actions || []).filter(function (a) { return a.type === 'stallExhausted'; });
+      if (fired.length) sandbox.api.stall();
+      return fired.length;
+    }
   };
 }
 
-test('result-missing auto-reload owns one run, and Continue restores that same run', () => {
+test('a stuck catch auto-reload continues the same run, without asking', () => {
   assert.ok(AUTO_RELOAD_AUTO.length > 0 && AUTO_RELOAD_HEARTBEAT.length > 0 && AUTO_RELOAD_CHECK.length > 0, 'the auto-reload path has stable boundaries');
   assert.match(AUTO_RELOAD_AUTO, /liveHeartbeat\(\)/, 'auto-reload writes the same heartbeat shape as every other consumer');
+  assert.match(AUTO_RELOAD_AUTO, /autoRecoverOn\(\)/, 'the guard has an off switch');
   assert.doesNotMatch(AUTO_RELOAD_AUTO, /postSessionRow\(\s*'result-missing-reload'/, 'the pre-reload row is not posted');
 
-  const continued = autoReloadHarness();
-  continued.auto();
-  assert.equal(continued.reloads.length, 1, 'the result-missing lock reloads the page');
-  assert.deepEqual(continued.rows, [], 'the pre-reload path leaves the row to the reloaded page');
-  const live = JSON.parse(continued.store.get('autofish.live'));
+  const run = autoReloadHarness();
+  run.auto();
+  assert.equal(run.reloads.length, 1, 'the result-missing lock reloads the page');
+  assert.deepEqual(run.rows, [], 'the pre-reload path leaves the row to the reloaded page');
+  const live = JSON.parse(run.store.get('autofish.live'));
   assert.equal(live.mode, 'flow', 'the auto heartbeat carries the mode');
   assert.equal(live.fishingMs, 600_000, 'the auto heartbeat carries exact elapsed time');
   assert.equal(live.catchCount, 7, 'the auto heartbeat carries the exact catch count');
-  assert.equal(live.startedAt, continued.T0, 'the auto heartbeat carries the original start');
+  assert.equal(live.startedAt, run.T0, 'the auto heartbeat carries the original start');
   assert.equal(live.autoReload, true, 'the reloaded page knows this was an auto reload');
+  assert.equal(live.todayMs, 600_000, 'the day total travels too, so a continued run spends the same budget');
 
+  run.reset();
+  const notice = run.check();
+  assert.equal(notice, 'game reloaded after a stuck catch · run continued');
+  assert.equal(run.prompts.length, 0, 'an auto-reload is a repair, not a question');
+  assert.equal(run.rows.length, 0, 'the run is not over, so no row is posted');
+  assert.equal(run.state.phase, 'running');
+  assert.equal(run.state.startedAt, run.T0, 'the run keeps its original start');
+  assert.equal(run.state.fishingMs, 600_000, 'the run keeps its exact elapsed time');
+  assert.equal(run.state.catchCount, 7, 'the run keeps its catches');
+  assert.equal(run.banners.length, 1, 'the panel says what happened');
+  assert.match(run.banners[0].msg, /stuck catch/);
+
+  // The new core has not caught anything yet, so its first status tick reports zero. The restored
+  // session must keep the carried catches; otherwise the continuation loses the run's history.
+  run.dispatch({ type: 'tick', at: run.T0 + 601_000, visible: true, catches: 0, errors: 0, todayMs: 0 });
+  assert.equal(run.state.catchCount, 7, 'the fresh core tick must not erase the restored catches');
+
+  run.dispatch({ type: 'stop', at: run.T0 + 601_000, reason: 'user' });
+  assert.equal(run.rows.length, 1, 'the continued run leaves exactly one row');
+  assert.deepEqual(run.rows[0], {
+    reason: 'user', minutes: 10, catches: 7, startedAt: run.T0
+  }, 'the single row carries the same run, not a second copy');
+});
+
+test('a manual reload still asks: Continue Flow restores the run, Start fresh posts one row', () => {
+  // Nothing here is an auto-reload: a user who reloaded the page gets the same question as before.
+  function manualHeartbeat(harness) {
+    return JSON.stringify({
+      startedAt: harness.T0, phase: 'running', mode: 'flow', minutes: 10,
+      fishingMs: 600_000, catches: 7, catchCount: 7, todayMs: 600_000, at: harness.T0 + 600_000
+    });
+  }
+
+  const continued = autoReloadHarness();
+  continued.store.set('autofish.live', manualHeartbeat(continued));
   continued.reset();
   const notice = continued.check();
   assert.equal(notice, 'flow interrupted — continue or start fresh');
@@ -1516,19 +1607,8 @@ test('result-missing auto-reload owns one run, and Continue restores that same r
   assert.equal(continued.state.phase, 'running');
   assert.equal(continued.banners.length, 1, 'Continue reports the restore');
 
-  // The new core has not caught anything yet, so its first status tick reports zero. The restored
-  // session must keep the carried catches; otherwise Continue silently loses the run's history.
-  continued.dispatch({ type: 'tick', at: continued.T0 + 601_000, visible: true, catches: 0, errors: 0, todayMs: 0 });
-  assert.equal(continued.state.catchCount, 7, 'the fresh core tick must not erase the restored catches');
-
-  continued.dispatch({ type: 'stop', at: continued.T0 + 600_000, reason: 'user' });
-  assert.equal(continued.rows.length, 1, 'the restored run leaves exactly one row');
-  assert.deepEqual(continued.rows[0], {
-    reason: 'user', minutes: 10, catches: 7, startedAt: continued.T0
-  }, 'the single row carries the same run, not a second copy');
-
   const fresh = autoReloadHarness();
-  fresh.auto();
+  fresh.store.set('autofish.live', manualHeartbeat(fresh));
   fresh.reset();
   fresh.check();
   assert.equal(fresh.rows.length, 0, 'checkInterrupted still leaves the row to the choice');
@@ -1548,12 +1628,10 @@ test('a continued Flow keeps its restored count in the session and the panel dis
   assert.ok(src.includes('host.dataset.catches = String(state.catchCount || 0)'), 'the observable dataset carries the session count too');
 });
 
-test('timed result-missing auto-reload writes one row from the heartbeat', () => {
-  // Timed recovery is deliberately not a Flow continuation: there is no Continue prompt, the
-  // reloaded page records the interrupted run once and starts a clean timed run. sessions.csv
-  // stores minute precision, so a 10m30s run is recorded as 11 minutes; the exact fishingMs
-  // checked below is what the reloaded-page row is derived from. The one row, not a pre-reload
-  // row plus a reload row, is the guarantee this test pins.
+test('a stuck catch auto-reload continues a timed run instead of restarting it', () => {
+  // A reload is a repair in both modes: the timed run keeps the time it already fished and its
+  // catches, and leaves one honest row when it stops. sessions.csv stores minute precision, so a
+  // 10m30s run is recorded as 11 minutes.
   const timed = autoReloadHarness('timed', 630_000);
   timed.auto();
   assert.equal(timed.reloads.length, 1, 'the timed result-missing lock reloads the page');
@@ -1568,18 +1646,191 @@ test('timed result-missing auto-reload writes one row from the heartbeat', () =>
   timed.reset();
   const timedNotice = timed.check();
   assert.equal(timed.prompts.length, 0, 'timed recovery does not offer a Flow-only prompt');
-  assert.equal(timedNotice, 'session resumed after the reload');
-  assert.equal(timed.rows.length, 1, 'the reloaded page writes exactly one row for the interrupted timed run');
+  assert.equal(timedNotice, 'game reloaded after a stuck catch · run continued');
+  assert.equal(timed.rows.length, 0, 'the run is not over, so no row is posted yet');
+  assert.equal(timed.state.mode, 'timed', 'the recovery remains timed');
+  assert.equal(timed.state.phase, 'running');
+  assert.equal(timed.state.fishingMs, 630_000, 'the timed run keeps its elapsed time');
+  assert.equal(timed.state.catchCount, 7, 'the timed run keeps its catches');
+
+  timed.dispatch({ type: 'stop', at: timed.T0 + 630_000, reason: 'user' });
+  assert.equal(timed.rows.length, 1, 'the continued run writes exactly one row');
   assert.deepEqual(timed.rows[0], {
-    reason: 'reload',
+    reason: 'user',
     minutes: Math.round(timedLive.fishingMs / 60_000),
     catches: timedLive.catchCount,
     startedAt: timedLive.startedAt
-  }, 'the single row is derived from the heartbeat, including the rounded minute value');
-  assert.equal(timed.state.mode, 'timed', 'the recovery remains timed');
-  assert.equal(timed.state.phase, 'running', 'the reloaded page starts clean');
-  assert.equal(timed.state.fishingMs, 0, 'the new timed run does not double-count the interrupted run');
-  assert.equal(timed.state.catchCount, 0, 'the new timed run starts with no copied catches');
+  }, 'the single row is derived from the same run, including the rounded minute value');
+});
+
+test('the reload cap refuses the auto-reload and keeps holding the clock', () => {
+  const capped = autoReloadHarness('flow', 600_000, { denyReload: true });
+  capped.auto();
+  assert.equal(capped.reloads.length, 0, 'no navigation at the cap');
+  assert.equal(capped.store.has('autofish.live'), false, 'and no auto-reload heartbeat is written');
+  assert.deepEqual(capped.rows, [], 'the run is not ended by a refused reload');
+  assert.equal(capped.state.pauseReason, 'result-missing', 'the clock stays held');
+});
+
+test('a cast stall that never recovers hands the last attempt to the panel', () => {
+  const run = autoReloadHarness();
+  assert.equal(run.stall(), 1, 'the reducer emits one stallExhausted for the spent budget');
+  assert.equal(run.reloads.length, 1, 'Auto-recover reloads the page');
+  assert.deepEqual(run.rows, [], 'a repair is not the end of the run: no row here');
+  const live = JSON.parse(run.store.get('autofish.live'));
+  assert.equal(live.autoReload, true);
+  assert.equal(live.autoReloadWhy, 'cast-stall', 'the reloaded page can say which repair it was');
+  assert.equal(live.pauseReason, 'cast-stall');
+  assert.equal(live.mode, 'flow', 'the run\'s mode travels with the repair');
+  assert.ok(live.fishingMs >= 106_000, 'and its exact elapsed time');
+});
+
+test('the reloaded page continues a stuck-cast run with the cast copy', () => {
+  const run = autoReloadHarness();
+  run.stall();
+  run.reset();                     // the reloaded page mounts with a fresh, idle state
+  const notice = run.check();
+  assert.equal(notice, 'game reloaded after a stuck cast · run continued');
+  assert.equal(run.state.phase, 'running', 'the same run continues');
+  assert.equal(run.rows.length, 0, 'no interrupted row for a repair');
+  assert.equal(run.banners.length, 1, 'the owner is told what happened');
+});
+
+test('with Auto-recover off a stuck cast stops with the honest copy', () => {
+  const run = autoReloadHarness();
+  run.window.__panel.autoRecover = false;
+  run.stall();
+  assert.equal(run.reloads.length, 0, 'the guard is off: no navigation');
+  assert.equal(run.banner, 'cast stalled — 3 retries and still no prompt; reload the game tab');
+  assert.equal(run.state.stopReason, 'cast-stall');
+  assert.equal(run.rows.length, 1, 'a real stop posts its one row');
+  assert.equal(run.rows[0].reason, 'cast-stall');
+});
+
+test('at the 2/hour cap a stuck cast stops instead of reloading forever', () => {
+  const run = autoReloadHarness('flow', 600_000, { denyReload: true });
+  run.stall();
+  assert.equal(run.reloads.length, 0, 'no navigation at the cap');
+  assert.equal(run.banner, 'cast stalled — 3 retries and still no prompt; reload the game tab');
+  assert.equal(run.rows.length, 1, 'the run ends with its row');
+});
+
+test('a stuck-cast reload is labeled for the reloaded page', () => {
+  assert.ok(STALL_REPAIR.length > 0, 'the repair path has a stable boundary');
+  assert.match(STALL_REPAIR, /autoReloadWhy: 'cast-stall'/);
+  assert.match(STALL_REPAIR, /reloadGate/);
+  assert.match(AUTO_RELOAD_CHECK, /live\.autoReloadWhy === 'cast-stall'/);
+  assert.match(AUTO_RELOAD_CHECK, /game reloaded after a stuck cast · run continued/);
+});
+
+test('a refused stall reload stops the run instead of leaving a repair heartbeat', () => {
+  const run = autoReloadHarness('flow', 600_000, { throwReload: true });
+  run.stall();
+  assert.equal(run.reloads.length, 1, 'the repair tried to navigate');
+  assert.equal(run.state.phase, 'idle', 'a refused reload ends the run');
+  assert.equal(run.rows.length, 1, 'the stop posts exactly one row');
+  assert.equal(run.store.has('autofish.live'), false, 'a stopped run leaves no resumable repair heartbeat');
+});
+
+test('a refused stall reload in Timed clears the run even though the stop is a cooldown', () => {
+  const run = autoReloadHarness('timed', 600_000, { throwReload: true });
+  run.stall();
+  assert.equal(run.reloads.length, 1);
+  assert.equal(run.state.phase, 'cooldown', 'a Timed stop rests before the next run');
+  assert.equal(run.rows.length, 1, 'the stop posts exactly one row');
+  assert.equal(run.store.has('autofish.live'), false, 'a cooldown stop leaves nothing to resume');
+});
+
+test('the periodic heartbeat cannot overwrite the repair heartbeat in the same tick', () => {
+  const run = autoReloadHarness('flow', 600_000, {});
+  run.stall();
+  assert.equal(run.reloads.length, 1, 'the repair navigates once');
+  assert.equal(JSON.parse(run.store.get('autofish.live')).autoReload, true);
+  run.heartbeat();   // the tick's own write, after dispatch, with a live heartbeat stored only moments ago
+  const after = JSON.parse(run.store.get('autofish.live'));
+  assert.equal(after.autoReload, true, 'a plain heartbeat must not strip the repair from the saved run');
+  assert.equal(after.autoReloadWhy, 'cast-stall');
+  assert.match(AUTO_RELOAD_HEARTBEAT, /Date\.now\(\) - autoReloadAt < 5000\) return;/);
+  assert.match(AUTO_RELOAD_HEARTBEAT, /localStorage\.removeItem\(LIVE_KEY\)/);
+  assert.ok(AUTO_RELOAD_HEARTBEAT.indexOf("state.phase === 'running'") < AUTO_RELOAD_HEARTBEAT.indexOf('autoReloadAt < 5000'),
+    'the suppression sits inside the live branch, so a cooldown stop still clears');
+  assert.match(STALL_REPAIR, /autoReloadAt = at;/);
+  assert.match(AUTO_RELOAD_AUTO, /autoReloadAt = now;/);
+});
+
+test('a denied cast repair states the measured silence in its stop banner', () => {
+  const run = autoReloadHarness('flow', 600_000, { denyReload: true });
+  run.setLastStall({ sinceBubbleMs: 14 * 60_000 });
+  run.stall();
+  assert.equal(run.reloads.length, 0);
+  assert.equal(run.banner, 'cast stalled — 3 retries and still no prompt for 14 min; reload the game tab');
+  assert.equal(run.rows.length, 1);
+});
+
+test('a cast stall says how long the silence was and which retry is next', () => {
+  assert.ok(src.includes('cast stalled — no prompt or dial for '), 'the banner names the measured silence');
+  assert.ok(src.includes("'retrying ' + (usedTries + 1) + ' of ' + maxTries"), 'and the live retry count');
+  assert.ok(src.includes("' retries used'"), 'the last wait says the budget is spent instead of lying');
+  assert.ok(!src.includes('check for a profile popup'), 'the unmeasured profile guess is gone');
+  assert.match(src, /function stallRetryMax\(\)/);
+  assert.match(src, /api\.MAX_RETRIES/);
+  assert.match(src, /api\.CAST_STALL_MS/);
+});
+
+test('every stop reason reads in words, and a stalled stop carries its silence', () => {
+  const from = src.indexOf('var PAUSE_WHY = {');
+  const to = src.indexOf('function clockTime(at)');
+  const box = {};
+  vm.runInNewContext(src.slice(from, to) + '\nthis.pauseWhy = PAUSE_WHY; this.stopWhy = STOP_WHY;', box);
+  assert.equal(box.stopWhy['cast-stall'], 'the cast never landed');
+  assert.equal(box.stopWhy.duration, 'the timer finished');
+  assert.equal(box.stopWhy['daily-cap'], 'the daily cap was reached');
+  assert.equal(box.stopWhy.window, 'the clock window closed');
+  assert.equal(box.stopWhy['core-crash'], 'the fishing core kept stopping');
+  Object.keys(box.pauseWhy).forEach(function (reason) {
+    assert.equal(box.stopWhy[reason], box.pauseWhy[reason], 'pause and stop copy agree for ' + reason);
+  });
+  assert.match(src, /stopNote = 'last stop: ' \+ \(STOP_WHY\[state\.stopReason\] \|\| state\.stopReason\)/);
+  assert.match(src, /state\.stopReason === 'cast-stall' && lastStall/);
+});
+
+test('the last-stall line names the facts that explain it', () => {
+  const at = src.indexOf('function stallEvidenceText(ev)');
+  assert.ok(at >= 0, 'stallEvidenceText exists');
+  const box = {};
+  vm.runInNewContext(src.slice(at, src.indexOf('\n  }', at) + 4) + '\nthis.text = stallEvidenceText;', box);
+  assert.equal(
+    box.text({ sinceBubbleMs: 92_000, sinceDialMs: 95_000, seat: 'seated', profileOpen: false, presses: 61, pressesLanded: 50, visible: true }),
+    'last stall: no prompt for 92 s · no dial · seated · no profile · 61 presses · 50 landed');
+  assert.equal(box.text({ sinceBubbleMs: null, sinceDialMs: null, seat: 'unknown', profileOpen: true, visible: false }),
+    'last stall: no prompt seen · no dial seen · seat unknown · profile open · tab hidden');
+  assert.equal(box.text(null), '', 'no evidence is no line');
+});
+
+test('a cast-stall incident records its evidence once, exposes it, and keeps it', () => {
+  assert.match(src, /function recordStall\(status\)/);
+  assert.match(src, /if \(stallRecordedAt === at\) return;/);
+  assert.match(src, /window\.__panel\.lastStall = lastStall/);
+  assert.match(src, /__panel\.lastStall = lastStall/);
+  assert.match(src, /recordStall\(status\);/);
+  assert.match(src, /stall: lastStall/);
+  assert.match(src, /renderDiagStall\(\);/);
+  assert.match(src, /seatState/);
+  assert.match(src, /lastAttemptLoss/);
+});
+
+test('the last-hold line names what the detectors actually saw', () => {
+  const at = src.indexOf('function holdEvidenceText(ev)');
+  assert.ok(at >= 0, 'holdEvidenceText exists');
+  const box = {};
+  vm.runInNewContext(src.slice(at, src.indexOf('\n  }', at) + 4) + '\nthis.text = holdEvidenceText;', box);
+  assert.equal(
+    box.text({ parseWhy: 'noprice', shapeWhy: null, cardFrac: null, sinceDialCloseMs: 8200 }),
+    'last hold: no card · parse noprice · 8.2 s after the dial',
+    'a card the bot could not read names the parse failure');
+  assert.equal(box.text({ parseWhy: 'empty' }), 'last hold: no card text at all',
+    'a silent game says the card never drew text');
+  assert.equal(box.text(null), '', 'no evidence is no line');
 });
 
 test('the Flow control is one static glass word, with no wave or gradient', () => {

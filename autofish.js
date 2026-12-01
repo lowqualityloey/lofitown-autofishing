@@ -1083,6 +1083,7 @@
     const r = readUI(box.x, box.y, box.w, box.h);
     if (!r) return null;
     const frac = creamFraction(r);
+    F.cardFrac = +frac.toFixed(2);    // the latch's evidence: how much parchment the box actually held
     if (frac < 0.2) return null;      // paper is 249,238,208 and covers ~28% once art and frame are excluded
     return {
       x: box.x, y: box.y, w: box.w, h: box.h,
@@ -1158,6 +1159,7 @@
     if (!r) return null;
     const ink = inkMix(r);
     const shape = cardShapeOk({ w: W, h: H, ink: ink.dark }, { minW: Math.round(250 * dpr), maxInk: 0.46 });
+    F.shapeWhy = shape.card ? null : shape.why;                        // the latch's evidence
     if (!shape.card) {                                                 // reel UI, not a card
       L('shape rejected', { why: shape.why, w: W, h: H, ink: +ink.dark.toFixed(3) });
       return null;
@@ -1187,6 +1189,7 @@
     const t = now();
     if (t - (F.cardCheckAt || 0) < (F.opts.cardCheckMs || 100)) return null;
     F.cardCheckAt = t;
+    F.cardLookAt = t;                       // the latch's evidence: how long ago a card was looked for
     if (!snapshot()) return null;
     if (cardGate()) {
       const c = cardInBox();
@@ -3278,6 +3281,7 @@
       resultMissing: !!F.resultMissing,
       resultMissingAt: F.resultMissingAt || null,
       resultMissingAttempt: F.resultMissingAttempt || null,
+      lastResultMissing: F.lastResultMissing || null,
       // inlined (not a helper): status.test.js compiles F.status out of the core
       // with only F/now in scope, so a closure call would not resolve there.
       playerBlocked: !!(F.bubblePrev && F.bubblePrev.blockedUntil && now() < F.bubblePrev.blockedUntil),
@@ -3306,6 +3310,7 @@
       } : null,
       giftOpen: !!F.giftOpen,
       giftBlocked: !!F.giftBlocked,
+      lastBubbleCause: F.lastBubbleCause || null,
       lastDialCause: F.lastDialCause || null,
       lastAttemptLoss: F.lastAttemptLoss || null,
       sinceBubbleMs: F.lastBubbleAt ? Math.round(now() - F.lastBubbleAt) : null,

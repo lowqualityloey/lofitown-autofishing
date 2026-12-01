@@ -32,7 +32,7 @@
   var UPDATE_DOWNLOAD_URL = 'https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js';
   var UPDATE_TTL_MS = 6 * 3600 * 1000;
   var RELOAD_GUARD_KEY = 'autofish:reload-guard:v1';
-  var RESULT_MISSING_RELOAD_GRACE_MS = 15000;
+  var RESULT_MISSING_RELOAD_GRACE_MS = 60000;   // long enough for a held run to recover on its own
   var TROPHY_DB = 'autofish:trophies:v1';
   var TROPHY_STORE = 'cards';
   var TROPHY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -90,8 +90,7 @@
   /** @type {{ tag: string, url: string, checkedAt: number } | null} */
   var updateInfo = null;
   var updateChecking = false;
-  /** @type {number | null} */
-  var resultMissingSince = null;
+  var reloadBlocked = false;   // the 2/hour gate refused the auto-reload for the current hold
   var trophyCounts = { total: 0, missing: 0, Legendary: 0, Secret: 0, variant: 0, kept: 0, cap: TROPHY_CAP, slots: TROPHY_CAP, oldestAt: null, nextExpiryAt: null, evictAt: null };
   var trophyPopOpen = false;
   /** @type {{ card: HTMLElement, target: number, finish: () => void } | null} */
@@ -134,6 +133,7 @@
   /** @type {number | null} */
   var placeTimer = null;
   var heartbeatAt = 0;
+  var autoReloadAt = 0;       // a repair reload owns the next heartbeat; see writeHeartbeat()
   var diagSent = false;       // one UI frame per session, when a run never sees a prompt
   var diagAt = 0;
   /** @type {number | null} */
@@ -147,6 +147,9 @@
   var zombieRevives = 0;
   /** @type {number[]} */
   var reviveTimes = [];       // rolling window for the crash-loop cap; an accepted Start clears it
+  /** @type {StallEvidence | null} */
+  var lastStall = null;       // the last paused cast-stall incident, kept after the hold and the stop
+  var stallRecordedAt = 0;    // state.pausedAt of the incident already recorded
   /** @type {WakeLockSentinel | null} */
   var wakeSentinel = null;
   /** @type {Point | null} */
@@ -212,6 +215,7 @@
       prefs.window = { on: !!p.window.on, start: p.window.start, stop: p.window.stop };
     }
     prefs.resumeAfterReload = !!p.resumeAfterReload;
+    prefs.autoRecover = p.autoRecover !== false;   // on by default: a stuck catch has no other exit
     var capOn = p.localCapture !== undefined ? !!p.localCapture : !!(p.postCatches || p.overnight);
     prefs.localCapture = capOn;
     prefs.postCatches = capOn;
@@ -241,6 +245,7 @@
       chain: !!state.chain,
       window: state.window,
       resumeAfterReload: !!window.__panel.resumeAfterReload,
+      autoRecover: autoRecoverOn(),
       localCapture: capOn,
       postCatches: capOn,
       overnight: capOn,
@@ -932,13 +937,32 @@
   /** @returns {FishApi} */
   function fish() { return /** @type {FishApi} */ (/** @type {unknown} */ (window.__fish)); }
 
-  /** The core latch, including the short window before the session reducer has seen it. */
+  /** The session's hold on a result the game never sent. The panel's chip, banner, primary
+   * action and reload all key off this one fact: a stale core latch on an idle, seat-paused or
+   * finished run is not a held clock, and saying it is was the lie 3.9.85 shipped. The short
+   * window before the reducer has seen a new latch keeps Resume; the reducer refuses it with the
+   * honest reason, which is a better answer than a reload the button did not name. */
   function resultMissingNow() {
-    if (state && state.pauseReason === 'result-missing') return true;
-    try {
-      var s = fish() && fish().status ? fish().status() : null;
-      return !!(s && s.resultMissing);
-    } catch (e) { return false; }
+    return !!(state && state.phase === 'paused' && state.pauseReason === 'result-missing');
+  }
+
+  /** Auto-recover is on unless the owner turned it off. One owner for that default: the reload,
+   * the banner tail, the toggle and the saved pref all read it instead of re-spelling `=== false`. */
+  function autoRecoverOn() {
+    return !(window.__panel && window.__panel.autoRecover === false);
+  }
+
+  /** The reducer's retry budget, read from its one source so the copy and the behavior cannot
+   * disagree about how many attempts a cast stall gets. */
+  function stallRetryMax() {
+    var api = window.AutoFishSession;
+    return api && typeof api.MAX_RETRIES === 'number' && api.MAX_RETRIES > 0 ? api.MAX_RETRIES : 3;
+  }
+
+  /** The stall threshold the reducer uses, for the banner copy. */
+  function castStallMs() {
+    var api = window.AutoFishSession;
+    return api && typeof api.CAST_STALL_MS === 'number' && api.CAST_STALL_MS > 0 ? api.CAST_STALL_MS : 90000;
   }
 
   /** Which build this tab is running. The bundle stamps __fish.version from package.json. */
@@ -2713,22 +2737,19 @@
   /* ----------------------------------- bounded result-missing auto-reload ---- */
 
   function maybeAutoReloadResultMissing(status) {
-    var missing = !!(status && status.resultMissing) || (state && state.pauseReason === 'result-missing');
-    if (!missing || state.phase !== 'paused') {
-      resultMissingSince = null;
-      return;
-    }
-    if (!window.__panel || !window.__panel.resumeAfterReload) return;
+    if (!resultMissingNow()) { reloadBlocked = false; return; }
+    if (!autoRecoverOn()) return;
     var now = Date.now();
-    if (!resultMissingSince) { resultMissingSince = now; return; }
-    if (now - resultMissingSince < RESULT_MISSING_RELOAD_GRACE_MS) return;
+    // The grace belongs to the latch, not to this panel's tick history: a remount 55 s into a hold
+    // must not restart the 60 s.
+    var since = (status && typeof status.resultMissingAt === 'number' && status.resultMissingAt > 0)
+      ? status.resultMissingAt
+      : (state.resultSince || state.pausedAt || now);
+    if (now - since < RESULT_MISSING_RELOAD_GRACE_MS) return;
     var gateFn = window.AutoFishSession && window.AutoFishSession.reloadGate;
     var gate = gateFn ? gateFn(readJSON(RELOAD_GUARD_KEY, []), now) : { allow: false, times: [] };
-    if (!gate.allow) {
-      resultMissingSince = now; // quiet until window rolls over
-      banner = 'waiting-for-result reload cap (2/hour) reached — click Reload game manually';
-      return;
-    }
+    if (!gate.allow) { reloadBlocked = true; return; }
+    reloadBlocked = false;
     writeJSON(RELOAD_GUARD_KEY, gate.times);
     // Do not post the interrupted row here. The reloaded page owns it: checkInterrupted() either
     // offers Continue Flow (whose final stop row keeps the same run) or posts the one reload row
@@ -2738,8 +2759,10 @@
       pauseReason: 'result-missing',
       autoReload: true,
     }));
+    autoReloadAt = now;
+    heartbeatAt = now;
     try { window.location.reload(); } catch (e) {
-      banner = 'reload the game tab to clear the waiting-for-result lock';
+      banner = 'reload the game tab to clear the stuck catch';
     }
   }
 
@@ -2842,13 +2865,44 @@
     // A seat pause leaves the core running to watch for the prompt. This flag forbids the one act
     // that would destroy what it is watching for: a cast retry that puts a line in the water.
     holdCasts: function (a) { try { fish().holdCasts(!!a.on); } catch (e) {} },
+    // The last retry is spent. A reload is the only thing that can repair a cast the game never
+    // answered, so it is the same bounded repair as a stuck catch: with Auto-recover on and the
+    // 2/hour gate free, the page reloads and the reloaded page continues the same run; otherwise
+    // the session ends with a line that says what to do.
+    stallExhausted: function () {
+      var at = Date.now();
+      if (autoRecoverOn()) {
+        var gateFn = window.AutoFishSession && window.AutoFishSession.reloadGate;
+        var gate = gateFn ? gateFn(readJSON(RELOAD_GUARD_KEY, []), at) : { allow: false, times: [] };
+        if (gate.allow) {
+          writeJSON(RELOAD_GUARD_KEY, gate.times);
+          // No row here: this is a repair, not the end of the run. The reloaded page continues the
+          // same run, and an interrupted row would count the run twice.
+          writeJSON(LIVE_KEY, Object.assign(liveHeartbeat(), {
+            pauseReason: 'cast-stall',
+            autoReload: true,
+            autoReloadWhy: 'cast-stall'
+          }));
+          autoReloadAt = at;
+          heartbeatAt = at;
+          try { window.location.reload(); return; } catch (e) { /* a refused reload ends the run below */ }
+        }
+      }
+      // The stop has to carry its own fact: the banner outranks the worded last-stop line, and
+      // without the silence it would say "no prompt" while hiding how long that silence was.
+      var stalledFor = lastStall && typeof lastStall.sinceBubbleMs === 'number'
+        ? ' for ' + Math.max(1, Math.round(lastStall.sinceBubbleMs / 60000)) + ' min'
+        : '';
+      banner = 'cast stalled — ' + stallRetryMax() + ' retries and still no prompt' + stalledFor + '; reload the game tab';
+      dispatch({ type: 'stop', at: at, reason: 'cast-stall' });
+    },
     wakeLock: function () { acquireWakeLock(); },
     releaseWakeLock: function () { releaseWakeLock(); },
     persist: function () { savePrefs(); writeHeartbeat(); syncBudget(); },
     sessionRow: function (a) { postSessionRow(a.reason, a.minutes, a.catches, undefined, guardNote(a.diag)); },
     refuse: function (a) {
       if (a.reason === 'cooldown') banner = 'cooling down — wait for the timer, or use Start now';
-      else if (a.reason === 'result-missing') banner = 'game is waiting for a fishing result — reload the game tab, then start again';
+      else if (a.reason === 'result-missing') banner = 'the game has not answered the last catch — reload the game tab to recover';
       else if (a.reason === 'window') banner = 'clock window is closed — start after ' + state.window.start;
       else banner = 'daily cap reached — no more fishing today';
     }
@@ -2909,14 +2963,23 @@
       fishingMs: state.fishingMs,
       catches: state.catchCount,
       catchCount: state.catchCount,
+      // The day's total including this run. A continued run spends the same budget, and the reloaded
+      // page must not restart the day from the last 10 s budget write.
+      todayMs: (state.todayMs || 0) + todaySessionMs(),
       at: Date.now()
     };
   }
 
   function writeHeartbeat() {
     if (state.phase === 'running' || state.phase === 'paused' || state.phase === 'waiting') {
+      // A repair reload is the one writer that must win. It is about to navigate, and a periodic or
+      // persist heartbeat landing after it would strip autoReload from the saved run - the reloaded
+      // page would then post an interrupted row and end the run instead of continuing it.
+      if (Date.now() - autoReloadAt < 5000) return;
       writeJSON(LIVE_KEY, liveHeartbeat());
     } else {
+      // Every stop owns the clear, including a Timed stop that rests in cooldown: a refused reload
+      // must not leave a resumable repair heartbeat for the next page to continue.
       try { localStorage.removeItem(LIVE_KEY); } catch (e) {}
     }
   }
@@ -2929,6 +2992,31 @@
     var catches = typeof live.catches === 'number' ? live.catches : 0;
     var startedAt = typeof live.startedAt === 'number' ? live.startedAt : null;
     var resumeOn = loadPrefs().resumeAfterReload;
+
+    // An auto-reload is a repair, not an interruption: it is the same run, so it continues without a
+    // question and without a row, in both modes. The reload exists so a stuck catch cannot cost the
+    // rest of the session. A refused start (cooldown, cap, window) falls through to the plain
+    // interrupted-row path below, which is the honest answer for a run that cannot legally continue.
+    if (live.autoReload === true && typeof live.at === 'number' && Date.now() - live.at <= FLOW_RESUME_WINDOW_MS) {
+      var heldMs = typeof live.fishingMs === 'number' ? live.fishingMs : minutes * 60000;
+      var heldCatches = typeof live.catchCount === 'number' ? live.catchCount : catches;
+      // The mode is the run's, not this page's cached setting: a reload must not silently turn a
+      // Flow run into a Timed one (or the reverse).
+      if (live.mode === 'flow' || live.mode === 'timed') state.mode = live.mode;
+      if (typeof live.todayMs === 'number' && live.todayMs > state.todayMs) {
+        state.todayMs = live.todayMs;
+        baseTodayMs = Math.max(baseTodayMs, live.todayMs);
+      }
+      var cont = dispatch({ type: 'start', at: Date.now(), restore: { fishingMs: heldMs, catchCount: heldCatches, startedAt: startedAt } });
+      var continued = (cont.actions || []).some(function (a) { return a.type === 'startCore'; });
+      if (continued && (state.phase === 'running' || state.phase === 'waiting')) {
+        var done = live.autoReloadWhy === 'cast-stall'
+          ? 'game reloaded after a stuck cast · run continued'
+          : 'game reloaded after a stuck catch · run continued';
+        showTempBanner(done, 'success', 8000);
+        return done;
+      }
+    }
 
     // Flow has no duration limit, so a reload can cost a multi-hour run. Offer the same run back
     // only while its last heartbeat is recent and the setting is on; a stale or paused run is not
@@ -3502,9 +3590,19 @@
     var reloadLabel = el('div', 'label', 'Resume after reload');
     var reloadToggle = el('button', 'icon', (window.__panel && window.__panel.resumeAfterReload) ? 'on' : 'off');
     reloadToggle.type = 'button';
-    reloadToggle.title = 'start a session again after a page reload; also allows bounded (<=2/h) recovery from waiting-for-result locks';
+    reloadToggle.title = 'start a session again after a page reload; a stuck catch has its own guard below';
     reloadRow.append(reloadLabel, reloadToggle);
     setSec.body.appendChild(reloadRow);
+
+    // The only exit from a game that never sends its fishing result is a reload, so it is a guard
+    // of its own: on by default, bounded (<=2/h), and the run continues where it left off.
+    var recoverRow = el('div', 'row');
+    var recoverLabel = el('div', 'label', 'Auto-recover a stuck game');
+    var recoverToggle = el('button', 'icon', (window.__panel && window.__panel.autoRecover === false) ? 'off' : 'on');
+    recoverToggle.type = 'button';
+    recoverToggle.title = 'after 60 s with no result, or a cast that never lands, reload the game tab (<=2/h) and continue the same run; off leaves the clock held for a manual Reload game';
+    recoverRow.append(recoverLabel, recoverToggle);
+    setSec.body.appendChild(recoverRow);
 
     setSec.body.appendChild(el('div', 'subhead', 'Alerts & capture'));
 
@@ -3591,6 +3689,7 @@
     bindRowTap(focusRow, focusToggle);
     bindRowTap(claimRow, claimToggle);
     bindRowTap(reloadRow, reloadToggle);
+    bindRowTap(recoverRow, recoverToggle);
     bindRowTap(chimeRow, chimeToggle);
     [
       [modeLabel, modeToggle],
@@ -3600,6 +3699,7 @@
       [focusLabel, focusToggle],
       [claimLabel, claimToggle],
       [reloadLabel, reloadToggle],
+      [recoverLabel, recoverToggle],
       [chimeLabel, chimeToggle],
       [captureLabel, captureToggle]
     ].forEach(function (pair, i) {
@@ -3704,9 +3804,11 @@
     // in the 244 px card once the shares were three digits wide, and a second line cannot be
     // outgrown by a digit the way a single one can.
     var perfRate = el('div', 'perf', '');
+    var diagHold = el('div', 'perf diag-hold hide', '');
+    var diagStall = el('div', 'perf diag-stall hide', '');
     var perfJson = el('pre', 'perfjson hide', '');
     perfBox.title = 'frame budget and fish accuracy; click or press Enter for the full calibration report';
-    perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, perfJson);
+    perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, perfJson);
     diagSec.body.appendChild(perfBox);
 
     // Tier 2 lives below the run view, never above it.
@@ -3870,7 +3972,7 @@
       winToggle: winToggle, timeRow: timeRow, upsellToggle: upsellToggle,
       focusToggle: focusToggle, focusStatus: focusStatus,
       claimToggle: claimToggle,
-      chainToggle: chainToggle, reloadToggle: reloadToggle, chimeToggle: chimeToggle,
+      chainToggle: chainToggle, reloadToggle: reloadToggle, recoverToggle: recoverToggle, chimeToggle: chimeToggle,
       captureToggle: captureToggle, captureLine: captureLine,
       profile: profSel, profileAdd: profAdd, profileReset: profReset,
       primary: primary, secondary: secondary, banner: bannerEl, pill: pill,
@@ -3880,7 +3982,7 @@
       trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
       trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbDownload: trophyLbDownload, trophyLbClose: trophyLbClose,
-      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, perfJson: perfJson
+      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, diagHold: diagHold, diagStall: diagStall, perfJson: perfJson
     });
 
     inlinePromptCancel.addEventListener('click', function () {
@@ -3945,7 +4047,7 @@
         // that the reducer has to refuse: make the action the button names.
         if (resultMissingNow()) {
           try { window.location.reload(); } catch (e) {
-            banner = 'reload the game tab to clear the waiting-for-result lock';
+            banner = 'reload the game tab to clear the stuck catch';
             render();
           }
           return;
@@ -4007,6 +4109,11 @@
     });
     reloadToggle.addEventListener('click', function () {
       if (window.__panel) window.__panel.resumeAfterReload = !window.__panel.resumeAfterReload;
+      savePrefs();
+      render();
+    });
+    recoverToggle.addEventListener('click', function () {
+      if (window.__panel) window.__panel.autoRecover = !autoRecoverOn();
       savePrefs();
       render();
     });
@@ -4775,6 +4882,100 @@
     ui.perfRate.textContent = 'dial ' + share('lockDial') + ' · card ' + share('findCatch') + ' ms';
   }
 
+  /** One line from the latch's own evidence: the fact that separates a silent game from a card the
+   * bot could not read. It stays after the hold clears, so a recovered hold is still readable. */
+  function holdEvidenceText(ev) {
+    if (!ev) return '';
+    var parse = ev.parseWhy && ev.parseWhy !== 'ok' ? ev.parseWhy : '';
+    // 'empty' is the game drawing no card at all (a real client lock); any other parse failure is
+    // a card the scanners saw but could not read - the fact a live report could not tell apart.
+    var bits = ['last hold: ' + (parse === 'empty' ? 'no card text at all' : 'no card')];
+    if (parse && parse !== 'empty') bits.push('parse ' + parse);
+    if (ev.shapeWhy) bits.push('shape ' + ev.shapeWhy);
+    if (typeof ev.cardFrac === 'number') bits.push('cream ' + ev.cardFrac);
+    if (typeof ev.sinceDialCloseMs === 'number') bits.push((ev.sinceDialCloseMs / 1000).toFixed(1) + ' s after the dial');
+    return bits.join(' · ');
+  }
+
+  function renderDiagHold(status) {
+    if (!ui.diagHold) return;
+    var ev = status && (status.resultMissingAttempt || status.lastResultMissing);
+    var text = holdEvidenceText(ev);
+    if (ui.diagHold.textContent !== text) ui.diagHold.textContent = text;
+    ui.diagHold.classList.toggle('hide', !text);
+    ui.diagHold.title = text ? 'what the catch-card detectors reported when the result went missing' : '';
+  }
+
+  /**
+   * Record the first tick of each cast-stall incident. The 3.9.85 report could only show that the
+   * panel was paused: no numbers said whether the game had gone silent, a profile was swallowing
+   * input, the chair was unverified or the prompt was simply outside the detector's boxes. These are
+   * the facts that separate those causes, and they stay after the hold clears so a stopped run can
+   * still be explained. One record per incident (keyed by pausedAt), never per tick.
+   */
+  function recordStall(status) {
+    if (!state || state.phase !== 'paused' || state.pauseReason !== 'cast-stall') return;
+    var at = state.pausedAt || Date.now();
+    if (stallRecordedAt === at) return;
+    stallRecordedAt = at;
+    /** @type {any} */
+    var acc = null;
+    try { acc = (fish() && fish().accuracy) ? fish().accuracy() : null; } catch (e) { acc = null; }
+    var obs = acc && acc.pressVerdicts && acc.pressVerdicts.observed;
+    /** @type {any} */
+    var seat = null;
+    try { seat = (fish() && fish().seatState) ? fish().seatState() : null; } catch (e) { seat = null; }
+    var rm = status && (status.resultMissingAttempt || status.lastResultMissing);
+    /** @type {any} */
+    var loss = status && status.lastAttemptLoss;
+    lastStall = {
+      at: at,
+      sinceBubbleMs: status && typeof status.sinceBubbleMs === 'number' ? status.sinceBubbleMs : null,
+      sinceDialMs: status && typeof status.sinceDialMs === 'number' ? status.sinceDialMs : null,
+      retries: state.retries || 0,
+      presses: acc ? acc.presses || 0 : (status && status.stats ? status.stats.presses || 0 : null),
+      pressesLanded: obs ? obs.accepted : (acc && typeof acc.pressAccepted === 'number' ? acc.pressAccepted : null),
+      dials: status && status.stats && typeof status.stats.dials === 'number' ? status.stats.dials : null,
+      lastBubbleCause: status ? status.lastBubbleCause || null : null,
+      lastDialCause: status ? status.lastDialCause || null : null,
+      needsSeat: !!(status && status.needsSeat),
+      seat: seat === true ? 'seated' : 'unknown',
+      profileOpen: !!(status && status.profileOpen),
+      playerBlocked: !!(status && status.playerBlocked),
+      typing: !!(status && status.typing),
+      visible: document.visibilityState === 'visible',
+      attemptWhy: loss && loss.why ? String(loss.why) : '',
+      parseWhy: rm && rm.parseWhy ? String(rm.parseWhy) : null
+    };
+    if (window.__panel) window.__panel.lastStall = lastStall;
+  }
+
+  /** One Diagnostics line from the stall's own facts. */
+  function stallEvidenceText(ev) {
+    if (!ev) return '';
+    var bits = ['last stall: ' + (typeof ev.sinceBubbleMs === 'number'
+      ? 'no prompt for ' + Math.round(ev.sinceBubbleMs / 1000) + ' s'
+      : 'no prompt seen')];
+    bits.push(typeof ev.sinceDialMs === 'number' && ev.sinceDialMs > 0 ? 'no dial' : 'no dial seen');
+    bits.push(ev.seat === 'seated' ? 'seated' : 'seat unknown');
+    bits.push(ev.profileOpen ? 'profile open' : 'no profile');
+    if (typeof ev.presses === 'number') bits.push(ev.presses + ' presses');
+    if (typeof ev.pressesLanded === 'number') bits.push(ev.pressesLanded + ' landed');
+    if (ev.playerBlocked) bits.push('player blocked');
+    if (ev.typing) bits.push('typing');
+    if (ev.visible === false) bits.push('tab hidden');
+    if (ev.attemptWhy) bits.push('last loss ' + ev.attemptWhy);
+    return bits.join(' · ');
+  }
+
+  function renderDiagStall() {
+    if (!ui.diagStall) return;
+    var text = stallEvidenceText(lastStall);
+    if (ui.diagStall.textContent !== text) ui.diagStall.textContent = text;
+    ui.diagStall.classList.toggle('hide', !text);
+    ui.diagStall.title = text ? 'what the detectors and the page showed when the cast never landed' : '';
+  }
+
   /** The chair warning is only for a seat problem; a gift hold or focus owns the banner. */
   function seatNoteFor(status, phase, focusOn) {
     if (status && status.typing) return '';        // focus in a text field is not a missing chair
@@ -4847,6 +5048,19 @@
     'result-missing': 'the game is waiting for a fishing result'
   };
 
+  /** Stop reasons that are not pause reasons need words too: `last stop: cast-stall` was the one
+   * line a stopped player could not read. The pause map supplies every shared reason. */
+  /** @type {Record<string, string>} */
+  var STOP_WHY = Object.assign({}, PAUSE_WHY, {
+    duration: 'the timer finished',
+    'daily-cap': 'the daily cap was reached',
+    window: 'the clock window closed',
+    errors: 'too many errors',
+    'no-seat': 'the character never sat down',
+    'gift-blocked': 'the gift box never opened',
+    'core-crash': 'the fishing core kept stopping'
+  });
+
   function clockTime(at) {
     // Trophy rows, the lightbox and pause notes all read a wall-clock catch time; AM/PM is
     // easier to scan than 24h in a narrow 264px panel.
@@ -4909,7 +5123,10 @@
     var doc = null;
     try { doc = (fish() && fish().doctor) ? fish().doctor() : null; } catch (e) { doc = null; }
     var alarm = !!(doc && doc.severity === 'high' && !stalled);
-    ui.chip.textContent = stalled ? 'stalled' : (alarm ? doc.verdict : phase);
+    // The doctor's verdict for a stuck catch is the honest one, but the chip is what the player reads
+    // at a glance: name the state instead of the detector's internal id.
+    var chipMissing = resultMissingNow();
+    ui.chip.textContent = stalled ? 'stalled' : (chipMissing ? 'no result' : (alarm ? doc.verdict : phase));
     ui.chip.title = alarm ? doc.action : '';
     ui.dot.className = 'dot ' + (stalled ? 'stalled' : phase);
     var flow = state.mode === 'flow';
@@ -4940,6 +5157,12 @@
       ui.reloadToggle.textContent = reloadOn ? 'on' : 'off';
       ui.reloadToggle.style.color = reloadOn ? '#5ad18b' : '#9aa4ae';
       ui.reloadToggle.setAttribute('aria-pressed', reloadOn ? 'true' : 'false');
+    }
+    if (ui.recoverToggle) {
+      var recoverOn = autoRecoverOn();
+      ui.recoverToggle.textContent = recoverOn ? 'on' : 'off';
+      ui.recoverToggle.style.color = recoverOn ? '#5ad18b' : '#9aa4ae';
+      ui.recoverToggle.setAttribute('aria-pressed', recoverOn ? 'true' : 'false');
     }
     if (ui.chimeToggle) {
       ui.chimeToggle.textContent = rareChimePref ? 'on' : 'off';
@@ -4988,8 +5211,10 @@
       : minutesText((state.todayMs || 0) + todaySessionMs()) + ' / ' + minutesText(state.dailyCapMs);
     renderLog();
     renderPerf();
+    renderDiagHold(status);
+    renderDiagStall();
 
-    var resultMissing = !!(status && status.resultMissing) || state.pauseReason === 'result-missing';
+    var resultMissing = chipMissing;
     var primary = ui.primary;
     var secondary = ui.secondary;
     secondary.className = 'secondary hide';
@@ -5010,7 +5235,7 @@
       secondary.title = flow ? 'end the session' : 'end the session and start the cooldown';
       if (resultMissing) {
         setButtonAction(primary, 'refresh', 'Reload game');
-        primary.title = 'reload the game tab to clear its waiting-for-result lock';
+        primary.title = 'reload the game tab to clear the stuck catch';
       } else {
         setButtonAction(primary, 'play_arrow', 'Resume');
         primary.title = 'continue the same session, with its remaining time';
@@ -5045,7 +5270,16 @@
     // waits for a result that never arrived. Say what to do instead of letting the seat probe run.
     var resultNote = '';
     if (resultMissing) {
-      resultNote = 'no fishing result — the game is input-locked; reload the game tab, then start again';
+      // The old copy claimed an "input lock" the panel never measured. Say what is known: the game
+      // has not answered the last catch, the clock is held, and what the panel will do about it.
+      var heldAt = status && typeof status.resultMissingAt === 'number' ? status.resultMissingAt
+        : (state.pausedAt != null ? state.pausedAt : Date.now());
+      var heldSecs = Math.max(0, Math.round((Date.now() - heldAt) / 1000));
+      var recovering = autoRecoverOn();
+      var tail = ' — reload the game to recover';
+      if (reloadBlocked) tail = ' — reload cap (2/hour) reached; reload the game to recover';
+      else if (recovering) tail = ' — reloading to recover';
+      resultNote = 'no result for ' + heldSecs + ' s — the game has not answered the last catch; the clock is held' + tail;
     }
     var giftNote = giftNoteFor(status, phase, focusOn);
     // A focused text field is a deliberate pause, not a seat problem: the game ignores the cast
@@ -5069,14 +5303,25 @@
     }
     var castNote = '';
     if (state.pauseReason === 'cast-stall' && (phase === 'running' || phase === 'paused')) {
-      castNote = 'cast stalled — retrying, check for a profile popup';
+      // Say the measured silence and which retry this pause is waiting for. The old line guessed at
+      // a profile popup the panel already names itself (playerNote), and never said the retry was
+      // bounded - the friend's 3.9.85 report could not tell a repair from a frozen bot.
+      var maxTries = stallRetryMax();
+      var usedTries = state.retries || 0;
+      var retryCopy = usedTries >= maxTries
+        ? maxTries + ' retries used'
+        : 'retrying ' + (usedTries + 1) + ' of ' + maxTries;
+      castNote = 'cast stalled — no prompt or dial for ' + Math.round(castStallMs() / 1000) + ' s; ' + retryCopy;
     }
     var pauseNote = pauseNoteFor(state);
     // A stop is the thing the player most needs to understand, and it used to be invisible: the
     // phase went back to idle and nothing said whether the tab, the clock or the cap ended it.
     var stopNote = '';
     if (!stallNote && !seatNote && !focusNote && !banner && (phase === 'idle' || phase === 'cooldown') && state.stopReason) {
-      stopNote = 'last stop: ' + state.stopReason;
+      stopNote = 'last stop: ' + (STOP_WHY[state.stopReason] || state.stopReason);
+      if (state.stopReason === 'cast-stall' && lastStall && typeof lastStall.sinceBubbleMs === 'number') {
+        stopNote += ' · no prompt for ' + Math.max(1, Math.round(lastStall.sinceBubbleMs / 60000)) + ' min';
+      }
       if (phase === 'cooldown' && state.cooldownUntil) {
         stopNote += ' · start after ' + clockTime(state.cooldownUntil);
       } else if (state.window.on) {
@@ -5111,7 +5356,7 @@
       if (status && status.typing) host.dataset.typing = '1'; else delete host.dataset.typing;
       if (status && status.gift && status.gift.open) host.dataset.gift = '1'; else delete host.dataset.gift;
       if (status && status.giftBlocked) host.dataset.giftBlocked = '1'; else delete host.dataset.giftBlocked;
-      if (resultMissing) host.dataset.resultMissing = '1'; else delete host.dataset.resultMissing;
+      if (chipMissing) host.dataset.resultMissing = '1'; else delete host.dataset.resultMissing;
       if (state.pauseReason) host.dataset.pauseReason = state.pauseReason; else delete host.dataset.pauseReason;
       if (focus) host.dataset.focus = '1'; else delete host.dataset.focus;
       if (focusOn) host.dataset.focusMode = '1'; else delete host.dataset.focusMode;
@@ -5457,7 +5702,7 @@
 
   /** What exportRun() adds when the panel is mounted; null fields when it is not. */
   function exportDiag() {
-    return { guard: guardDiag(), blind: blindDiag() };
+    return { guard: guardDiag(), blind: blindDiag(), stall: lastStall };
   }
 
   /**
@@ -5561,6 +5806,10 @@
       focus: focusOn
     });
 
+    // The first tick of a cast-stall incident is the only one whose facts describe the stall itself
+    // (why it paused), so record it before the retry loop can rewrite them.
+    recordStall(status);
+
     // 20 s running with zero prompts found means the detector is blind; grab one frame so the
     // shape of the real bubble can be measured rather than guessed. Once per session.
     if (!diagSent && state.phase === 'running' && status && status.stats && !status.stats.bubbles) {
@@ -5622,6 +5871,7 @@
     budgetDay = budget.day;
     window.__panel = window.__panel || {};
     window.__panel.resumeAfterReload = !!prefs.resumeAfterReload;
+    window.__panel.autoRecover = prefs.autoRecover !== false;
 
     await loadToday();
     state.todayMs = baseTodayMs;
@@ -5678,6 +5928,7 @@
     window.__panel.rareChime = rareChimePref;
     window.__panel.rareChimeTiers = Object.assign({}, rareChimeTiers);
     window.__panel.state = function () { return state; };
+    window.__panel.lastStall = lastStall;
     window.__panel.dispatch = dispatch;
     window.__panel.unmount = unmount;
     window.__panel.captureDiag = captureDiag;

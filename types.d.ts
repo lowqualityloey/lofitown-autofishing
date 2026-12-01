@@ -82,6 +82,10 @@ interface Rect {
     visibleSince: number | null;
     seatSince?: number | null;
     giftSince?: number | null;
+    resultSince?: number | null;
+    stallSince?: number | null;
+    /** The last cast-stall retry is spent; the panel owns the repair (reload or stop). */
+    stallExhausted?: boolean;
     retryAt: number | null;
     retries: number;
     seatOverrideUntil: number | null;
@@ -148,6 +152,7 @@ interface Rect {
     | { type: 'pauseCore' }
     | { type: 'resumeCore' }
     | { type: 'holdCasts'; on: boolean }
+    | { type: 'stallExhausted' }
     | { type: 'wakeLock' }
     | { type: 'releaseWakeLock' }
     | { type: 'persist' }
@@ -197,6 +202,9 @@ interface Rect {
   }
 
   interface AutoFishSessionApi {
+    /** The cast-stall retry budget the reducer enforces (copy reads this, never a literal). */
+    MAX_RETRIES: number;
+    CAST_STALL_MS: number;
     DEFAULTS: {
       mode: SessionMode;
       durationMs: number;
@@ -256,9 +264,11 @@ interface Rect {
     giftBlocked?: boolean;
     resultMissing: boolean;
     resultMissingAt?: number | null;
-    resultMissingAttempt?: number | null;
+    resultMissingAttempt?: ResultMissingEvidence | null;
+    lastResultMissing?: ResultMissingEvidence | null;
     playerBlocked: boolean;
     profileOpen: boolean;
+    lastBubbleCause?: unknown;
     lastDialCause?: unknown;
     lastAttemptLoss?: unknown;
     sinceBubbleMs: number | null;
@@ -270,6 +280,52 @@ interface Rect {
     ledger?: { total: number; species: number; shiny: number };
     logTail?: unknown[];
     [key: string]: any;
+  }
+
+  /**
+   * Bounded evidence written when the core latches a missing fishing result. Numbers and short
+   * strings only - it rides on the existing run export, so it must stay cheap and dependency-free.
+   *
+   * `parseWhy` is what the card-text backstop answered: `empty` means nothing card-shaped was ever
+   * drawn (the game never sent a result), any other value means a card was on screen and the reader
+   * could not take it (`noprice`, `nowords`). That single field separates the two causes.
+   */
+  interface ResultMissingEvidence {
+    n: number | null;
+    presses: number;
+    dials: number;
+    dialHits: number;
+    sinceDialCloseMs: number | null;
+    parseWhy: string | null;
+    shapeWhy: string | null;
+    cardFrac: number | null;
+    sinceCardMs: number | null;
+    sincePromptMs: number | null;
+  }
+
+  /**
+   * What the panel saw when a cast stalled: the facts that separate a game that never bit, a wrong
+   * spot, a profile swallowing input and a detector that cannot see the prompt. Numbers and short
+   * strings only; it rides on the diagnostics export and survives the hold (and the stop).
+   */
+  interface StallEvidence {
+    at: number;
+    sinceBubbleMs: number | null;
+    sinceDialMs: number | null;
+    retries: number;
+    presses: number | null;
+    pressesLanded: number | null;
+    dials: number | null;
+    lastBubbleCause: unknown;
+    lastDialCause: unknown;
+    needsSeat: boolean;
+    seat: 'seated' | 'unknown';
+    profileOpen: boolean;
+    playerBlocked: boolean;
+    typing: boolean;
+    visible: boolean;
+    attemptWhy: string;
+    parseWhy: string | null;
   }
 
   interface FishStartOpts {
@@ -329,6 +385,8 @@ interface Rect {
   interface PanelApi {
     mounted?: boolean;
     mountError?: string;
+    /** The last cast-stall evidence, kept after the hold clears and after a stop. */
+    lastStall?: StallEvidence | null;
     state?: (() => SessionState | null) | SessionState | null;
     resumeAfterReload?: boolean;
     localCapture?: boolean;

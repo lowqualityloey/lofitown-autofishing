@@ -54,6 +54,9 @@
       retries: 0,
       seatOverrideUntil: null,
       giftSince: null,
+      resultSince: null,
+      stallSince: null,
+      stallExhausted: false,   // the last cast-stall retry is spent; the panel owns the repair
       cooldownUntil: null,
       lastCatchAt: null,
       catchCount: 0,
@@ -237,6 +240,9 @@
     s.pausedAt = null;
     s.seatOverrideUntil = null;
     s.giftSince = null;
+    s.resultSince = null;
+    s.stallSince = null;
+    s.stallExhausted = false;
     s.retryAt = null;
     s.lastTickAt = null;
     return [
@@ -258,8 +264,21 @@
     return reason === 'no-catch' || reason === 'cast-stall' || reason === 'player-block' || reason === 'profile-open';
   }
 
+  /**
+   * Does this tick carry a prompt or a dial sighting fresh enough to end a cast-stall hold? The core
+   * scans at ~4 Hz, so a live signal is a few hundred ms old at most; the 3 s window only absorbs
+   * the panel's tick cadence, never a stale sighting from before the stall.
+   * @param {Extract<SessionFact, { type: 'tick' }>} fact
+   * @returns {boolean}
+   */
+  function signalReturned(fact) {
+    return (typeof fact.sinceBubbleMs === 'number' && fact.sinceBubbleMs <= STALL_SIGNAL_MS) ||
+      (typeof fact.sinceDialMs === 'number' && fact.sinceDialMs <= STALL_SIGNAL_MS);
+  }
+
   var RETRY_DELAY_MS = 60 * 1000;
   var MAX_RETRIES = 3;
+  var STALL_SIGNAL_MS = 3000;         // a prompt/dial this recent means the stall's cause is gone
   var HIDDEN_PAUSE_MS = 5000;         // the game freezes while the tab is hidden
   var HIDDEN_STOP_MS = 120 * 1000;
   var RESUME_AFTER_MS = 3000;         // stay back this long before trusting the tab again
@@ -267,6 +286,7 @@
   var ERR_LIMIT = 20;
   var SEAT_STOP_MS = 30 * 60 * 1000;   // an unseated character cannot bite; give up rather than sit there forever
   var GIFT_STOP_MS = 30 * 60 * 1000;   // an unopened gift box gates the prompt; do not wait forever
+  var RESULT_STOP_MS = 10 * 60 * 1000; // a result that never arrives is not fishing: stop rather than hold forever
   var SEAT_OVERRIDE_MS = 15 * 1000;    // a Resume or retry runs this long despite the seat fact
 
   /**
@@ -275,7 +295,9 @@
    * @returns {boolean}
    */
   function deliberatePause(reason) {
-    return reason === 'hidden' || reason === 'user' || reason === 'seat' || reason === 'gift' || reason === 'focus';
+    // A named hold. A result the game never sent is not a blind detector, so its time must not
+    // count towards the blind warning either.
+    return reason === 'hidden' || reason === 'user' || reason === 'seat' || reason === 'gift' || reason === 'focus' || reason === 'result-missing';
   }
 
   /**
@@ -351,17 +373,22 @@
     s.visibleSince = null;
     if (reason === 'hidden') s.blindHiddenPause = true;
     if (retryable(reason)) s.retryAt = at + RETRY_DELAY_MS;
-    // 'seat' and 'gift' are the two pauses that must NOT stop the core: the core is the only thing
-    // watching for the cast prompt (or the claim dialog) to come back, and it clears the fact when
-    // it does. Keeping it alive is only safe if it cannot ACT while it waits: an unthrottled cast
-    // retry puts a line in the water, which removes the prompt the pause is waiting for, so the two
-    // would wait forever (measured live 2026-11-02: 69 retries, paused on seat, line out, no
-    // recovery). A gift box is the same shape: the core holds casts and clears the box.
+    // 'seat', 'gift', 'result-missing' and 'cast-stall' are the pauses that must NOT stop the core:
+    // the core is the only thing watching for the cast prompt (or the claim dialog, or the late
+    // catch card) to come back, and it clears the fact when it does. Keeping it alive is only safe
+    // if it cannot ACT while it waits: an unthrottled cast retry puts a line in the water, which
+    // removes the prompt the pause is waiting for, so the two would wait forever (measured live
+    // 2026-11-02: 69 retries, paused on seat, line out, no recovery). A gift box is the same shape.
+    // A cast-stall is that shape in the other direction: the prompt the retry waits for can arrive
+    // during the 60 s wait, and a stopped core could never see it (live 2026-12-01, 3.9.85: a REEL!
+    // prompt on screen while the panel said "cast stalled — retrying" for a paused core).
     /** @type {SessionAction[]} */
     var actions = [];
-    if (reason === 'seat' || reason === 'gift') {
-      if (reason === 'seat') { s.seatSince = at; s.giftSince = null; }
-      else { s.giftSince = at; s.seatSince = null; }
+    if (reason === 'seat' || reason === 'gift' || reason === 'result-missing' || reason === 'cast-stall') {
+      if (reason === 'seat') { s.seatSince = at; s.giftSince = null; s.resultSince = null; s.stallSince = null; }
+      else if (reason === 'gift') { s.giftSince = at; s.seatSince = null; s.resultSince = null; s.stallSince = null; }
+      else if (reason === 'cast-stall') { s.stallSince = at; s.seatSince = null; s.giftSince = null; s.resultSince = null; }
+      else { s.resultSince = at; s.seatSince = null; s.giftSince = null; s.stallSince = null; }
       actions.push({ type: 'holdCasts', on: true });
     } else {
       actions.push({ type: 'pauseCore' });
@@ -378,7 +405,7 @@
    * @returns {ReduceResult}
    */
   function runningAgain(s, at) {
-    var wasHold = s.pauseReason === 'seat' || s.pauseReason === 'gift';
+    var wasHold = s.pauseReason === 'seat' || s.pauseReason === 'gift' || s.pauseReason === 'result-missing' || s.pauseReason === 'cast-stall';
     if (deliberatePause(s.pauseReason)) endBlindPause(s, at);
     s.phase = 'running';
     s.pauseReason = null;
@@ -388,6 +415,8 @@
     s.hiddenSince = null;
     s.seatSince = null;
     s.giftSince = null;
+    s.stallSince = null;
+    s.stallExhausted = false;
     s.lastTickAt = at;
     /** @type {SessionAction[]} */
     var actions = wasHold ? [{ type: 'holdCasts', on: false }] : [];
@@ -406,19 +435,37 @@
     // A user pause is an explicit hold: the tab coming back, a seat appearing or a catch landing
     // must not resume it behind the user's back. Only the Resume button (or a fresh Start) does.
     if (s.pauseReason === 'user') return { state: s, actions: [] };
-    // A missing result is the game's own input lock, not a temporary guard: no tick and no
-    // automatic retry can clear it. The panel tells the player to reload the tab; Stop still ends
-    // the session normally.
-    if (s.pauseReason === 'result-missing') return { state: s, actions: [] };
+    // A missing result is the game's own lock, not a temporary guard: no retry can clear it, and
+    // the panel offers a reload. The core keeps watching (holdCasts) so a late result is still
+    // seen; a bounded hold stops the session rather than sitting on it forever.
+    if (s.pauseReason === 'result-missing') {
+      // The game has not answered the last catch. The clock stays stopped - it is not fishing time -
+      // but the core keeps watching, because a late card, prompt or dial is the only thing that can
+      // clear the latch and a stopped core could never see one.
+      if (!isFlow(s)) {
+        if (s.window.on && !withinWindow(s.window, at)) return { state: s, actions: stopSession(s, at, 'window') };
+        // The tick's todayMs is the pre-session base, so the hold must count its own fishing too -
+        // the same sum the running branch uses, or the cap can never fire while held.
+        if (typeof fact.todayMs === 'number' && s.todayMs + todayFishingMs(s) >= s.dailyCapMs) {
+          return { state: s, actions: stopSession(s, at, 'daily-cap') };
+        }
+      }
+      if (fact.resultMissing !== true) return runningAgain(s, at);
+      if (s.resultSince != null && at - s.resultSince > RESULT_STOP_MS) {
+        return { state: s, actions: stopSession(s, at, 'result-missing') };
+      }
+      return { state: s, actions: [] };
+    }
 
     // A focus hold is a decision, not a guard: it takes over a hidden or seat pause before
     // those branches can resume or stop the run. The user hold above still wins.
     if (fact.focus) {
       if (s.pauseReason === 'focus') return { state: s, actions: [] };
-      var wasHold = s.pauseReason === 'seat' || s.pauseReason === 'gift';
+      var wasHold = s.pauseReason === 'seat' || s.pauseReason === 'gift' || s.pauseReason === 'cast-stall';
       var focusPaused = paused(s, at, 'focus');
       s.seatSince = null;
       s.giftSince = null;
+      s.stallSince = null;
       s.hiddenSince = null;
       if (wasHold) focusPaused.actions.unshift({ type: 'holdCasts', on: false });
       return focusPaused;
@@ -476,9 +523,39 @@
       return runningAgain(s, at);
     }
     if (retryable(s.pauseReason)) {
+      // A cast-stall hold keeps the core watching, so the prompt (or the dial) it was waiting for
+      // can arrive while the session waits out its retry. Resuming on that sighting is the point of
+      // the hold: the running branch then sees a live signal and the core is already acting on it.
+      // The panel owns the spent budget. A tick that arrives while the repair is being decided
+      // (or after the page is reloading) must not start another retry and turn one hand-off into a
+      // loop; the repair clears the phase, so this only guards the same pause.
+      if (s.pauseReason === 'cast-stall' && s.stallExhausted) return { state: s, actions: [] };
+      // The hold stops the clock, the wall clock does not: do not resume into a boundary. This check
+      // comes before the fresh-signal resume on purpose - a prompt arriving exactly as the window
+      // closes must not start a tick that the next tick immediately stops.
+      if (s.pauseReason === 'cast-stall' && !isFlow(s)) {
+        if (s.window.on && !withinWindow(s.window, at)) {
+          return { state: s, actions: stopSession(s, at, 'window') };
+        }
+        if (typeof fact.todayMs === 'number' && s.todayMs + todayFishingMs(s) >= s.dailyCapMs) {
+          return { state: s, actions: stopSession(s, at, 'daily-cap') };
+        }
+      }
+      if (s.pauseReason === 'cast-stall' && signalReturned(fact)) return runningAgain(s, at);
       if (s.retryAt != null && at >= s.retryAt) {
-        if (s.retries >= MAX_RETRIES) return { state: s, actions: stopSession(s, at, s.pauseReason) };
+        if (s.retries >= MAX_RETRIES) {
+          // Do not end the run here. A cast the game never answered is the one stall a reload can
+          // repair, so the panel decides: with Auto-recover on it reloads and continues the same
+          // run; otherwise it stops with the honest copy. Emit once, or every tick would reload.
+          if (s.pauseReason === 'cast-stall') {
+            if (s.stallExhausted) return { state: s, actions: [] };
+            s.stallExhausted = true;
+            return { state: s, actions: [{ type: 'stallExhausted' }] };
+          }
+          return { state: s, actions: stopSession(s, at, s.pauseReason) };
+        }
         s.retries += 1;
+        s.stallExhausted = false;
         s.lastCatchAt = at;
         // The seat fact can still be true because the watchdog saw a line already out, not a
         // standing character. A user Resume gets a grace window for exactly that reason; an
@@ -558,6 +635,9 @@
       clearBlindPause(s);
       s.seatOverrideUntil = null;
       s.giftSince = null;
+      s.resultSince = null;
+      s.stallSince = null;
+      s.stallExhausted = false;
       s.hiddenSince = null;
       s.visibleSince = null;
       s.stopReason = null;
@@ -635,7 +715,7 @@
       }
       if (deliberatePause(s.pauseReason)) endBlindPause(s, at);
       var fromSeat = s.pauseReason === 'seat';
-      var fromHold = fromSeat || s.pauseReason === 'gift';
+      var fromHold = fromSeat || s.pauseReason === 'gift' || s.pauseReason === 'cast-stall';
       s.phase = 'running';
       s.pauseReason = null;
       s.pausedAt = null;
@@ -648,6 +728,8 @@
       s.visibleSince = null;
       s.seatSince = null;
       s.giftSince = null;
+      s.stallSince = null;
+      s.stallExhausted = false;
       // The seat fact comes from the core's own watchdog and can stay true while a line is already
       // out. Pausing again on the very next tick made Resume look broken; a short grace window lets
       // the user act (reel, or let the retry cast) before the seat hold is re-applied.
@@ -795,6 +877,7 @@
           // the next unrelated stall gets its own retries instead of stopping a healthy run.
           s.retries = 0;
           s.retryAt = null;
+          s.stallExhausted = false;
         }
         s.catchCount = nextCatches;
       }
@@ -968,5 +1051,5 @@
     return blindMs != null && blindMs >= BLIND_WARN_MS ? blindMs : null;
   }
 
-  return { DEFAULTS: DEFAULTS, createState: createState, reduce: reduce, withinWindow: withinWindow, parseClock: parseClock, coreGuard: coreGuard, reviveGate: reviveGate, reloadGate: reloadGate, blindSilence: blindSilence, blindWarning: blindWarning, clearBlindPause: clearBlindPause };
+  return { DEFAULTS: DEFAULTS, MAX_RETRIES: MAX_RETRIES, CAST_STALL_MS: CAST_STALL_MS, createState: createState, reduce: reduce, withinWindow: withinWindow, parseClock: parseClock, coreGuard: coreGuard, reviveGate: reviveGate, reloadGate: reloadGate, blindSilence: blindSilence, blindWarning: blindWarning, clearBlindPause: clearBlindPause };
 });

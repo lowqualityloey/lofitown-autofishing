@@ -18,7 +18,7 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 ## Status
 
-**Current build:** [3.9.85](docs/releases/3.9.85.md) · **published 2026-12-01** · the focus mask clears every disconnected part of a merged prompt/frenzy/bait blob, reports `prompt hidden` only after a real clear, refuses dense or world-overlapping surfaces, and the header update badge is a drag-safe native link · **full test suite passing** · `tsc --noEmit` clean · automated stable-URL proof and fresh-profile install/panel passed 2026-12-01.
+**Current build:** [3.9.87](docs/releases/3.9.87.md) · **local build, not published** · a cast that never lands is a watching hold: the retry pause keeps the core scanning with the casts held, a prompt or dial arriving during the wait resumes the run at once, the stall records its own evidence (`__panel.lastStall` plus one Diagnostics line), and the spent retry budget hands off to one bounded reload that continues the same run (or stops with copy that says why) · **full test suite passing** · `tsc --noEmit` clean · live BrowserOS check of the hold/resume/reload path owed.
 
 **Current published release:** [3.9.85](docs/releases/3.9.85.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.85) · anonymous stable URL serves the tagged build · source/mirror SHA-256 `e6777d03…` · **automated fetch/static proof and fresh-profile install/panel passed 2026-12-01**.
 

@@ -96,10 +96,10 @@ test('focus is not retryable and never overwrites an explicit user hold', () => 
   assert.equal(r.state.phase, 'paused');
 });
 
-test('a missing fishing result pauses on its own reason and cannot auto-resume', () => {
-  // The game locks input with "waiting-for-result" and only its own result event clears it. A tick
-  // must not turn that into a seat pause or a retryable no-catch, and the retry timer must not
-  // bring the core back while the game is still locked.
+test('a missing fishing result holds the clock but keeps the core watching', () => {
+  // The game can accept a winning attempt and never deliver its result. A tick must not turn that
+  // into a seat pause or a retryable no-catch, and it must not stop the core either: the core is the
+  // only thing that can see the late card, prompt or dial that clears the latch.
   let { state } = reduce(createState(), { type: 'start', at: T0 });
   ({ state } = tick(state, T0 + 60_000));
   const r = tick(state, T0 + 120_000, { resultMissing: true, seat: true });
@@ -107,20 +107,58 @@ test('a missing fishing result pauses on its own reason and cannot auto-resume',
   assert.equal(r.state.pauseReason, 'result-missing', 'the distinct reason outranks the seat fact');
   assert.equal(r.state.fishingMs, 120_000, 'time before the lock is still session time');
   assert.equal(r.state.retryAt, null, 'there is nothing to retry: the game owns the lock');
-  assert.deepEqual(r.actions.map(a => a.type), ['pauseCore', 'persist']);
-  assert.ok(!r.actions.some(a => a.type === 'holdCasts'), 'this is a full pause, not a cast hold');
+  assert.equal(r.state.resultSince, T0 + 120_000, 'the hold is dated for its bounded stop');
+  assert.deepEqual(r.actions.map(a => a.type), ['holdCasts', 'persist'], 'casts are held; the core keeps looking');
+  assert.ok(!r.actions.some(a => a.type === 'pauseCore'), 'a stopped core could never see the late result');
 
-  // A later tick with the flag cleared (or a seat/focus fact) does not lift the pause.
-  const held = tick(r.state, T0 + 300_000, { resultMissing: false, seat: false, focus: true });
+  // The hold itself does not lift and adds no fishing time.
+  const held = tick(r.state, T0 + 300_000, { resultMissing: true, seat: false, focus: true });
   assert.equal(held.state.phase, 'paused');
   assert.equal(held.state.pauseReason, 'result-missing');
+  assert.equal(held.state.fishingMs, 120_000, 'the hold is not fishing time');
   assert.deepEqual(held.actions, []);
 
-  // Resume cannot deliver the missing result; refuse it and keep the pause for a reload.
-  const resume = reduce(held.state, { type: 'resume', at: T0 + 360_000 });
+  // The core clears the latch the moment the result arrives: the run continues by itself.
+  const back = tick(held.state, T0 + 301_000, { resultMissing: false });
+  assert.equal(back.state.phase, 'running');
+  assert.equal(back.state.pauseReason, null);
+  assert.deepEqual(back.actions[0], { type: 'holdCasts', on: false }, 'the casts are freed');
+  assert.ok(back.actions.some(a => a.type === 'resumeCore'), 'and the core is told to run');
+  assert.equal(back.state.fishingMs, 120_000, 'recovering adds no time');
+
+  // Resume cannot deliver the missing result, so it stays refused.
+  const resume = reduce(held.state, { type: 'resume', at: T0 + 302_000 });
   assert.equal(resume.state.phase, 'paused');
   assert.equal(resume.state.pauseReason, 'result-missing');
   assert.deepEqual(resume.actions, [{ type: 'refuse', reason: 'result-missing' }]);
+});
+
+test('a held result still honours the clock window and the daily cap', () => {
+  // Window: held at 22:00 inside 21:00-23:00, then the window closes while still held.
+  const at22 = new Date(2026, 0, 1, 22, 0, 0).getTime();
+  let { state } = reduce(createState({ window: { on: true, start: '21:00', stop: '23:00' } }), { type: 'start', at: at22 });
+  ({ state } = tick(state, at22 + 60_000, { resultMissing: true }));
+  assert.equal(state.pauseReason, 'result-missing');
+  const inside = tick(state, at22 + 5 * 60_000, { resultMissing: true });
+  assert.equal(inside.state.phase, 'paused', 'inside the window and inside the 10 min bound the hold waits');
+  const closed = tick(state, at22 + 61 * 60_000, { resultMissing: true });
+  assert.equal(closed.state.stopReason, 'window');
+  assert.equal(closed.state.phase, 'idle', 'a closed window is not a rest');
+
+  // Cap: todayMs is the pre-session base, so the hold must count its own fishing too.
+  let second = reduce(createState({ dailyCapMs: 60_000 }), { type: 'start', at: T0 }).state;
+  ({ state: second } = tick(second, T0 + 30_000, { resultMissing: true, todayMs: 20_000 }));
+  assert.equal(second.pauseReason, 'result-missing', 'the latch still holds below the cap');
+  const capped = tick(second, T0 + 31_000, { resultMissing: true, todayMs: 40_000 });
+  assert.equal(capped.state.stopReason, 'daily-cap', '40k banked + 30k fished reaches the 60k cap');
+});
+
+test('a result that never arrives stops the session instead of holding forever', () => {
+  let { state } = reduce(createState(), { type: 'start', at: T0 });
+  ({ state } = tick(state, T0 + 1000, { resultMissing: true }));
+  const stopped = tick(state, T0 + 1000 + 10 * 60_000 + 1, { resultMissing: true });
+  assert.equal(stopped.state.stopReason, 'result-missing', 'the stop names the real cause');
+  assert.equal(stopped.state.phase, 'cooldown', 'a timed run still rests');
 });
 
 test('a pause fact carries its reason, so a focus hold is labelled', () => {
@@ -345,22 +383,26 @@ test('a fresh prompt resets the retry budget', () => {
   assert.equal(r.state.retries, 0, 'a new prompt is proof the detector works');
 });
 
-test('a fresh prompt does not cancel a scheduled retry', () => {
+test('a fresh prompt ends a cast-stall hold at once instead of waiting for the retry', () => {
+  // 3.9.87 reverses 3.9.86's rule on purpose. A cast-stall hold keeps the core alive, so a prompt
+  // that arrives during the 60 s wait is the exact thing the retry was waiting for; keeping the
+  // pause (the old contract) left the prompt on screen while the bot said it was retrying - the
+  // live 3.9.85 report that prompted this release.
   let { state } = reduce(createState(), { type: 'start', at: T0 });
   state.phase = 'paused';
   state.pauseReason = 'cast-stall';
+  state.stallSince = T0;
   state.pausedAt = T0;
   state.retryAt = T0 + 60_000;
   state.retries = 3;
   state.blindBubbleMs = 120_000;
   state.blindDialMs = 120_000;
   const r = tick(state, T0 + 1000, { sinceBubbleMs: 500 });
-  assert.equal(r.state.phase, 'paused', 'the retry stays on its original schedule');
-  assert.equal(r.state.retryAt, T0 + 60_000);
-  assert.equal(r.state.retries, 0, 'the fresh prompt zeroes the budget without resuming');
-  const resumed = tick(r.state, T0 + 60_000, { sinceBubbleMs: 500 });
-  assert.equal(resumed.state.phase, 'running');
-  assert.equal(resumed.state.retries, 1, 'the scheduled retry resumes with a fresh budget');
+  assert.equal(r.state.phase, 'running', 'the sighting is the recovery, not a note on a timer');
+  assert.equal(r.state.retryAt, null);
+  assert.equal(r.state.retries, 0, 'a new prompt is proof the detector works');
+  assert.deepEqual(r.actions.map(a => a.type), ['holdCasts', 'resumeCore', 'wakeLock', 'persist'],
+    'the held casts are freed, not paused again');
 });
 
 test('an automatic retry gets a seat grace instead of re-pausing at once', () => {
@@ -847,4 +889,127 @@ test('a fresh start still clears a previous Flow run', () => {
   assert.equal(fresh.state.fishingMs, 0);
   assert.equal(fresh.state.catchCount, 0);
   assert.equal(fresh.state.startedAt, T0);
+});
+
+/* ------------------------------------------- cast-stall: a watching hold ---- */
+
+const stallTick = (at, over) => Object.assign({
+  type: 'tick', at, visible: true, catches: 1, errors: 0, todayMs: 0,
+  sinceBubbleMs: 95_000, sinceDialMs: 95_000
+}, over || {});
+
+/** A running session with one catch, then a post-catch silence long enough to be a cast stall. */
+function stalledState(over) {
+  let { state } = reduce(createState(over), { type: 'start', at: T0 });
+  ({ state } = reduce(state, { type: 'tick', at: T0 + 10_000, visible: true, catches: 1, errors: 0, todayMs: 0 }));
+  return reduce(state, stallTick(T0 + 105_000));
+}
+
+test('a cast stall holds the casts and keeps the core watching', () => {
+  const r = stalledState();
+  assert.equal(r.state.phase, 'paused');
+  assert.equal(r.state.pauseReason, 'cast-stall');
+  assert.equal(r.state.stallSince, T0 + 105_000, 'the hold is dated for its own evidence');
+  assert.deepEqual(r.actions.map(a => a.type), ['holdCasts', 'persist'],
+    'no pauseCore: a stopped core could never see the prompt the retry waits for');
+  assert.equal(r.actions[0].on, true);
+});
+
+test('a prompt seen during the cast-stall hold resumes the run at once', () => {
+  const r = stalledState();
+  const back = reduce(r.state, stallTick(T0 + 108_000, { sinceBubbleMs: 300 }));
+  assert.equal(back.state.phase, 'running', 'the prompt ends the wait, not the 60 s timer');
+  assert.equal(back.state.pauseReason, null);
+  assert.deepEqual(back.actions.map(a => a.type), ['holdCasts', 'resumeCore', 'wakeLock', 'persist']);
+  assert.equal(back.actions[0].on, false, 'the casts are freed when the run resumes');
+});
+
+test('a dial seen during the cast-stall hold resumes the run too', () => {
+  const r = stalledState();
+  const back = reduce(r.state, stallTick(T0 + 108_000, { sinceDialMs: 1200 }));
+  assert.equal(back.state.phase, 'running');
+  assert.deepEqual(back.actions.map(a => a.type), ['holdCasts', 'resumeCore', 'wakeLock', 'persist']);
+});
+
+test('a cast stall retries three times, then hands the last attempt to the panel once', () => {
+  let s = stalledState().state;
+  let at = T0 + 105_000;
+  for (let i = 1; i <= 3; i++) {
+    at += 60_000;
+    // Ages only ever grow: a decreasing age is a real sighting, and this run never sees one.
+    const retry = reduce(s, stallTick(at, { sinceBubbleMs: at - T0, sinceDialMs: at - T0 }));
+    assert.equal(retry.state.phase, 'running', 'retry ' + i + ' resumes the core');
+    assert.equal(retry.state.retries, i, 'retry ' + i + ' is counted once');
+    assert.deepEqual(retry.actions.map(a => a.type), ['holdCasts', 'resumeCore', 'wakeLock', 'persist'],
+      'the retry frees the casts but does not end the run');
+    s = retry.state;
+    at += 91_000;
+    const stalled = reduce(s, stallTick(at, { sinceBubbleMs: at - T0, sinceDialMs: at - T0 }));
+    assert.equal(stalled.state.pauseReason, 'cast-stall', 'the next silence is a new stall');
+    s = stalled.state;
+  }
+  at += 60_000;
+  const exhausted = reduce(s, stallTick(at, { sinceBubbleMs: at - T0, sinceDialMs: at - T0 }));
+  assert.equal(exhausted.state.phase, 'paused', 'the reducer does not end the run by itself');
+  assert.deepEqual(exhausted.actions.map(a => a.type), ['stallExhausted'], 'the panel owns the repair');
+  assert.equal(exhausted.state.stallExhausted, true);
+  const again = reduce(exhausted.state, stallTick(at + 1000, { sinceBubbleMs: at + 1000 - T0, sinceDialMs: at + 1000 - T0 }));
+  assert.deepEqual(again.actions, [], 'the hand-off is emitted once, or every tick would reload');
+});
+
+test('a landed fish clears the cast-stall retry budget and the hand-off', () => {
+  const r = stalledState();
+  r.state.retries = 2;
+  r.state.stallExhausted = true;
+  const back = reduce(r.state, { type: 'resume', at: T0 + 110_000 });
+  assert.equal(back.state.phase, 'running');
+  assert.deepEqual(back.actions.map(a => a.type), ['holdCasts', 'resumeCore', 'wakeLock', 'persist']);
+  const caught = reduce(back.state, { type: 'tick', at: T0 + 120_000, visible: true, catches: 2, errors: 0, todayMs: 0 });
+  assert.equal(caught.state.retries, 0, 'a catch proves the game works: the next stall gets its own budget');
+  assert.equal(caught.state.stallExhausted, false);
+});
+
+test('a cast-stall hold stops at the clock window instead of waiting out its retry', () => {
+  const at22 = new Date(2026, 0, 1, 22, 0, 0).getTime();
+  let { state } = reduce(createState({ window: { on: true, start: '21:00', stop: '23:00' } }), { type: 'start', at: at22 });
+  ({ state } = reduce(state, { type: 'tick', at: at22 + 57 * 60_000 + 30_000, visible: true, catches: 1, errors: 0, todayMs: 0 }));
+  const r = reduce(state, stallTick(at22 + 59 * 60_000 + 30_000, { sinceBubbleMs: 900_000, sinceDialMs: 900_000 }));
+  assert.equal(r.state.pauseReason, 'cast-stall');
+  // The retry is due on this tick, but the window has closed: the boundary wins over the retry.
+  const closed = reduce(r.state, stallTick(at22 + 61 * 60_000 + 30_000, { sinceBubbleMs: 960_000, sinceDialMs: 960_000 }));
+  assert.equal(closed.state.stopReason, 'window', 'the hold cannot resume into a closed window');
+});
+
+test('a prompt on the closing tick does not resume a cast-stall hold into the boundary', () => {
+  const closedAt = new Date(2026, 0, 1, 23, 0, 30).getTime();
+  const r = reduce(createState({
+    phase: 'paused', pauseReason: 'cast-stall', stallSince: T0, retryAt: T0 + 60_000,
+    window: { on: true, start: '21:00', stop: '23:00' }, startedAt: T0
+  }), stallTick(closedAt, { sinceBubbleMs: 500, sinceDialMs: 500 }));
+  assert.equal(r.state.stopReason, 'window', 'the preempt is checked before the fresh-signal resume');
+  assert.equal(r.state.phase, 'idle');
+});
+
+test('the panel and the session share one stall budget', () => {
+  const S = require('../session.js');
+  assert.equal(S.MAX_RETRIES, 3);
+  assert.equal(S.CAST_STALL_MS, 90_000);
+});
+
+test('a cast-stall hold stops at the daily cap instead of resuming into it', () => {
+  const r = reduce(createState({
+    phase: 'paused', pauseReason: 'cast-stall', stallSince: T0, retryAt: T0 + 60_000,
+    startedAt: T0, todayMs: 59_000, fishingMs: 2_000, dailyCapMs: 60_000
+  }), stallTick(T0 + 60_000, { todayMs: 59_000 }));
+  assert.equal(r.state.stopReason, 'daily-cap');
+  assert.equal(r.state.phase, 'idle');
+});
+
+test('Flow ignores the cap while a cast-stall hold waits', () => {
+  const r = reduce(createState({
+    mode: 'flow', phase: 'paused', pauseReason: 'cast-stall', stallSince: T0, retryAt: T0 + 60_000,
+    startedAt: T0, todayMs: 9_000_000_000, fishingMs: 2_000, dailyCapMs: 60_000
+  }), stallTick(T0 + 60_000));
+  assert.equal(r.state.phase, 'running', 'Flow has no cap or window to spend');
+  assert.equal(r.state.retries, 1);
 });

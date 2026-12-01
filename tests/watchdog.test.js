@@ -73,7 +73,7 @@ test('a panel the owner opened is not collapsed again by the layout', () => {
 
 test('the panel says stalled instead of running', () => {
   assert.match(PANEL, /var stalled = !!\(status && status\.running && status\.stalled\);/);
-  assert.match(PANEL, /ui\.chip\.textContent = stalled \? 'stalled' : \(alarm \? doc\.verdict : phase\);/, 'the chip must not keep saying running');
+  assert.match(PANEL, /ui\.chip\.textContent = stalled \? 'stalled' : \(chipMissing \? 'no result' : \(alarm \? doc\.verdict : phase\)\);/, 'the chip must not keep saying running, and a stuck catch says so');
   assert.match(PANEL, /doc\.severity === 'high'/, 'a high-severity verdict takes the chip');
   assert.match(PANEL, /'dot ' \+ \(stalled \? 'stalled' : phase\)/);
   assert.match(PANEL, /var stallNote = stalled \? 'loop stalled/, 'the red line names the stall');

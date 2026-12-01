@@ -63,6 +63,14 @@ test('press verdicts are reported by their evidence', () => {
   assert.equal(v.timing.rate, null, 'no evidence is a null rate, not a perfect one');
 });
 
+test('status reports the last bubble cause the stall evidence quotes', () => {
+  const F = {
+    running: false, stats: {}, events: [], widthReport: () => [], lastBubbleCause: 'wrong-kind',
+  };
+  assert.equal(mkStatus(F)().lastBubbleCause, 'wrong-kind', 'the stall record must not read a field status never had');
+  assert.equal(mkStatus({ running: false, stats: {}, events: [], widthReport: () => [] })().lastBubbleCause, null);
+});
+
 test('status exposes the current core run age for the blind warning', () => {
   const F = {
     running: true, startedAt: 4000,

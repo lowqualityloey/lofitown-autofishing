@@ -336,6 +336,27 @@ test('simulator 3: off-center seat prompt needs two silent windows, respects sea
   assert.deepEqual(sim.taps[0], { t: 74700, x: 610, y: 580 });
 });
 
+test('simulator 14: a cast-stall hold still sees and takes a late prompt', () => {
+  // 3.9.87: the cast-stall pause keeps the core alive with casts held, so the prompt the retry is
+  // waiting for can arrive during the 60 s wait. Measured live 2026-12-01 (3.9.85): a REEL! prompt
+  // was on screen while the panel said "cast stalled - retrying" over a stopped core.
+  const sim = createHarness();
+  sim.F.startedAt = 1000;
+  sim.F.castHold = true;          // the session's holdCasts(true)
+  sim.F.castHoldAt = 1000;
+  sim.F.lastCastTry = 1000;
+  sim.stepAt(3000);
+  sim.stepAt(4000);
+  assert.equal(sim.spaces.length, 0, 'the hold keeps the line out of the water');
+
+  sim.state.bubbleResult = { cx: 840, cy: 400, w: 110, h: 50, n: 60, via: 'box', glyph: true, gdark: 0.002, gsoft: 0.17 };
+  sim.stepAt(5000);              // sighting 1: confirmed on the next window
+  assert.equal(sim.taps.length, 0);
+  sim.stepAt(5700);              // sighting 2 (> bubbleDebounceMs): tapped while casts are held
+  assert.equal(sim.taps.length, 1, 'the late prompt is taken during the stall hold');
+  assert.deepEqual(sim.taps[0], { t: 5700, x: 840, y: 400 });
+});
+
 test('simulator 10: the live 30-press-miss silence stays seated when the game verifies the chair', () => {
   const sim = createHarness({ seatWatchdogMs: 5000, castRetryMs: 2000 });
   sim.F.startedAt = 1000;
@@ -436,6 +457,30 @@ test('simulator 4: maxPressPerDial (30), maxRejectedPerDial (5), and resultMissi
   latchSim.state.bubbleResult = { cx: 810, cy: 358, n: 60, via: 'box', glyph: true };
   latchSim.stepAt(11200);
   assert.equal(latchSim.F.resultMissing, false, 'late cast prompt clears resultMissing');
+});
+
+test('simulator 13: a card that lands 12 s after the dial is dismissed once and the run keeps going', () => {
+  const sim = createHarness();
+  sim.F.startedAt = 1000;
+  sim.F.attempt = { n: 1, startedAt: 1000, touched: 1000, presses: 1, dials: 1, dialHits: 1 };
+  sim.F.pendingWin = { closedAt: 1000, presses: 1, verdict: 'hit' };
+
+  sim.stepAt(10500);
+  assert.equal(sim.F.resultMissing, true, 'the game did not answer within resultMissingMs');
+  assert.equal(sim.F.stats.cards, 0, 'no card yet');
+
+  // The card draws 12 s after the dial closed - 4 s after the latch. A stopped core would miss it;
+  // the held-but-watching core reads it, clears the latch and the run continues.
+  sim.state.catchResult = { cx: 840, cy: 411, w: 366, h: 406, frac: 0.31, via: 'box' };
+  sim.stepAt(13000);
+  assert.equal(sim.F.resultMissing, false, 'the late card clears the latch');
+  assert.equal(sim.F.stats.cards, 1, 'and is dismissed exactly once');
+  assert.ok(sim.logs.some((l) => l.msg === 'result missing cleared' && l.extra.why === 'catch card'));
+  assert.equal(sim.F.running, true, 'the run keeps going');
+  assert.equal(sim.F.castHold, false, 'with casts free');
+
+  sim.stepAt(13100);
+  assert.equal(sim.F.stats.cards, 1, 'the same card is not dismissed twice');
 });
 
 test('simulator 5: maxMinutes 0 (Flow mode) runs past 15h without timeout while maxMinutes > 0 stops', () => {

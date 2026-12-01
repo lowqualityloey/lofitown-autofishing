@@ -79,6 +79,57 @@ test('a late result clears the latch and its evidence', () => {
   assert.equal(F.stats.resultMissing, 1);
   assert.equal(api.markResultMissing(9003, 'again'), false, 'the latch is not re-counted');
   assert.equal(api.clearResultMissing('cast prompt'), true);
+  assert.equal(F.resultMissingAttempt, null, 'the live attempt is cleared');
+  assert.equal(F.lastResultMissing.n, 3, 'the last hold survives the latch, so a recovered hold is still readable');
+});
+
+test('the latch records why it could not see the result', () => {
+  const F = {
+    attempt: { n: 4, presses: 2, dials: 1, dialHits: 1 },
+    pendingWin: { closedAt: 1000 },
+    parseWhy: 'noprice', shapeWhy: 'no-ink', cardFrac: 0.1234,
+    cardLookAt: 2000, lastBubbleAt: 5000,
+  };
+  const logs = [];
+  const api = resultMissingCore(F, function () { logs.push(Array.prototype.slice.call(arguments)); });
+  assert.equal(api.markResultMissing(9002, 'no catch card or cast prompt'), true);
+  assert.deepEqual(F.resultMissingAttempt, {
+    n: 4, presses: 2, dials: 1, dialHits: 1,
+    sinceDialCloseMs: 8002, parseWhy: 'noprice', shapeWhy: 'no-ink', cardFrac: 0.12,
+    sinceCardMs: 7002, sincePromptMs: 4002,
+  }, 'the evidence names what each detector last saw');
+  assert.deepEqual(logs[0], ['result missing', Object.assign(
+    { why: 'no catch card or cast prompt', attempt: 4 }, F.resultMissingAttempt)],
+    'the log line and exportRun carry the same fields');
+
+  // A silent game and an unreadable card must be distinguishable from that one field alone.
+  const silentF = { attempt: { n: 1 }, pendingWin: { closedAt: 1000 }, parseWhy: 'empty' };
+  createResultMissing(silentF, function () {}).mark(9002, 'test');
+  assert.equal(silentF.lastResultMissing.parseWhy, 'empty', 'a silent game records the empty parse');
+  assert.equal(silentF.lastResultMissing.sinceCardMs, null, 'with no card look to report');
+  assert.equal(silentF.lastResultMissing.cardFrac, null, 'and no parchment share');
+});
+
+test('the card scanners leave the evidence the latch reports', () => {
+  assert.match(CORE, /F\.cardLookAt = t;/);
+  assert.match(CORE, /F\.cardFrac = \+frac\.toFixed\(2\)/);
+  assert.match(CORE, /F\.parseWhy = out\.why/);
+  assert.match(CORE, /F\.shapeWhy = shape\.card \? null : shape\.why/);
+  assert.match(CORE, /lastResultMissing:/);
+  assert.match(DIAG, /parseWhy: F\.parseWhy \|\| null/);
+  assert.match(DIAG, /shapeWhy: F\.shapeWhy \|\| null/);
+  assert.match(DIAG, /cardFrac: F\.cardFrac == null/);
+  assert.match(DIAG, /sinceCardMs: F\.cardLookAt/);
+  assert.match(DIAG, /sincePromptMs: F\.lastBubbleAt/);
+});
+
+test('the session holds the core instead of stopping it, and bounds the hold', () => {
+  assert.match(SESSION, /if \(reason === 'seat' \|\| reason === 'gift' \|\| reason === 'result-missing' \|\| reason === 'cast-stall'\)/);
+  assert.match(SESSION, /s\.resultSince = at/);
+  assert.match(SESSION, /var RESULT_STOP_MS = 10 \* 60 \* 1000/);
+  assert.match(SESSION, /if \(fact\.resultMissing !== true\) return runningAgain\(s, at\)/);
+  assert.match(SESSION, /stopSession\(s, at, 'result-missing'\)/);
+  assert.match(SESSION, /wasHold = s\.pauseReason === 'seat' \|\| s\.pauseReason === 'gift' \|\| s\.pauseReason === 'result-missing' \|\| s\.pauseReason === 'cast-stall'/);
 });
 
 test('step uses the pure detector after the card and prompt checks', () => {
@@ -114,11 +165,43 @@ test('the session uses a distinct, non-retryable reason and refuses Resume', () 
 
 test('the panel names the state and makes it observable', () => {
   assert.match(PANEL, /resultMissing: !!\(status && status\.resultMissing\)/);
-  assert.match(PANEL, /'no fishing result — the game is input-locked/);
+  assert.match(PANEL, /'no result for ' \+ heldSecs \+ ' s — the game has not answered the last catch; the clock is held'/);
+  assert.ok(!/input-locked/.test(PANEL), 'the panel never claims a lock it did not measure');
+  assert.match(PANEL, /var tail = ' — reload the game to recover'/);
+  assert.match(PANEL, /else if \(recovering\) tail = ' — reloading to recover'/);
+  assert.match(PANEL, /reload cap \(2\/hour\) reached; reload the game to recover/);
   assert.match(PANEL, /banner\.result/);
   assert.match(PANEL, /a\.reason === 'result-missing'/);
   assert.match(PANEL, /setButtonAction\(primary, 'refresh', 'Reload game'\)/);
   assert.match(PANEL, /if \(resultMissingNow\(\)\)[\s\S]{0,180}window\.location\.reload\(\)/);
   assert.match(PANEL, /function resultMissingNow\(\)/);
   assert.match(PANEL, /host\.dataset\.resultMissing = '1'/);
+  assert.match(PANEL, /chipMissing \? 'no result' :/, 'the phase chip names the state');
+});
+
+test('the hold copy only appears while the session is actually held', () => {
+  // A stale core latch on an idle, seat-paused or finished run must not claim a held clock, and a
+  // latched core behind a seat pause must not hide the chair warning behind a reload suggestion.
+  assert.match(PANEL, /function resultMissingNow\(\) \{\s+return !!\(state && state\.phase === 'paused' && state\.pauseReason === 'result-missing'\);/);
+  assert.match(PANEL, /var chipMissing = resultMissingNow\(\);/);
+  assert.match(PANEL, /var resultMissing = chipMissing;/);
+  assert.match(PANEL, /if \(chipMissing\) host\.dataset\.resultMissing = '1'/);
+  const note = PANEL.slice(PANEL.indexOf('var resultNote = \'\';'), PANEL.indexOf("var giftNote = giftNoteFor"));
+  assert.ok(note.includes('if (resultMissing)'), 'the note is gated on the hold, not on the core latch');
+  assert.ok(!/status\.resultMissing\b(?!At)/.test(note), 'the note never tests the raw core latch');
+});
+
+test('a stuck catch is recoverable by itself, within bounds', () => {
+  assert.match(PANEL, /var RESULT_MISSING_RELOAD_GRACE_MS = 60000/, 'the hold gets a real chance before a reload');
+  assert.match(PANEL, /function autoRecoverOn\(\) \{\s+return !\(window\.__panel && window\.__panel\.autoRecover === false\);/, 'one owner for the default');
+  assert.match(PANEL, /if \(!autoRecoverOn\(\)\) return;/, 'the reload honours it');
+  assert.match(PANEL, /prefs\.autoRecover = p\.autoRecover !== false/, 'and is on by default in the stored pref');
+  assert.match(PANEL, /autoRecover: autoRecoverOn\(\)/, 'the setting is saved');
+  assert.match(PANEL, /'Auto-recover a stuck game'/);
+  assert.match(PANEL, /AutoFishSession\.reloadGate/, 'the 2-per-hour cap still bounds it');
+  assert.match(PANEL, /live\.autoReload === true/, 'the reloaded page knows an auto-reload from a manual one');
+  assert.match(PANEL, /game reloaded after a stuck catch · run continued/);
+  assert.match(PANEL, /todayMs: \(state\.todayMs \|\| 0\) \+ todaySessionMs\(\)/, 'the heartbeat carries the day total');
+  assert.match(PANEL, /renderDiagHold\(status\)/);
+  assert.match(PANEL, /function holdEvidenceText/);
 });

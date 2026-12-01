@@ -276,15 +276,27 @@
         F.resultMissing = true;
         F.resultMissingAt = t;
         const a = F.attempt;
-        F.resultMissingAttempt = a ? { n: a.n, presses: a.presses, dials: a.dials, dialHits: a.dialHits } : null;
-        if (F.stats) F.stats.resultMissing = (F.stats.resultMissing || 0) + 1;
-        L('result missing', {
-          why: why || null,
-          attempt: a ? a.n : null,
+        // Why the result could not be seen, not just that it was not seen. A short card draws
+        // species/weight/value text, so `parseWhy: 'empty'` means the game drew no card at all - a
+        // real client lock - while `noprice`/`nowords` means a card was there and unreadable. The
+        // pixel scans report their own last verdict alongside it.
+        const evidence = {
+          n: a ? a.n : null,
           presses: a ? a.presses : 0,
+          dials: a ? a.dials : 0,
           dialHits: a ? a.dialHits : 0,
           sinceDialCloseMs: F.pendingWin && F.pendingWin.closedAt != null ? Math.round(t - F.pendingWin.closedAt) : null,
-        });
+          parseWhy: F.parseWhy || null,
+          shapeWhy: F.shapeWhy || null,
+          cardFrac: F.cardFrac == null || !isFinite(F.cardFrac) ? null : +Number(F.cardFrac).toFixed(2),
+          sinceCardMs: F.cardLookAt ? Math.round(t - F.cardLookAt) : null,
+          sincePromptMs: F.lastBubbleAt ? Math.round(t - F.lastBubbleAt) : null,
+        };
+        F.resultMissingAttempt = a ? evidence : null;
+        // Kept after the latch clears: a hold that recovered on its own is the case worth reading.
+        F.lastResultMissing = evidence;
+        if (F.stats) F.stats.resultMissing = (F.stats.resultMissing || 0) + 1;
+        L('result missing', Object.assign({ why: why || null, attempt: a ? a.n : null }, evidence));
         return true;
       },
     };
