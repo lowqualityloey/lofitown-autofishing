@@ -2411,6 +2411,7 @@ const SPECIES = [
     };
     const tap = o.tap || function () { return false; };
     const space = o.space || function () { return false; };
+    const giftIgnored = o.giftIgnored || function () { return false; };
     const clearResultMissing = o.clearResultMissing || function () {};
     const markResultMissing = o.markResultMissing || function () {};
     const markShapeHit = o.markShapeHit || function (/** @type {number} */ at) {
@@ -2547,9 +2548,12 @@ const SPECIES = [
     // water. A normal CAST!/REEL! bubble is untouched by this branch.
     if (tryClearGift(t)) return;
     const b = o.findBubble ? o.findBubble() : (F.findBubble ? F.findBubble() : null);
-    if (b && noteGiftPrompt(b, t)) return;
+    // A candidate whose first tap produced no dialog and that keeps returning is not a gift the
+    // core can clear. Treat it as absent: never tap it as a cast prompt and never clear needsSeat.
+    const ignoredGift = !!(b && giftIgnored(b, t));
+    if (b && !ignoredGift && noteGiftPrompt(b, t)) return;
     if (F.giftOpen) return;
-    if (b) {
+    if (b && !ignoredGift) {
       clearResultMissing('cast prompt');
       if (F.lastBubbleAt && t - F.lastBubbleAt > (F.opts.castRungResetMs || 10000)) F.bubbleMiss = 0;
       F.lastBubble = b; F.lastBubbleAt = t;
@@ -3203,6 +3207,22 @@ const SPECIES = [
   }
 
   /**
+   * Whether two gift candidates are the same world prompt after detector jitter. Position may
+   * move a little with the camera; size is the stronger signal. A different gift prompt elsewhere
+   * must not inherit another candidate's rejected status.
+   * @param {Record<string, any> | null | undefined} a
+   * @param {Record<string, any> | null | undefined} b
+   * @returns {boolean}
+   */
+  function sameCandidate(a, b) {
+    if (!a || !b) return false;
+    return Math.abs((Number(a.cx) || 0) - (Number(b.cx) || 0)) <= 12 &&
+      Math.abs((Number(a.cy) || 0) - (Number(b.cy) || 0)) <= 12 &&
+      Math.abs((Number(a.w) || 0) - (Number(b.w) || 0)) <= 6 &&
+      Math.abs((Number(a.h) || 0) - (Number(b.h) || 0)) <= 6;
+  }
+
+  /**
    * Decide the next gift action. `read` is deliberately plain data so the core can build it from
    * the world, the DOM and the session facts without this module knowing any of them.
    *
@@ -3251,6 +3271,7 @@ const SPECIES = [
   return {
     classifyPrompt,
     classifyGiftPrompt,
+    sameCandidate,
     readGiftDialog,
     planGiftClear,
     CLAIM_TEXT,
@@ -3332,7 +3353,7 @@ const SPECIES = [
   } = /** @type {any} */ (window.AutoFishLoop);
   const AutoFishGift = /** @type {any} */ (window.AutoFishGift) || {};
   const {
-    classifyPrompt: classifyGiftPrompt, readGiftDialog, planGiftClear,
+    classifyPrompt: classifyGiftPrompt, sameCandidate, readGiftDialog, planGiftClear,
   } = AutoFishGift;
   const { loadDialMemory, saveDialMemory } = createDialMemory(window, () => uiCanvas);
   const ledgerStore = createLedger(window);
@@ -5392,7 +5413,7 @@ const SPECIES = [
     return {
       stage: 'none', since: 0, tries: 0, claimTries: 0, openTries: 0, boxTries: 0, actionTries: 0, lastActAt: 0,
       candidate: null, candidateAt: 0, clean: 0, blocked: false, blockedReason: '',
-      refusedAt: 0, refusedSeenAt: 0, dialogKey: '', lastDialog: null, lastDomAt: 0,
+      refusedAt: 0, refusedSeenAt: 0, dialogKey: '', lastDialog: null, lastDomAt: 0, dialogSeen: false,
     };
   }
 
@@ -5435,6 +5456,21 @@ const SPECIES = [
       F.gift.lastDomAt = t;
       F.gift.lastDialog = dialog;
     }
+    if (dialog && F.giftEpisode) {
+      // Plain data only: this is the passive record the next real gift box needs. A dialog is
+      // proof the prompt was real, so its episode must never be ignored as a false positive.
+      F.giftEpisode.dialogSeen = true;
+      F.giftEpisode.dialog = {
+        text: String(dialog.text || '').slice(0, 160),
+        controls: (dialog.controls || []).slice(0, 12).map(function (c) {
+          return { text: String(c.text || ''), className: String(c.className || '') };
+        }),
+        townKey: !!dialog.townKey,
+        paid: !!dialog.paid,
+        profile: !!dialog.profile,
+        upsell: !!dialog.upsell,
+      };
+    }
     var read = F.readGift(dialog);
     var plan = planGiftClear(read);
 
@@ -5463,6 +5499,10 @@ const SPECIES = [
       if (!promptRecent && !refusedRecent) {
         F.gift.clean = (F.gift.clean || 0) + 1;
         if (F.gift.clean >= 2) {
+          if (F.giftEpisode && F.giftEpisode.taps > 0 && !F.giftEpisode.dialogSeen &&
+            !(F.gift.openTries || F.gift.claimTries) && F.gift.candidate) {
+            F.ignoreGiftCandidate(F.gift.candidate, t, 'no-dialog');
+          }
           F.clearGift('cleared');
           return false;
         }
@@ -5477,6 +5517,7 @@ const SPECIES = [
       if ((F.gift.actionTries || 0) >= 3) {
         F.gift.blocked = true; F.gift.blockedReason = 'gift-action-attempts'; F.gift.stage = 'blocked';
         F.giftOpen = true; F.giftBlocked = true;
+        F.endGiftEpisode('blocked:' + F.gift.blockedReason);
         L('gift blocked', { reason: F.gift.blockedReason, controls: read.dialog && read.dialog.controls });
         return true;
       }
@@ -5502,12 +5543,14 @@ const SPECIES = [
       F.gift.blocked = true;
       F.gift.blockedReason = plan.action === 'click-open' ? 'open-click-failed' : 'claim-click-failed';
       F.gift.stage = 'blocked'; F.giftOpen = true; F.giftBlocked = true;
+      F.endGiftEpisode('blocked:' + F.gift.blockedReason);
       L('gift blocked', { reason: F.gift.blockedReason, controls: read.dialog && read.dialog.controls });
       return true;
     }
     if (plan.action === 'blocked') {
       F.gift.blocked = true; F.gift.blockedReason = plan.reason; F.gift.stage = 'blocked';
       F.giftOpen = true; F.giftBlocked = true;
+      F.endGiftEpisode('blocked:' + plan.reason);
       L('gift blocked', { reason: plan.reason, controls: read.dialog && read.dialog.controls });
       return true;
     }
@@ -5521,6 +5564,10 @@ const SPECIES = [
       if (!live) {
         F.gift.clean = (F.gift.clean || 0) + 1;
         if (F.gift.clean >= 2) {
+          if (F.giftEpisode && F.giftEpisode.taps > 0 && !F.giftEpisode.dialogSeen &&
+            !(F.gift.openTries || F.gift.claimTries) && F.gift.candidate) {
+            F.ignoreGiftCandidate(F.gift.candidate, t, 'no-dialog');
+          }
           F.clearGift('cleared');
           return false;
         }
@@ -5543,6 +5590,16 @@ const SPECIES = [
     F.gift.refusedAt = 0; F.gift.refusedSeenAt = 0;
     if (F.gift.blocked) return true;
     if (F.gift.stage === 'none') { F.gift.stage = 'prompt'; F.gift.since = t; }
+    if (!F.giftEpisode) {
+      F.giftEpisode = {
+        at: t,
+        candidate: { cx: b.cx, cy: b.cy, w: b.w, h: b.h, colored: b.colored, gdark: b.gdark, glyph: b.glyph, via: b.via },
+        taps: 0, dialogSeen: false, dialog: null, outcome: 'seen', endedAt: null, ignoredAt: null,
+      };
+      if (!F.giftHistory) F.giftHistory = [];
+      F.giftHistory.push(F.giftEpisode);
+      if (F.giftHistory.length > 12) F.giftHistory.shift();
+    }
     var gap = F.opts && F.opts.giftOpenGapMs != null ? F.opts.giftOpenGapMs : 1500;
     var maxTries = F.opts && F.opts.giftOpenTries != null ? F.opts.giftOpenTries : 3;
     if (t - (F.gift.lastActAt || 0) < gap) return true;
@@ -5558,17 +5615,20 @@ const SPECIES = [
       if (ch > 0) by = Math.max(0, Math.min(ch - 1, by));
       var boxOk = tap(bx, by);
       F.gift.lastActAt = t; F.gift.boxTries = 1; F.gift.clean = 0;
+      if (F.giftEpisode) F.giftEpisode.taps = (F.giftEpisode.taps || 0) + 1;
       L('gift box tap', { x: bx, y: by, ok: boxOk, promptTries: F.gift.tries });
       return true;
     }
     if ((F.gift.tries || 0) >= maxTries) {
       F.gift.blocked = true; F.gift.blockedReason = 'open-attempts'; F.gift.stage = 'blocked';
       F.giftBlocked = true;
+      F.endGiftEpisode('blocked:' + F.gift.blockedReason);
       L('gift blocked', { reason: F.gift.blockedReason });
       return true;
     }
     var ok = tap(b.cx, b.cy);
     F.gift.lastActAt = t; F.gift.tries = (F.gift.tries || 0) + 1; F.gift.clean = 0;
+    if (F.giftEpisode) F.giftEpisode.taps = (F.giftEpisode.taps || 0) + 1;
     L('gift prompt tap', { x: b.cx, y: b.cy, w: b.w, h: b.h, ok, tries: F.gift.tries });
     return true;
   };
@@ -5593,10 +5653,75 @@ const SPECIES = [
 
   /** Release a gift hold by hand (or from the bounded clear path). */
   F.clearGift = function (why) {
+    if (F.giftEpisode) {
+      F.giftEpisode.endedAt = now();
+      // An ignored episode keeps its ignored:no-dialog outcome; every other clear is the final word.
+      if (!F.giftEpisode.ignoredAt) F.giftEpisode.outcome = why || 'manual';
+      F.giftEpisode = null;
+    }
     F.gift = emptyGiftState();
     F.giftOpen = false; F.giftBlocked = false;
     L('gift cleared', { why: why || 'manual' });
     return F.gift;
+  };
+
+  /**
+   * Remember a gift-shaped prompt whose tap produced no dialog. It is almost always a world sprite
+   * or a name tag, not a claimable box; retrying it every 30 s starves the real cast prompt. The
+   * cooldown is per candidate position/size, so a genuine gift elsewhere is unaffected.
+   */
+  F.ignoreGiftCandidate = function (candidate, t, why) {
+    if (!candidate) return false;
+    var at = typeof t === 'number' ? t : now();
+    var ignoreMs = F.opts && F.opts.giftIgnoreMs != null ? F.opts.giftIgnoreMs : 600000;
+    if (!F.giftIgnores) F.giftIgnores = [];
+    F.giftIgnores = F.giftIgnores.filter(function (r) { return r.until > at; });
+    /** @type {any} */ var hit = null;
+    for (var i = 0; i < F.giftIgnores.length; i++) {
+      if (sameCandidate(F.giftIgnores[i], candidate)) { hit = F.giftIgnores[i]; break; }
+    }
+    if (hit) {
+      hit.until = at + ignoreMs;
+      hit.misses = (hit.misses || 1) + 1;
+      hit.why = why || hit.why;
+    } else {
+      F.giftIgnores.push({
+        cx: candidate.cx, cy: candidate.cy, w: candidate.w, h: candidate.h,
+        colored: candidate.colored, gdark: candidate.gdark,
+        until: at + ignoreMs, misses: 1, why: why || 'no-dialog',
+      });
+      if (F.giftIgnores.length > 8) F.giftIgnores.shift();
+    }
+    if (F.giftEpisode) {
+      F.giftEpisode.outcome = 'ignored:' + (why || 'no-dialog');
+      F.giftEpisode.ignoredAt = at;
+    }
+    L('gift candidate ignored', {
+      cx: candidate.cx, cy: candidate.cy, w: candidate.w, h: candidate.h,
+      colored: candidate.colored, gdark: candidate.gdark,
+      why: why || null, until: at + ignoreMs,
+    });
+    return true;
+  };
+
+  /** Record how a gift episode ended without touching the live hold or its candidate. */
+  F.endGiftEpisode = function (outcome) {
+    if (!F.giftEpisode) return false;
+    F.giftEpisode.endedAt = now();
+    F.giftEpisode.outcome = outcome;
+    return true;
+  };
+
+  /** True while this exact gift candidate is in its fruitless-tap cooldown. */
+  F.giftIgnored = function (b, t) {
+    if (!b || b.kind !== 'gift') return false;
+    var at = typeof t === 'number' ? t : now();
+    if (!F.giftIgnores || !F.giftIgnores.length) return false;
+    F.giftIgnores = F.giftIgnores.filter(function (r) { return r.until > at; });
+    for (var i = 0; i < F.giftIgnores.length; i++) {
+      if (sameCandidate(F.giftIgnores[i], b)) { F.lastGiftIgnored = F.giftIgnores[i]; return true; }
+    }
+    return false;
   };
 
   /** Read-only console evidence for the live gate: no clicks, no samples. */
@@ -5629,6 +5754,10 @@ const SPECIES = [
         tries: g.tries || 0, openTries: g.openTries || 0, boxTries: g.boxTries || 0,
         actionTries: g.actionTries || 0, claimTries: g.claimTries || 0, reason: g.blockedReason || null,
       },
+      history: (F.giftHistory || []).slice(-8),
+      ignored: (F.giftIgnores || []).filter(function (r) { return r.until > now(); }).map(function (r) {
+        return { cx: r.cx, cy: r.cy, w: r.w, h: r.h, until: r.until, misses: r.misses, why: r.why };
+      }),
       needsSeat: !!F.needsSeat,
       lastBubble: F.lastBubble ? { cx: F.lastBubble.cx, cy: F.lastBubble.cy, w: F.lastBubble.w, h: F.lastBubble.h, via: F.lastBubble.via, glyph: F.lastBubble.glyph, gdark: F.lastBubble.gdark, gsoft: F.lastBubble.gsoft, colored: F.lastBubble.colored, kind: F.lastBubble.kind } : null,
     };
@@ -5679,6 +5808,7 @@ const SPECIES = [
       giftOpenGapMs: 1500,          // wait this long between OPEN! taps
       giftActionGapMs: 1500,        // and between the dialog's Open and Claim clicks
       giftOpenTries: 3,             // then hold; the owner can clear the box and resume
+      giftIgnoreMs: 600000,         // a tapped gift with no dialog is ignored this long
       giftPromptFreshMs: 2500,      // a prompt sighting stays evidence this long
       giftUnreadableMs: 5000,       // an unreadable white bubble holds after this long
       lossGraceMs: 2500,            // a cast prompt right after a press may still be a win landing
@@ -5738,6 +5868,7 @@ const SPECIES = [
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
     F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false;
+    F.giftIgnores = []; F.giftHistory = []; F.giftEpisode = null;
     F.geoTrace = []; F.geoReasons = {}; F.planReason = null;
     clearPendingWin();
     F.paused = false; F.lastBubble = null; F.lastBubbleAt = 0; F.lastCardRect = null;
@@ -6262,6 +6393,7 @@ const SPECIES = [
     fallbackCatchCard: (t) => fallbackCatchCard(t),
     findBubble: () => F.findBubble(),
     tryClearGift: (t) => F.tryClearGift(t),
+    giftIgnored: (b, t) => F.giftIgnored(b, t),
     noteGiftPrompt: (b, t) => F.noteGiftPrompt(b, t),
     noteRefusedBubble: (b, t) => F.noteRefusedBubble(b, t),
     sample: (geo) => F.sample(geo),
@@ -7334,7 +7466,7 @@ const SPECIES = [
    * @param {SessionState} s
    * @param {Extract<SessionFact, { type: 'tick' }>} fact
    * @param {number} at
-   * @returns {void}
+   * @returns {boolean} true when this tick brought a new prompt or dial sighting
    */
   function observeBlindSignals(s, fact, at) {
     var bubble = typeof fact.sinceBubbleMs === 'number' ? fact.sinceBubbleMs : null;
@@ -7347,6 +7479,7 @@ const SPECIES = [
       s.blindPauseMs = 0;
       if (s.blindPauseAt != null) s.blindPauseAt = at;
     }
+    return fresh;
   }
 
   /**
@@ -7699,7 +7832,11 @@ const SPECIES = [
     }
 
     if (fact.type === 'tick') {
-      observeBlindSignals(s, fact, at);
+      var freshSignal = observeBlindSignals(s, fact, at);
+      // The retry budget is per incident, not per session: a real prompt or dial proves the
+      // game is responsive again, so old stalls must not make a later stall fatal. Leave retryAt
+      // alone here; a scheduled retry still has to fire and will now resume with a zero budget.
+      if (freshSignal && (s.phase === 'running' || s.phase === 'paused')) s.retries = 0;
       if (s.phase === 'cooldown') {
         if (s.cooldownUntil != null && at >= s.cooldownUntil) {
           // Optional chaining: rest, then run again, for an unattended night. It is still bounded
@@ -7815,7 +7952,13 @@ const SPECIES = [
       // 2. catches (also the no-catch clock)
       if (typeof fact.catches === 'number') {
         var nextCatches = (s.baseCatchCount || 0) + fact.catches;
-        if (nextCatches > s.catchCount) s.lastCatchAt = at;
+        if (nextCatches > s.catchCount) {
+          s.lastCatchAt = at;
+          // A landed fish is the strongest proof the game works; clear the incident budget so
+          // the next unrelated stall gets its own retries instead of stopping a healthy run.
+          s.retries = 0;
+          s.retryAt = null;
+        }
         s.catchCount = nextCatches;
       }
 

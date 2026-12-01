@@ -517,6 +517,7 @@ interface Rect {
     noteBubbleTap?(t: number): void;
     bubbleConfirmed?(b: any, t: number): boolean;
     tryClearGift?(t: number): boolean;
+    giftIgnored?(b: any, t: number): boolean;
     noteGiftPrompt?(b: any, t: number): boolean;
     noteRefusedBubble?(b: any, t: number): void;
     clearResultMissing?(why: string): void;

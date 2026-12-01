@@ -192,7 +192,8 @@
 - `src/loop.js` clears the gift after catch-card handling and before the cast branch. A gift sighting
   never sets `lastBubble`, never clears `needsSeat`, and never casts. The core taps the prompt at most
   three times with a 1.5 s gap, clicks a Town Key claim at most three times, then holds with no more
-  input. `F.giftProbe()` is a read-only evidence dump (dialog text/rects, candidate metrics, stage).
+  input. `F.giftProbe()` is a read-only evidence dump (dialog text/rects, candidate metrics, stage,
+  the last 8 tiny gift episodes, and the active ignored-candidate signatures).
 - `session.js` adds `gift`: the core stays alive with casts held, the clock freezes, the pause
   outranks `seat`, focus still takes over, and 30 minutes without a clear stops as `gift-blocked`.
   `panel.js` shows the gift banner (and never the chair note) plus `host.dataset.gift`; `doctor()`

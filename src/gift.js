@@ -217,6 +217,22 @@
   }
 
   /**
+   * Whether two gift candidates are the same world prompt after detector jitter. Position may
+   * move a little with the camera; size is the stronger signal. A different gift prompt elsewhere
+   * must not inherit another candidate's rejected status.
+   * @param {Record<string, any> | null | undefined} a
+   * @param {Record<string, any> | null | undefined} b
+   * @returns {boolean}
+   */
+  function sameCandidate(a, b) {
+    if (!a || !b) return false;
+    return Math.abs((Number(a.cx) || 0) - (Number(b.cx) || 0)) <= 12 &&
+      Math.abs((Number(a.cy) || 0) - (Number(b.cy) || 0)) <= 12 &&
+      Math.abs((Number(a.w) || 0) - (Number(b.w) || 0)) <= 6 &&
+      Math.abs((Number(a.h) || 0) - (Number(b.h) || 0)) <= 6;
+  }
+
+  /**
    * Decide the next gift action. `read` is deliberately plain data so the core can build it from
    * the world, the DOM and the session facts without this module knowing any of them.
    *
@@ -265,6 +281,7 @@
   return {
     classifyPrompt,
     classifyGiftPrompt,
+    sameCandidate,
     readGiftDialog,
     planGiftClear,
     CLAIM_TEXT,

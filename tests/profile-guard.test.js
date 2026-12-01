@@ -179,6 +179,7 @@ test('a colored OPEN! bubble is a gift, never a name tag or a cast', () => {
   assert.equal(GIFT.classifyPrompt({ w: 108, h: 50, glyph: true, gdark: 0.002, colored: 0 }), 'cast');
   assert.match(CORE, /best\.colored = \+gm\.colored\.toFixed\(3\);/);
   assert.match(CORE, /cand\.colored = \+gm\.colored\.toFixed\(3\);/);
-  assert.match(LOOP_SRC, /if \(b && noteGiftPrompt\(b, t\)\) return;/);
+  assert.match(LOOP_SRC, /const ignoredGift = !!\(b && giftIgnored\(b, t\)\);/);
+  assert.match(LOOP_SRC, /if \(b && !ignoredGift && noteGiftPrompt\(b, t\)\) return;/);
   assert.match(LOOP_SRC, /if \(F\.giftOpen\) return;/);
 });

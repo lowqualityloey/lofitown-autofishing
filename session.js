@@ -303,7 +303,7 @@
    * @param {SessionState} s
    * @param {Extract<SessionFact, { type: 'tick' }>} fact
    * @param {number} at
-   * @returns {void}
+   * @returns {boolean} true when this tick brought a new prompt or dial sighting
    */
   function observeBlindSignals(s, fact, at) {
     var bubble = typeof fact.sinceBubbleMs === 'number' ? fact.sinceBubbleMs : null;
@@ -316,6 +316,7 @@
       s.blindPauseMs = 0;
       if (s.blindPauseAt != null) s.blindPauseAt = at;
     }
+    return fresh;
   }
 
   /**
@@ -668,7 +669,11 @@
     }
 
     if (fact.type === 'tick') {
-      observeBlindSignals(s, fact, at);
+      var freshSignal = observeBlindSignals(s, fact, at);
+      // The retry budget is per incident, not per session: a real prompt or dial proves the
+      // game is responsive again, so old stalls must not make a later stall fatal. Leave retryAt
+      // alone here; a scheduled retry still has to fire and will now resume with a zero budget.
+      if (freshSignal && (s.phase === 'running' || s.phase === 'paused')) s.retries = 0;
       if (s.phase === 'cooldown') {
         if (s.cooldownUntil != null && at >= s.cooldownUntil) {
           // Optional chaining: rest, then run again, for an unattended night. It is still bounded
@@ -784,7 +789,13 @@
       // 2. catches (also the no-catch clock)
       if (typeof fact.catches === 'number') {
         var nextCatches = (s.baseCatchCount || 0) + fact.catches;
-        if (nextCatches > s.catchCount) s.lastCatchAt = at;
+        if (nextCatches > s.catchCount) {
+          s.lastCatchAt = at;
+          // A landed fish is the strongest proof the game works; clear the incident budget so
+          // the next unrelated stall gets its own retries instead of stopping a healthy run.
+          s.retries = 0;
+          s.retryAt = null;
+        }
         s.catchCount = nextCatches;
       }
 

@@ -208,7 +208,8 @@ function emptyGift() {
   return {
     stage: 'none', since: 0, tries: 0, claimTries: 0, openTries: 0, boxTries: 0, actionTries: 0, lastActAt: 0,
     candidate: null, candidateAt: 0, clean: 0, blocked: false, blockedReason: '',
-    refusedAt: 0, refusedSeenAt: 0, dialogKey: '', lastDialog: null, lastDomAt: 0,
+    refusedAt: 0, refusedSeenAt: 0, dialogKey: '', lastDialog: null, lastDomAt: 0, dialogSeen: false,
+    giftIgnores: [], giftHistory: [], giftEpisode: null,
   };
 }
 
@@ -217,7 +218,8 @@ function coreHarness(doc, clock) {
   const F = {
     running: true, paused: false, needsSeat: false, giftOpen: false, giftBlocked: false,
     gift: emptyGift(),
-    opts: { giftOpenGapMs: 0, giftActionGapMs: 0, giftOpenTries: 3, giftPromptFreshMs: 2500, giftUnreadableMs: 5000 },
+    giftIgnores: [], giftHistory: [], giftEpisode: null,
+    opts: { giftOpenGapMs: 0, giftActionGapMs: 0, giftOpenTries: 3, giftPromptFreshMs: 2500, giftUnreadableMs: 5000, giftIgnoreMs: 600000 },
     profileOpen() { return false; },
     pressElement(el) { clicks.push(el); return true; },
     clickElement(el) { clicks.push(el); return true; },
@@ -230,10 +232,11 @@ function coreHarness(doc, clock) {
     L: (msg, extra) => logs.push({ msg, extra }),
     readGiftDialog: GIFT.readGiftDialog,
     planGiftClear: GIFT.planGiftClear,
+    sameCandidate: GIFT.sameCandidate,
     emptyGiftState: emptyGift,
   };
-  const src = ['readGift', 'tryClearGift', 'noteGiftPrompt', 'noteRefusedBubble', 'clearGift'].map(method).join('\n');
-  vm.runInNewContext(src + '\nthis.api = { readGift: F.readGift, tryClearGift: F.tryClearGift, noteGiftPrompt: F.noteGiftPrompt, noteRefusedBubble: F.noteRefusedBubble, clearGift: F.clearGift };', ctx);
+  const src = ['readGift', 'tryClearGift', 'noteGiftPrompt', 'noteRefusedBubble', 'clearGift', 'ignoreGiftCandidate', 'endGiftEpisode', 'giftIgnored'].map(method).join('\n');
+  vm.runInNewContext(src + '\nthis.api = { readGift: F.readGift, tryClearGift: F.tryClearGift, noteGiftPrompt: F.noteGiftPrompt, noteRefusedBubble: F.noteRefusedBubble, clearGift: F.clearGift, ignoreGiftCandidate: F.ignoreGiftCandidate, endGiftEpisode: F.endGiftEpisode, giftIgnored: F.giftIgnored };', ctx);
   return { F, api: ctx.api, taps, clicks, logs };
 }
 
@@ -262,6 +265,87 @@ test('the real core opens the prompt, claims one Town Key, and releases the hold
   assert.equal(h.F.giftOpen, false);
   assert.equal(h.F.gift.stage, 'none');
   assert.equal(h.clicks.length, 1, 'a stale dialog is never clicked twice');
+});
+
+test('sameCandidate tolerates detector jitter but not a different prompt', () => {
+  const blob = { cx: 742, cy: 333, w: 46, h: 65 };
+  assert.equal(GIFT.sameCandidate(blob, { cx: 752, cy: 343, w: 50, h: 70 }), true, 'jitter within tolerance is the same prompt');
+  assert.equal(GIFT.sameCandidate(blob, { cx: 742, cy: 333, w: 47, h: 66 }), true);
+  assert.equal(GIFT.sameCandidate(blob, { cx: 648, cy: 340, w: 108, h: 50 }), false, 'the real cast bubble is not this gift');
+  assert.equal(GIFT.sameCandidate(blob, { cx: 742, cy: 333, w: 53, h: 65 }), false, 'a size change is a different candidate');
+  assert.equal(GIFT.sameCandidate(null, blob), false);
+  assert.equal(GIFT.sameCandidate(blob, null), false);
+});
+
+test('a fruitless 46x65 candidate is remembered after one tap and no dialog', () => {
+  const clock = { t: 1000 };
+  const h = coreHarness(makeDoc([]), clock);
+  const blob = { kind: 'gift', cx: 742, cy: 333, w: 46, h: 65, colored: 0.03, gdark: 0.03, glyph: true, via: 'box' };
+  assert.equal(h.api.noteGiftPrompt(blob, clock.t), true);
+  assert.equal(h.taps.length, 1, 'the first sighting still gets one bounded tap');
+  clock.t = 3501;
+  assert.equal(h.api.tryClearGift(clock.t), false);
+  clock.t = 3601;
+  assert.equal(h.api.tryClearGift(clock.t), false);
+  assert.equal(h.taps.length, 1, 'the clear path never taps again');
+  assert.equal(h.F.giftIgnores.length, 1, 'the fruitless candidate is remembered');
+  assert.equal(h.F.giftIgnores[0].cx, 742);
+  assert.equal(h.F.giftIgnores[0].cy, 333);
+  assert.equal(h.F.giftIgnores[0].w, 46);
+  assert.equal(h.F.giftIgnores[0].h, 65);
+  assert.equal(h.api.giftIgnored(blob, 4000), true, 'the same prompt is ignored');
+  assert.equal(h.api.giftIgnored({ kind: 'gift', cx: 648, cy: 340, w: 108, h: 50 }, 4000), false, 'a real gift elsewhere still works');
+  assert.equal(h.F.giftEpisode, null, 'the cleared episode is not left active');
+  assert.equal(h.F.giftHistory.length, 1);
+  assert.equal(h.F.giftHistory[0].taps, 1);
+  assert.equal(h.F.giftHistory[0].dialogSeen, false);
+  assert.equal(h.F.giftHistory[0].outcome, 'ignored:no-dialog');
+  assert.ok(h.logs.some(l => l.msg === 'gift candidate ignored'), 'the ignore is passive and logged');
+  assert.equal(h.clicks.length, 0, 'the ignore path sends no DOM input');
+});
+
+test('the gift candidate ignore expires after its cooldown', () => {
+  const clock = { t: 1000 };
+  const h = coreHarness(makeDoc([]), clock);
+  const blob = { kind: 'gift', cx: 742, cy: 333, w: 46, h: 65 };
+  h.F.opts.giftIgnoreMs = 5000;
+  assert.equal(h.api.ignoreGiftCandidate(blob, 1000, 'no-dialog'), true);
+  assert.equal(h.api.giftIgnored(blob, 5999), true);
+  assert.equal(h.api.giftIgnored(blob, 6000), false, 'the cooldown ends at until');
+  assert.equal(h.F.giftIgnores.length, 0, 'the expired signature is pruned');
+});
+
+test('a candidate with an Open or Claim attempt is never ignored', () => {
+  const clock = { t: 1000 };
+  const h = coreHarness(makeDoc([]), clock);
+  const blob = { kind: 'gift', cx: 742, cy: 333, w: 46, h: 65 };
+  h.api.noteGiftPrompt(blob, clock.t);
+  h.F.giftEpisode.dialogSeen = false;
+  h.F.gift.openTries = 1;
+  clock.t = 3501;
+  h.api.tryClearGift(clock.t);
+  clock.t = 3601;
+  h.api.tryClearGift(clock.t);
+  assert.equal(h.F.giftIgnores.length, 0, 'a control click is proof this was a real box');
+  assert.equal(h.F.giftHistory[0].outcome, 'cleared');
+});
+
+test('a real gift dialog is never ignored', () => {
+  const live = giftDialog('Starter gift — a Town Key for your town', ['Claim gift box']);
+  const clock = { t: 1000 };
+  const h = coreHarness(live.doc, clock);
+  const prompt = { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2, via: 'box' };
+  h.api.noteGiftPrompt(prompt, clock.t);
+  clock.t = 1100;
+  assert.equal(h.api.tryClearGift(clock.t), true);
+  assert.equal(h.F.giftEpisode.dialogSeen, true, 'the dialog is plain-data evidence');
+  assert.equal(h.F.giftEpisode.dialog.townKey, true);
+  live.doc.querySelectorAll = () => [];
+  clock.t = 2200;
+  assert.equal(h.api.tryClearGift(clock.t), false);
+  assert.equal(h.F.giftIgnores.length, 0, 'a dialog proves the prompt was real');
+  assert.equal(h.F.giftHistory[0].dialogSeen, true);
+  assert.equal(h.F.giftHistory[0].outcome, 'dialog-cleared');
 });
 
 test('the real core holds a non-Town-Key gift without clicking its Claim', () => {
@@ -402,6 +486,11 @@ test('the gift probe exposes the dialog controls, box point and bounded counters
     }),
     giftOpen: true, giftBlocked: false, needsSeat: true,
     lastBubble: { cx: 100, cy: 200, w: 108, h: 50, via: 'box', glyph: true, gdark: 0.2, gsoft: 0.1, colored: 0.08, kind: 'gift' },
+    giftHistory: [{
+      at: 1000, taps: 1, dialogSeen: false, endedAt: 3501, outcome: 'ignored:no-dialog',
+      candidate: { cx: 100, cy: 200, w: 108, h: 50, via: 'box' },
+    }],
+    giftIgnores: [{ cx: 100, cy: 200, w: 108, h: 50, until: 601000, misses: 1, why: 'no-dialog' }],
     profileOpen() { return false; },
   };
   const ctx = {
@@ -410,6 +499,7 @@ test('the gift probe exposes the dialog controls, box point and bounded counters
     window: { innerWidth: 1000, innerHeight: 800, devicePixelRatio: 1 },
     uiCanvas: null,
     readGiftDialog: GIFT.readGiftDialog,
+    now: () => 1000,
   };
   vm.runInNewContext(method('giftProbe') + '\nthis.api = F.giftProbe;', ctx);
 
@@ -424,6 +514,35 @@ test('the gift probe exposes the dialog controls, box point and bounded counters
   assert.equal(probe.gift.openTries, 1);
   assert.equal(probe.gift.boxTries, 1);
   assert.equal(probe.gift.actionTries, 2);
+  assert.equal(probe.history.length, 1, 'the probe exposes the bounded episode history');
+  assert.equal(probe.history[0].candidate.w, 108);
+  assert.equal(probe.history[0].outcome, 'ignored:no-dialog');
+  assert.equal(probe.ignored.length, 1, 'the probe exposes active ignore signatures');
+  assert.equal(probe.ignored[0].until, 601000);
+  assert.equal(probe.ignored[0].why, 'no-dialog');
+});
+
+test('loop order: an ignored gift candidate is never tapped and never clears needsSeat', () => {
+  const calls = [];
+  const F = {
+    running: true, paused: false, hidden: false, opts: { maxMinutes: 0 },
+    stats: {}, startedAt: 0, lastTickAt: 0, lastPress: 0, lastBubbleAt: 0,
+    pendingWin: null, attempt: null, geo: null, giftOpen: false, giftBlocked: false, needsSeat: true,
+  };
+  LOOP.stepFrame(F, 1000, {
+    isVisible: () => true,
+    tryClearGift: () => false,
+    findBubble: () => { calls.push('bubble'); return { kind: 'gift', cx: 742, cy: 333, w: 46, h: 65 }; },
+    giftIgnored: () => { calls.push('ignored'); return true; },
+    noteGiftPrompt: () => { calls.push('noteGiftPrompt'); return true; },
+    tap: () => { calls.push('tap'); return true; },
+    space: () => { calls.push('space'); return true; },
+    clearResultMissing: () => {}, markResultMissing: () => {},
+    resolveAttempt: () => null, startAttempt: () => null,
+    bubbleConfirmed: () => true, noteBubbleTap: () => {}, noteRefusedBubble: () => {}, log: () => {},
+  });
+  assert.deepEqual(calls, ['bubble', 'ignored'], 'the ignored bubble is not a prompt and is not a cast tap');
+  assert.equal(F.needsSeat, true, 'an ignored gift must not prove a seat');
 });
 
 test('loop order: a gift prompt is handled before any cast, and giftOpen blocks the water', () => {
@@ -590,6 +709,7 @@ test('the core never returns a gift candidate through the generic cast gate', ()
   assert.match(CORE, /F\.tryClearGift = function \(t\)/);
   assert.match(CORE, /F\.noteRefusedBubble = function \(b, t\)/);
   assert.match(LOOP_SRC, /if \(tryClearGift\(t\)\) return;/);
-  assert.match(LOOP_SRC, /if \(b && noteGiftPrompt\(b, t\)\) return;/);
+  assert.match(LOOP_SRC, /const ignoredGift = !!\(b && giftIgnored\(b, t\)\);/);
+  assert.match(LOOP_SRC, /if \(b && !ignoredGift && noteGiftPrompt\(b, t\)\) return;/);
   assert.match(LOOP_SRC, /if \(F\.giftOpen\) return;/);
 });

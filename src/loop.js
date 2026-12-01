@@ -329,6 +329,7 @@
     };
     const tap = o.tap || function () { return false; };
     const space = o.space || function () { return false; };
+    const giftIgnored = o.giftIgnored || function () { return false; };
     const clearResultMissing = o.clearResultMissing || function () {};
     const markResultMissing = o.markResultMissing || function () {};
     const markShapeHit = o.markShapeHit || function (/** @type {number} */ at) {
@@ -465,9 +466,12 @@
     // water. A normal CAST!/REEL! bubble is untouched by this branch.
     if (tryClearGift(t)) return;
     const b = o.findBubble ? o.findBubble() : (F.findBubble ? F.findBubble() : null);
-    if (b && noteGiftPrompt(b, t)) return;
+    // A candidate whose first tap produced no dialog and that keeps returning is not a gift the
+    // core can clear. Treat it as absent: never tap it as a cast prompt and never clear needsSeat.
+    const ignoredGift = !!(b && giftIgnored(b, t));
+    if (b && !ignoredGift && noteGiftPrompt(b, t)) return;
     if (F.giftOpen) return;
-    if (b) {
+    if (b && !ignoredGift) {
       clearResultMissing('cast prompt');
       if (F.lastBubbleAt && t - F.lastBubbleAt > (F.opts.castRungResetMs || 10000)) F.bubbleMiss = 0;
       F.lastBubble = b; F.lastBubbleAt = t;

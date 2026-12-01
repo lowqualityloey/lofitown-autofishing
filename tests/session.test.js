@@ -313,6 +313,56 @@ test('the retry resumes once, then a fourth failure stops the session', () => {
   assert.equal(r.state.stopReason, 'no-catch');
 });
 
+test('a catch resets the retry budget so a later stall retries instead of stopping', () => {
+  let { state } = reduce(createState(), { type: 'start', at: T0 });
+  let at = T0;
+  for (let i = 0; i < 3; i++) {
+    at += 601_000;
+    let r = tick(state, at);
+    assert.equal(r.state.phase, 'paused');
+    at += 61_000;
+    r = tick(r.state, at);
+    assert.equal(r.state.phase, 'running');
+    state = r.state;
+  }
+  assert.equal(state.retries, 3);
+  ({ state } = tick(state, at + 1000, { catches: 1 }));
+  assert.equal(state.retries, 0, 'a landed fish proves the game is responsive');
+  assert.equal(state.retryAt, null, 'the catch clears any paused retry timestamp');
+  const next = tick(state, at + 602_000);
+  assert.equal(next.state.phase, 'paused', 'the next incident starts a fresh budget');
+  assert.equal(next.state.pauseReason, 'no-catch');
+  assert.equal(next.state.retries, 0);
+});
+
+test('a fresh prompt resets the retry budget', () => {
+  let { state } = reduce(createState(), { type: 'start', at: T0 });
+  state.retries = 3;
+  state.blindBubbleMs = 120_000;
+  state.blindDialMs = 120_000;
+  const r = tick(state, T0 + 1000, { sinceBubbleMs: 500 });
+  assert.equal(r.state.phase, 'running');
+  assert.equal(r.state.retries, 0, 'a new prompt is proof the detector works');
+});
+
+test('a fresh prompt does not cancel a scheduled retry', () => {
+  let { state } = reduce(createState(), { type: 'start', at: T0 });
+  state.phase = 'paused';
+  state.pauseReason = 'cast-stall';
+  state.pausedAt = T0;
+  state.retryAt = T0 + 60_000;
+  state.retries = 3;
+  state.blindBubbleMs = 120_000;
+  state.blindDialMs = 120_000;
+  const r = tick(state, T0 + 1000, { sinceBubbleMs: 500 });
+  assert.equal(r.state.phase, 'paused', 'the retry stays on its original schedule');
+  assert.equal(r.state.retryAt, T0 + 60_000);
+  assert.equal(r.state.retries, 0, 'the fresh prompt zeroes the budget without resuming');
+  const resumed = tick(r.state, T0 + 60_000, { sinceBubbleMs: 500 });
+  assert.equal(resumed.state.phase, 'running');
+  assert.equal(resumed.state.retries, 1, 'the scheduled retry resumes with a fresh budget');
+});
+
 test('an automatic retry gets a seat grace instead of re-pausing at once', () => {
   // The seat watchdog can still say "unseated" because a line is already out, not because the
   // character stood up. A retry that resumes into that fact without a grace window re-pauses on
