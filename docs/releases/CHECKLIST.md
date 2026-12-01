@@ -32,11 +32,11 @@ docs 4/4, build and dist-freshness clean. **Fresh-profile stable install and pan
 true, `__panel.guard()` 0 tick errors and a 266 × 487 px panel (sign-in screen; the harness does not
 read the dashboard list or the closed-shadow panel header).
 
-**3.9.85 status (2026-12-01) — release prepared; publication pending.** Release commit cut from
-`488086f` on top of `898f4c9` (the 3.9.84 publication record); version, `dist` header and core
-`F.version` are 3.9.85; `dist/autofish.user.js` is **670,235 bytes**. Local gates: 605/605 tests,
-typecheck 0, docs green, build and dist-freshness clean. Push, exact-SHA CI, tag `v3.9.85`, the
-source/mirror releases and the fresh-profile check are recorded here at publication.
+**3.9.85 status (2026-12-01) — published; fresh-profile install passed (automated).** Fast-forward
+push `898f4c9..4fc8b72`; `main` CI run `46607592278` concluded `success` at the exact SHA; tag
+`v3.9.85` → `4fc8b72`; source release published `2026-12-01T08:35:59Z`, mirror `2026-12-01T08:36:33Z`; both assets **670,235 bytes** / SHA-256 `e6777d03…`; `releases/latest` resolves to
+`v3.9.85`; `node scripts/release.js --check` exits `0`. Local gates: 605/605 tests, typecheck 0,
+docs green, build and dist-freshness clean. **Fresh-profile stable install and panel mount for 3.9.85 — passed (2026-12-01, automated):** `__fish.version` 3.9.85, `__panel.mounted` true, `__panel.guard()` 0 tick errors, 266 × 487 px (sign-in screen).
 
 ## Before the tag
 

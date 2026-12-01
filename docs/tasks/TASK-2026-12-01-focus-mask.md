@@ -3,15 +3,15 @@
 ## Execution-Control Projection
 
 - **Task ID**: `TASK-2026-12-01-focus-mask`
-- **Execution State**: `3.9.85 release prepared 2026-12-01 from 488086f: version/header/core 3.9.85; dist 670,235 bytes; 605/605 tests, typecheck 0, docs 0, build/check/whitespace 0; push, exact-SHA CI, tag, source/mirror releases and fresh-profile check pending`
+- **Execution State**: `3.9.85 published 2026-12-01: tag v3.9.85 -> 4fc8b72; source release 08:35:59Z, mirror 08:36:33Z; both 670,235 bytes / e6777d03…; release.js --check 0; CI 46607592278 success; fresh-profile check PASS (3.9.85, mounted, 0 guard errors, 266×487 px)`
 - **Active Task Pointer**: `TASK-2026-12-01-focus-mask`
-- **Next Action**: Run the local gates, commit with the `HeyLoey-Milestone:` trailer, push `main`, require exact-SHA CI green, then tag `v3.9.85`, publish the source and mirror releases, and run `node scripts/fresh-profile-check.js`.
+- **Next Action**: Owner reloads 3.9.85 and checks the focus clear in a seated session; the merged bait clear was live-probed on the candidate build, not re-probed on this build. No release action remains.
 - **Current Actor**: Buffy (Freebuff session); owner release approver
 - **Ceremony Level**: `3`
 - **Specification**: The owner-approved 3.9.85 ship plan (2026-12-01): single-surface focus mask clearing every disconnected component of a merged prompt/frenzy/bait blob, truthful prompt-hidden status, drag-safe header update link, per-incident session retries, fruitless-gift ignore, rebuild and publish
 - **Execution Scope**: `autofish.js`, `panel.js`, `session.js`, `src/gift.js`, `src/loop.js`, `tests/promptmask.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `tests/session.test.js`, `tests/gift.test.js`, `tests/profile-guard.test.js`, `scripts/fresh-profile-check.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/releases/3.9.85.md`, `docs/releases/CHECKLIST.md`, `README.md`, `AUTOFISH.md`, this record, `docs/STATE.md` and `docs/README.md`
 - **Start Time**: `2026-12-01`
-- **Mapped `pk:tasks` Status**: `Execution`
+- **Mapped `pk:tasks` Status**: `Review`
 
 Ceremony level: **L3** (release task: version bump, release evidence, build, push, tag and two published releases).
 
@@ -75,8 +75,8 @@ before the tag; a shipped defect is corrected in a new patch, never by moving a 
 
 - Feature head: `488086f` (descends from `v3.9.84` → `4b594f6`; `origin/main` was `898f4c9`, the
   3.9.84 publication record, so the push is a fast-forward).
-- Release commit and tag target: the `release: v3.9.85` commit cut from `488086f` (SHA recorded at
-  publication below).
+- Release commit and tag target: `4fc8b7219be92c20ab0c95ae90c6b37c4cbae3ed` (`release: v3.9.85` on
+  `main`), tagged `v3.9.85`.
 
 ## Verification
 
@@ -102,11 +102,23 @@ before the tag; a shipped defect is corrected in a new patch, never by moving a 
 | The header update badge is a drag-safe link | native-anchor render test in `tests/panel-render.test.js`; drag start does not fire on the link | unit |
 | Retries are counted per incident | `tests/session.test.js` reset after a catch and after a fresh prompt/dial | unit |
 | A fruitless gift tap is ignored for ten minutes | `tests/gift.test.js` history and `tests/session.test.js` loop skip; it cannot become a cast tap or clear `needsSeat` | unit |
-| A fresh profile installs 3.9.85 and mounts the panel | pending until step 10; filled at publication | live automation |
+| A fresh profile installs 3.9.85 and mounts the panel | automated `scripts/fresh-profile-check.js`, 2026-12-01: `__fish.version` 3.9.85, mounted, 0 guard errors, 266 × 487 px, stable `@updateURL` | live automation (sign-in screen) |
 
-## Publication
+## Publication (2026-12-01)
 
-Pending at commit time; filled after the push, CI, tag, releases and fresh-profile check.
+- Release commit: `4fc8b72` (`release: v3.9.85`), tagged `v3.9.85`.
+- `main` fast-forwarded `898f4c9..4fc8b72`; CI run `46607592278` concluded `success` at that exact
+  SHA: <https://github.com/lowqualityloey/lofitown-autofishing/actions/runs/46607592278>.
+- Source release published `2026-12-01T08:35:59Z`; public mirror release `08:36:33Z`; both assets
+  670,235 bytes / SHA-256 `e6777d03519e324aa4e860fefdc04750aefb484bfae0e79ad6d5b41287797b4a`;
+  `releases/latest` resolves to `v3.9.85`.
+- `node scripts/release.js --check` — exit `0`, both releases match the tagged build, anonymous
+  latest URL match.
+- Fresh-profile stable install and panel mount — passed (2026-12-01, automated). The stable URL
+  installed into a temporary Chrome for Testing profile with Tampermonkey `5.5.1`; the prompt
+  advertised `3.9.85` with the stable `@updateURL`; `__fish.version` read `3.9.85`,
+  `__panel.mounted` was `true`, `__panel.guard()` reported 0 tick errors and `#autofish-panel`
+  measured 266 × 487 px. Sign-in screen only; seated gameplay still needs the owner's session.
 
 ## Rollback
 

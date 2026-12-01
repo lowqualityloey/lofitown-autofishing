@@ -18,11 +18,11 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 ## Status
 
-**Current build:** [3.9.85](docs/releases/3.9.85.md) · **release prepared 2026-12-01** · the focus mask clears every disconnected part of a merged prompt/frenzy/bait blob, reports `prompt hidden` only after a real clear, refuses dense or world-overlapping surfaces, and the header update badge is a drag-safe native link · **full test suite passing** · `tsc --noEmit` clean.
+**Current build:** [3.9.85](docs/releases/3.9.85.md) · **published 2026-12-01** · the focus mask clears every disconnected part of a merged prompt/frenzy/bait blob, reports `prompt hidden` only after a real clear, refuses dense or world-overlapping surfaces, and the header update badge is a drag-safe native link · **full test suite passing** · `tsc --noEmit` clean · automated stable-URL proof and fresh-profile install/panel passed 2026-12-01.
 
-**Current published release:** [3.9.84](docs/releases/3.9.84.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.84) · anonymous stable URL serves the tagged build · source/mirror SHA-256 `6acb5ef6…` · **automated fetch/static proof and fresh-profile install/panel passed 2026-12-01**.
+**Current published release:** [3.9.85](docs/releases/3.9.85.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.85) · anonymous stable URL serves the tagged build · source/mirror SHA-256 `e6777d03…` · **automated fetch/static proof and fresh-profile install/panel passed 2026-12-01**.
 
-**Previous release:** [3.9.83](docs/releases/3.9.83.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.83) · source/mirror SHA-256 `e6df637c…` · **automated stable-URL proof passed 2026-12-01; fresh-profile install/panel passed from the tagged asset (the stable URL now serves 3.9.84)**.
+**Previous release:** [3.9.84](docs/releases/3.9.84.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.84) · source/mirror SHA-256 `6acb5ef6…` · **automated stable-URL proof and fresh-profile install/panel passed 2026-12-01 (the stable URL now serves 3.9.85)**.
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
 
