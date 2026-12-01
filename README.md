@@ -18,11 +18,11 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 ## Status
 
-**Current build:** [3.9.83](docs/releases/3.9.83.md) · **release candidate prepared 2026-11-30; publication pending** · gift dialogs open then claim their Town Key; dark Secret/event cards settle without cream; trophy cards keep their detected card at standard height while the full capture overflows; Flow is still, event chimes are bell-shaped, and `Trophy cards` has its own row · **full test suite passing** · `tsc --noEmit` clean.
+**Current build:** [3.9.83](docs/releases/3.9.83.md) · **published 2026-12-01** · gift dialogs open then claim their Town Key; dark Secret/event cards settle without cream; trophy cards keep their detected card at standard height while the full capture overflows; Flow is still, event chimes are bell-shaped, and `Trophy cards` has its own row · **full test suite passing** · `tsc --noEmit` clean · automated stable-URL proof passed; interactive fresh-profile install pending.
 
-**Current published release:** [3.9.82](docs/releases/3.9.82.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.82) · anonymous stable URL serves the tagged build · source/mirror SHA-256 `f0a9af6b…` · **fresh-profile install and panel mount passed 2026-11-29**. 3.9.83 is cut locally and has not been pushed, tagged or published.
+**Current published release:** [3.9.83](docs/releases/3.9.83.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.83) · anonymous stable URL serves the tagged build · source/mirror SHA-256 `e6df637c…` · **automated fetch/static proof passed 2026-12-01; interactive fresh-profile install pending**.
 
-**Previous release:** [3.9.79](docs/releases/3.9.79.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.79) · source/mirror SHA-256 `d49ba1c3…`.
+**Previous release:** [3.9.82](docs/releases/3.9.82.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.82) · source/mirror SHA-256 `f0a9af6b…` · **fresh-profile install and panel mount passed 2026-11-29**.
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
 
@@ -54,11 +54,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.82` or newer after 3.9.83 is published) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.83` or newer) or this browser-console command:
 
 ```js
 __fish.version
-// 3.9.82 or newer
+// 3.9.83 or newer
 ```
 
 ### Nothing happened?

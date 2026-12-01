@@ -3,20 +3,20 @@
 ## Execution-Control Projection
 
 - **Task ID**: `TASK-2026-11-30-live-feedback`
-- **Execution State**: `release candidate cut locally as 3.9.83 after the owner lifted the merge hold; package/header/core at 3.9.83; 596/596 tests, typecheck 0, docs 4/4, doctor 0; release build 669,778 bytes / e6df637c…; no push, merge, tag, release or publish`
+- **Execution State**: `3.9.83 published 2026-12-01: tag v3.9.83 → c000e36; source release 00:58:02Z, mirror 01:15:37Z, both 669,778 bytes / e6df637c…; release.js --check 0 from clean main; trailer exemption landed on origin/main as 96d1bba; automated fetch/static proof passed; interactive fresh-profile install pending (owner manual step)`
 - **Active Task Pointer**: `TASK-2026-11-30-live-feedback`
-- **Next Action**: Human release owner merges, tags and publishes 3.9.83, then runs the blocking fresh-profile install. No remote action has been performed by the agent.
+- **Next Action**: Owner runs the blocking fresh-profile interactive install in a real Chrome + Tampermonkey 5.5.1 profile and records dashboard version, `__fish.version`, panel header/mount and `__panel.guard()`; then land the step-6 final publication record. The docs repin update stays a local docs-only follow-up, separate from the landed trailer exemption.
 - **Current Actor**: Buffy (Freebuff session); owner release approver
 - **Ceremony Level**: `3`
 - **Specification**: The owner-approved live-feedback plan in the 2026-11-30 session (gift open/claim, Secret capture, card-first list thumbnails with a standard-height card viewer whose full capture overflows, static Flow control, event-bell chimes and tier chips, labeled trophy row)
-- **Execution Scope**: `src/timing.js`, `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, `tests/timing.test.js`, `tests/gift.test.js`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/releases/3.9.83.md`, `docs/releases/CHECKLIST.md`, `README.md`, `AUTOFISH.md`, this record, `docs/STATE.md` and `docs/README.md`
+- **Execution Scope**: `src/timing.js`, `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, `tests/timing.test.js`, `tests/gift.test.js`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/releases/3.9.83.md`, `docs/releases/3.9.83-runbook.md`, `docs/releases/CHECKLIST.md`, `.github/workflows/test.yml`, `README.md`, `AUTOFISH.md`, this record, `docs/STATE.md` and `docs/README.md`
 - **Start Time**: `2026-11-30`
 - **Mapped `pk:tasks` Status**: `Review`
 
-**Status:** **release candidate cut locally as 3.9.83; publication pending.** Branch `fix/live-feedback-3.9.83` from `77e7c77`; package, userscript header and core `F.version` now report `3.9.83`; release build **669,778 bytes**, SHA-256 `e6df637cccda7315d4d10c3abfe93ddb48f22fa7d51f3a0a6f93e3be7d1fef40`; **596/596** tests, typecheck `0`, docs `4/4`, doctor `0`. The owner lifted the merge hold with **“Cut 3.9.83”** after the standard-height viewer fix, real Walrus/Cthulhu/Moon re-measurement, metadata-less backfill and previous-nav click passed. The release notes are `docs/releases/3.9.83.md`. **No push, merge, tag, source/mirror release or publication was made**; CI and fresh-profile install remain pending.
+**Status:** **published 2026-12-01; interactive fresh-profile install pending (owner manual step).** Original cut on branch `fix/live-feedback-3.9.83` from `77e7c77`; package, userscript header and core `F.version` now report `3.9.83`; release build **669,778 bytes**, SHA-256 `e6df637cccda7315d4d10c3abfe93ddb48f22fa7d51f3a0a6f93e3be7d1fef40`; **596/596** tests, typecheck `0`, docs `4/4`, doctor `0` for those unchanged release bytes. The owner lifted the merge hold with **“Cut 3.9.83”** after the standard-height viewer fix, real Walrus/Cthulhu/Moon re-measurement, metadata-less backfill and previous-nav click passed. The release notes are `docs/releases/3.9.83.md`. Tag `v3.9.83` → `c000e36`; source release published `2026-12-01T00:58:02Z`, mirror `2026-12-01T01:15:37Z`; `origin/main` was fast-forwarded append-only `3c4ed94..c000e36` (then `c000e36..96d1bba` for the trailer exemption), CI is green, and only the interactive fresh-profile install remains pending.
 **Level:** 2 implementation + Level 3 release preparation — multi-component behavior and a release cut; no schema or public contract change
-**Owner / Approver:** owner approved the plan and accepted the ear verdict and three RNG-gated blocks on 2026-11-30; owner chose **hold merge; fix card detection and re-verify**, then lifted the hold with **“Cut 3.9.83.”** Remote release steps remain human-only.
-**Base:** `77e7c77` (detached worktree base); local branch `fix/live-feedback-3.9.83`
+**Owner / Approver:** owner approved the plan and accepted the ear verdict and three RNG-gated blocks on 2026-11-30; owner chose **hold merge; fix card detection and re-verify**, then lifted the hold with **“Cut 3.9.83.”** On 2026-12-01 the owner approved moving the release pin from `3c4ed94` to green CI-only `c000e36` before any tag or release.
+**Base:** `77e7c77` (detached worktree base); original cut on `fix/live-feedback-3.9.83`; CI-only follow-up `c000e36` (parent `3c4ed94`; workflow only) now on `origin/main`
 **Version:** `3.9.83`; old references below to the pre-version-bump `669,778` / `ac971ba9…` candidate describe the live-verified behavior build
 
 ## Evidence
@@ -116,6 +116,20 @@ Five live-feedback images from the owner's 3.9.82 session:
 - **Release build.** `npm run build:userscript` wrote **669,778 bytes** / SHA-256 `e6df637cccda7315d4d10c3abfe93ddb48f22fa7d51f3a0a6f93e3be7d1fef40`; header and core both report 3.9.83. The preceding behavior candidate was 669,778 bytes / `ac971ba9…`; only the version fields changed.
 - **Not done.** No merge, push, tag, CI run, source release, mirror release, publication or fresh-profile install. Those are the human release owner’s next steps in the notes.
 
+## 2026-12-01 publication
+
+- **Tag and source release.** Tag `v3.9.83` targets the approved pin `c000e36`; the source release was created with `--verify-tag`, public notes exported from `c000e36`, and the `669,778`-byte dist asset (SHA-256 `e6df637c…`), published `2026-12-01T00:58:02Z`.
+- **Mirror.** `node scripts/release.js` published the mirror release (`2026-12-01T01:15:37Z`) and anonymously verified source, mirror and `releases/latest` bytes; `node scripts/release.js --check` exits `0`, including from a clean `main` checkout after the exemption landed.
+- **Trailer exemption.** The already-published tag lacks a `HeyLoey-Milestone:` trailer and cannot move, so the vault note was logged by hand on 2026-12-01 and the prescribed `TRAILER_EXEMPT` entry for `v3.9.83` landed on `origin/main` as `96d1bba` (append-only `c000e36..96d1bba`; docs follow-up kept separate). Release-guard tests `5/5`, `git diff --check` clean.
+- **Automated fetch/static proof — passed.** Anonymous cache-busted stable-URL download: HTTP `200`, `669,778` bytes, SHA-256 `e6df637c…`, byte-identical to the tagged build; served header declares `@version 3.9.83` with the stable `@downloadURL`/`@updateURL`, `@match https://app.lofi.town/*`, `@grant none`; served bytes pass `node --check`; `app.lofi.town` answers HTTP `200`.
+- **Interactive fresh-profile install — pending.** No Tampermonkey profile has installed or run 3.9.83 in a page yet; dashboard version, `__fish.version`, panel header/mount shape and `__panel.guard()` remain unobserved. This is the blocking owner manual step.
+
+## 2026-12-01 release-pin recovery
+
+- **Why the pin moved.** The exact-SHA CI run `46544978766` for `3c4ed94` failed because the old test job did not install `jsdom`; only `tests/panel-render.test.js` failed to load. The recovery commit `c000e36` adds npm caching plus `npm ci` to the test job and removes the stale no-dependencies comment. No product, version, dist, notes or header bytes changed.
+- **Green evidence.** PR `38` validated `c000e36`: PR CI run `46546848059` succeeded (PR `38` now reports MERGED because the append-only fast-forward brought its head commit into `main`; no merge commit was introduced). After the append-only fast-forward, `main` CI run `46547202444` for `c000e36` also succeeded. The release asset remains **669,778 bytes** / SHA-256 `e6df637c…`.
+- **At that point.** No tag, source/mirror release, publication or fresh-profile install had been performed; those steps were then governed by the updated runbook. Publication is recorded in the 2026-12-01 publication section above; only the interactive fresh-profile install remains pending.
+
 ## Verification
 
 | Check | Result |
@@ -141,13 +155,19 @@ Five live-feedback images from the owner's 3.9.82 session:
 | Live tier gate, synthetic Legendary row | **pass (synthetic)** — real chip off: 0 oscillator starts; chip on: 4 starts; state restored |
 | Live Ghost Shark missing-blob fallback | **pass (fallback, before the card-rect-only fix)** — species sprite in list and lightbox; no blank placeholder; current code path covered by 596 tests |
 | Owner sign-off | ear accepted “bell-like and distinct”; real Walrus accepted for the wide-card boundary; three RNG blocks accepted; merge hold lifted with “Cut 3.9.83” |
-| Release cut | **local only** — version 3.9.83, notes written, release build `e6df637c…`; no push, merge, tag, CI, release or publish |
+| Release cut | **pin approved as `c000e36`** — version 3.9.83, notes written, release build `e6df637c…` unchanged; `origin/main` fast-forwarded append-only; PR CI `46546848059` and `main` CI `46547202444` success; publication recorded in the 2026-12-01 section above |
 | Live gift box / next Secret-event catch / organic tier-disabled catch | **not observed**; owner accepted as RNG-gated blocks |
+| Tag `v3.9.83` | targets approved pin `c000e36`; local and remote refs agree; no published history rewritten |
+| Source release | **published** `2026-12-01T00:58:02Z`, public, `669,778` bytes / `e6df637c…`, notes exported from `c000e36` |
+| Mirror release + `--check` | **published** `2026-12-01T01:15:37Z`; source/mirror/`latest` bytes match; `--check` exit `0`, including from clean `main` |
+| Trailer exemption | `TRAILER_EXEMPT` entry for `v3.9.83` + vault note 2026-12-01; landed on `origin/main` as `96d1bba`; release-guard `5/5` |
+| Stable-URL fetch/static proof | **pass** — anonymous HTTP `200`, tagged-build bytes, header metadata, `node --check` clean |
+| Fresh-profile interactive install | **pending** — owner manual step; dashboard/`__fish.version`/panel/`__panel.guard()` unobserved |
 | `git diff --check` | clean, exit `0` |
 
 ## Pre-merge boundaries
 
-The six boundaries below are closed for this task: the wide-card and rendering checks are live-verified on the real Walrus; the Ghost Shark fallback is verified; the tier gate is verified with the labelled synthetic row; the owner accepted the three RNG-gated blocks and lifted the merge hold with **“Cut 3.9.83.”** The candidate is cut locally; remote merge, tag, release and publication remain pending.
+The six boundaries below are closed for this task: the wide-card and rendering checks are live-verified on the real Walrus; the Ghost Shark fallback is verified; the tier gate is verified with the labelled synthetic row; the owner accepted the three RNG-gated blocks and lifted the merge hold with **“Cut 3.9.83.”** The candidate was published 2026-12-01 (tag `v3.9.83` → `c000e36`; source/mirror releases live); only the interactive fresh-profile install remains pending.
 
 - **Live gift box — ACCEPTED RNG BLOCK (owner, 2026-11-30).** No box was present in the closeout. `giftProbe().gift` stayed at `stage: none` with `tries/openTries/boxTries/actionTries/claimTries` all 0. The Open-only, Open→Claim, paid/upsell, cap and probe paths remain synthetic tests; the live prompt's scale, the real Open control's acceptance and whether the box opens on the first tap remain unmeasured.
 - **Next Secret/event catch — ACCEPTED RNG BLOCK (owner, 2026-11-30).** No new Secret/event catch occurred, so the relaxed settle gate and one bounded retry were not exercised live. The real Ghost Shark missing-blob record was opened live and rendered its species sprite in both list and lightbox; that is fallback verification, not a new capture. The next Secret/event catch remains the accepted gate.
@@ -164,7 +184,7 @@ The six boundaries below are closed for this task: the wide-card and rendering c
 4. Flow is static text in a glass pill with no wave, gradient or animation.
 5. Event chimes use bell-shaped partials and distinct event motifs; the tier grid is three neutral-glass columns with full labels and a clear selected state. The owner accepted the live audition as “bell-like and distinct.”
 6. The Trophy cards row is a full-width labeled control above Catch history and opens the viewer; CSV stays in the header.
-7. The task record and STATE projection/continuity rows are updated; the release candidate is cut locally as 3.9.83, with no push, merge, tag, release or publish.
+7. The task record and STATE projection/continuity rows are updated; 3.9.83 is published (tag `v3.9.83` → `c000e36`; source/mirror releases live) with only the interactive fresh-profile install pending.
 8. A headless jsdom harness executes the shipped panel: the Session & guards accordion is opened before its controls are read, Flow flips label and aria state without animated markup, tier chips are three columns with full labels and selected state, the Trophy cards row opens a focused viewer and restores focus, normal and wide cards fit the 46×52 thumbnail, and the viewer keeps the card at standard height while its full capture overflows the frame.
 9. The live chime master and all seven tier chips were exercised: master-off disables and rejects, each chip saves off/on and plays its motif, a deselected Legendary catch is silent while the master preview is the documented forced audition, and the original all-on settings were restored and reread after a fresh remount.
-10. After the owner held merge, card detection was fixed with the saved PNG's pixel rectangle and re-verified live on the real Walrus: the detected card rectangle maps to the list thumbnail edges, the viewer keeps the card at standard height with the full capture overflowing for Walrus, Cthulhu and a backfilled no-metadata card, one normal card opened normally after migration, and the final candidate passes 596/596 tests, typecheck, docs, doctor and dist freshness. The owner then lifted the hold with “Cut 3.9.83”; the release is cut locally and publication remains pending.
+10. After the owner held merge, card detection was fixed with the saved PNG's pixel rectangle and re-verified live on the real Walrus: the detected card rectangle maps to the list thumbnail edges, the viewer keeps the card at standard height with the full capture overflowing for Walrus, Cthulhu and a backfilled no-metadata card, one normal card opened normally after migration, and the final candidate passes 596/596 tests, typecheck, docs, doctor and dist freshness. The owner then lifted the hold with “Cut 3.9.83”; after the old pin’s exact-SHA CI failed on the missing test-dependency install, the owner approved moving the pin to green CI-only `c000e36` with identical release bytes. 3.9.83 was published 2026-12-01; only the interactive fresh-profile install remains pending.

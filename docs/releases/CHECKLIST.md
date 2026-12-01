@@ -6,12 +6,19 @@ The stable install URL is the only public install path:
 
 Copy this list into the release task and tick every item before and after publishing.
 
-**3.9.83 candidate (2026-11-30) — cut locally, not published.** Package, userscript header and
-core `F.version` are `3.9.83`; the local asset is **669,778 bytes** / SHA-256
-`e6df637cccda7315d4d10c3abfe93ddb48f22fa7d51f3a0a6f93e3be7d1fef40`. The release commit carries the
-required trailer on `fix/live-feedback-3.9.83`; merge, tag, CI, source/mirror releases, the anonymous
-stable-URL check and the fresh-profile install are **still pending**. Local gates: 596/596 tests,
-typecheck 0, docs 4/4, doctor 0, build and `node --check` clean.
+For **3.9.83**, this checklist delegates execution to the pinned [internal runbook](3.9.83-runbook.md). Do not rebuild the 3.9.83 sequence from the generic template below; the generic sections remain the default release reference and historical record.
+
+**3.9.83 status (2026-12-01) — published; interactive fresh-profile install pending.** The release pin moved from `3c4ed94`
+to green CI-only `c000e36`; the release asset is unchanged at **669,778 bytes** / SHA-256
+`e6df637cccda7315d4d10c3abfe93ddb48f22fa7d51f3a0a6f93e3be7d1fef40`. `origin/main` was
+fast-forwarded append-only `3c4ed94..c000e36`, then `c000e36..96d1bba` for the `TRAILER_EXEMPT`
+entry the already-published tag required (vault note logged 2026-12-01; no published tag moved);
+PR CI `46546848059` and `main` CI `46547202444` are green for `c000e36`. Tag `v3.9.83` → `c000e36`;
+source release published `2026-12-01T00:58:02Z`, mirror `2026-12-01T01:15:37Z`; `releases/latest`
+resolves to `v3.9.83`; `node scripts/release.js --check` exits `0` from clean `main`. The automated
+stable-URL fetch/static proof passed; the interactive fresh-profile Tampermonkey install is the
+**still-pending owner manual step**. Local gates: 596/596 tests, typecheck 0, docs 4/4,
+doctor 0, build and `node --check` clean.
 
 ## Before the tag
 
@@ -38,6 +45,15 @@ typecheck 0, docs 4/4, doctor 0, build and `node --check` clean.
 
 - [ ] The release notes record the publish time, asset size/SHA-256 and the stable-install result.
 - [ ] `README.md` names the new version and notes, and `docs/STATE.md` records the release.
+
+**3.9.83 result (2026-12-01):** publishing checks **passed**; interactive install **pending**. Source and mirror releases are published
+from tag `v3.9.83` → `c000e36`; CI runs `46546848059` (PR) and `46547202444` (`main`) succeeded at that commit; the source release
+published `2026-12-01T00:58:02Z` and the mirror `2026-12-01T01:15:37Z`; both assets are 669,778 bytes /
+sha256 `e6df637c…`; the anonymous stable URL returned HTTP `200` with header `3.9.83` and bytes identical to the tagged build;
+`node --check` passes on the served bytes; and `node scripts/release.js --check` exited `0` with "both releases match the tagged build"
+from a clean `main` checkout. The served header targets `@match https://app.lofi.town/*` with the stable `@updateURL` and `@grant none`.
+**Fresh-profile interactive install and panel mount for 3.9.83 — pending (owner manual step).** No Tampermonkey profile has installed or run 3.9.83 in a page yet; the dashboard version, `__fish.version`, panel header/mount shape and `__panel.guard()` remain unobserved. This verifies the serving path only, not a seated game session or a populated trophy store. No shipped-code defect was found; the release was
+not re-cut. Still owed at landing: sync the final notes to both release bodies (they still carry the pre-publication wording) and rerun `node scripts/release.js --check`. `install.html` is unchanged: its 3.9.75/3.9.79 → 3.9.82 note is accurate history and there is no 3.9.83 update-path evidence to add.
 
 **3.9.82 result (2026-11-29):** publishing checks **passed**. Source and mirror releases are published
 from tag `v3.9.82` → `29e727e`; CI run `46313991575` succeeded at that commit; the source release
