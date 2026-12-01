@@ -19,8 +19,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+          cache: npm
 
-      # No install step: the project has no dependencies, no lockfile and no bundler.
+      - name: Install dev dependencies
+        run: npm ci
+
       - name: Unit tests
         run: node --test
 
