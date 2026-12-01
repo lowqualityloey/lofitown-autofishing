@@ -449,7 +449,7 @@
     try { pm = (window.__fish && window.__fish.promptMask) ? window.__fish.promptMask() : null; } catch (e) { pm = null; }
     var line = 'prompt hidden';
     var tone = 'on';
-    var title = 'the CAST!/REEL! bubble and the lure/bait icon are cleared on the game\'s UI layer while this hold is on';
+    var title = 'the CAST!/REEL! bubble and the lure/bait icon are cleared on the game\'s sparse UI layer while this hold is on';
     if (pm && pm.reason === 'merged') {
       line = 'prompt visible — merged game layer';
       tone = 'warn';
@@ -460,10 +460,16 @@
       line = 'waiting for the game UI';
       tone = '';
       title = 'the game\'s UI canvas is not ready; the hold will hide the prompt when it finds one';
+    } else if (pm && pm.on && !pm.hidden) {
+      // The rects were found but their clear did not take (the canvas refused or threw), so the
+      // prompt is still painted. Saying "prompt hidden" here would be a claim the panel cannot back up.
+      line = 'prompt visible — the UI clear failed';
+      tone = 'warn';
+      title = 'the game UI layer was found, but clearing the prompt rects did not take effect; the pause stays and the prompt remains visible';
     } else if (!pm || !(pm.on || (pm.rects && pm.rects.length))) {
       line = 'waiting for the prompt';
       tone = '';
-      title = 'the hold will hide the next CAST!/REEL! bubble it sees';
+      title = 'the hold will hide the next CAST!/REEL! bubble and any sparse UI element it sees';
     }
     // This node is aria-live. A one-second render with the same state must not replace the text
     // node and make a screen reader announce the unchanged status again.
@@ -516,8 +522,9 @@
    * clear there would punch a hole in the scenery rather than reveal it.
    */
   function applyPromptMask() {
-    // The core finds every element on the UI layer itself - the prompt bubble and the lure button -
-    // so the panel only says "hide it while the hold is engaged", never where it is.
+    // The core finds every element on every safe sparse UI layer itself - the prompt bubble and
+    // the lure/bait button - so the panel only says "hide it while the hold is engaged", never where
+    // it is.
     try { if (window.__fish && window.__fish.setPromptMask) window.__fish.setPromptMask({ resolve: true }); } catch (e) {}
   }
 
@@ -967,17 +974,23 @@
     var local = (api && api.version) || '';
     var hasUpdate = !BASE && updateInfo && isNewerVer(updateInfo.tag, local);
     if (hasUpdate && updateInfo) {
-      ui.ver.textContent = versionLabel() + ' → ' + updateInfo.tag;
+      ui.ver.setAttribute('href', updateInfo.url || UPDATE_DOWNLOAD_URL);
       ui.ver.className = 'ver update';
-      ui.ver.title = 'update available (' + updateInfo.tag + ') — click to install in Tampermonkey';
-      ui.ver.setAttribute('role', 'button');
+      ui.ver.title = 'Update available: ' + versionLabel() + ' → ' + updateInfo.tag + ' — opens the install/update page';
+      ui.ver.setAttribute('aria-label', 'Update AutoFish from ' + versionLabel() + ' to ' + updateInfo.tag);
+      ui.ver.removeAttribute('aria-disabled');
       ui.ver.tabIndex = 0;
+      // At 264px a six-character target (for example 3.9.85) pushes the minimize button out of
+      // the header. The visible label stays short; the target lives in title/aria-label above.
+      if (ui.verLabel) ui.verLabel.textContent = 'Update';
     } else {
-      ui.ver.textContent = versionLabel();
+      ui.ver.removeAttribute('href');
       ui.ver.className = 'ver';
       ui.ver.title = 'build ' + (local || 'unknown');
-      ui.ver.removeAttribute('role');
+      ui.ver.setAttribute('aria-disabled', 'true');
+      ui.ver.removeAttribute('aria-label');
       ui.ver.tabIndex = -1;
+      if (ui.verLabel) ui.verLabel.textContent = versionLabel();
     }
   }
 
@@ -3091,11 +3104,14 @@
     '.dot.running{background:var(--af-accent);box-shadow:0 0 0 3px rgba(90,209,139,.18)}',
     '.dot.waiting{background:var(--af-warn)}.dot.paused{background:#f08a4b}.dot.cooldown{background:#7aa2f7}',
     '.title{font-weight:600;letter-spacing:.2px;flex:1}',
-    '.ver{flex:none;font-size:11px;color:var(--af-muted);letter-spacing:.3px;font-variant-numeric:tabular-nums}',
-    '.ver.update{cursor:pointer;color:var(--af-accent);background:rgba(90,209,139,.14);border:1px solid rgba(90,209,139,.35);border-radius:99px;padding:2px 7px;min-height:28px;display:inline-flex;align-items:center;transition:transform var(--af-fast) var(--af-ease)}',
-    '.ver.update:hover{background:rgba(90,209,139,.24);border-color:rgba(90,209,139,.55)}',
-    '.ver.update:active{transform:scale(.97)}',
-    '.ver:empty{display:none}',
+    '.ver{flex:none;display:inline-flex;align-items:center;gap:3px;box-sizing:border-box;min-height:28px;padding:0 2px;border:1px solid transparent;border-radius:99px;color:var(--af-muted);font-size:11px;font-weight:600;line-height:1;letter-spacing:.3px;font-variant-numeric:tabular-nums;text-decoration:none;white-space:nowrap;cursor:default;transition:var(--af-ctl)}',
+    '.ver .msi{display:none}',
+    '.ver.update{cursor:pointer;color:#e6fff0;background:linear-gradient(180deg,rgba(90,209,139,.30),rgba(90,209,139,.13));border-color:rgba(90,209,139,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 14px rgba(90,209,139,.14);padding:0 6px}',
+    '.ver.update .msi{display:block;width:12px;height:12px;stroke-width:2}',
+    '.ver.update .ver-label{font-weight:600}',
+    '.ver.update:hover{background:linear-gradient(180deg,rgba(90,209,139,.40),rgba(90,209,139,.20));border-color:rgba(90,209,139,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 5px 16px rgba(90,209,139,.20);transform:translateY(-1px)}',
+    '.ver.update:active{transform:translateY(1px) scale(.98)}',
+    '.ver.update:focus-visible{outline:2px solid #5ad18b;outline-offset:2px}',
     '.chip{font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#aab4bf;border:1px solid rgba(255,255,255,.12);border-radius:99px;padding:1px 7px}',
     '.icon{border:0;background:transparent;color:var(--af-muted);font-size:13px;cursor:pointer;padding:2px 4px;min-height:28px;min-width:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:3px;transition:var(--af-ctl)}',
     '.icon:active{transform:scale(.96)}',
@@ -3370,8 +3386,15 @@
     var head = el('div', 'head');
     var dot = el('div', 'dot');
     var title = el('div', 'title', 'AutoFish');
-    var ver = el('div', 'ver', versionLabel());
+    var ver = el('a', 'ver');
+    ver.target = '_blank';
+    ver.rel = 'noopener noreferrer';
+    ver.tabIndex = -1;
+    ver.setAttribute('aria-disabled', 'true');
     ver.title = 'build ' + ((fish() && fish().version) || 'unknown');
+    var verIcon = uiIcon('download', 'sm');
+    var verLabel = el('span', 'ver-label', versionLabel());
+    ver.append(verIcon, verLabel);
     var chip = el('div', 'chip', 'idle');
     var min = el('button', 'icon');
     min.type = 'button';
@@ -3457,7 +3480,7 @@
     var focusLabel = el('div', 'label', 'Pause & hide in focus');
     var focusToggle = el('button', 'icon', focusOn ? 'on' : 'off');
     focusToggle.type = 'button';
-    focusToggle.title = 'pause autofish and hide the CAST!/REEL! bubble plus the lure/bait icon on the game\'s separate UI layer while a focus session is active';
+    focusToggle.title = 'pause autofish and hide the CAST!/REEL! bubble plus the lure/bait icon on the game\'s separate sparse UI layer while a focus session is active';
     focusRow.append(focusLabel, focusToggle);
     setSec.body.appendChild(focusRow);
     var focusStatus = el('div', 'focus-status hide', '');
@@ -3841,7 +3864,7 @@
     // stepperRow()/stepper()/meter() registered their pieces on ui as they built the DOM;
     // merge rather than replace, or every one of those references is lost.
     Object.assign(ui, {
-      wrap: wrap, card: card, head: head, dot: dot, ver: ver, chip: chip, minBtn: min,
+      wrap: wrap, card: card, head: head, dot: dot, ver: ver, verIcon: verIcon, verLabel: verLabel, chip: chip, minBtn: min,
       inlinePrompt: inlinePrompt, inlinePromptMsg: inlinePromptMsg, inlinePromptIn: inlinePromptIn, inlinePromptOk: inlinePromptOk, inlinePromptCancel: inlinePromptCancel, inlinePromptExtra: inlinePromptExtra,
       modeToggle: modeToggle, modeName: modeName, timedWrap: timedWrap,
       winToggle: winToggle, timeRow: timeRow, upsellToggle: upsellToggle,
@@ -4005,19 +4028,6 @@
       }
       savePrefs();
       render();
-    });
-    ver.addEventListener('click', function () {
-      var api = fish();
-      if (!BASE && updateInfo && isNewerVer(updateInfo.tag, (api && api.version) || '')) {
-        window.open(updateInfo.url || UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
-      }
-    });
-    ver.addEventListener('keydown', function (e) {
-      var api = fish();
-      if ((e.key === 'Enter' || e.key === ' ') && !BASE && updateInfo && isNewerVer(updateInfo.tag, (api && api.version) || '')) {
-        e.preventDefault();
-        window.open(updateInfo.url || UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
-      }
     });
     captureRow.addEventListener('click', function () {
       if (!overnightPref && !captureServer()) {
@@ -5183,11 +5193,11 @@
 
   function startDrag(e) {
     if (!host || (e.button != null && e.button !== 0)) return;
-    // The head is the drag handle AND the home of the collapse button. setPointerCapture(host)
-    // retargets the later pointerup to the host, so the browser computes the click against the host
-    // and the button's own click handler never runs - a dead button that looks alive. Leave
-    // interactive children alone: no drag, no capture, and their click lands normally.
-    if (e.target && e.target.closest && e.target.closest('button')) return;
+    // The head is the drag handle AND the home of the collapse button and update link.
+    // setPointerCapture(host) retargets the later pointerup to the host, so the browser computes
+    // the click against the host and the child's own handler never runs - a dead control that looks
+    // alive. Leave every interactive child alone: no drag, no capture, and its click lands normally.
+    if (e.target && e.target.closest && e.target.closest('button,a,input,select,textarea,[role="button"]')) return;
     var r = host.getBoundingClientRect();
     dragging = { dx: e.clientX - r.left, dy: e.clientY - r.top };
     try { host.setPointerCapture(e.pointerId); } catch (ignored) {}

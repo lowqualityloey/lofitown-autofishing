@@ -2882,8 +2882,18 @@
    */
   function maskTick(canvas) {
     const m = F._mask;
-    if (!m) return;
-    if (canvas !== uiCanvas) return;
+    if (!m || canvas !== uiCanvas) return;
+    // A fullscreen modal painted onto the UI layer is dense, not UI: refuse it rather than punch a
+    // hole through it. Density is the same boundary that tells the UI layer from the world.
+    if (inkStats(canvas).density >= 0.5) {
+      if (m.rects) {
+        m.rects = null;
+        F.maskStats.rects = 0;
+        F.maskStats.dropped = (F.maskStats.dropped || 0) + 1;
+      }
+      m.hidden = false;
+      return;
+    }
     if (m.resolve) {
       // The game repaints this layer every frame, so the probe always reads the prompt and the lure
       // button before this tick clears them. Re-reading - not resolving once - is what keeps the
@@ -2912,11 +2922,18 @@
         }
       }
     }
-    if (!m.rects || !m.rects.length) return;
+    if (!m.rects || !m.rects.length) { m.hidden = false; return; }
     const gl = webglFor(canvas);
-    if (!gl) { F.maskStats.skips++; F.maskStats.path = 'no-gl'; return; }
+    if (!gl) { F.maskStats.skips++; F.maskStats.path = 'no-gl'; m.hidden = false; return; }
     F.maskStats.path = 'gl';
-    for (let i = 0; i < m.rects.length; i++) clearPromptRect(gl, canvas, m.rects[i]);
+    let cleared = 0;
+    for (let i = 0; i < m.rects.length; i++) {
+      if (clearPromptRect(gl, canvas, m.rects[i])) cleared++;
+    }
+    // "hidden" is a claim about pixels: every armed rect cleared on this pass. A rect the canvas
+    // refused (out of bounds) or threw on leaves part of the layer painted, so the panel must not
+    // claim the prompt is gone.
+    m.hidden = cleared === m.rects.length;
   }
 
   /** Any pixel the game actually painted on the UI layer. One threshold for the blob finder and the
@@ -2957,18 +2974,14 @@
       const wr = readUI(wx, wy, Math.min(uiCanvas.width, qx + qw + pad) - wx, Math.min(uiCanvas.height, qy + qh + pad) - wy);
       const fallback = { x: qx, y: qy, w: qw, h: qh };
       if (!wr) { out.push(fallback); continue; }
-      // Only this blob's own component may set the bounds. The padded window overlaps the next
+      // Only this blob's own pixels may set the bounds. The padded window overlaps the next
       // element (the prompt and the lure button sit 6 px apart), so a plain window bbox would bridge
-      // the gap and stop being the sprite's bounds.
+      // the gap and stop being the sprite's bounds. A quarter-scale blob can merge two UI controls
+      // that touch or nearly touch at full resolution (the frenzy button and the lure button share an
+      // edge), so every disconnected full-resolution component inside the blob is refined; taking
+      // only the first seed would drop the second control and leave the bait visible.
       const sx0 = Math.max(0, b.x0 * SDOWN - wr.x), sx1 = Math.min(wr.w - 1, (b.x1 + 1) * SDOWN - 1 - wr.x);
       const sy0 = Math.max(0, b.y0 * SDOWN - wr.y), sy1 = Math.min(wr.h - 1, (b.y1 + 1) * SDOWN - 1 - wr.y);
-      let seed = -1;
-      for (let y = sy0; y <= sy1 && seed < 0; y++) {
-        for (let x = sx0; x <= sx1; x++) {
-          if (wr.d[(y * wr.w + x) * 4 + 3] > INK_ALPHA) { seed = y * wr.w + x; break; }
-        }
-      }
-      if (seed < 0) { out.push(fallback); continue; }
       const n = wr.w * wr.h;
       if (!rectSeen || !rectStack || rectSeen.length < n) {
         rectSeen = new Uint8Array(n);
@@ -2981,28 +2994,37 @@
       /** @type {Int32Array} */
       // @ts-expect-error rectStack initialized above alongside rectSeen (shared decl kept verbatim for promptmask.test.js)
       const stack = rectStack;
-      let top = 0;
-      stack[top++] = seed;
-      seen[seed] = 1;
-      let x0 = wr.w, y0 = wr.h, x1 = -1, y1 = -1;
-      while (top > 0) {
-        const q = stack[--top], px = q % wr.w, py = (q / wr.w) | 0;
-        if (px < x0) x0 = px;
-        if (px > x1) x1 = px;
-        if (py < y0) y0 = py;
-        if (py > y1) y1 = py;
-        near4[0] = px > 0 ? q - 1 : -1;
-        near4[1] = px < wr.w - 1 ? q + 1 : -1;
-        near4[2] = py > 0 ? q - wr.w : -1;
-        near4[3] = py < wr.h - 1 ? q + wr.w : -1;
-        for (let k = 0; k < 4; k++) {
-          const nb = near4[k];
-          if (nb < 0 || seen[nb] || wr.d[nb * 4 + 3] <= INK_ALPHA) continue;
-          seen[nb] = 1;
-          stack[top++] = nb;
+      let foundAny = false;
+      for (let sy = sy0; sy <= sy1; sy++) {
+        for (let sx = sx0; sx <= sx1; sx++) {
+          const seed = sy * wr.w + sx;
+          if (seen[seed] || wr.d[seed * 4 + 3] <= INK_ALPHA) continue;
+          foundAny = true;
+          let top = 0;
+          stack[top++] = seed;
+          seen[seed] = 1;
+          let x0 = wr.w, y0 = wr.h, x1 = -1, y1 = -1;
+          while (top > 0) {
+            const q = stack[--top], px = q % wr.w, py = (q / wr.w) | 0;
+            if (px < x0) x0 = px;
+            if (px > x1) x1 = px;
+            if (py < y0) y0 = py;
+            if (py > y1) y1 = py;
+            near4[0] = px > 0 ? q - 1 : -1;
+            near4[1] = px < wr.w - 1 ? q + 1 : -1;
+            near4[2] = py > 0 ? q - wr.w : -1;
+            near4[3] = py < wr.h - 1 ? q + wr.w : -1;
+            for (let k = 0; k < 4; k++) {
+              const nb = near4[k];
+              if (nb < 0 || seen[nb] || wr.d[nb * 4 + 3] <= INK_ALPHA) continue;
+              seen[nb] = 1;
+              stack[top++] = nb;
+            }
+          }
+          out.push({ x: wr.x + x0, y: wr.y + y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
         }
       }
-      out.push({ x: wr.x + x0, y: wr.y + y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
+      if (!foundAny) out.push(fallback);
     }
     return out;
   }
@@ -3028,14 +3050,17 @@
     // A re-arm (the panel arms once a second) keeps the last rects, so the clear never blinks off,
     // and keeps probeAt, so the throttle still spaces the probes instead of forcing one per arm.
     const keep = F._mask;
-    F._mask = { resolve: true, rects: (keep && keep.rects) || null, probeAt: (keep && keep.probeAt) || 0 };
+    // Keep the rects and probe clock so the clear never blinks off on a re-arm, and the last clear
+    // result so the panel does not flash "clear failed" between this arm and the next draw.
+    F._mask = { resolve: true, rects: (keep && keep.rects) || null, probeAt: (keep && keep.probeAt) || 0, hidden: !!(keep && keep.hidden) };
     F.maskStats.on = true;
     return true;
   };
 
   /** What the mask is doing, for the panel and for a live probe. */
   F.promptMask = function () {
-    const rects = F._mask && F._mask.rects;
+    const m = F._mask;
+    const rects = m && m.rects;
     const target = maskTarget();
     return {
       on: !!(rects && rects.length),
@@ -3043,6 +3068,8 @@
       reason: target ? 'eligible' : maskTargetReason(),
       rect: rects ? rects[0] : null,
       rects: rects || null,
+      // Whether the armed rects actually cleared; the panel claims "prompt hidden" only on this.
+      hidden: !!(m && m.hidden && rects && rects.length),
       stats: F.maskStats,
     };
   };

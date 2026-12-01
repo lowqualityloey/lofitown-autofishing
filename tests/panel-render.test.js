@@ -440,3 +440,52 @@ test('normal and wide captures keep the whole image in the thumbnail and the vie
     closePanel(h2);
   }
 });
+
+test('the header update control is a drag-safe link and becomes inert without an update', async () => {
+  const h = await mountPanel();
+  try {
+    const asset = 'https://example.test/autofish-9.9.9.user.js';
+    h.window.fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        tag_name: 'v9.9.9',
+        assets: [{ name: 'autofish.user.js', browser_download_url: asset }],
+      }),
+    });
+
+    await h.panel.checkUpdate(true);
+    const ver = await waitFor(() => h.root.querySelector('a.ver'), 'the update link');
+    await waitFor(() => ver.classList.contains('update'), 'the update state');
+
+    assert.equal(ver.tagName, 'A', 'the update control is a real anchor, not a role-button div');
+    assert.equal(ver.getAttribute('href'), asset, 'the link opens the release asset');
+    assert.equal(ver.getAttribute('target'), '_blank', 'it opens in a new tab');
+    assert.match(ver.getAttribute('rel'), /noopener/);
+    assert.match(ver.getAttribute('rel'), /noreferrer/);
+    assert.equal(ver.querySelector('.ver-label').textContent, 'Update');
+    assert.equal(ver.querySelector('.ver-tag'), null, 'the target tag is omitted when it would crowd the 264px header');
+    assert.ok(ver.querySelector('svg.msi'), 'the download icon rendered');
+    assert.match(ver.getAttribute('aria-label'), /from v3\.9\.82 to v9\.9\.9/);
+    assert.match(ver.getAttribute('title'), /v3\.9\.82 → v9\.9\.9/);
+    assert.match(ver.getAttribute('title'), /install\/update page/);
+    assert.equal(ver.getAttribute('aria-disabled'), null);
+    assert.equal(ver.tabIndex, 0);
+
+    let captured = false;
+    h.host.setPointerCapture = () => { captured = true; };
+    ver.dispatchEvent(new h.window.MouseEvent('pointerdown', {
+      bubbles: true, cancelable: true, button: 0, clientX: 20, clientY: 20,
+    }));
+    assert.equal(captured, false, 'pointerdown on the update link never captures the drag pointer');
+
+    h.window.__fish.version = '9.9.9';
+    await h.panel.checkUpdate(true);
+    await waitFor(() => !ver.classList.contains('update'), 'the no-update state');
+    assert.equal(ver.hasAttribute('href'), false, 'a current build has no install destination');
+    assert.equal(ver.getAttribute('aria-disabled'), 'true');
+    assert.equal(ver.tabIndex, -1, 'the inert update label is out of the tab order');
+    assert.equal(ver.querySelector('.ver-label').textContent, 'v9.9.9');
+  } finally {
+    closePanel(h);
+  }
+});

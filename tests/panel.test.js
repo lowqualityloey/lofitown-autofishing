@@ -26,15 +26,16 @@ test('the collapse button is wired, and the pill brings the panel back', () => {
   assert.match(src, /pill\.addEventListener\('click', function \(\) \{ userExpanded = true; setCollapsed\(false\); \}\)/);
 });
 
-test('dragging never steals a click from a button inside the head', () => {
+test('dragging never steals a click from an interactive child inside the head', () => {
   const startDrag = src.slice(src.indexOf('function startDrag(e)'), src.indexOf('function onDrag(e)'));
-  assert.ok(startDrag.indexOf("closest('button')") > 0, 'startDrag must ignore pointerdown on a button');
+  const guard = "closest('button,a,input,select,textarea,[role=\"button\"]')";
+  assert.ok(startDrag.indexOf(guard) > 0, 'startDrag must ignore every interactive child');
   // the guard has to run before the capture, or the capture retargets the pointerup anyway
   const captureAt = startDrag.indexOf('host.setPointerCapture(e.pointerId)');
   assert.ok(captureAt > 0, 'startDrag still captures the pointer for real drags');
   assert.ok(
-    startDrag.indexOf("closest('button')") < captureAt,
-    'the button guard must come before setPointerCapture'
+    startDrag.indexOf(guard) < captureAt,
+    'the interactive-child guard must come before setPointerCapture'
   );
 });
 
@@ -249,12 +250,13 @@ test('focus mode pauses the run, draws nothing over the game, and releases only 
   assert.ok(src.includes("'Pause & hide in focus'"), 'the toggle is named for what it does now');
   assert.ok(src.includes('prompt hidden'), 'the hold reports when the prompt is hidden');
   assert.ok(src.includes('prompt visible — merged game layer'), 'a merged game layer is reported honestly');
+  assert.ok(src.includes('prompt visible — the UI clear failed'), 'a surface that did not clear is not called hidden');
   assert.ok(!src.includes('blur(7px)') && !src.includes("el('div', 'cover')"), 'no blurred cover was added');
   assert.ok(!src.includes("'Focus mode'"), 'the old name is gone from the UI');
   assert.match(auto, /else if \(!focusOn && session && focusPref\) setFocusMode\(true, \{ session: true \}\)/, 'a session starting engages the hold when the setting is on');
 });
 
-test('the focus status separates merged, unprepared, waiting, and hidden states without live-region churn', () => {
+test('the focus status separates merged, unprepared, waiting, uncleared, and hidden states without live-region churn', () => {
   const start = src.indexOf('function renderFocusStatus()');
   // Line-ending agnostic: this checkout uses CRLF (core.autocrlf=true).
   const end = src.lastIndexOf('/**', src.indexOf('Engage or release focus mode', start));
@@ -300,7 +302,13 @@ test('the focus status separates merged, unprepared, waiting, and hidden states 
   sandbox.render();
   assert.equal(status.textContent, 'waiting for the prompt');
 
-  mask = { on: true, eligible: true, reason: 'eligible', rects: [{}] };
+  mask = { on: true, eligible: true, reason: 'eligible', rects: [{}], hidden: false };
+  sandbox.render();
+  assert.equal(status.textContent, 'prompt visible — the UI clear failed', 'rects without a successful clear are not called hidden');
+  assert.equal(status.className, 'focus-status warn');
+  assert.match(status.title, /did not take effect/);
+
+  mask = { on: true, eligible: true, reason: 'eligible', rects: [{}], hidden: true };
   sandbox.render();
   assert.equal(status.textContent, 'prompt hidden');
   const writes = status.textWrites();
@@ -608,6 +616,13 @@ test('panel includes rare chime, IndexedDB trophy viewer, update badge, CSV expo
   assert.ok(src.includes("var TROPHY_DB = 'autofish:trophies:v1'"), 'trophy cards use IndexedDB, never localStorage');
   assert.ok(src.includes('function openTrophyPop(') && src.includes('trophy-pop'), 'clickable trophy popover exists');
   assert.ok(src.includes('function checkForUpdate(') && src.includes('UPDATE_CHECK_URL'), 'cached GitHub update check exists');
+  assert.ok(src.includes("var ver = el('a', 'ver')"), 'the update control is a native link');
+  assert.ok(src.includes("var verIcon = uiIcon('download', 'sm')"), 'the link carries the download icon');
+  assert.ok(src.includes("ui.ver.setAttribute('href', updateInfo.url || UPDATE_DOWNLOAD_URL)"), 'the update link points at the release asset');
+  assert.ok(src.includes("ui.ver.removeAttribute('href')"), 'no-update state has no destination');
+  assert.ok(src.includes("ui.ver.setAttribute('aria-disabled', 'true')"), 'no-update state is explicitly inert');
+  assert.ok(src.includes("ver.rel = 'noopener noreferrer'") && src.includes("ver.target = '_blank'"), 'new-tab navigation is hardened');
+  assert.ok(!src.includes("ver.addEventListener('click'") && !src.includes("ver.addEventListener('keydown'"), 'the native link owns activation');
   assert.ok(src.includes('function downloadLedgerCsv(') && src.includes("uiIcon('download'"), 'one-click ledger CSV export exists');
   assert.ok(src.includes("captureServer() + '/dashboard'"), 'healthy green capture line opens local dashboard');
   assert.ok(src.includes('function maybeAutoReloadResultMissing(') && src.includes('reloadGate'), 'result-missing auto-reload uses bounded reloadGate');
@@ -1014,7 +1029,7 @@ test('viewer, surfaces and tier controls share the new motion and accessibility 
   assert.match(src, /\.trophy-lightbox\.chrome-idle[^}]*var\(--af-base\)/, 'auto-hide uses the base motion token');
   for (const rule of [
     '.pill:hover{', '.pill:active{',
-    '.ver.update:hover{', '.ver.update:active{',
+    '.ver.update:hover{', '.ver.update:active{', '.ver.update:focus-visible{',
     '.perfbox:hover{', '.perfbox:active{',
     '.capture[role="button"]:hover{', '.capture[role="button"]:active{',
     '.logmeta.clickable:hover,.tier.clickable:hover{',

@@ -6164,8 +6164,18 @@ const SPECIES = [
    */
   function maskTick(canvas) {
     const m = F._mask;
-    if (!m) return;
-    if (canvas !== uiCanvas) return;
+    if (!m || canvas !== uiCanvas) return;
+    // A fullscreen modal painted onto the UI layer is dense, not UI: refuse it rather than punch a
+    // hole through it. Density is the same boundary that tells the UI layer from the world.
+    if (inkStats(canvas).density >= 0.5) {
+      if (m.rects) {
+        m.rects = null;
+        F.maskStats.rects = 0;
+        F.maskStats.dropped = (F.maskStats.dropped || 0) + 1;
+      }
+      m.hidden = false;
+      return;
+    }
     if (m.resolve) {
       // The game repaints this layer every frame, so the probe always reads the prompt and the lure
       // button before this tick clears them. Re-reading - not resolving once - is what keeps the
@@ -6194,11 +6204,18 @@ const SPECIES = [
         }
       }
     }
-    if (!m.rects || !m.rects.length) return;
+    if (!m.rects || !m.rects.length) { m.hidden = false; return; }
     const gl = webglFor(canvas);
-    if (!gl) { F.maskStats.skips++; F.maskStats.path = 'no-gl'; return; }
+    if (!gl) { F.maskStats.skips++; F.maskStats.path = 'no-gl'; m.hidden = false; return; }
     F.maskStats.path = 'gl';
-    for (let i = 0; i < m.rects.length; i++) clearPromptRect(gl, canvas, m.rects[i]);
+    let cleared = 0;
+    for (let i = 0; i < m.rects.length; i++) {
+      if (clearPromptRect(gl, canvas, m.rects[i])) cleared++;
+    }
+    // "hidden" is a claim about pixels: every armed rect cleared on this pass. A rect the canvas
+    // refused (out of bounds) or threw on leaves part of the layer painted, so the panel must not
+    // claim the prompt is gone.
+    m.hidden = cleared === m.rects.length;
   }
 
   /** Any pixel the game actually painted on the UI layer. One threshold for the blob finder and the
@@ -6239,18 +6256,14 @@ const SPECIES = [
       const wr = readUI(wx, wy, Math.min(uiCanvas.width, qx + qw + pad) - wx, Math.min(uiCanvas.height, qy + qh + pad) - wy);
       const fallback = { x: qx, y: qy, w: qw, h: qh };
       if (!wr) { out.push(fallback); continue; }
-      // Only this blob's own component may set the bounds. The padded window overlaps the next
+      // Only this blob's own pixels may set the bounds. The padded window overlaps the next
       // element (the prompt and the lure button sit 6 px apart), so a plain window bbox would bridge
-      // the gap and stop being the sprite's bounds.
+      // the gap and stop being the sprite's bounds. A quarter-scale blob can merge two UI controls
+      // that touch or nearly touch at full resolution (the frenzy button and the lure button share an
+      // edge), so every disconnected full-resolution component inside the blob is refined; taking
+      // only the first seed would drop the second control and leave the bait visible.
       const sx0 = Math.max(0, b.x0 * SDOWN - wr.x), sx1 = Math.min(wr.w - 1, (b.x1 + 1) * SDOWN - 1 - wr.x);
       const sy0 = Math.max(0, b.y0 * SDOWN - wr.y), sy1 = Math.min(wr.h - 1, (b.y1 + 1) * SDOWN - 1 - wr.y);
-      let seed = -1;
-      for (let y = sy0; y <= sy1 && seed < 0; y++) {
-        for (let x = sx0; x <= sx1; x++) {
-          if (wr.d[(y * wr.w + x) * 4 + 3] > INK_ALPHA) { seed = y * wr.w + x; break; }
-        }
-      }
-      if (seed < 0) { out.push(fallback); continue; }
       const n = wr.w * wr.h;
       if (!rectSeen || !rectStack || rectSeen.length < n) {
         rectSeen = new Uint8Array(n);
@@ -6263,28 +6276,37 @@ const SPECIES = [
       /** @type {Int32Array} */
       // @ts-expect-error rectStack initialized above alongside rectSeen (shared decl kept verbatim for promptmask.test.js)
       const stack = rectStack;
-      let top = 0;
-      stack[top++] = seed;
-      seen[seed] = 1;
-      let x0 = wr.w, y0 = wr.h, x1 = -1, y1 = -1;
-      while (top > 0) {
-        const q = stack[--top], px = q % wr.w, py = (q / wr.w) | 0;
-        if (px < x0) x0 = px;
-        if (px > x1) x1 = px;
-        if (py < y0) y0 = py;
-        if (py > y1) y1 = py;
-        near4[0] = px > 0 ? q - 1 : -1;
-        near4[1] = px < wr.w - 1 ? q + 1 : -1;
-        near4[2] = py > 0 ? q - wr.w : -1;
-        near4[3] = py < wr.h - 1 ? q + wr.w : -1;
-        for (let k = 0; k < 4; k++) {
-          const nb = near4[k];
-          if (nb < 0 || seen[nb] || wr.d[nb * 4 + 3] <= INK_ALPHA) continue;
-          seen[nb] = 1;
-          stack[top++] = nb;
+      let foundAny = false;
+      for (let sy = sy0; sy <= sy1; sy++) {
+        for (let sx = sx0; sx <= sx1; sx++) {
+          const seed = sy * wr.w + sx;
+          if (seen[seed] || wr.d[seed * 4 + 3] <= INK_ALPHA) continue;
+          foundAny = true;
+          let top = 0;
+          stack[top++] = seed;
+          seen[seed] = 1;
+          let x0 = wr.w, y0 = wr.h, x1 = -1, y1 = -1;
+          while (top > 0) {
+            const q = stack[--top], px = q % wr.w, py = (q / wr.w) | 0;
+            if (px < x0) x0 = px;
+            if (px > x1) x1 = px;
+            if (py < y0) y0 = py;
+            if (py > y1) y1 = py;
+            near4[0] = px > 0 ? q - 1 : -1;
+            near4[1] = px < wr.w - 1 ? q + 1 : -1;
+            near4[2] = py > 0 ? q - wr.w : -1;
+            near4[3] = py < wr.h - 1 ? q + wr.w : -1;
+            for (let k = 0; k < 4; k++) {
+              const nb = near4[k];
+              if (nb < 0 || seen[nb] || wr.d[nb * 4 + 3] <= INK_ALPHA) continue;
+              seen[nb] = 1;
+              stack[top++] = nb;
+            }
+          }
+          out.push({ x: wr.x + x0, y: wr.y + y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
         }
       }
-      out.push({ x: wr.x + x0, y: wr.y + y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
+      if (!foundAny) out.push(fallback);
     }
     return out;
   }
@@ -6310,14 +6332,17 @@ const SPECIES = [
     // A re-arm (the panel arms once a second) keeps the last rects, so the clear never blinks off,
     // and keeps probeAt, so the throttle still spaces the probes instead of forcing one per arm.
     const keep = F._mask;
-    F._mask = { resolve: true, rects: (keep && keep.rects) || null, probeAt: (keep && keep.probeAt) || 0 };
+    // Keep the rects and probe clock so the clear never blinks off on a re-arm, and the last clear
+    // result so the panel does not flash "clear failed" between this arm and the next draw.
+    F._mask = { resolve: true, rects: (keep && keep.rects) || null, probeAt: (keep && keep.probeAt) || 0, hidden: !!(keep && keep.hidden) };
     F.maskStats.on = true;
     return true;
   };
 
   /** What the mask is doing, for the panel and for a live probe. */
   F.promptMask = function () {
-    const rects = F._mask && F._mask.rects;
+    const m = F._mask;
+    const rects = m && m.rects;
     const target = maskTarget();
     return {
       on: !!(rects && rects.length),
@@ -6325,6 +6350,8 @@ const SPECIES = [
       reason: target ? 'eligible' : maskTargetReason(),
       rect: rects ? rects[0] : null,
       rects: rects || null,
+      // Whether the armed rects actually cleared; the panel claims "prompt hidden" only on this.
+      hidden: !!(m && m.hidden && rects && rects.length),
       stats: F.maskStats,
     };
   };
@@ -8717,7 +8744,7 @@ const SPECIES = [
     try { pm = (window.__fish && window.__fish.promptMask) ? window.__fish.promptMask() : null; } catch (e) { pm = null; }
     var line = 'prompt hidden';
     var tone = 'on';
-    var title = 'the CAST!/REEL! bubble and the lure/bait icon are cleared on the game\'s UI layer while this hold is on';
+    var title = 'the CAST!/REEL! bubble and the lure/bait icon are cleared on the game\'s sparse UI layer while this hold is on';
     if (pm && pm.reason === 'merged') {
       line = 'prompt visible — merged game layer';
       tone = 'warn';
@@ -8728,10 +8755,16 @@ const SPECIES = [
       line = 'waiting for the game UI';
       tone = '';
       title = 'the game\'s UI canvas is not ready; the hold will hide the prompt when it finds one';
+    } else if (pm && pm.on && !pm.hidden) {
+      // The rects were found but their clear did not take (the canvas refused or threw), so the
+      // prompt is still painted. Saying "prompt hidden" here would be a claim the panel cannot back up.
+      line = 'prompt visible — the UI clear failed';
+      tone = 'warn';
+      title = 'the game UI layer was found, but clearing the prompt rects did not take effect; the pause stays and the prompt remains visible';
     } else if (!pm || !(pm.on || (pm.rects && pm.rects.length))) {
       line = 'waiting for the prompt';
       tone = '';
-      title = 'the hold will hide the next CAST!/REEL! bubble it sees';
+      title = 'the hold will hide the next CAST!/REEL! bubble and any sparse UI element it sees';
     }
     // This node is aria-live. A one-second render with the same state must not replace the text
     // node and make a screen reader announce the unchanged status again.
@@ -8784,8 +8817,9 @@ const SPECIES = [
    * clear there would punch a hole in the scenery rather than reveal it.
    */
   function applyPromptMask() {
-    // The core finds every element on the UI layer itself - the prompt bubble and the lure button -
-    // so the panel only says "hide it while the hold is engaged", never where it is.
+    // The core finds every element on every safe sparse UI layer itself - the prompt bubble and
+    // the lure/bait button - so the panel only says "hide it while the hold is engaged", never where
+    // it is.
     try { if (window.__fish && window.__fish.setPromptMask) window.__fish.setPromptMask({ resolve: true }); } catch (e) {}
   }
 
@@ -9235,17 +9269,23 @@ const SPECIES = [
     var local = (api && api.version) || '';
     var hasUpdate = !BASE && updateInfo && isNewerVer(updateInfo.tag, local);
     if (hasUpdate && updateInfo) {
-      ui.ver.textContent = versionLabel() + ' → ' + updateInfo.tag;
+      ui.ver.setAttribute('href', updateInfo.url || UPDATE_DOWNLOAD_URL);
       ui.ver.className = 'ver update';
-      ui.ver.title = 'update available (' + updateInfo.tag + ') — click to install in Tampermonkey';
-      ui.ver.setAttribute('role', 'button');
+      ui.ver.title = 'Update available: ' + versionLabel() + ' → ' + updateInfo.tag + ' — opens the install/update page';
+      ui.ver.setAttribute('aria-label', 'Update AutoFish from ' + versionLabel() + ' to ' + updateInfo.tag);
+      ui.ver.removeAttribute('aria-disabled');
       ui.ver.tabIndex = 0;
+      // At 264px a six-character target (for example 3.9.85) pushes the minimize button out of
+      // the header. The visible label stays short; the target lives in title/aria-label above.
+      if (ui.verLabel) ui.verLabel.textContent = 'Update';
     } else {
-      ui.ver.textContent = versionLabel();
+      ui.ver.removeAttribute('href');
       ui.ver.className = 'ver';
       ui.ver.title = 'build ' + (local || 'unknown');
-      ui.ver.removeAttribute('role');
+      ui.ver.setAttribute('aria-disabled', 'true');
+      ui.ver.removeAttribute('aria-label');
       ui.ver.tabIndex = -1;
+      if (ui.verLabel) ui.verLabel.textContent = versionLabel();
     }
   }
 
@@ -11359,11 +11399,14 @@ const SPECIES = [
     '.dot.running{background:var(--af-accent);box-shadow:0 0 0 3px rgba(90,209,139,.18)}',
     '.dot.waiting{background:var(--af-warn)}.dot.paused{background:#f08a4b}.dot.cooldown{background:#7aa2f7}',
     '.title{font-weight:600;letter-spacing:.2px;flex:1}',
-    '.ver{flex:none;font-size:11px;color:var(--af-muted);letter-spacing:.3px;font-variant-numeric:tabular-nums}',
-    '.ver.update{cursor:pointer;color:var(--af-accent);background:rgba(90,209,139,.14);border:1px solid rgba(90,209,139,.35);border-radius:99px;padding:2px 7px;min-height:28px;display:inline-flex;align-items:center;transition:transform var(--af-fast) var(--af-ease)}',
-    '.ver.update:hover{background:rgba(90,209,139,.24);border-color:rgba(90,209,139,.55)}',
-    '.ver.update:active{transform:scale(.97)}',
-    '.ver:empty{display:none}',
+    '.ver{flex:none;display:inline-flex;align-items:center;gap:3px;box-sizing:border-box;min-height:28px;padding:0 2px;border:1px solid transparent;border-radius:99px;color:var(--af-muted);font-size:11px;font-weight:600;line-height:1;letter-spacing:.3px;font-variant-numeric:tabular-nums;text-decoration:none;white-space:nowrap;cursor:default;transition:var(--af-ctl)}',
+    '.ver .msi{display:none}',
+    '.ver.update{cursor:pointer;color:#e6fff0;background:linear-gradient(180deg,rgba(90,209,139,.30),rgba(90,209,139,.13));border-color:rgba(90,209,139,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 14px rgba(90,209,139,.14);padding:0 6px}',
+    '.ver.update .msi{display:block;width:12px;height:12px;stroke-width:2}',
+    '.ver.update .ver-label{font-weight:600}',
+    '.ver.update:hover{background:linear-gradient(180deg,rgba(90,209,139,.40),rgba(90,209,139,.20));border-color:rgba(90,209,139,.75);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 5px 16px rgba(90,209,139,.20);transform:translateY(-1px)}',
+    '.ver.update:active{transform:translateY(1px) scale(.98)}',
+    '.ver.update:focus-visible{outline:2px solid #5ad18b;outline-offset:2px}',
     '.chip{font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#aab4bf;border:1px solid rgba(255,255,255,.12);border-radius:99px;padding:1px 7px}',
     '.icon{border:0;background:transparent;color:var(--af-muted);font-size:13px;cursor:pointer;padding:2px 4px;min-height:28px;min-width:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:3px;transition:var(--af-ctl)}',
     '.icon:active{transform:scale(.96)}',
@@ -11638,8 +11681,15 @@ const SPECIES = [
     var head = el('div', 'head');
     var dot = el('div', 'dot');
     var title = el('div', 'title', 'AutoFish');
-    var ver = el('div', 'ver', versionLabel());
+    var ver = el('a', 'ver');
+    ver.target = '_blank';
+    ver.rel = 'noopener noreferrer';
+    ver.tabIndex = -1;
+    ver.setAttribute('aria-disabled', 'true');
     ver.title = 'build ' + ((fish() && fish().version) || 'unknown');
+    var verIcon = uiIcon('download', 'sm');
+    var verLabel = el('span', 'ver-label', versionLabel());
+    ver.append(verIcon, verLabel);
     var chip = el('div', 'chip', 'idle');
     var min = el('button', 'icon');
     min.type = 'button';
@@ -11725,7 +11775,7 @@ const SPECIES = [
     var focusLabel = el('div', 'label', 'Pause & hide in focus');
     var focusToggle = el('button', 'icon', focusOn ? 'on' : 'off');
     focusToggle.type = 'button';
-    focusToggle.title = 'pause autofish and hide the CAST!/REEL! bubble plus the lure/bait icon on the game\'s separate UI layer while a focus session is active';
+    focusToggle.title = 'pause autofish and hide the CAST!/REEL! bubble plus the lure/bait icon on the game\'s separate sparse UI layer while a focus session is active';
     focusRow.append(focusLabel, focusToggle);
     setSec.body.appendChild(focusRow);
     var focusStatus = el('div', 'focus-status hide', '');
@@ -12109,7 +12159,7 @@ const SPECIES = [
     // stepperRow()/stepper()/meter() registered their pieces on ui as they built the DOM;
     // merge rather than replace, or every one of those references is lost.
     Object.assign(ui, {
-      wrap: wrap, card: card, head: head, dot: dot, ver: ver, chip: chip, minBtn: min,
+      wrap: wrap, card: card, head: head, dot: dot, ver: ver, verIcon: verIcon, verLabel: verLabel, chip: chip, minBtn: min,
       inlinePrompt: inlinePrompt, inlinePromptMsg: inlinePromptMsg, inlinePromptIn: inlinePromptIn, inlinePromptOk: inlinePromptOk, inlinePromptCancel: inlinePromptCancel, inlinePromptExtra: inlinePromptExtra,
       modeToggle: modeToggle, modeName: modeName, timedWrap: timedWrap,
       winToggle: winToggle, timeRow: timeRow, upsellToggle: upsellToggle,
@@ -12273,19 +12323,6 @@ const SPECIES = [
       }
       savePrefs();
       render();
-    });
-    ver.addEventListener('click', function () {
-      var api = fish();
-      if (!BASE && updateInfo && isNewerVer(updateInfo.tag, (api && api.version) || '')) {
-        window.open(updateInfo.url || UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
-      }
-    });
-    ver.addEventListener('keydown', function (e) {
-      var api = fish();
-      if ((e.key === 'Enter' || e.key === ' ') && !BASE && updateInfo && isNewerVer(updateInfo.tag, (api && api.version) || '')) {
-        e.preventDefault();
-        window.open(updateInfo.url || UPDATE_DOWNLOAD_URL, '_blank', 'noopener');
-      }
     });
     captureRow.addEventListener('click', function () {
       if (!overnightPref && !captureServer()) {
@@ -13451,11 +13488,11 @@ const SPECIES = [
 
   function startDrag(e) {
     if (!host || (e.button != null && e.button !== 0)) return;
-    // The head is the drag handle AND the home of the collapse button. setPointerCapture(host)
-    // retargets the later pointerup to the host, so the browser computes the click against the host
-    // and the button's own click handler never runs - a dead button that looks alive. Leave
-    // interactive children alone: no drag, no capture, and their click lands normally.
-    if (e.target && e.target.closest && e.target.closest('button')) return;
+    // The head is the drag handle AND the home of the collapse button and update link.
+    // setPointerCapture(host) retargets the later pointerup to the host, so the browser computes
+    // the click against the host and the child's own handler never runs - a dead control that looks
+    // alive. Leave every interactive child alone: no drag, no capture, and its click lands normally.
+    if (e.target && e.target.closest && e.target.closest('button,a,input,select,textarea,[role="button"]')) return;
     var r = host.getBoundingClientRect();
     dragging = { dx: e.clientX - r.left, dy: e.clientY - r.top };
     try { host.setPointerCapture(e.pointerId); } catch (ignored) {}

@@ -83,7 +83,7 @@ test('a rect outside the surface is refused rather than clamped', () => {
 
 test('the mask only ever clears the surface the bot reads', () => {
   const tick = slice(CORE, 'function maskTick(', 'F.setPromptMask =');
-  assert.match(tick, /if \(canvas !== uiCanvas\) return;/, 'another canvas is left alone');
+  assert.match(tick, /if \(!m \|\| canvas !== uiCanvas\) return;/, 'another canvas is left alone');
   assert.match(tick, /webglFor\(canvas\)/, 'the clear uses the canvas it just drew');
 });
 
@@ -129,6 +129,7 @@ test('null disarms, and a re-arm keeps the rects it already has', () => {
   assert.match(api, /const keep = F\._mask;/, 'a re-arm keeps the armed state');
   assert.match(api, /rects: \(keep && keep\.rects\) \|\| null/, 'including the rects it resolved');
   assert.match(api, /probeAt: \(keep && keep\.probeAt\) \|\| 0/, 'and the probe clock, so a re-arm does not force a probe');
+  assert.match(api, /hidden: !!\(keep && keep\.hidden\)/, 'and the last clear result, so the status does not flicker');
 });
 
 test('arming sets up the surface and the hook a paused core never installs', () => {
@@ -207,12 +208,13 @@ test('the mask hides every element on the UI layer, at its own bounds', () => {
   const probeAt = tick.indexOf('uiRects()');
   const clearAt = tick.indexOf('clearPromptRect(gl');
   assert.ok(probeAt > 0 && clearAt > probeAt, 'the read happens before the clear, never after it');
-  assert.match(tick, /for \(let i = 0; i < m\.rects\.length; i\+\+\) clearPromptRect/, 'every element on the layer is cleared');
+  assert.match(tick, /for \(let i = 0; i < m\.rects\.length; i\+\+\) \{[\s\S]{0,120}?clearPromptRect\(gl, canvas, m\.rects\[i\]\)/, 'every element on the layer is cleared');
   const probe = slice(CORE, 'function uiRects()', 'F.setPromptMask =');
   assert.match(probe, /snapshot\(\)/, 'the cheap quarter-scale gate answers first');
   assert.match(probe, /blobs\(ANY_INK, 6\)/, 'the elements are the blobs the game painted');
   assert.match(probe, /readUI\(/, 'each is measured at full resolution');
   assert.match(probe, /out\.push\(\{ x: wr\.x \+ x0, y: wr\.y \+ y0, w: x1 - x0 \+ 1, h: y1 - y0 \+ 1 \}\)/, 'the rect ends on the sprite edge');
+  assert.match(probe, /let foundAny = false;/, 'every full-resolution component in a blob is refined');
 });
 
 test('the refinement turns the measured blobs into the sprites own bounds', () => {
@@ -263,6 +265,35 @@ test('the refinement turns the measured blobs into the sprites own bounds', () =
     sprites,
     'the padded windows overlap, yet each rect is exactly its own sprite'
   );
+
+  // Live 2026-12-01: the frenzy and bait buttons touch, so the quarter-scale snapshot reports one
+  // blob. Every component inside it must be refined, or the bait button survives the hold.
+  const merged = {
+    x0: Math.min.apply(null, sprites.map(function (s) { return Math.floor(s.x / S); })),
+    y0: Math.min.apply(null, sprites.map(function (s) { return Math.floor(s.y / S); })),
+    x1: Math.max.apply(null, sprites.map(function (s) { return Math.floor((s.x + s.w - 1) / S); })),
+    y1: Math.max.apply(null, sprites.map(function (s) { return Math.floor((s.y + s.h - 1) / S); })),
+    count: 1,
+  };
+  assert.deepEqual(
+    new Function('QBLOBS', 'SPRITES', body)([merged], sprites),
+    sprites,
+    'one merged blob refines every component, so the bait is not dropped'
+  );
+
+  const live = [
+    { x: 903, y: 291, w: 48, h: 27 },
+    { x: 903, y: 318, w: 48, h: 51 },
+  ];
+  const liveMerged = {
+    x0: Math.floor(903 / S), y0: Math.floor(291 / S),
+    x1: Math.floor((951 - 1) / S), y1: Math.floor((369 - 1) / S), count: 1,
+  };
+  assert.deepEqual(
+    new Function('QBLOBS', 'SPRITES', body)([liveMerged], live),
+    [{ x: 903, y: 291, w: 48, h: 78 }],
+    'live 2026-12-01: the connected frenzy and bait buttons refine to one union covering both'
+  );
 });
 
 test('the refinement flood reuses its buffers instead of allocating per pass', () => {
@@ -278,6 +309,7 @@ test('a draw clears every rect the probe found, not just the first', () => {
     'let uiCanvas = { width: 100, height: 50 };',
     'const now = function () { return 1000; };',
     'const webglFor = function () { return gl; };',
+    'const inkStats = function () { return { density: 0 }; };',
     'const uiRects = function () { return [{ x: 10, y: 5, w: 20, h: 10 }, { x: 50, y: 5, w: 10, h: 10 }]; };',
     'const F = { _mask: { resolve: true, rects: null, probeAt: 0 }, maskStats: { on: true, clears: 0, skips: 0, probes: 0, resolved: 0, rects: 0, path: "none", lastError: null } };',
     slice(CORE, 'function clearPromptRect(', 'function maskTick('),
@@ -294,24 +326,42 @@ test('a draw clears every rect the probe found, not just the first', () => {
   );
   assert.equal(box.F.maskStats.rects, 2);
   assert.equal(box.F.maskStats.probes, 1);
+  assert.equal(box.F._mask.hidden, true, 'the draw reports the rects as actually cleared');
 });
 
-function maskTickSandbox(probe) {
+test('promptMask reports hidden only after the clear actually succeeded', () => {
+  const body = [
+    'const F = { _mask: null, maskStats: {} };',
+    'const maskTarget = function () { return {}; };',
+    'const maskTargetReason = function () { return "eligible"; };',
+    slice(CORE, 'F.promptMask = function () {', 'function loop()'),
+    'return function (hidden, rects) { F._mask = { hidden: hidden, rects: rects }; return F.promptMask(); };',
+  ].join('\n');
+  const prompt = new Function(body)();
+  assert.equal(prompt(true, [{ x: 1, y: 1, w: 2, h: 2 }]).hidden, true, 'cleared rects are hidden');
+  assert.equal(prompt(true, null).hidden, false, 'nothing armed is not hidden');
+  assert.equal(prompt(false, [{ x: 1, y: 1, w: 2, h: 2 }]).hidden, false, 'a failed clear is not hidden');
+  assert.equal(prompt(false, [{ x: 1, y: 1, w: 2, h: 2 }]).on, true, 'on still means rects are armed');
+});
+
+function maskTickSandbox(probe, density) {
   const body = [
     'let uiCanvas = { width: 100, height: 50 };',
     'let t = 1000;',
     'const now = function () { return t; };',
     'const probe = { v: PROBE };',
     'const webglFor = function () { return gl; };',
+    'let density = DENSITY;',
+    'const inkStats = function () { return { density: density }; };',
     'const uiRects = function () { return probe.v; };',
     'const F = { _mask: { resolve: true, rects: null, probeAt: 0 }, maskStats: { on: true, clears: 0, skips: 0, probes: 0, resolved: 0, rects: 0, path: "none", lastError: null } };',
     slice(CORE, 'function clearPromptRect(', 'function maskTick('),
     slice(CORE, 'function maskTick(', '  /** Any pixel the game actually painted'),
     'F.maskStats.dropped = 0;',
-    'return { tick: maskTick, F: F, ui: uiCanvas, probe: probe, next: function () { t += 400; } };',
+    'return { tick: maskTick, F: F, ui: uiCanvas, probe: probe, dense: function (v) { density = v; }, next: function () { t += 400; } };',
   ].join('\n');
   const calls = [];
-  const box = new Function('gl', 'PROBE', body)(fakeGl(calls), probe);
+  const box = new Function('gl', 'PROBE', 'DENSITY', body)(fakeGl(calls), probe, density || 0);
   return {
     box: box,
     next() { box.next(); box.tick(box.ui); },
@@ -339,6 +389,17 @@ test('two empty probes drop the armed rects, so a stale rect cannot erase a late
   h.next();
   assert.equal(h.scissors().length, before, 'nothing is erased once the rects are dropped');
   assert.equal(h.box.F._mask.rects, null, 'and an empty layer does not re-arm itself');
+});
+
+test('a dense UI layer is refused instead of having a hole punched in it', () => {
+  const h = maskTickSandbox([{ x: 10, y: 5, w: 20, h: 10 }]);
+  h.next();
+  assert.equal(h.scissors().length, 1, 'a sparse layer is cleared');
+  h.box.dense(1);
+  h.next();
+  assert.equal(h.scissors().length, 1, 'a fullscreen layer on the same canvas is not cleared');
+  assert.equal(h.box.F._mask.rects, null, 'its armed rects are dropped');
+  assert.equal(h.box.F._mask.hidden, false, 'and it is not reported as hidden');
 });
 
 test('an unreadable probe holds its rects instead of dropping them', () => {
