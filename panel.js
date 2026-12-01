@@ -94,11 +94,14 @@
   var resultMissingSince = null;
   var trophyCounts = { total: 0, missing: 0, Legendary: 0, Secret: 0, variant: 0, kept: 0, cap: TROPHY_CAP, slots: TROPHY_CAP, oldestAt: null, nextExpiryAt: null, evictAt: null };
   var trophyPopOpen = false;
+  /** @type {{ card: HTMLElement, target: number, finish: () => void } | null} */
+  var cardViewAnim = null;
   /** @type {ReturnType<typeof setTimeout> | null} */
-  var trophyPopCloseTimer = null;
+  var cardViewTimer = null;
+  /** True for the first list paint of one open, so rows animate in once and not per keystroke. */
+  var trophyListFresh = false;
   var trophyFilter = 'all';
   var trophyQuery = '';
-  var CARD_RECT_PAD = 8;
   var trophySort = 'newest';
   /** @type {string[]} */
   var trophyUrls = [];
@@ -1495,7 +1498,6 @@
           box: meta.box || null,
           crop: meta.crop || null,
           output: meta.output || null,
-          cardRect: meta.cardRect || null,
           extra: Number(meta.extra) || 0,
           clipped: clipped,
         } : null,
@@ -1517,13 +1519,6 @@
       return found;
     }, []);
     await markAlreadyScrubbed(rows);
-    // Keep the list responsive: pixel detection needs an image decode, then the next open uses
-    // the persisted rect. A test DOM without an image loader must not stall the list on it.
-    try {
-      Promise.resolve(backfillTrophyCardRects(rows)).then(function (changed) {
-        if (changed && trophyPopOpen) renderTrophyPop();
-      }, function () {});
-    } catch (e) {}
     return rows;
   }
 
@@ -1582,73 +1577,6 @@
         fromElement();
       }
     });
-  }
-
-  /**
-   * Find the card's real rectangle inside a saved PNG. The capture-time `source` box is only as
-   * good as the game's card detector; an event card whose art spilled past the frame can leave the
-   * source box on the centered estimate. The saved card itself is a large solid opaque rectangle,
-   * so read it from the pixels and persist that rect for the list and viewer.
-   */
-  async function cardRectFromSavedPng(blob) {
-    var timing = window.AutoFishTiming;
-    if (!timing || typeof timing.cardRectFromPixels !== 'function') return null;
-    var img = await decodeTrophyImage(blob);
-    if (!img) return null;
-    try {
-      var source = /** @type {any} */ (img);
-      var w = source.width || source.naturalWidth || 0;
-      var h = source.height || source.naturalHeight || 0;
-      if (!w || !h) return null;
-      var canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      var ctx = canvas.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return null;
-      ctx.drawImage(source, 0, 0, w, h);
-      var frame = ctx.getImageData(0, 0, w, h);
-      var r = timing.cardRectFromPixels(frame.data, w, h, { pad: CARD_RECT_PAD, minW: 80, minH: 100 });
-      if (!r) return null;
-      return {
-        rect: clampTrophyCardRect({ fx: r.x / w, fy: r.y / h, fw: r.w / w, fh: r.h / h }),
-        output: { w: w, h: h },
-      };
-    } catch (e) {
-      return null;
-    } finally {
-      if (img && typeof img.close === 'function') { try { img.close(); } catch (e) {} }
-    }
-  }
-
-  /** One-time pass: cards saved before the pixel detector, or with a stale capture-time rect. */
-  async function backfillTrophyCardRects(rows) {
-    if (typeof window === 'undefined' || !window.AutoFishTiming) return 0;
-    var changed = 0;
-    var timing = window.AutoFishTiming;
-    var pending = (Array.isArray(rows) ? rows : []).filter(function (rec) {
-      var meta = rec && rec.captureMeta;
-      if (!rec || !rec.blob || rec.captureClipped) return false;
-      // Detect records with no metadata as well as re-detecting the first pass: the 4 px pad
-      // still trimmed the rounded outer frame on real event art. A failed attempt records
-      // cardRectCheckedAt, so it is not retried on every list open.
-      return timing.cardRectBackfillPlan(meta) === 'detect';
-    });
-    for (var i = 0; i < pending.length; i++) {
-      var rec = pending[i];
-      /** @type {any} */
-      var found = null;
-      try { found = await cardRectFromSavedPng(rec.blob); } catch (e) { found = null; }
-      var rect = found && found.rect ? found.rect : null;
-      var output = found && found.output ? found.output : null;
-      rec.captureMeta = timing.cardRectBackfillResult(rec.captureMeta, rect, Date.now(), CARD_RECT_PAD, output);
-      if (rect) changed++;
-      await withTrophyStore(async function (store, tx) {
-        var txDone = new Promise(function (res) { tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
-        store.put(rec);
-        await txDone;
-      }, undefined);
-    }
-    return changed;
   }
 
   /** Run the same speck cleanup used at capture time over one already-saved PNG. */
@@ -2262,59 +2190,27 @@
     if (rec.captureClipped) {
       trophySpriteFallback(rec, stage, renderSeq,
         'Card capture reached the screen edge; showing species art instead.', slide);
-      return;
-    }
-    if (rec.blob && typeof URL !== 'undefined' && URL.createObjectURL) {
+    } else if (rec.blob && typeof URL !== 'undefined' && URL.createObjectURL) {
       var img = document.createElement('img');
-      var rect = trophyCardRect(rec);
-      img.className = 'trophy-lb-img' + (slide ? ' slide-' + slide : '') + (rect ? ' trophy-card-img' : '');
+      img.className = 'trophy-lb-img' + (slide ? ' slide-' + slide : '');
       trophyLightboxUrl = URL.createObjectURL(rec.blob);
       img.src = trophyLightboxUrl;
       img.alt = rec.species + ' catch card';
-      /** @type {HTMLElement | null} */
-      var frame = null;
-      if (rect) {
-        // Size the card, not the whole PNG. The frame is a positioning box with visible overflow,
-        // so the card stays at the normal viewer height and the surrounding fish art can spill
-        // outside it instead of shrinking the card to fit the complete capture.
-        var frameEl = el('div', 'trophy-lb-cardframe' + (slide ? ' slide-' + slide : ''));
-        frame = frameEl;
-        if (frameEl) {
-          var aspect = trophyCardAspect(rec, rect);
-          var viewportW = (typeof window !== 'undefined' && window.innerWidth) || 1280;
-          var viewportH = (typeof window !== 'undefined' && window.innerHeight) || 800;
-          var shellW = Math.min(viewportW * 0.92, 560);
-          var contentW = Math.min(shellW, Math.max(0, viewportW - 2 * 24));
-          var stageW = ui.trophyLbStage && ui.trophyLbStage.clientWidth;
-          var availableW = stageW > 0 ? stageW : Math.max(0, contentW - 2 * 36 - 2 * 12);
-          var maxW = Math.min(viewportW * 0.82, availableW);
-          var maxH = viewportH * 0.72;
-          var frameW = Math.min(maxW, maxH * aspect);
-          var frameH = frameW / aspect;
-          frameEl.style.aspectRatio = String(aspect);
-          frameEl.style.width = frameW.toFixed(2) + 'px';
-          frameEl.style.height = frameH.toFixed(2) + 'px';
-        }
-        applyCardImageRect(img, rect);
-      }
       img.onerror = function () {
-        if (!trophyLightboxImageCurrent(frame || img, renderSeq)) return;
+        // A revoked image can report an error after the lightbox has moved on. Ignore any
+        // error that does not belong to the image currently mounted for this render.
+        if (!trophyLightboxImageCurrent(img, renderSeq)) return;
         revokeLightboxUrl();
         stage.textContent = '';
         stage.appendChild(trophyMissingNode(rec, 'Card screenshot could not be read.'));
       };
-      if (frame) {
-        frame.appendChild(img);
-        stage.appendChild(frame);
-      } else {
-        stage.appendChild(img);
-      }
-      return;
+      stage.appendChild(img);
+    } else {
+      // A missing screenshot (including a settle failure) still has species art to show.
+      trophySpriteFallback(rec, stage, renderSeq,
+        'No card screenshot saved; showing species art instead.', slide,
+        'No card screenshot saved; species art unavailable.');
     }
-    // A missing screenshot (including a settle failure) still has species art to show.
-    trophySpriteFallback(rec, stage, renderSeq,
-      'No card screenshot saved; showing species art instead.', slide,
-      'No card screenshot saved; species art unavailable.');
   }
 
   function renderTrophyLightbox() {
@@ -2390,28 +2286,112 @@
     showTrophyLbChrome();
   }
 
+  /**
+   * Swap the card between the run view and the trophy view. The popover fades either way; what
+   * used to jump was the card's own height, because `.pop-open` hides the run body in one frame.
+   * Freeze the current height, let the caller toggle the view, measure the new height, then animate.
+   * Anything without layout (jsdom) or with reduced motion takes the instant path.
+   */
+  function swapCardView(apply, after) {
+    var card = ui.card;
+    var done = typeof after === 'function' ? after : function () {};
+    // A reopen during the closing fade supersedes that fade instead of stacking two listeners.
+    if (cardViewAnim && cardViewAnim.finish) cardViewAnim.finish();
+    var startH = card && card.getBoundingClientRect ? card.getBoundingClientRect().height : 0;
+    if (!card || !(startH > 0) || reducedMotion() || typeof requestAnimationFrame !== 'function') {
+      apply();
+      done();
+      return;
+    }
+    if (cardViewTimer) { clearTimeout(cardViewTimer); cardViewTimer = null; }
+    var finished = false;
+    function finish() {
+      if (finished) return;
+      finished = true;
+      if (cardViewTimer) { clearTimeout(cardViewTimer); cardViewTimer = null; }
+      card.removeEventListener('transitionend', onEnd);
+      card.classList.remove('view-anim');
+      card.style.height = '';
+      cardViewAnim = null;
+      done();
+    }
+    function onEnd(e) {
+      if (e && (e.target !== card || (e.propertyName && e.propertyName !== 'height'))) return;
+      finish();
+    }
+    card.classList.add('view-anim');
+    card.style.height = startH.toFixed(2) + 'px';
+    apply();
+    card.style.height = 'auto';
+    var endH = card.getBoundingClientRect().height;
+    card.style.height = startH.toFixed(2) + 'px';
+    void card.offsetHeight;
+    if (!(endH > 0) || Math.abs(endH - startH) < 1) { finish(); return; }
+    cardViewAnim = { card: card, target: endH, finish: finish };
+    card.addEventListener('transitionend', onEnd);
+    requestAnimationFrame(function () {
+      if (finished || !cardViewAnim || cardViewAnim.card !== card) return;
+      card.style.height = cardViewAnim.target.toFixed(2) + 'px';
+    });
+    cardViewTimer = setTimeout(finish, 260);
+  }
+
+  /**
+   * The trophy list paints after its IndexedDB read, so the first height measurement can be the
+   * loading placeholder. Re-aim the running height transition at the real content height instead
+   * of letting the card jump a second time.
+   */
+  function retargetCardView() {
+    if (!cardViewAnim) return;
+    var view = cardViewAnim;
+    var card = view.card;
+    var current = card.getBoundingClientRect().height;
+    card.style.height = 'auto';
+    var target = card.getBoundingClientRect().height;
+    card.style.height = current.toFixed(2) + 'px';
+    void card.offsetHeight;
+    if (!(target > 0)) return;
+    view.target = target;
+    if (cardViewTimer) { clearTimeout(cardViewTimer); cardViewTimer = null; }
+    cardViewTimer = setTimeout(function () {
+      cardViewTimer = null;
+      if (cardViewAnim === view) view.finish();
+    }, 260);
+    requestAnimationFrame(function () {
+      if (cardViewAnim !== view) return;
+      card.style.height = target.toFixed(2) + 'px';
+    });
+  }
+
   function closeTrophyPop() {
     if (trophyLightboxOpen) closeTrophyLightbox();
     trophyPopOpen = false;
-    trophyCurrentRows = [];
     resetClearConfirm();
     resetCleanConfirm();
-    revokeTrophyUrls();
-    if (ui.card) ui.card.classList.remove('pop-open');
-    if (ui.trophyStatus) ui.trophyStatus.classList.add('hide');
-    if (ui.trophyList) ui.trophyList.textContent = '';
+    // The rows, status and object URLs stay alive until the fade finishes: clearing them first
+    // made the closing popover flash empty while it faded.
+    var finishClose = function () {
+      if (trophyPopOpen) return;
+      trophyCurrentRows = [];
+      revokeTrophyUrls();
+      if (ui.trophyStatus) ui.trophyStatus.classList.add('hide');
+      if (ui.trophyList) ui.trophyList.textContent = '';
+      if (ui.trophyPop) {
+        ui.trophyPop.classList.add('hide');
+        ui.trophyPop.classList.remove('closing', 'opening');
+      }
+      place();
+    };
     if (ui.trophyPop) {
       ui.trophyPop.classList.remove('opening');
       ui.trophyPop.classList.add('closing');
-      if (trophyPopCloseTimer) clearTimeout(trophyPopCloseTimer);
-      trophyPopCloseTimer = setTimeout(function () {
-        trophyPopCloseTimer = null;
-        if (trophyPopOpen || !ui.trophyPop) return;
-        ui.trophyPop.classList.add('hide');
-        ui.trophyPop.classList.remove('closing');
-      }, reducedMotion() ? 0 : 180);
+      swapCardView(function () {
+        // The popover becomes an absolute layer over the returning run view while it fades out.
+        if (ui.card) ui.card.classList.remove('pop-open');
+      }, finishClose);
+    } else {
+      finishClose();
     }
-    place();
   }
 
   function matchesTrophyFilter(rec, filter) {
@@ -2544,73 +2524,11 @@
    * Paint one trophy-list thumbnail. A clipped record deliberately has no blob, so it must
    * enter the species-sprite branch and still degrade to the shared placeholder if that art fails.
    */
-  /** Clamp a card rectangle to fractions of the saved image, refusing a useless sliver. */
-  function clampTrophyCardRect(r) {
-    var fx = Number(r && r.fx), fy = Number(r && r.fy), fw = Number(r && r.fw), fh = Number(r && r.fh);
-    if (!isFinite(fx) || !isFinite(fy) || !isFinite(fw) || !isFinite(fh)) return null;
-    var x0 = Math.max(0, Math.min(1, fx));
-    var y0 = Math.max(0, Math.min(1, fy));
-    var x1 = Math.max(0, Math.min(1, fx + fw));
-    var y1 = Math.max(0, Math.min(1, fy + fh));
-    if (x1 - x0 < 0.08 || y1 - y0 < 0.08) return null;
-    return { fx: x0, fy: y0, fw: x1 - x0, fh: y1 - y0 };
-  }
-
-  /** The card's own aspect, used to fit its frame on both surfaces. */
-  function trophyCardAspect(rec, rect) {
-    // A stored/detected cardRect is the card actually in the PNG; its pixel aspect is not just
-    // fw/fh because the fractions are of different image dimensions. Legacy formula rects are
-    // derived from source, so they keep the source aspect.
-    var meta = rec && rec.captureMeta;
-    var output = meta && meta.output;
-    if (rect && meta && meta.cardRect && output && output.w > 0 && output.h > 0 && rect.fw > 0 && rect.fh > 0) {
-      return (rect.fw * output.w) / (rect.fh * output.h);
-    }
-    var source = meta && meta.source;
-    if (source && source.w > 0 && source.h > 0) return source.w / source.h;
-    return 0.75;
-  }
-
-  /** Scale and offset the saved PNG so its card rectangle exactly fills the mounted frame. */
-  function applyCardImageRect(img, rect) {
-    img.style.position = 'absolute';
-    img.style.width = (100 / rect.fw) + '%';
-    img.style.maxWidth = 'none';
-    img.style.maxHeight = 'none';
-    img.style.height = 'auto';
-    img.style.left = (-rect.fx / rect.fw * 100) + '%';
-    // The frame uses the card's real pixel aspect, so the card's fraction of the image height
-    // maps directly onto the frame height.
-    img.style.top = (-rect.fy / rect.fh * 100) + '%';
-  }
-
-  /**
-   * The card's rectangle as fractions of the saved PNG. New records carry captureMeta.cardRect;
-   * older records still have source/box/crop/output, which locate the card inside the same PNG.
-   */
-  function trophyCardRect(rec) {
-    var meta = rec && rec.captureMeta;
-    if (!meta) return null;
-    if (meta.cardRect) {
-      var saved = clampTrophyCardRect(meta.cardRect);
-      if (saved) return saved;
-    }
-    var source = meta.source, box = meta.box, crop = meta.crop, output = meta.output;
-    if (!source || !box || !crop || !output) return null;
-    if (!(source.w > 0 && source.h > 0 && output.w > 0 && output.h > 0)) return null;
-    return clampTrophyCardRect({
-      fx: (source.x - box.x - crop.x) / output.w,
-      fy: (source.y - box.y - crop.y) / output.h,
-      fw: source.w / output.w,
-      fh: source.h / output.h,
-    });
-  }
-
   function paintTrophyThumb(thumb, item, rec) {
     var thumbBroken = false;
-    var rect = rec.blob && !rec.captureClipped ? trophyCardRect(rec) : null;
     if (rec.blob && !rec.captureClipped && typeof URL !== 'undefined' && URL.createObjectURL) {
       var img = document.createElement('img');
+      img.className = 'trophy-img';
       var objUrl = URL.createObjectURL(rec.blob);
       trophyUrls.push(objUrl);
       img.src = objUrl;
@@ -2622,72 +2540,49 @@
         if (at >= 0) trophyUrls.splice(at, 1);
         if (thumb.isConnected) trophyMissingThumb(thumb, rec, 'Card screenshot could not be read.');
       };
-      if (rect) {
-        // The saved PNG can include oversized art; show the card frame, not the whole canvas.
-        img.className = 'trophy-img trophy-card-img';
-        applyCardImageRect(img, rect);
-        var frame = el('div', 'trophy-card-frame');
-        // Fit the card's own aspect inside the 46x52 thumbnail instead of stretching a normal
-        // portrait card across the fixed box and cropping its bottom. The thumb is already in
-        // the DOM when it is painted; fall back to the CSS size if layout has not run yet.
-        var aspect = trophyCardAspect(rec, rect);
-        var stageW = thumb.clientWidth || 46;
-        var stageH = thumb.clientHeight || 52;
-        var frameW = Math.min(stageW, stageH * aspect);
-        var frameH = frameW / aspect;
-        frame.style.width = frameW.toFixed(2) + 'px';
-        frame.style.height = frameH.toFixed(2) + 'px';
-        frame.appendChild(img);
-        thumb.appendChild(frame);
-      } else {
-        img.className = 'trophy-img';
-        thumb.appendChild(img);
-      }
-    } else {
-      // A missing screenshot (including one that failed to settle) still has species art to show.
-      resolveTrophySprite(rec).then(function (spriteUrl) {
-        if (!spriteUrl || thumbBroken || !trophyPopOpen || !thumb.isConnected) {
-          if (thumb.isConnected) {
-            var note = rec.captureClipped
-              ? 'Card art was clipped; species art unavailable.'
-              : 'No card screenshot saved; species art unavailable.';
-            item.title = note;
-            trophyMissingThumb(thumb, rec, note);
-          }
-          return;
-        }
-        thumb.textContent = '';
-        var sp = document.createElement('img');
-        sp.className = 'trophy-img trophy-sprite';
-        sp.src = spriteUrl;
-        sp.alt = '';
-        sp.onerror = function () {
-          if (!trophyPopOpen || !thumb.isConnected) return;
-          thumbBroken = true;
-          var note = rec.captureClipped
-            ? 'Card art was clipped; species art unavailable.'
-            : 'No card screenshot saved; species art unavailable.';
-          item.title = note;
-          trophyMissingThumb(thumb, rec, note);
-        };
-        item.title = rec.captureClipped
-          ? 'Card art was clipped; showing species art instead.'
-          : 'No card screenshot saved; showing species art instead.';
-        thumb.appendChild(sp);
-      }).catch(function () {
-        if (trophyPopOpen && thumb.isConnected) {
-          var note = rec.captureClipped
-            ? 'Card art was clipped; species art unavailable.'
-            : 'No card screenshot saved; species art unavailable.';
-          item.title = note;
-          trophyMissingThumb(thumb, rec, note);
-        }
-      });
+      thumb.appendChild(img);
+    } else if (!rec.captureClipped) {
+      trophyMissingThumb(thumb, rec, 'No card screenshot saved');
     }
+    // 3.9.82 replaced the capture with the species sprite once the game atlas resolved; that is
+    // the crisp list thumb the owner asked to keep, and the only image a missing or clipped
+    // record has. A failed lookup leaves a readable capture alone instead of blanking it.
+    resolveTrophySprite(rec).then(function (spriteUrl) {
+      if (!spriteUrl || thumbBroken || !trophyPopOpen || !thumb.isConnected) {
+        if (rec.captureClipped && thumb.isConnected) {
+          item.title = 'Card art was clipped; species art unavailable.';
+          trophyMissingThumb(thumb, rec, 'Card art was clipped; species art unavailable.');
+        }
+        return;
+      }
+      thumb.textContent = '';
+      var sp = document.createElement('img');
+      sp.className = 'trophy-img trophy-sprite';
+      sp.src = spriteUrl;
+      sp.alt = '';
+      sp.onerror = function () {
+        if (!trophyPopOpen || !thumb.isConnected || rec.blob) return;
+        var note = rec.captureClipped
+          ? 'Card art was clipped; species art unavailable.'
+          : 'No card screenshot saved; species art unavailable.';
+        item.title = note;
+        trophyMissingThumb(thumb, rec, note);
+      };
+      if (rec.captureClipped) item.title = 'Card art was clipped; showing species art instead.';
+      else if (!rec.blob) item.title = 'No card screenshot saved; showing species art instead.';
+      thumb.appendChild(sp);
+    }).catch(function () {
+      if (rec.captureClipped && trophyPopOpen && thumb.isConnected) {
+        item.title = 'Card art was clipped; species art unavailable.';
+        trophyMissingThumb(thumb, rec, 'Card art was clipped; species art unavailable.');
+      }
+    });
   }
 
   async function renderTrophyPop() {
     if (!ui.trophyPop || !ui.trophyList || !trophyPopOpen) return;
+    var freshRows = trophyListFresh;
+    trophyListFresh = false;
     revokeTrophyUrls();
     var trophyHeading = 'Trophy cards · 24h from catch · ' + profileName();
     if (ui.trophyTitle) ui.trophyTitle.textContent = trophyHeading;
@@ -2749,10 +2644,15 @@
       place();
       return;
     }
-    groups.forEach(function (group) {
+    groups.forEach(function (group, groupIndex) {
       var rec = group.rec;
       var item = /** @type {HTMLButtonElement} */ (el('button', 'trophy-item'));
       item.type = 'button';
+      if (freshRows) {
+        item.classList.add('enter');
+        var rowDelay = Math.min(groupIndex, 6) * 12;
+        if (rowDelay) item.style.animationDelay = rowDelay + 'ms';
+      }
       item.setAttribute('aria-label', 'Preview ' + rec.species + (rec.rarity ? ' (' + rec.rarity + ')' : '') + ' catch card' + (group.count > 1 ? '; ' + group.count + ' in this group' : ''));
       item.title = 'Click to view full card preview' + (group.count > 1 ? ' · ' + group.count + ' cards in this group' : '');
       var thumb = el('div', rec.golden ? 'trophy-thumb golden' : 'trophy-thumb');
@@ -2773,22 +2673,27 @@
       });
       ui.trophyList.appendChild(item);
     });
+    retargetCardView();
     place();
   }
 
   function openTrophyPop(filter) {
     trophyFilter = filter || 'all';
     trophyPopOpen = true;
+    trophyListFresh = true;
     resetClearConfirm();
     if (ui.trophyStatus) ui.trophyStatus.classList.add('hide');
-    if (ui.card) ui.card.classList.add('pop-open');
-    if (ui.trophyPop) {
-      if (trophyPopCloseTimer) { clearTimeout(trophyPopCloseTimer); trophyPopCloseTimer = null; }
-      ui.trophyPop.classList.remove('hide', 'closing', 'opening');
-      void ui.trophyPop.offsetWidth;
-      ui.trophyPop.classList.add('opening');
-      try { ui.trophyPop.focus(); } catch (e) {}
-    }
+    swapCardView(function () {
+      if (ui.card) ui.card.classList.add('pop-open');
+      if (ui.trophyPop) {
+        ui.trophyPop.classList.remove('hide', 'closing', 'opening');
+        void ui.trophyPop.offsetWidth;
+        ui.trophyPop.classList.add('opening');
+        try { ui.trophyPop.focus(); } catch (e) {}
+      }
+    }, function () {
+      place();
+    });
     renderTrophyPop();
   }
 
@@ -3173,10 +3078,13 @@
   }
 
   var CSS = [
-    '/* motion: transitions animate opacity/transform only; the measured accordion height is the sole exception, and visibility is a discrete focus gate */',
-    ':host{all:initial;--af-bg:rgba(17,23,28,.82);--af-glass:rgba(17,23,28,.78);--af-glass-strong:rgba(17,23,28,.94);--af-glass-pop:rgba(17,23,28,.82);--af-glass-control:rgba(17,23,28,.72);--af-scrim:rgba(6,10,14,.64);--af-stroke:rgba(255,255,255,.16);--af-surface:rgba(255,255,255,.06);--af-surface-hi:rgba(255,255,255,.11);--af-text:#f0f4f7;--af-muted:#aab6c1;--af-dim:#94a1ac;--af-accent:#5ad18b;--af-warn:#f2c14e;--af-bad:#ff8fa3;--af-gold:#ffd970;--af-sky:#8be9fd;--af-highlight:inset 0 1px 0 rgba(255,255,255,.12);--af-shadow:0 18px 48px rgba(0,0,0,.50);--af-shadow-sm:0 10px 28px rgba(0,0,0,.44);--af-ease:cubic-bezier(.22,1,.36,1);--af-fast:120ms;--af-base:180ms}',
+    '/* motion: transitions animate paint properties only (opacity, transform, color, background-color, border-color); the measured accordion height and the animated card-view height are the sole layout exceptions, and visibility is a discrete focus gate */',
+    ':host{all:initial;--af-bg:rgba(17,23,28,.82);--af-glass:rgba(17,23,28,.78);--af-glass-strong:rgba(17,23,28,.94);--af-glass-pop:rgba(17,23,28,.82);--af-glass-control:rgba(17,23,28,.72);--af-scrim:rgba(6,10,14,.64);--af-stroke:rgba(255,255,255,.16);--af-surface:rgba(255,255,255,.06);--af-surface-hi:rgba(255,255,255,.11);--af-text:#f0f4f7;--af-muted:#aab6c1;--af-dim:#94a1ac;--af-accent:#5ad18b;--af-warn:#f2c14e;--af-bad:#ff8fa3;--af-gold:#ffd970;--af-sky:#8be9fd;--af-highlight:inset 0 1px 0 rgba(255,255,255,.12);--af-shadow:0 18px 48px rgba(0,0,0,.50);--af-shadow-sm:0 10px 28px rgba(0,0,0,.44);--af-ease:cubic-bezier(.22,1,.36,1);--af-fast:120ms;--af-base:180ms;--af-ctl:transform var(--af-fast) var(--af-ease),background-color var(--af-fast) var(--af-ease),border-color var(--af-fast) var(--af-ease),color var(--af-fast) var(--af-ease),opacity var(--af-fast) var(--af-ease)}',
     '.wrap{position:relative;font:12px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--af-text);user-select:none;-webkit-user-select:none}',
     '.card{position:relative;width:264px;max-width:calc(100vw - 24px);background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 38%,transparent 62%),var(--af-bg);border:1px solid var(--af-stroke);border-radius:16px;box-shadow:var(--af-shadow),var(--af-highlight);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);overflow:hidden}',
+    // The card swaps between the run view and the trophy view. Its height is animated inline by
+    // swapCardView(); without this rule the body/popover swap would resize the panel in one frame.
+    '.card.view-anim{transition:height var(--af-base) var(--af-ease)}',
     '.head{display:flex;align-items:center;gap:8px;padding:9px 10px;background:rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.06);cursor:grab}',
     '.head:active{cursor:grabbing}',
     '.dot{width:8px;height:8px;border-radius:50%;background:#5a6470;flex:none}',
@@ -3189,7 +3097,7 @@
     '.ver.update:active{transform:scale(.97)}',
     '.ver:empty{display:none}',
     '.chip{font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:#aab4bf;border:1px solid rgba(255,255,255,.12);border-radius:99px;padding:1px 7px}',
-    '.icon{border:0;background:transparent;color:var(--af-muted);font-size:13px;cursor:pointer;padding:2px 4px;min-height:28px;min-width:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:3px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.icon{border:0;background:transparent;color:var(--af-muted);font-size:13px;cursor:pointer;padding:2px 4px;min-height:28px;min-width:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:3px;transition:var(--af-ctl)}',
     '.icon:active{transform:scale(.96)}',
     '.msi{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}',
     '.msi.sm{width:12px;height:12px}',
@@ -3259,7 +3167,7 @@
     '.inline-prompt-btn.ok{background:#2f7d5a;border-color:#2f7d5a;color:#eafff2}',
     '.inline-prompt-btn.danger{background:#a33a3a;border-color:#a33a3a;color:#ffecec}',
     '.logbox{display:flex;flex-direction:column;gap:4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)}',
-    '.trophy-bar{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:6px 9px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.05);color:#dfe5ea;font:inherit;font-size:11.5px;font-weight:600;text-align:left;cursor:pointer;transition:transform var(--af-fast) var(--af-ease)}',
+    '.trophy-bar{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:6px 9px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.05);color:#dfe5ea;font:inherit;font-size:11.5px;font-weight:600;text-align:left;cursor:pointer;transition:var(--af-ctl)}',
     '.trophy-bar:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.22)}',
     '.trophy-bar:active{transform:scale(.995)}',
     '.trophy-bar .trophy-bar-label{flex:1;min-width:0}',
@@ -3268,7 +3176,7 @@
     '.trophy-bar .msi{flex:none}',
     '.loghead{display:flex;align-items:center;gap:4px}',
     '.logmeta{font-size:11px;color:var(--af-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.logmeta.clickable,.tier.clickable{cursor:pointer;border-radius:6px;padding:1px 3px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.logmeta.clickable,.tier.clickable{cursor:pointer;border-radius:6px;padding:1px 3px;transition:var(--af-ctl)}',
     '.logmeta.clickable{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}',
     '.tier.clickable{padding:0}',
     '.tier.clickable span{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}',
@@ -3281,7 +3189,7 @@
     '.tier b{font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}',
     '.tier span{font-size:11px;letter-spacing:.3px;text-transform:uppercase;color:var(--af-muted)}',
     '.last{font-size:11px;color:var(--af-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.sel{background:var(--af-glass-control);border:1px solid rgba(255,255,255,.14);border-radius:8px;color:var(--af-text);font:inherit;font-size:11px;padding:2px 4px;min-height:28px;max-width:104px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.sel{background:var(--af-glass-control);border:1px solid rgba(255,255,255,.14);border-radius:8px;color:var(--af-text);font:inherit;font-size:11px;padding:2px 4px;min-height:28px;max-width:104px;transition:var(--af-ctl)}',
     '.sel:hover{border-color:rgba(255,255,255,.24);background:rgba(255,255,255,.10)}',
     '.sel:active{transform:scale(.99)}',
     '.sel option{background:#12161c;color:var(--af-text)}',
@@ -3289,7 +3197,7 @@
     '.perfbox:hover{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.14)}',
     '.perfbox:active{transform:scale(.995)}',
     '.perf{font-size:11px;color:var(--af-muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.capture{font-size:11px;color:var(--af-muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.capture{font-size:11px;color:var(--af-muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px;transition:var(--af-ctl)}',
     '.capture[role="button"]{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;display:inline-block}',
     '.capture[role="button"]:hover{color:var(--af-text)}',
     '.capture[role="button"]:active{color:var(--af-accent);transform:scale(.97)}',
@@ -3341,7 +3249,7 @@
     '.missions-status.claimable{color:#5ad18b;font-weight:700}',
     '.missions-reward{flex:none;color:#e8c766}',
     '.missions-empty{font-size:11px;color:#8b95a0}',
-    '.pill{width:48px;height:48px;padding:0;color:var(--af-text);border-radius:14px;background:var(--af-glass);border:1px solid var(--af-stroke);box-shadow:var(--af-shadow-sm),var(--af-highlight);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.pill{width:48px;height:48px;padding:0;color:var(--af-text);border-radius:14px;background:var(--af-glass);border:1px solid var(--af-stroke);box-shadow:var(--af-shadow-sm),var(--af-highlight);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;transition:var(--af-ctl)}',
     '.pill:hover{border-color:rgba(255,255,255,.30);box-shadow:var(--af-shadow-sm),0 0 0 1px rgba(255,255,255,.06),var(--af-highlight)}',
     '.pill:active{transform:scale(.96)}',
     '.trophy-pop{position:absolute;inset:0;z-index:10;background:linear-gradient(155deg,rgba(255,255,255,.07),transparent 42%),var(--af-glass-pop);min-height:280px;max-height:440px;display:flex;flex-direction:column;gap:6px;padding:10px;opacity:1;transform:translateY(0) scale(1);transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease)}',
@@ -3354,7 +3262,7 @@
     '.trophy-head{display:flex;align-items:center;gap:6px}',
     '.trophy-title{flex:1;font-weight:600;font-size:11.5px;color:#e8ecef}',
     '.trophy-tabs{display:flex;flex-wrap:wrap;gap:4px}',
-    '.trophy-tab{border:1px solid transparent;background:rgba(255,255,255,.06);color:var(--af-muted);font:inherit;font-size:11px;padding:4px 8px;min-height:28px;border-radius:99px;cursor:pointer;transition:transform var(--af-fast) var(--af-ease)}',
+    '.trophy-tab{border:1px solid transparent;background:rgba(255,255,255,.06);color:var(--af-muted);font:inherit;font-size:11px;padding:4px 8px;min-height:28px;border-radius:99px;cursor:pointer;transition:var(--af-ctl)}',
     '.trophy-tab:hover{background:rgba(255,255,255,.11);color:#e8ecef}',
     '.trophy-tab:active{transform:scale(.97)}',
     '.trophy-tab.active{background:rgba(90,209,139,.18);border-color:rgba(90,209,139,.28);color:#5ad18b}',
@@ -3370,15 +3278,16 @@
     '.trophy-actions{display:flex;align-items:center;gap:1px;flex:none}',
     '.trophy-actions .icon{font-size:11px;padding:2px 4px}',
     '.trophy-actions .icon:disabled{opacity:.3;cursor:default}',
-    '.trophy-item{width:100%;font:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:9px;padding:6px;color:inherit;transition:transform var(--af-fast) var(--af-ease)}',
+    '.trophy-item{width:100%;font:inherit;text-align:left;cursor:pointer;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:9px;padding:6px;color:inherit;transition:var(--af-ctl)}',
     '.trophy-item:active{transform:scale(.995)}',
+    // Rows fade in once per open (not on every filter or search keystroke). `backwards` lets the
+    // shared :active transform take over the moment the entrance finishes.
+    '@keyframes trophy-row-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}',
+    '.trophy-item.enter{animation:trophy-row-in var(--af-fast) var(--af-ease) backwards}',
     '.trophy-item:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18)}',
     '.trophy-thumb{width:46px;height:52px;flex:none;border-radius:6px;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;overflow:hidden}',
     '.trophy-thumb.golden{border-color:rgba(255,217,112,.55);background:radial-gradient(circle,rgba(255,217,112,.16),rgba(0,0,0,.36));box-shadow:inset 0 0 10px rgba(255,217,112,.22)}',
     '.trophy-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}',
-    '.trophy-card-frame{position:relative;flex:none;overflow:hidden;border-radius:6px;background:rgba(0,0,0,.18)}',
-    '.trophy-lb-cardframe{position:relative;height:72vh;max-height:74vh;max-width:82vw;overflow:visible;border-radius:10px;flex:none}',
-    '.trophy-card-img{position:absolute;max-width:none!important;max-height:none!important;height:auto;object-fit:initial}',
     '.trophy-sprite{image-rendering:pixelated}',
     '.trophy-lb-img.trophy-sprite{min-width:140px;min-height:140px}',
     '.trophy-none{opacity:.55}',
@@ -3397,7 +3306,7 @@
     '.trophy-lb-stage{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;max-width:82vw;max-height:76vh;position:relative;z-index:0}',
     '.trophy-lb-img{max-width:100%;max-height:74vh;width:auto;height:auto;object-fit:contain;display:block}',
     '.trophy-lb-img.trophy-sprite{min-width:160px;min-height:160px}',
-    '.trophy-lb-nav{width:36px;height:36px;border-radius:99px;border:1px solid var(--af-stroke);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-text);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;opacity:1;position:relative;z-index:2;transition:opacity var(--af-base) var(--af-ease),transform var(--af-fast) var(--af-ease),visibility 0s}',
+    '.trophy-lb-nav{width:36px;height:36px;border-radius:99px;border:1px solid var(--af-stroke);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-text);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;opacity:1;position:relative;z-index:2;transition:opacity var(--af-base) var(--af-ease),background-color var(--af-fast) var(--af-ease),transform var(--af-fast) var(--af-ease),visibility 0s}',
     '.trophy-lb-nav:hover{background:rgba(255,255,255,.18)}',
     '.trophy-lb-nav:active{transform:scale(.94)}',
     '.trophy-lb-nav.hide{display:none}',
@@ -3410,12 +3319,12 @@
     '.trophy-lb-meta b{min-width:0;overflow-wrap:anywhere}',
     '.trophy-lb-meta .trophy-badges{gap:4px}',
     '.trophy-lb-sep{color:var(--af-dim)}',
-    '.trophy-lb-keep,.trophy-lb-download{border:1px solid rgba(255,255,255,.16);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:#cfd6dd;min-height:28px;padding:2px 9px;border-radius:99px;font:inherit;font-size:11px;cursor:pointer;flex:none;transition:transform var(--af-fast) var(--af-ease)}',
+    '.trophy-lb-keep,.trophy-lb-download{border:1px solid rgba(255,255,255,.16);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:#cfd6dd;min-height:28px;padding:2px 9px;border-radius:99px;font:inherit;font-size:11px;cursor:pointer;flex:none;transition:var(--af-ctl)}',
     '.trophy-lb-keep:hover,.trophy-lb-download:hover{background:rgba(255,255,255,.15)}',
     '.trophy-lb-keep:active,.trophy-lb-download:active{transform:scale(.97)}',
     '.trophy-lb-keep[aria-pressed="true"]{background:rgba(90,209,139,.18);border-color:rgba(90,209,139,.45);color:#5ad18b}',
     '.trophy-lb-download:disabled,.trophy-lb-download[aria-disabled="true"]{opacity:.4;cursor:default;transform:none}',
-    '.trophy-lb-close{border:0;background:var(--af-glass-strong);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-muted);width:28px;height:28px;border-radius:99px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:2px;transition:transform var(--af-fast) var(--af-ease)}',
+    '.trophy-lb-close{border:0;background:var(--af-glass-strong);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-muted);width:28px;height:28px;border-radius:99px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:2px;transition:var(--af-ctl)}',
     '.trophy-lb-close:active{transform:scale(.94)}',
     '.trophy-lb-close:hover{background:rgba(255,255,255,.22);color:var(--af-text)}',
     '.trophy-lb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(76vw,300px);aspect-ratio:4/5;padding:24px;box-sizing:border-box;text-align:center;color:#cfd6dd;background:linear-gradient(160deg,rgba(34,39,47,.96),rgba(18,22,28,.96));border:2px dashed rgba(255,255,255,.18);border-radius:14px;box-shadow:var(--af-shadow)}',
@@ -5218,7 +5127,7 @@
   }
 
   function place() {
-    if (!host || dragging) return;
+    if (!host || dragging || cardViewAnim) return;
     var L = window.AutoFishLayout;
     if (!L) return;
     var size = collapsed ? { w: 48, h: 48 } : { w: 264, h: ui.card.getBoundingClientRect().height || 300 };
@@ -5824,7 +5733,8 @@
     closeTrophyPop();
     if (trophyLbHintTimer) { clearTimeout(trophyLbHintTimer); trophyLbHintTimer = null; }
     if (trophyLbCloseTimer) { clearTimeout(trophyLbCloseTimer); trophyLbCloseTimer = null; }
-    if (trophyPopCloseTimer) { clearTimeout(trophyPopCloseTimer); trophyPopCloseTimer = null; }
+    if (cardViewTimer) { clearTimeout(cardViewTimer); cardViewTimer = null; }
+    cardViewAnim = null;
     clearPromptMask();
     if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
     if (tickTimer) clearInterval(tickTimer);

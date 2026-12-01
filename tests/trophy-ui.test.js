@@ -500,7 +500,7 @@ test('a stale lightbox image error cannot clear the current card', () => {
   const paint = src.slice(src.indexOf('function paintTrophyLightboxArt('), src.indexOf('function renderTrophyLightbox('));
   assert.match(render, /var renderSeq = \+\+trophyLightboxRenderSeq/, 'every render gets a new sequence');
   const onerror = paint.slice(paint.indexOf('img.onerror = function () {'), paint.indexOf('stage.appendChild(img);'));
-  assert.match(onerror, /if \(!trophyLightboxImageCurrent\(frame \|\| img, renderSeq\)\) return;/, 'the current-image guard runs first');
+  assert.match(onerror, /if \(!trophyLightboxImageCurrent\(img, renderSeq\)\) return;/, 'the current-image guard runs first');
   assert.ok(onerror.indexOf('trophyLightboxImageCurrent') < onerror.indexOf('revokeLightboxUrl()'), 'a stale error must not revoke the current URL');
 });
 
@@ -530,34 +530,16 @@ test('the lightbox image guard rejects stale and detached images', () => {
   assert.equal(current(img, 2), false, 'only the mounted stage may be repainted');
 });
 
-test('the real backfill detects a metadata-less blob and persists its geometry once', async () => {
-  const start = src.indexOf('async function backfillTrophyCardRects(');
-  const end = src.indexOf('async function cleanTrophyBlob(', start);
-  assert.ok(start > 0 && end > start, 'the card backfill has stable sentinels');
-  const writes = [];
-  const sandbox = {
-    window: { AutoFishTiming: T },
-    CARD_RECT_PAD: 8,
-    cardRectFromSavedPng: async () => ({
-      rect: { fx: .2, fy: .2, fw: .5, fh: .5 },
-      output: { w: 300, h: 420 },
-    }),
-    withTrophyStore: async (fn) => {
-      const store = { put(rec) { writes.push(rec.id); } };
-      const tx = { set oncomplete(res) { res(); }, set onerror(res) { res(); }, set onabort(res) { res(); } };
-      await fn(store, tx);
-    },
-  };
-  vm.runInNewContext(src.slice(start, end) + '\nthis.api = { backfillTrophyCardRects };', sandbox);
-  const legacy = { id: 'legacy-moon', blob: {} };
-  const clipped = { id: 'clipped', blob: {}, captureClipped: true };
-  const checked = { id: 'checked', blob: {}, captureMeta: { cardRectCheckedAt: 1 } };
-  const changed = await sandbox.api.backfillTrophyCardRects([legacy, clipped, checked]);
-  assert.equal(changed, 1, 'only the metadata-less blob is detected');
-  assert.deepEqual(writes, ['legacy-moon'], 'the backfilled record is written once');
-  assert.deepEqual(legacy.captureMeta.cardRect, { fx: .2, fy: .2, fw: .5, fh: .5 });
-  assert.deepEqual(legacy.captureMeta.output, { w: 300, h: 420 });
-  assert.equal(T.cardRectBackfillPlan(legacy.captureMeta), 'skip', 'the record is not detected again');
+test('the trophy list no longer decodes saved PNGs to detect a card rect', () => {
+  const listStart = src.indexOf('async function listTrophyCards(');
+  const listEnd = src.indexOf('async function clearTrophyCards(', listStart);
+  assert.ok(listStart > 0 && listEnd > listStart, 'the trophy list reader has stable sentinels');
+  const list = src.slice(listStart, listEnd);
+  assert.ok(list.indexOf('backfillTrophyCardRects') < 0, 'opening the list does not start a pixel backfill');
+  assert.ok(src.indexOf('function backfillTrophyCardRects(') < 0, 'the backfill pass is gone');
+  assert.ok(src.indexOf('function cardRectFromSavedPng(') < 0, 'the PNG decoder for card rects is gone');
+  assert.ok(src.indexOf('cardRectFromPixels') < 0, 'the panel no longer calls the pixel detector');
+  assert.equal(typeof T.cardRectFromPixels, 'undefined', 'the timing core drops the detector with it');
 });
 
 test('Keep preserves the open group and its current card', () => {

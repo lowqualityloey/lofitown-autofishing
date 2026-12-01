@@ -1034,11 +1034,16 @@ test('viewer, surfaces and tier controls share the new motion and accessibility 
   assert.match(src, /resolveTrophySprite\(rec\)\.then\(function \(spriteUrl\)[\s\S]{0,2400}\.catch\(function \(\)/, 'a rejected list thumbnail fallback reaches the placeholder');
 });
 
-test('motion transitions stay on opacity/transform except the measured accordion', () => {
+test('motion transitions stay on paint properties, with only the measured heights excepted', () => {
   const cssStart = src.indexOf('var CSS = [');
   const cssEnd = src.indexOf("].join('\\n');", cssStart);
   assert.ok(cssStart > 0 && cssEnd > cssStart, 'the panel CSS has stable boundaries');
   const css = src.slice(cssStart, cssEnd);
+  // The shared control transition is referenced by name; resolve it before checking parts.
+  const ctlToken = /--af-ctl:([^;']+)/.exec(css);
+  assert.ok(ctlToken, 'the shared control transition is defined once');
+  const ctl = ctlToken[1].trim();
+  assert.match(ctl, /\btransform\b/, 'the shared control transition still presses');
   const rules = [];
   const ruleRe = /([^{}]+)\{([^{}]*transition\s*:[^{};]+)\}/g;
   let match;
@@ -1047,20 +1052,114 @@ test('motion transitions stay on opacity/transform except the measured accordion
     if (value) rules.push({ selector: match[1].trim(), value: value[1].trim() });
   }
   assert.ok(rules.length >= 10, 'the panel still has hover/press motion');
+  const paint = ['opacity', 'transform', 'color', 'background-color', 'border-color'];
   const bad = [];
   rules.forEach(function (rule) {
-    rule.value.split(',').forEach(function (part) {
+    const value = rule.value.indexOf('var(--af-ctl)') >= 0
+      ? rule.value.replace('var(--af-ctl)', ctl)
+      : rule.value;
+    value.split(',').forEach(function (part) {
       const prop = part.trim().split(/\s+/)[0];
-      if (prop === 'opacity' || prop === 'transform') return;
-      // The accordion is the one measured-height exception in the plan.
+      if (paint.indexOf(prop) >= 0) return;
+      // The accordion and the card view swap are the two measured-height exceptions.
       if (rule.selector.indexOf('.secbody') >= 0 && prop === 'max-height') return;
+      if (rule.selector.indexOf('.card.view-anim') >= 0 && prop === 'height') return;
       // visibility is a discrete focus gate with zero duration, not painted motion.
       if (prop === 'visibility' && /\bvisibility\s+0s\b/.test(part)) return;
       bad.push(rule.selector + ' -> ' + part.trim());
     });
   });
-  assert.deepEqual(bad, [], 'every animated transition property is opacity or transform');
-  assert.ok(src.includes('/* motion: transitions animate opacity/transform only'), 'the rule is documented beside the tokens');
+  assert.deepEqual(bad, [], 'every animated transition property is paint-only or a measured height');
+  assert.ok(src.includes('/* motion: transitions animate paint properties only'), 'the rule is documented beside the tokens');
+});
+
+test('the trophy view animates the measured card height and clears the list only after the fade', () => {
+  const swap = src.slice(src.indexOf('function swapCardView('), src.indexOf('function retargetCardView('));
+  assert.ok(swap.length > 0, 'the view swap helper is present');
+  assert.match(swap, /reducedMotion\(\)/, 'reduced motion takes the instant path');
+  assert.match(swap, /getBoundingClientRect\(\)\.height/, 'the starting height is measured');
+  assert.match(swap, /classList\.add\('view-anim'\)/, 'the animated class is applied before the swap');
+  assert.match(swap, /transitionend/, 'the animation end is observed');
+  assert.match(swap, /setTimeout\(finish, 260\)/, 'a timeout settles a transition that never reports');
+  assert.match(src, /\.card\.view-anim\{transition:height var\(--af-base\)/, 'the height uses the base motion token');
+  const retarget = src.slice(src.indexOf('function retargetCardView('), src.indexOf('function closeTrophyPop('));
+  assert.ok(retarget.length > 0, 'the late list paint re-aims the running transition');
+
+  const close = src.slice(src.indexOf('function closeTrophyPop('), src.indexOf('function matchesTrophyFilter('));
+  const deferredAt = close.indexOf('var finishClose = function () {');
+  const swapAt = close.indexOf('swapCardView(');
+  const clearAt = close.indexOf("ui.trophyList.textContent = ''");
+  assert.ok(deferredAt > 0 && swapAt > deferredAt, 'the closing swap passes a deferred finish');
+  assert.ok(clearAt > deferredAt, 'the rows stay painted until the closing fade finishes');
+  assert.ok(close.indexOf('revokeTrophyUrls()') > deferredAt, 'object URLs survive the fade too');
+  assert.ok(close.indexOf("ui.trophyPop.classList.add('closing')") > 0, 'the popover keeps its fade');
+  assert.ok(src.includes("item.classList.add('enter')"), 'rows animate in once per open');
+  assert.ok(src.includes('trophyListFresh = false'), 'the row entrance is not replayed per filter or keystroke');
+});
+
+test('swapCardView animates the measured height and takes the instant path without motion', () => {
+  const fnSrc = src.slice(src.indexOf('function swapCardView('), src.indexOf('function retargetCardView('));
+  assert.ok(fnSrc.length > 0, 'the view swap helper has stable boundaries');
+
+  function harness(reduced) {
+    let tall = false;
+    const classes = new Set();
+    const listeners = {};
+    const frames = [];
+    let done = 0;
+    const card = {
+      style: {},
+      classList: {
+        add: (c) => classes.add(c),
+        remove: (c) => classes.delete(c),
+        contains: (c) => classes.has(c),
+      },
+      getBoundingClientRect: () => ({ height: tall ? 900 : 600 }),
+      addEventListener: (type, fn) => { listeners[type] = fn; },
+      removeEventListener: (type) => { delete listeners[type]; },
+      offsetHeight: 1,
+    };
+    const sandbox = {
+      ui: { card },
+      cardViewAnim: null,
+      cardViewTimer: null,
+      reducedMotion: () => reduced,
+      requestAnimationFrame: (cb) => { frames.push(cb); },
+      setTimeout,
+      clearTimeout,
+      Math,
+      console,
+    };
+    vm.runInNewContext(fnSrc + '\nthis.api = { swapCardView };', sandbox);
+    return {
+      sandbox,
+      card,
+      classes,
+      listeners,
+      frames,
+      done: () => done,
+      run: () => sandbox.api.swapCardView(() => { tall = true; }, () => { done++; }),
+    };
+  }
+
+  const animated = harness(false);
+  animated.run();
+  assert.ok(animated.classes.has('view-anim'), 'the animated class is applied');
+  assert.equal(animated.card.style.height, '600.00px', 'the card is frozen at its starting height');
+  animated.frames.forEach((cb) => cb());
+  assert.equal(animated.card.style.height, '900.00px', 'the measured target height is set on the next frame');
+  assert.equal(animated.done(), 0, 'the swap is not finished while the transition runs');
+  animated.listeners.transitionend({ target: animated.card, propertyName: 'height' });
+  assert.equal(animated.card.style.height, '', 'the inline height is released when the transition ends');
+  assert.ok(!animated.classes.has('view-anim'), 'the animated class is removed');
+  assert.equal(animated.done(), 1, 'the after-work runs exactly once');
+  assert.ok(!animated.listeners.transitionend, 'the listener is detached');
+
+  const instant = harness(true);
+  instant.run();
+  assert.equal(instant.done(), 1, 'reduced motion applies the swap immediately');
+  assert.equal(instant.card.style.height, undefined, 'reduced motion never freezes a height');
+  assert.ok(!instant.classes.has('view-anim'), 'reduced motion never animates');
 });
 
 test('Lucide static paths are inlined and used without a CDN, icon font or runtime package', () => {

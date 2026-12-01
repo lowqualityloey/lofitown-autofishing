@@ -1371,22 +1371,6 @@
       cleanCore.set(cleaned.d.subarray(srcStart, srcStart + cleanInner.w * 4), y * cleanInner.w * 4);
     }
     if (!isCardSettled({ d: cleanCore, w: cleanInner.w, h: cleanInner.h }, settle)) return cb(null, 'post-strip-not-settled');
-    // The saved PNG may be much wider than the card (oversized Legendary/Secret art). Keep the
-    // card rectangle as fractions of the cleaned image so the viewer can show the card at its
-    // normal height, while Download still serves the full art.
-    const cropX = chosen.box.x + chosen.clean.crop.x + (cleaned.crop ? cleaned.crop.x : 0);
-    const cropY = chosen.box.y + chosen.clean.crop.y + (cleaned.crop ? cleaned.crop.y : 0);
-    /** @type {{ fx: number, fy: number, fw: number, fh: number } | null} */
-    let cardRect = null;
-    if (cleaned.w > 0 && cleaned.h > 0) {
-      const x0 = Math.max(0, Math.min(1, (base.x - cropX) / cleaned.w));
-      const y0 = Math.max(0, Math.min(1, (base.y - cropY) / cleaned.h));
-      const x1 = Math.max(0, Math.min(1, (base.x + base.w - cropX) / cleaned.w));
-      const y1 = Math.max(0, Math.min(1, (base.y + base.h - cropY) / cleaned.h));
-      if (x1 - x0 > 0.08 && y1 - y0 > 0.08) {
-        cardRect = { fx: x0, fy: y0, fw: x1 - x0, fh: y1 - y0 };
-      }
-    }
     try {
       const src = document.createElement('canvas');
       src.width = cleaned.w; src.height = cleaned.h;
@@ -1411,7 +1395,6 @@
           {
             source: base, box: chosen.box, crop: chosen.clean.crop,
             output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped,
-            cardRect: cardRect,
             scrubbed: true,
             scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,

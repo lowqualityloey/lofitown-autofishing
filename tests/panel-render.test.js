@@ -256,67 +256,6 @@ function wideTrophy() {
   });
 }
 
-function cardRect(rec) {
-  const r = rec.captureMeta.cardRect;
-  return {
-    fx: Math.max(0, Math.min(1, r.fx)),
-    fy: Math.max(0, Math.min(1, r.fy)),
-    fw: Math.min(1, r.fx + r.fw) - Math.max(0, Math.min(1, r.fx)),
-    fh: Math.min(1, r.fy + r.fh) - Math.max(0, Math.min(1, r.fy)),
-  };
-}
-
-function pct(value) {
-  return parseFloat(String(value || '0')) / 100;
-}
-
-/**
- * The visible card is the image's `cardRect`, not the whole saved PNG. The PNG deliberately
- * includes oversized art around it, so the image box is allowed to overflow; the card region
- * must stay inside the frame. This is the geometry the CSS in `applyCardImageRect` produces.
- */
-function visibleCardBox(frame, img, rec) {
-  const frameW = parseFloat(frame.style.width);
-  const frameH = parseFloat(frame.style.height);
-  const output = rec.captureMeta.output;
-  const rect = cardRect(rec);
-  const imgW = pct(img.style.width) * frameW;
-  const imgH = imgW / (output.w / output.h);
-  const left = pct(img.style.left) * frameW + imgW * rect.fx;
-  const top = pct(img.style.top) * frameH + imgH * rect.fy;
-  return {
-    frameW,
-    frameH,
-    left,
-    top,
-    right: left + imgW * rect.fw,
-    bottom: top + imgH * rect.fh,
-    width: imgW * rect.fw,
-    height: imgH * rect.fh,
-  };
-}
-
-function assertCardInsideFrame(box, frameW, frameH, label) {
-  const eps = 0.6;
-  assert.ok(box.left >= -eps, label + ': card starts inside the left edge');
-  assert.ok(box.top >= -eps, label + ': card starts inside the top edge');
-  assert.ok(box.right <= frameW + eps, label + ': card ends inside the right edge');
-  assert.ok(box.bottom <= frameH + eps, label + ': card ends inside the bottom edge');
-  assert.ok(box.width <= frameW + eps, label + ': card is not wider than the frame');
-  assert.ok(box.height <= frameH + eps, label + ': card is not taller than the frame');
-}
-
-/** The production image must be positioned from the same card rectangle the fixture describes. */
-function assertImageUsesCardRect(img, rec, label) {
-  const rect = cardRect(rec);
-  const near = (actual, expected) => Math.abs(actual - expected) < 0.01;
-  assert.ok(near(pct(img.style.width), 1 / rect.fw), label + ': image width ' + img.style.width + ' expected ' + (1 / rect.fw));
-  assert.ok(near(pct(img.style.left), -(rect.fx / rect.fw)), label + ': image left ' + img.style.left + ' expected ' + (-(rect.fx / rect.fw)));
-  assert.ok(near(pct(img.style.top), -(rect.fy / rect.fh)), label + ': image top ' + img.style.top + ' expected ' + (-(rect.fy / rect.fh)));
-  assert.equal(img.style.height, 'auto', label + ': image keeps its intrinsic aspect');
-  assert.ok(img.classList.contains('trophy-card-img'), label + ': the real clipped card image rendered');
-}
-
 test('Flow control renders static glass, no wave/gradient, and flips label + ARIA', async () => {
   const h = await mountPanel();
   try {
@@ -346,9 +285,11 @@ test('Flow control renders static glass, no wave/gradient, and flips label + ARI
     // that inherited press transform, not merely omit a rule of its own.
     assert.match(cssRule(h.root, '.icon:active').style.transform, /scale/, 'the base icon still presses');
     assert.equal(cssRule(h.root, '.icon.mode:active').style.transform, 'none', 'the Mode pill cancels the press scale');
-    // `.icon` itself carries a transform transition for the small icon buttons; the Mode pill must
-    // override that cascade explicitly, or a press would still animate despite the rules above.
-    assert.match(cssRule(h.root, '.icon').style.transition, /transform/, 'the base icon owns a transition');
+    // `.icon` itself carries the shared control transition for the small icon buttons; the Mode
+    // pill must override that cascade explicitly, or a press would still animate despite the
+    // rules above. The token is resolved here because the rules reference it by name.
+    assert.match(cssRule(h.root, '.icon').style.transition, /var\(--af-ctl\)/, 'the base icon owns the shared control transition');
+    assert.match(cssRule(h.root, ':host').style.getPropertyValue('--af-ctl'), /transform/, 'the token still animates the press transform');
     const staticMode = cssRule(h.root, '.icon.mode');
     assert.equal(staticMode.style.transitionProperty, 'none', 'the Mode pill overrides the inherited icon transition');
 
@@ -447,7 +388,7 @@ test('Trophy cards row sits above Catch history, opens the viewer with focus, an
   }
 });
 
-test('normal and wide cards fit the 46x52 thumbnail and the viewer keeps the standard card height', async () => {
+test('normal and wide captures keep the whole image in the thumbnail and the viewer', async () => {
   const normal = freshTrophy({ id: 'normal-card', species: 'Black Seadevil' });
   const wide = wideTrophy();
   const h2 = await mountPanel({ trophies: [normal, wide] });
@@ -461,12 +402,10 @@ test('normal and wide cards fit the 46x52 thumbnail and the viewer keeps the sta
     const thumbRule = cssRule(h2.root, '.trophy-thumb');
     assert.equal(thumbRule.style.width, THUMB_W + 'px', 'the thumbnail box is the 46px box the harness uses');
     assert.equal(thumbRule.style.height, THUMB_H + 'px', 'the thumbnail box is the 52px box the harness uses');
-    const frameRule = cssRule(h2.root, '.trophy-card-frame');
-    assert.equal(frameRule.style.overflow, 'hidden', 'the thumb frame clips the surrounding PNG art, not the card');
-    assert.equal(cssRule(h2.root, '.trophy-lb-stage').style.zIndex, '0', 'the overflowing capture is below the controls');
-    assert.equal(cssRule(h2.root, '.trophy-lb-nav').style.zIndex, '2', 'the previous nav stays above the capture');
-    assert.equal(cssRule(h2.root, '.trophy-lb-dock').style.zIndex, '2', 'the dock stays above the capture');
-    assert.equal(cssRule(h2.root, '.trophy-lb-meta').style.zIndex, '2', 'metadata stays above the capture');
+    assert.ok(!cssRules(h2.root).some((rule) => /trophy-(card-frame|card-img|lb-cardframe)/.test(String(rule.selectorText))),
+      'the card-frame rules are gone');
+    assert.equal(h2.root.querySelectorAll('.trophy-card-frame, .trophy-card-img, .trophy-lb-cardframe').length, 0,
+      'nothing renders a cropped card frame');
 
     const items = Array.from(pop.querySelectorAll('.trophy-item'));
     const byName = (name) => items.find((item) => item.querySelector('.trophy-name').textContent === name);
@@ -474,53 +413,28 @@ test('normal and wide cards fit the 46x52 thumbnail and the viewer keeps the sta
     const wideItem = byName('Megalodon');
     assert.ok(normalItem && wideItem, 'both seeded species rendered');
 
-    for (const [item, rec, name] of [[normalItem, normal, 'normal'], [wideItem, wide, 'wide']]) {
+    for (const [item, name] of [[normalItem, 'normal'], [wideItem, 'wide']]) {
       const thumb = item.querySelector('.trophy-thumb');
-      const frame = item.querySelector('.trophy-card-frame');
-      const img = frame && frame.querySelector('img');
-      assert.ok(thumb && frame && img, name + ': the card frame and image rendered');
-      assert.ok(parseFloat(frame.style.width) <= THUMB_W + 0.001, name + ': frame fits the thumbnail width');
-      assert.ok(parseFloat(frame.style.height) <= THUMB_H + 0.001, name + ': frame fits the thumbnail height');
-      assertImageUsesCardRect(img, rec, name);
-      const box = visibleCardBox(frame, img, rec);
-      assertCardInsideFrame(box, parseFloat(frame.style.width), parseFloat(frame.style.height), name);
+      const img = thumb.querySelector('img');
+      assert.ok(img, name + ': the capture rendered');
+      assert.equal(img.className, 'trophy-img', name + ': the whole image, contained by CSS');
+      assert.equal(img.style.position, '', name + ': the image is not absolutely positioned');
+      assert.equal(img.style.width, '', name + ': the image is not scaled to a card rect');
+      assert.equal(img.style.left, '', name + ': the image is not offset to a card rect');
+      assert.equal(img.style.top, '', name + ': the image starts at its own top');
     }
 
-    // jsdom has no layout, so the real .trophy-lb-stage would report clientWidth 0 and only the
-    // fallback branch would run. Derive the 400px stage from the panel's own CSS: the lightbox
-    // has 24px padding each side, the row has two 36px navs and two 12px gaps. At 400px that is
-    // 352 - 96 = 256px, not 272px. Then production reads the same clientWidth a browser reports.
-    const lightboxPad = parseFloat(cssRule(h2.root, '.trophy-lightbox').style.padding);
-    const navW = parseFloat(cssRule(h2.root, '.trophy-lb-nav').style.width);
-    const gap = parseFloat(cssRule(h2.root, '.trophy-lb-row').style.gap);
-    assert.equal(lightboxPad, 24, 'the lightbox padding is read from CSS');
-    assert.equal(navW, 36, 'the nav width is read from CSS');
-    assert.equal(gap, 12, 'the row gap is read from CSS');
-    const shellW = Math.min(LIGHTBOX_W * 0.92, 560);
-    const contentW = Math.min(shellW, LIGHTBOX_W - 2 * lightboxPad);
-    const stageW = contentW - 2 * navW - 2 * gap;
-    assert.equal(stageW, 256, 'the real 400x700 stage budget is 256px');
-    const stage = h2.root.querySelector('.trophy-lb-stage');
-    assert.ok(stage, 'the real lightbox stage rendered');
-    Object.defineProperty(stage, 'clientWidth', { value: stageW, configurable: true });
-
+    // jsdom has no layout, so the real .trophy-lb-stage would report clientWidth 0. The restored
+    // viewer does not measure the stage at all, which this click proves.
     wideItem.click();
     const lightbox = h2.root.querySelector('.trophy-lightbox');
     await waitFor(() => !lightbox.classList.contains('hide') &&
       !!lightbox.querySelector('.trophy-lb-stage img'), 'the wide-card viewer');
-    const frame = lightbox.querySelector('.trophy-lb-cardframe');
     const img = lightbox.querySelector('.trophy-lb-stage img');
-    assert.ok(frame, 'the viewer sizes the card, not the whole PNG');
-    assert.equal(cssRule(h2.root, '.trophy-lb-cardframe').style.overflow, 'visible',
-      'the frame lets the fish art spill out instead of cropping it');
-    assert.ok(Math.abs(parseFloat(frame.style.width) - 256) < 0.01, 'the viewer card uses the full 256px stage width');
-    assert.ok(Math.abs(parseFloat(frame.style.height) - 256 / 2.4) < 0.01,
-      'the wide card keeps its standard 106.67px height, not a full-PNG fit');
-    assert.ok(img.classList.contains('trophy-lb-img'), 'the full saved PNG is the viewer image');
-    assert.ok(img.classList.contains('trophy-card-img'), 'the PNG is aligned through its card rect');
-    assert.equal(img.style.position, 'absolute', 'the PNG is positioned inside the card frame');
-    assert.ok(parseFloat(img.style.width) > 100, 'the PNG is larger than the card, so its art can overflow');
-    assert.ok(parseFloat(frame.style.height) > 0, 'the card keeps a standard height');
+    assert.equal(img.className, 'trophy-lb-img', 'one plain image: no card frame, no slide class');
+    assert.equal(img.style.position, '', 'the viewer image is not absolutely positioned');
+    assert.equal(img.style.width, '', 'the viewer image is not scaled to a card rect');
+    assert.equal(lightbox.querySelector('.trophy-lb-cardframe'), null, 'the viewer has no card frame');
     assert.equal(lightbox.querySelector('.trophy-lb-download').textContent, 'Download art');
   } finally {
     closePanel(h2);

@@ -2,9 +2,9 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project Name**: lofitown-autofishing (autofish 3.9.83 - standard-height trophy cards, gift claims, live-feedback closeout)
+- **Project Name**: lofitown-autofishing (autofish 3.9.84 - trophy list/viewer restored to 3.9.82, smooth card-view motion)
 - **Current Milestone**: M2 active; M1/M3 closed.
-- **Overall Status**: ACTIVE - v3.9.82 published 2026-11-29 (tag `29e727e`); **3.9.83 published 2026-12-01** (tag `v3.9.83` → `c000e36`; source `00:58:02Z`, mirror `01:15:37Z`, 669,778 bytes / SHA-256 `e6df637c…`; `release.js --check` 0 from clean `main`). Package/header/core `3.9.83`; PR CI `46546848059` and `main` CI `46547202444` green; `origin/main` is `96d1bba` (append-only exemption landing). Automated fetch/static proof passed; **interactive fresh-profile install pending (owner manual step)**.
+- **Overall Status**: ACTIVE - v3.9.82 published 2026-11-29 (tag `29e727e`); **3.9.83 published 2026-12-01** (tag `v3.9.83` → `c000e36`; source `00:58:02Z`, mirror `01:15:37Z`, 669,778 bytes / SHA-256 `e6df637c…`; `release.js --check` 0 from clean `main`). **3.9.84 is a local, unpublished follow-up**: the trophy list and viewer are back to the 3.9.82 rendering, the card-first detector/backfill is removed, and the trophy view now animates its card height. Package/header/core `3.9.84`; no tag or release. Automated fetch/static proof passed for 3.9.83; **interactive 3.9.83 fresh-profile install pending (owner manual step)**.
 - **Current Working Branch**: `origin/main` is `96d1bba` (exemption-only landing on `c000e36`); this worktree is on local `fix/ci-test-install` (docs repin + branch-local exemption commits; step-6 record drafted uncommitted, nothing pushed).
 - **Git Client**: native Git per checkout: WSL Git in the primary, Windows Git in this worktree (`core.autocrlf=true`).
 - **Last Updated**: 2026-12-01
@@ -22,7 +22,7 @@
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
 - **Active RFC / Spec**: `docs/releases/CHECKLIST.md` is the release gate; prior 3.9.78/3.9.79 specs shipped.
-- **Active Task Spec**: `docs/tasks/TASK-2026-11-30-live-feedback.md` (3.9.83 published 2026-12-01; interactive fresh-profile install pending)
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-01-trophy-view-restore.md` (3.9.84 local build; trophy list/viewer restored to 3.9.82 plus card-view motion). Prior: `docs/tasks/TASK-2026-11-30-live-feedback.md` (3.9.83 published 2026-12-01; interactive fresh-profile install pending)
 - **Key Source Files (released)**: `session.js`, `panel.js`, `types.d.ts`, `tests/panel.test.js`, `tests/session.test.js`, `tests/trophy-ui.test.js`, `tests/trophy-render.test.js`, `build-userscript.js`, `dist/autofish.user.js`, `README.md`, `AUTOFISH.md`, `install.html`, `docs/releases/3.9.79.md`, `docs/releases/CHECKLIST.md`, `docs/reviews/2026-11-29-3.9.79-impeccable-audit.md`, `docs/tasks/TASK-2026-11-29-release-3.9.79.md`, `docs/*`.
 - **Release Files (committed, not pushed)**: the 10 source/test files, package files, `dist/autofish.user.js`, 3.9.83 notes/checklist, README, AUTOFISH, task record, this file and `docs/README.md`.
 - **Verification Commands (Scoped)**: `npm run typecheck`, `node --test`, `node build-userscript.js`, `node scripts/release.js --check`; for capture/overnight work, use the fishserve smoke, overnight report and capture review documented in their files.
@@ -35,13 +35,13 @@
 - **Ceremony Level**: `3`
 - **Specification**: The owner-approved live-feedback plan in the 2026-11-30 session (gift open/claim, Secret capture, card-first list thumbnails with a standard-height card viewer whose full capture overflows, static Flow control, event-bell chimes and tier chips, labeled trophy row)
 - **Execution Scope**: `src/timing.js`, `src/gift.js`, `autofish.js`, `panel.js`, `types.d.ts`, `tests/timing.test.js`, `tests/gift.test.js`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/releases/3.9.83.md`, `docs/releases/3.9.83-runbook.md`, `docs/releases/CHECKLIST.md`, `.github/workflows/test.yml`, `README.md`, `AUTOFISH.md`, this record, `docs/STATE.md` and `docs/README.md`
-- **Execution State**: `3.9.83 published 2026-12-01: tag v3.9.83 → c000e36; source 00:58:02Z, mirror 01:15:37Z, 669,778 bytes / e6df637c…; --check 0 from clean main; exemption landed as 96d1bba; fetch/static proof passed; interactive fresh-profile install pending (owner manual step); step-6 record drafted, not committed`
+- **Execution State**: `3.9.84 built locally, not published: trophy list and viewer reverted to the 3.9.82 rendering (card-first detector/backfill removed), card-view height animation added, dist rebuilt; no tag, release or push`
 - **Mapped `pk:tasks` Status**: `Review`
 - **Active Task Pointer**: `TASK-2026-11-30-live-feedback`
 - **Owner / Current Actor**: Buffy (Freebuff session); owner release approver
 - **Start Time**: `2026-11-30`
-- **Current Revision**: `origin/main` is `96d1bba` (exemption-only landing on `c000e36`); package/header/core `3.9.83`; release build 669,778 bytes / SHA-256 `e6df637c…` unchanged; PR/main CI green for `c000e36`; docs repin + step-6 record are local-only
-- **Next Action**: Owner runs the blocking fresh-profile interactive install (TM 5.5.1 → stable URL → `app.lofi.town`; record dashboard, `__fish.version`, panel, `__panel.guard()`); then land this step-6 record. The docs repin stays a local docs-only follow-up, separate from the landed exemption.
+- **Current Revision**: working tree carries the 3.9.84 follow-up (panel render revert, motion, tests, docs, rebuilt dist); the published build is 3.9.83, 669,778 bytes / SHA-256 `e6df637c…`, `origin/main` at the publication record
+- **Next Action**: Owner reloads the installed script and checks Trophy cards against a real capture (species-art list, whole-capture viewer, smooth open/close), then decides whether 3.9.84 is cut. Layout and the height animation were measured in a local Chromium harness (`.tmp/preview/`, see the task record); the in-game thumbnails still need the owner's session. The 3.9.83 fresh-profile interactive install from the release record is still pending.
 
 ---
 
@@ -112,6 +112,7 @@ Compact record of pairing sessions (older rows archived in `docs/STATE-ARCHIVE.m
 | 2026-11-30 | Buffy (Freebuff session, pk:ship) | PromptKit 2.8.0 upgrade & worktree seed | Adopted the compacted STATE/archive pair (`77e7c77`); doctor/typecheck 0; 572/572 tests. | `PROMPTKIT.md`; `docs/STATE.md` |
 | 2026-11-30 | Buffy (Freebuff session, pk:ship) | 3.9.83 release cut (local) | Owner replied **“Cut 3.9.83.”** Version/docs bumped; rebuilt 669,778 bytes / `e6df637c…`; no remote action. | `docs/releases/3.9.83.md`; task record |
 | 2026-12-01 | Buffy (Freebuff session, pk:ship) | 3.9.83 pin recovery + CI validation | Old pin `3c4ed94` failed exact-SHA CI on missing `jsdom`; CI-only `c000e36` validated by PR CI `46546848059`; `origin/main` fast-forwarded append-only `3c4ed94..c000e36`; `main` CI `46547202444` green; release bytes unchanged; no tag/release. | `docs/releases/3.9.83-runbook.md`; task record |
+| 2026-12-01 | Buffy (Freebuff session) | 3.9.84: trophy view restored + motion | Reverted the 3.9.83 card-first display (list thumbs and viewer are the 3.9.82 whole-capture rendering again; `cardRect` detector/backfill removed) and added a measured card-height transition for opening/closing Trophy cards plus shared paint transitions. Local build only; no tag or release. Evidence: 593/593 tests, typecheck 0, docs/fishserve 29/29, harness measured 833→509 px on open and 509→829 px on close. | `docs/tasks/TASK-2026-12-01-trophy-view-restore.md`; `docs/releases/3.9.84.md` |
 | 2026-12-01 | Buffy (Freebuff session, pk:ship) | 3.9.83 tag + source/mirror publication | Tag `v3.9.83` → `c000e36`; source published `00:58:02Z`, mirror `01:15:37Z`, both 669,778 bytes / `e6df637c…`; vault note + `TRAILER_EXEMPT` landed on `origin/main` as `96d1bba`; `release.js --check` 0 from clean `main`; automated stable-URL fetch/static proof passed; interactive fresh-profile install pending (owner manual step). | `docs/releases/3.9.83.md`; `docs/releases/CHECKLIST.md`; task record |
 
 ---
