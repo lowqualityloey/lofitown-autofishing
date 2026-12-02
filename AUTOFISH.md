@@ -47,16 +47,16 @@
   heaps remain owner-gated/unverified; no synthetic hold was used. The original 1459 drawer miss was
   **not reproduced** by the stopped-bot alternating A/B: 1459 drawer 142.9 / 7.1 and expanded
   143.2 / 7.1; 1179 drawer 143.4 / 7.1 and expanded 143.2 / 7.1. The drawer is classified as
-  game/temporal variance, not panel-owned. **Owner decision 2026-12-02: 3.9.87 is prepared for
-  release without a fresh Firefox pass; Firefox is deferred to the next version. Panel tick p95
+  game/temporal variance, not panel-owned. **Owner decision 2026-12-02: 3.9.87 ships without a
+  fresh Firefox pass; Firefox is deferred to the next version. Panel tick p95
   10.57 and earlier game-caused tails are accepted residuals, not passes.** Report:
   `docs/reviews/2026-12-01-3.9.87-performance-audit.md`, `docs/perf/`.
-- **Release state.** 3.9.87 is a local pre-release, ready by owner, not published: 641/641 tests, typecheck 0, dist
-  **692,120 bytes** / `63e88762…`; `node scripts/release.js --check` stops at `no local tag v3.9.87`
-  by design. A 2026-12-02 temp-path build from current source is **byte-identical** to
-  `dist/autofish.user.js` — 692,120 bytes / `63e88762…`, full content identical. Directly writing
-  the tracked dist remains host-blocked by Windows **EPERM**, so the existing verified artifact
-  is unchanged. Release notes: `docs/releases/3.9.87.md`.
+- **Release state.** 3.9.87 is **published** from tag `v3.9.87` → `d8246f2`: 641/641 tests,
+  typecheck 0, dist **692,120 bytes** / `63e88762…`; fast-forward `main` push `0721529..d8246f2`
+  passed CI `46803715932`; source release `03:36:54Z`, mirror `03:37:31Z`; `release.js --check`
+  exit 0; anonymous stable URL matched; fresh-profile install/panel **PASS** (3.9.87, mounted,
+  0 guard errors, 266 × 487 px). Firefox remains unverified and deferred. Release notes:
+  `docs/releases/3.9.87.md`.
 
 ## 2026-12-01 A stuck catch can no longer freeze a run (3.9.86)
 

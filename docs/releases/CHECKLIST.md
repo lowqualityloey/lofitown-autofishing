@@ -38,7 +38,7 @@ push `898f4c9..4fc8b72`; `main` CI run `46607592278` concluded `success` at the 
 `v3.9.85`; `node scripts/release.js --check` exits `0`. Local gates: 605/605 tests, typecheck 0,
 docs green, build and dist-freshness clean. **Fresh-profile stable install and panel mount for 3.9.85 — passed (2026-12-01, automated):** `__fish.version` 3.9.85, `__panel.mounted` true, `__panel.guard()` 0 tick errors, 266 × 487 px (sign-in screen).
 
-**3.9.87 status (2026-12-02) — RELEASE PREPARED AND AUTHORIZED; Firefox deferred to the next version; publication in progress.** The local build is
+**3.9.87 status (2026-12-02) — PUBLISHED; Firefox deferred to the next version.** The released build is
 version 3.9.87, **692,120 bytes** / SHA-256 `63e88762552567af7671ae9eff111aa372663bc2201815e5273f0d45991367c3`.
 The original fresh matrix reported the 1459x954 40-card drawer at **99.6 / 21.0 / 118.4**, the 1459
 expanded/Diagnostics worst at **55.8/83.5**, and the 1179 collapsed/Diagnostics/drawer worst at
@@ -52,26 +52,34 @@ Firefox gate for this version and deferred it to the next version.** A 2026-12-0
 from current source is **byte-identical** to `dist/autofish.user.js` — 692,120 bytes / SHA-256
 `63e88762…`, full content identical. Directly writing the tracked dist still fails with Windows
 **EPERM**; that lock blocks the in-place rebuild, not the artifact, which is verified current.
-Tag and publish only after explicit publication approval; this waiver is not a Chromium + Firefox pass.
+Published under the owner's explicit 2026-12-02 ship approval; this waiver is not a Chromium + Firefox pass.
+
+**3.9.87 result (2026-12-02):** fast-forward push `0721529..d8246f2` on `main`; CI run `46803715932`
+succeeded at the exact SHA; tag `v3.9.87` → `d8246f2`; source release `03:36:54Z`, mirror
+`03:37:31Z`; both assets **692,120 bytes** / SHA-256
+`63e88762552567af7671ae9eff111aa372663bc2201815e5273f0d45991367c3`; `releases/latest` resolves to
+`v3.9.87`; `release.js --check` exit `0`. Fresh-profile stable install **PASS** in 13.3 s:
+Tampermonkey 5.5.1, stable `@updateURL` present, `__fish.version` 3.9.87, `__panel.mounted` true,
+guard 0 errors, panel 266 × 487 px (sign-in screen). Firefox remains unverified and deferred.
 
 ## Before the tag
 
-- [ ] `package.json`, the `dist/autofish.user.js` header and the core `F.version` report the same version.
+- [x] `package.json`, the `dist/autofish.user.js` header and the core `F.version` report the same version.
 - [x] **Owner release decision recorded (2026-12-02).** The 3.9.87 Chromium A/B is release-ready: 1459 drawer **142.9 median fps / p95 7.1** and expanded **143.2 / 7.1**; 1179 drawer **143.4 / 7.1** and expanded **143.2 / 7.1**. The drawer is game/temporal variance, not panel-owned. **Known residuals accepted, not passes:** panel tick p95 **10.57 >4 ms**, the earlier game-caused worst tails, and the 1179 collapsed/Diagnostics/drawer worsts from the original matrix. **Firefox is deferred by owner decision to the next version and is unverified.** This waiver is not a Chromium + Firefox pass.
 - [x] **Final local gates (2026-12-02):** `npm run typecheck` exit 0; `node --test` **641/641**; `node --check` clean on `dist/autofish.user.js` and `build-userscript.js`; all **41** `docs/perf/*.json` files parse; `git diff --check` clean. The artifact remains **692,120 bytes** / `63e88762…` and reports 3.9.87.
-- [ ] `npm run typecheck`, `node --test` and `node build-userscript.js` pass; the committed `dist/` matches a fresh build. **Current 3.9.87: typecheck and 641/641 tests pass; the temp-path build is byte-identical to the committed dist (692,120 bytes / `63e88762…`, full content identical); only the direct `dist` write remains blocked by Windows EPERM.**
-- [ ] `README.md`, `AUTOFISH.md`, `install.html` and the new release notes link the stable URL. No public install uses a `releases/download/v<version>/...` asset.
-- [ ] The release commit carries a `HeyLoey-Milestone:` trailer, the tag is on that commit, and CI is green.
+- [x] `npm run typecheck`, `node --test` and `node build-userscript.js` pass; the committed `dist/` matches a fresh build. **Current 3.9.87: typecheck and 641/641 tests pass; CI and `node scripts/release.js` verified the fresh build matches the committed dist (692,120 bytes / `63e88762…`); only the local in-place dist write remains blocked by Windows EPERM.**
+- [x] `README.md`, `AUTOFISH.md`, `install.html` and the new release notes link the stable URL. No public install uses a `releases/download/v<version>/...` asset.
+- [x] The release commit carries a `HeyLoey-Milestone:` trailer, the tag is on that commit, and CI is green.
 
 ## Publish
 
-- [ ] Create the source release with `dist/autofish.user.js`.
-- [ ] `node scripts/release.js` publishes the mirror and prints `latest URL ... match (anonymous)`.
-- [ ] `node scripts/release.js --check` is green.
+- [x] Create the source release with `dist/autofish.user.js`.
+- [x] `node scripts/release.js` publishes the mirror and prints `latest URL ... match (anonymous)`.
+- [x] `node scripts/release.js --check` is green.
 
 ## Stable install (blocking)
 
-- [ ] Run `node scripts/fresh-profile-check.js` (add `--version X --url <asset>` for an older build). It provisions Chrome for Testing + Tampermonkey 5.5.1 in a temporary profile, enables **Allow User Scripts**, installs the URL, and fails unless `__fish.version`, `__panel.mounted` and `__panel.guard()` agree; it reports the panel box. The manual bullets below remain the fallback.
+- [x] Run `node scripts/fresh-profile-check.js` (add `--version X --url <asset>` for an older build). It provisions Chrome for Testing + Tampermonkey 5.5.1 in a temporary profile, enables **Allow User Scripts**, installs the URL, and fails unless `__fish.version`, `__panel.mounted` and `__panel.guard()` agree; it reports the panel box. The manual bullets below remain the fallback.
 
 - [ ] In a fresh Tampermonkey profile, open the stable URL above - not a versioned asset - and let Tampermonkey install it.
 - [ ] The Tampermonkey dashboard lists the new version, and the script's **Update URL** field is the stable URL above.
@@ -81,8 +89,8 @@ Tag and publish only after explicit publication approval; this waiver is not a C
 
 ## After publishing
 
-- [ ] The release notes record the publish time, asset size/SHA-256 and the stable-install result.
-- [ ] `README.md` names the new version and notes, and `docs/STATE.md` records the release.
+- [x] The release notes record the publish time, asset size/SHA-256 and the stable-install result.
+- [x] `README.md` names the new version and notes, and `docs/STATE.md` records the release.
 
 **3.9.83 result (2026-12-01):** publishing checks **passed**; fresh-profile install/panel **passed** from the tagged asset (automated, 2026-12-01). Source and mirror releases are published
 from tag `v3.9.83` → `c000e36`; CI runs `46546848059` (PR) and `46547202444` (`main`) succeeded at that commit; the source release
