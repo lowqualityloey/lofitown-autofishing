@@ -15,15 +15,15 @@ the game UI, 11 catches, 61 presses (50 of 50 landed), 4 of 4 rare dials, ~100 f
 stopped by itself. Two rods and two characters were on the pier, so the screenshot alone cannot prove
 whose prompt was visible.
 
-The code path was unambiguous:
+The code path in the shipped 3.9.85 build was unambiguous (each point is what 3.9.87 changed):
 
-- `session.js` pauses with `cast-stall` after 90 s without a prompt or dial and calls `pauseCore`, so
-  the core stops scanning for 60 s of every retry cycle.
-- The retry is bounded (60 s × 3) and then `stopSession(s, at, 'cast-stall')` ends the run.
-- Nothing is recorded at the stall, so the banner guessed at a profile popup the panel already detects
+- `session.js` paused with `cast-stall` after 90 s without a prompt or dial and called `pauseCore`, so
+  the core stopped scanning for 60 s of every retry cycle.
+- The retry was bounded (60 s × 3) and then `stopSession(s, at, 'cast-stall')` ended the run.
+- Nothing was recorded at the stall, so the banner guessed at a profile popup the panel already detects
   itself, and the stop line printed the raw id: `last stop: cast-stall`.
-- A reload is the only repair, and a manual reload of a Flow run ends it unless `Resume after reload`
-  is on.
+- A reload was the only repair, and a manual reload of a Flow run ended it unless `Resume after reload`
+  was on.
 
 ## Specification
 
@@ -117,8 +117,11 @@ walking or spot changes; trophies, missions, capture and the ledger.
 
 ## Open
 
-- Live BrowserOS check of the hold, the late-prompt resume and the stall reload: it needs a real game
-  session and a page that is not the owner's live run, so it is the owner's step.
+- The live BrowserOS check of the hold, the late-prompt resume and the stall reload ran in the
+  owner's game tab on 2026-12-01: the stall held the casts with the core scanning and the clock
+  stopped, a real prompt resumed the run, the guard-on reload continued the same run, and the
+  guard-off stop ended on the worded banner. The temporary continuation banner text and the mounted
+  `last stop:` line were not captured (the stop banner outranks it), so both strings stay code-pinned.
 - The game-side cause of the friend's stall is still unknown. `__panel.lastStall` (and `stall` in
   `__fish.exportDiag()`) now names the silence, the chair, the profile, the player block, the typing,
   the presses and the card parser's verdict, which is what the next report needs. If the prompt was

@@ -38,10 +38,28 @@ push `898f4c9..4fc8b72`; `main` CI run `46607592278` concluded `success` at the 
 `v3.9.85`; `node scripts/release.js --check` exits `0`. Local gates: 605/605 tests, typecheck 0,
 docs green, build and dist-freshness clean. **Fresh-profile stable install and panel mount for 3.9.85 — passed (2026-12-01, automated):** `__fish.version` 3.9.85, `__panel.mounted` true, `__panel.guard()` 0 tick errors, 266 × 487 px (sign-in screen).
 
+**3.9.87 status (2026-12-02) — RELEASE PREPARED AND AUTHORIZED; Firefox deferred to the next version; publication in progress.** The local build is
+version 3.9.87, **692,120 bytes** / SHA-256 `63e88762552567af7671ae9eff111aa372663bc2201815e5273f0d45991367c3`.
+The original fresh matrix reported the 1459x954 40-card drawer at **99.6 / 21.0 / 118.4**, the 1459
+expanded/Diagnostics worst at **55.8/83.5**, and the 1179 collapsed/Diagnostics/drawer worst at
+**90.5/174.1/208.7**. A controlled stopped-bot A/B with alternating order and both viewports did
+**not reproduce** the 1459 drawer drop: 1459 drawer **142.9 fps median / p95 7.1** and expanded
+**143.2 / 7.1**; 1179 drawer **143.4 / 7.1** and expanded **143.2 / 7.1**, individual windows all
+above 141 fps. The drawer is classified as **game/temporal variance, not panel/drawer-owned**. Known
+accepted residuals, not passes: panel tick p95 **10.57 >4 ms**, the earlier game-caused worst tails,
+and the original 1179 collapsed/Diagnostics/drawer worsts. **The owner explicitly waived the fresh
+Firefox gate for this version and deferred it to the next version.** A 2026-12-02 temp-path build
+from current source is **byte-identical** to `dist/autofish.user.js` — 692,120 bytes / SHA-256
+`63e88762…`, full content identical. Directly writing the tracked dist still fails with Windows
+**EPERM**; that lock blocks the in-place rebuild, not the artifact, which is verified current.
+Tag and publish only after explicit publication approval; this waiver is not a Chromium + Firefox pass.
+
 ## Before the tag
 
 - [ ] `package.json`, the `dist/autofish.user.js` header and the core `F.version` report the same version.
-- [ ] `npm run typecheck`, `node --test` and `node build-userscript.js` pass; the committed `dist/` matches a fresh build.
+- [x] **Owner release decision recorded (2026-12-02).** The 3.9.87 Chromium A/B is release-ready: 1459 drawer **142.9 median fps / p95 7.1** and expanded **143.2 / 7.1**; 1179 drawer **143.4 / 7.1** and expanded **143.2 / 7.1**. The drawer is game/temporal variance, not panel-owned. **Known residuals accepted, not passes:** panel tick p95 **10.57 >4 ms**, the earlier game-caused worst tails, and the 1179 collapsed/Diagnostics/drawer worsts from the original matrix. **Firefox is deferred by owner decision to the next version and is unverified.** This waiver is not a Chromium + Firefox pass.
+- [x] **Final local gates (2026-12-02):** `npm run typecheck` exit 0; `node --test` **641/641**; `node --check` clean on `dist/autofish.user.js` and `build-userscript.js`; all **41** `docs/perf/*.json` files parse; `git diff --check` clean. The artifact remains **692,120 bytes** / `63e88762…` and reports 3.9.87.
+- [ ] `npm run typecheck`, `node --test` and `node build-userscript.js` pass; the committed `dist/` matches a fresh build. **Current 3.9.87: typecheck and 641/641 tests pass; the temp-path build is byte-identical to the committed dist (692,120 bytes / `63e88762…`, full content identical); only the direct `dist` write remains blocked by Windows EPERM.**
 - [ ] `README.md`, `AUTOFISH.md`, `install.html` and the new release notes link the stable URL. No public install uses a `releases/download/v<version>/...` asset.
 - [ ] The release commit carries a `HeyLoey-Milestone:` trailer, the tag is on that commit, and CI is green.
 

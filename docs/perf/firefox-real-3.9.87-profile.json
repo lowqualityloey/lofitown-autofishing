@@ -1,0 +1,1025 @@
+{
+  "schema": 1,
+  "capturedAt": "2026-12-02T01:26:47.482Z",
+  "source": "Firefox Developer Edition RDP perfActor on the real signed-in lofi.town tab",
+  "realSession": true,
+  "browser": "Firefox Developer Edition 162.0",
+  "version": "3.9.87",
+  "profile": {
+    "rawPath": "temporary capture, extracted then deleted; raw profile was not copied into the worktree",
+    "bytesGz": 7848282,
+    "bytesJson": 49965329,
+    "sha256Gz": "821d926a2100688a6aed58a44332df5130418f841b49c34a8bc79cbb60d3d193",
+    "formatVersion": 36,
+    "profiler": {
+      "features": [
+        "js",
+        "stackwalk"
+      ],
+      "threads": [
+        "GeckoMain",
+        "Compositor"
+      ],
+      "interval": 1,
+      "capacity": 2097152,
+      "activeTabID": 6
+    },
+    "durationMs": 60000
+  },
+  "state": {
+    "url": "https://app.lofi.town/?ref=home_hero",
+    "panelMounted": true,
+    "panelExpandedHostPx": {
+      "x": 12,
+      "y": 12,
+      "width": 266,
+      "height": 512.3499755859375,
+      "top": 12,
+      "right": 278,
+      "bottom": 524.3499755859375,
+      "left": 12
+    },
+    "trophyDrawerRequest": "window.__panel.openTrophies(\"all\")",
+    "trophyDrawerObservedHostPx": {
+      "x": 12,
+      "y": 12,
+      "width": 266,
+      "height": 516.9000244140625,
+      "top": 12,
+      "right": 278,
+      "bottom": 528.9000244140625,
+      "left": 12
+    },
+    "botRunningAtCapture": true,
+    "postRenderAtCapture": true,
+    "visibility": "visible",
+    "focused": true,
+    "activeTabID": 6,
+    "profilerFeatures": [
+      "js",
+      "stackwalk"
+    ],
+    "profilerIntervalMs": 1,
+    "profilerThreads": [
+      "GeckoMain",
+      "Compositor"
+    ]
+  },
+  "frameWindow": {
+    "frames": 2648,
+    "fps": 44,
+    "p50Ms": 13.9,
+    "p95Ms": 55.7,
+    "worstMs": 222.8,
+    "over33": 485,
+    "over50": 169,
+    "over100": 22,
+    "over120": 11,
+    "note": "rAF gaps measured while the 1 ms sampling profiler was active; profiler overhead is present and these frame numbers are not gate-comparable to the fixed-state or soak windows."
+  },
+  "gameContentProcess": {
+    "index": 9,
+    "pid": 8940,
+    "threadName": "GeckoMain",
+    "processType": "tab",
+    "processName": "Isolated Web Content",
+    "samples": 23762,
+    "functions": {
+      "frameRequestCallback": {
+        "label": "FrameRequestCallback",
+        "samples": 18862,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 79.38,
+        "matchedName": "FrameRequestCallback"
+      },
+      "postRenderTick": {
+        "label": "postRenderTick",
+        "samples": 6913,
+        "selfSamples": 2,
+        "shareOfGameProcessPct": 29.09,
+        "matchedName": "postRenderTick (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:6015:26)[30]"
+      },
+      "stepFrame": {
+        "label": "stepFrame",
+        "samples": 6890,
+        "selfSamples": 8,
+        "shareOfGameProcessPct": 29,
+        "matchedName": "stepFrame (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:2419:21)[30]"
+      },
+      "findBubble": {
+        "label": "findBubble",
+        "samples": 5999,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 25.25,
+        "matchedName": "findBubble (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:6437:17)[30]"
+      },
+      "snapshot": {
+        "label": "snapshot",
+        "samples": 5623,
+        "selfSamples": 2,
+        "shareOfGameProcessPct": 23.66,
+        "matchedName": "snapshot (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:4048:20)[30]"
+      },
+      "snapshotInner": {
+        "label": "snapshotInner",
+        "samples": 5615,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 23.63,
+        "matchedName": "snapshotInner (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:4053:25)[30]"
+      },
+      "lockDial": {
+        "label": "lockDial",
+        "samples": 659,
+        "selfSamples": 2,
+        "shareOfGameProcessPct": 2.77,
+        "matchedName": "lockDial (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:6443:15)[30]"
+      },
+      "renderCapture": {
+        "label": "renderCapture",
+        "samples": 17,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 0.07,
+        "matchedName": "renderCapture (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:9190:25)[30]"
+      },
+      "renderWithStatus": {
+        "label": "renderWithStatus",
+        "samples": 63,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 0.27,
+        "matchedName": "renderWithStatus (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:14145:28)[30]"
+      },
+      "panelRender": {
+        "label": "panel render",
+        "samples": 125,
+        "selfSamples": 1,
+        "shareOfGameProcessPct": 0.53,
+        "matchedName": "render (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:13503:18)[30]"
+      },
+      "renderPerf": {
+        "label": "renderPerf",
+        "samples": 10,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 0.04,
+        "matchedName": "renderPerf (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:13238:22)[30]"
+      },
+      "renderLog": {
+        "label": "renderLog",
+        "samples": 20,
+        "selfSamples": 1,
+        "shareOfGameProcessPct": 0.08,
+        "matchedName": "renderLog (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:13162:21)[30]"
+      },
+      "renderMissions": {
+        "label": "renderMissions",
+        "samples": 6,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 0.03,
+        "matchedName": "renderMissions (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:13968:26)[30]"
+      },
+      "gameRender": {
+        "label": "game this.render",
+        "samples": 15993,
+        "selfSamples": 8,
+        "shareOfGameProcessPct": 67.3,
+        "matchedName": "77963/init/this.render (https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js:1407:4328)[11]"
+      },
+      "gameRenderSecond": {
+        "label": "game render (chunk 6795:435)",
+        "samples": 4877,
+        "selfSamples": 17,
+        "shareOfGameProcessPct": 20.52,
+        "matchedName": "render (https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js:435:32925)[11]"
+      },
+      "readPixels": {
+        "label": "WebGL2RenderingContext.readPixels",
+        "samples": 1821,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 7.66,
+        "matchedName": "WebGL2RenderingContext.readPixels"
+      },
+      "drawImage": {
+        "label": "CanvasRenderingContext2D.drawImage",
+        "samples": 3882,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 16.34,
+        "matchedName": "CanvasRenderingContext2D.drawImage"
+      },
+      "webRenderDisplayList": {
+        "label": "WebRender display list",
+        "samples": 710,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 2.99,
+        "matchedName": "WebRender display list"
+      }
+    }
+  },
+  "processes": [
+    {
+      "index": 0,
+      "pid": 13180,
+      "processType": "rdd",
+      "processName": null,
+      "threads": [
+        {
+          "name": "GeckoMain",
+          "pid": 13180,
+          "samples": 57794,
+          "topInclusive": [
+            {
+              "name": "0x7ffff12d08e3",
+              "samples": 57794
+            },
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 57794
+            },
+            {
+              "name": "0x7fffef15d129",
+              "samples": 57794
+            },
+            {
+              "name": "0x7fffef15ce81",
+              "samples": 57794
+            },
+            {
+              "name": "0x7fffef290cef",
+              "samples": 57794
+            },
+            {
+              "name": "XRE_InitChildProcess",
+              "samples": 57794
+            },
+            {
+              "name": "0x7ff6375814b3",
+              "samples": 57794
+            },
+            {
+              "name": "0x7ff63759c98f",
+              "samples": 57794
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "pid": 37164,
+      "processType": "utility",
+      "processName": "Utility Process",
+      "threads": [
+        {
+          "name": "GeckoMain",
+          "pid": 37164,
+          "samples": 57781,
+          "topInclusive": [
+            {
+              "name": "0x7ff8f115a054",
+              "samples": 57781
+            },
+            {
+              "name": "0x7ff8f1078fe3",
+              "samples": 57781
+            },
+            {
+              "name": "0x7ff8ee64dd18",
+              "samples": 57781
+            },
+            {
+              "name": "0x7ff8d2508cad",
+              "samples": 57781
+            },
+            {
+              "name": "0x7ffff12d3e82",
+              "samples": 57781
+            },
+            {
+              "name": "TaskController::GetRunnableForMTTask::Wait",
+              "samples": 57781
+            },
+            {
+              "name": "0x7ffff12d08e3",
+              "samples": 57781
+            },
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 57781
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "pid": 30320,
+      "processType": "utility",
+      "processName": "Utility AudioDecoder",
+      "threads": [
+        {
+          "name": "GeckoMain",
+          "pid": 30320,
+          "samples": 57733,
+          "topInclusive": [
+            {
+              "name": "0x7ff8f115a054",
+              "samples": 57733
+            },
+            {
+              "name": "0x7ff8f1078fe3",
+              "samples": 57733
+            },
+            {
+              "name": "0x7ff8ee64dd18",
+              "samples": 57733
+            },
+            {
+              "name": "0x7ff8d2508cad",
+              "samples": 57733
+            },
+            {
+              "name": "0x7ffff12d3e82",
+              "samples": 57733
+            },
+            {
+              "name": "TaskController::GetRunnableForMTTask::Wait",
+              "samples": 57733
+            },
+            {
+              "name": "0x7ffff12d08e3",
+              "samples": 57733
+            },
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 57733
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "pid": 29708,
+      "processType": "tab",
+      "processName": "Privileged Content",
+      "threads": [
+        {
+          "name": "GeckoMain",
+          "pid": 29708,
+          "samples": 54162,
+          "topInclusive": [
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 54162
+            },
+            {
+              "name": "0x7fffef15d129",
+              "samples": 54162
+            },
+            {
+              "name": "0x7fffef15ce81",
+              "samples": 54162
+            },
+            {
+              "name": "0x7fffef290cef",
+              "samples": 54162
+            },
+            {
+              "name": "XRE_InitChildProcess",
+              "samples": 54162
+            },
+            {
+              "name": "0x7ff6375814b3",
+              "samples": 54162
+            },
+            {
+              "name": "0x7ff63759c98f",
+              "samples": 54162
+            },
+            {
+              "name": "0x7ff8ef20dda7",
+              "samples": 54162
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "pid": 23216,
+      "processType": "tab",
+      "processName": "Web Content",
+      "threads": [
+        {
+          "name": "GeckoMain",
+          "pid": 23216,
+          "samples": 58088,
+          "topInclusive": [
+            {
+              "name": "0x7ffff12d08e3",
+              "samples": 58088
+            },
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 58088
+            },
+            {
+              "name": "0x7fffef15d129",
+              "samples": 58088
+            },
+            {
+              "name": "0x7fffef15ce81",
+              "samples": 58088
+            },
+            {
+              "name": "0x7fffef290cef",
+              "samples": 58088
+            },
+            {
+              "name": "XRE_InitChildProcess",
+              "samples": 58088
+            },
+            {
+              "name": "0x7ff6375814b3",
+              "samples": 58088
+            },
+            {
+              "name": "0x7ff63759c98f",
+              "samples": 58088
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "pid": 26808,
+      "processType": "tab",
+      "processName": "Web Content",
+      "threads": [
+        {
+          "name": "GeckoMain",
+          "pid": 26808,
+          "samples": 58107,
+          "topInclusive": [
+            {
+              "name": "0x7ffff12d08e3",
+              "samples": 58107
+            },
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 58107
+            },
+            {
+              "name": "0x7fffef15d129",
+              "samples": 58107
+            },
+            {
+              "name": "0x7fffef15ce81",
+              "samples": 58107
+            },
+            {
+              "name": "0x7fffef290cef",
+              "samples": 58107
+            },
+            {
+              "name": "XRE_InitChildProcess",
+              "samples": 58107
+            },
+            {
+              "name": "0x7ff6375814b3",
+              "samples": 58107
+            },
+            {
+              "name": "0x7ff63759c98f",
+              "samples": 58107
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "pid": 21540,
+      "processType": "tab",
+      "processName": "Web Content",
+      "threads": [
+        {
+          "name": "GeckoMain",
+          "pid": 21540,
+          "samples": 58074,
+          "topInclusive": [
+            {
+              "name": "0x7ffff12d08e3",
+              "samples": 58074
+            },
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 58074
+            },
+            {
+              "name": "0x7fffef15d129",
+              "samples": 58074
+            },
+            {
+              "name": "0x7fffef15ce81",
+              "samples": 58074
+            },
+            {
+              "name": "0x7fffef290cef",
+              "samples": 58074
+            },
+            {
+              "name": "XRE_InitChildProcess",
+              "samples": 58074
+            },
+            {
+              "name": "0x7ff6375814b3",
+              "samples": 58074
+            },
+            {
+              "name": "0x7ff63759c98f",
+              "samples": 58074
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "pid": 31656,
+      "processType": "tab",
+      "processName": "WebExtensions",
+      "threads": [
+        {
+          "name": "GeckoMain",
+          "pid": 31656,
+          "samples": 39518,
+          "topInclusive": [
+            {
+              "name": "XRE_InitChildProcess",
+              "samples": 39518
+            },
+            {
+              "name": "(root)",
+              "samples": 39518
+            },
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 39514
+            },
+            {
+              "name": "0x7fffef15d129",
+              "samples": 39514
+            },
+            {
+              "name": "0x7fffef15ce81",
+              "samples": 39514
+            },
+            {
+              "name": "0x7fffef290cef",
+              "samples": 39514
+            },
+            {
+              "name": "0x7ff6375814b3",
+              "samples": 39514
+            },
+            {
+              "name": "0x7ff63759c98f",
+              "samples": 39514
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "pid": 36936,
+      "processType": "gpu",
+      "processName": null,
+      "threads": [
+        {
+          "name": "GeckoMain",
+          "pid": 36936,
+          "samples": 25043,
+          "topInclusive": [
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 25043
+            },
+            {
+              "name": "0x7fffef15d129",
+              "samples": 25043
+            },
+            {
+              "name": "0x7fffef15ce81",
+              "samples": 25043
+            },
+            {
+              "name": "0x7fffef290cef",
+              "samples": 25043
+            },
+            {
+              "name": "XRE_InitChildProcess",
+              "samples": 25043
+            },
+            {
+              "name": "0x7ff6375814b3",
+              "samples": 25043
+            },
+            {
+              "name": "0x7ff63759c98f",
+              "samples": 25043
+            },
+            {
+              "name": "0x7ff8ef20dda7",
+              "samples": 25043
+            }
+          ]
+        },
+        {
+          "name": "Compositor",
+          "pid": 36936,
+          "samples": 25043,
+          "topInclusive": [
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 25043
+            },
+            {
+              "name": "0x7fffef1585e1",
+              "samples": 25043
+            },
+            {
+              "name": "0x7ff84aa3af75",
+              "samples": 25043
+            },
+            {
+              "name": "0x7ff84aa3ae21",
+              "samples": 25043
+            },
+            {
+              "name": "0x7ff8ee30cd30",
+              "samples": 25043
+            },
+            {
+              "name": "0x7ff8ef20dda7",
+              "samples": 25043
+            },
+            {
+              "name": "0x7ff8d24d9f60",
+              "samples": 25043
+            },
+            {
+              "name": "0x7ff8f10b9c6c",
+              "samples": 25043
+            }
+          ]
+        },
+        {
+          "name": "WinCompositor",
+          "pid": 36936,
+          "samples": 25044,
+          "topInclusive": [
+            {
+              "name": "0x7ff8ee2baf64",
+              "samples": 25044
+            },
+            {
+              "name": "0x7fffeea0c44b",
+              "samples": 25044
+            },
+            {
+              "name": "0x7fffef15dc31",
+              "samples": 25044
+            },
+            {
+              "name": "MessagePumpForUI::WaitForWork",
+              "samples": 25044
+            },
+            {
+              "name": "0x7fffef15cd15",
+              "samples": 25044
+            },
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 25044
+            },
+            {
+              "name": "0x7fffefb7599f",
+              "samples": 25044
+            },
+            {
+              "name": "0x7fffefb757e1",
+              "samples": 25044
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "pid": 8940,
+      "processType": "tab",
+      "processName": "Isolated Web Content",
+      "threads": [
+        {
+          "name": "GeckoMain",
+          "pid": 8940,
+          "samples": 23762,
+          "topInclusive": [
+            {
+              "name": "XRE_InitChildProcess",
+              "samples": 23762
+            },
+            {
+              "name": "(root)",
+              "samples": 23762
+            },
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 23733
+            },
+            {
+              "name": "0x7fffef15d129",
+              "samples": 23733
+            },
+            {
+              "name": "0x7fffef15ce81",
+              "samples": 23733
+            },
+            {
+              "name": "0x7fffef290cef",
+              "samples": 23733
+            },
+            {
+              "name": "0x7ff6375814b3",
+              "samples": 23733
+            },
+            {
+              "name": "0x7ff63759c98f",
+              "samples": 23733
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "pid": 37656,
+      "processType": "tab",
+      "processName": "Isolated Web Content",
+      "threads": [
+        {
+          "name": "GeckoMain",
+          "pid": 37656,
+          "samples": 23150,
+          "topInclusive": [
+            {
+              "name": "XRE_InitChildProcess",
+              "samples": 23150
+            },
+            {
+              "name": "(root)",
+              "samples": 23150
+            },
+            {
+              "name": "0x7fffef158c2f",
+              "samples": 22648
+            },
+            {
+              "name": "0x7fffef15d129",
+              "samples": 22648
+            },
+            {
+              "name": "0x7fffef15ce81",
+              "samples": 22648
+            },
+            {
+              "name": "0x7fffef290cef",
+              "samples": 22648
+            },
+            {
+              "name": "0x7ff6375814b3",
+              "samples": 22648
+            },
+            {
+              "name": "0x7ff63759c98f",
+              "samples": 22648
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "compositor": [
+    {
+      "pid": 36936,
+      "processType": "gpu",
+      "thread": "Compositor",
+      "samples": 25043,
+      "namedTopInclusive": [
+        {
+          "name": "ThreadEventQueue::GetEvent::Wait",
+          "samples": 24059
+        },
+        {
+          "name": "PWebRenderBridge::Msg_SetDisplayList",
+          "samples": 206
+        },
+        {
+          "name": "PCompositorBridge::Msg_DidComposite",
+          "samples": 63
+        },
+        {
+          "name": "profiler_add_marker",
+          "samples": 46
+        },
+        {
+          "name": "PWebRenderBridge::Msg_EmptyTransaction",
+          "samples": 45
+        },
+        {
+          "name": "AddMarkerToBuffer",
+          "samples": 42
+        },
+        {
+          "name": "PVsyncBridge::Msg_NotifyVsync",
+          "samples": 35
+        },
+        {
+          "name": "nsTimerImpl::Fire",
+          "samples": 4
+        },
+        {
+          "name": "PAPZ::Msg_RequestContentRepaint",
+          "samples": 1
+        }
+      ],
+      "specific": {
+        "setDisplayList": {
+          "name": "PWebRenderBridge::Msg_SetDisplayList",
+          "samples": 206
+        },
+        "didComposite": {
+          "name": "PCompositorBridge::Msg_DidComposite",
+          "samples": 63
+        },
+        "emptyTransaction": {
+          "name": "PWebRenderBridge::Msg_EmptyTransaction",
+          "samples": 45
+        }
+      }
+    }
+  ],
+  "attribution": {
+    "unit": "inclusive 1 ms profiler samples; shares are of the game content process sample count, not of wall time",
+    "gameSampleCount": 23762,
+    "core": {
+      "note": "postRenderTick/stepFrame/findBubble/snapshot/lockDial are the shipped AutoFish core; game render is the page renderer above it.",
+      "postRenderTick": {
+        "label": "postRenderTick",
+        "samples": 6913,
+        "selfSamples": 2,
+        "shareOfGameProcessPct": 29.09,
+        "matchedName": "postRenderTick (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:6015:26)[30]"
+      },
+      "stepFrame": {
+        "label": "stepFrame",
+        "samples": 6890,
+        "selfSamples": 8,
+        "shareOfGameProcessPct": 29,
+        "matchedName": "stepFrame (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:2419:21)[30]"
+      },
+      "findBubble": {
+        "label": "findBubble",
+        "samples": 5999,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 25.25,
+        "matchedName": "findBubble (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:6437:17)[30]"
+      },
+      "snapshot": {
+        "label": "snapshot",
+        "samples": 5623,
+        "selfSamples": 2,
+        "shareOfGameProcessPct": 23.66,
+        "matchedName": "snapshot (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:4048:20)[30]"
+      },
+      "lockDial": {
+        "label": "lockDial",
+        "samples": 659,
+        "selfSamples": 2,
+        "shareOfGameProcessPct": 2.77,
+        "matchedName": "lockDial (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:6443:15)[30]"
+      }
+    },
+    "panel": {
+      "note": "The panel runs at ~1 Hz; renderMissions is called from render and had 6 inclusive samples. These are one 60 s running window with profiler overhead.",
+      "render": {
+        "label": "panel render",
+        "samples": 125,
+        "selfSamples": 1,
+        "shareOfGameProcessPct": 0.53,
+        "matchedName": "render (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:13503:18)[30]"
+      },
+      "renderPerf": {
+        "label": "renderPerf",
+        "samples": 10,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 0.04,
+        "matchedName": "renderPerf (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:13238:22)[30]"
+      },
+      "renderLog": {
+        "label": "renderLog",
+        "samples": 20,
+        "selfSamples": 1,
+        "shareOfGameProcessPct": 0.08,
+        "matchedName": "renderLog (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:13162:21)[30]"
+      },
+      "renderMissions": {
+        "label": "renderMissions",
+        "samples": 6,
+        "selfSamples": 0,
+        "shareOfGameProcessPct": 0.03,
+        "matchedName": "renderMissions (https://app.lofi.town/?ref=home_hero line 10 > injectedScript:13968:26)[30]"
+      }
+    },
+    "compositor": {
+      "note": "Compositor samples show the GPU-process thread work. No backdrop-filter-specific function or marker was present in this capture; display-list IPC was the top sampled compositor entry. This does not establish a 452 ms stack cause.",
+      "threads": [
+        {
+          "pid": 36936,
+          "processType": "gpu",
+          "thread": "Compositor",
+          "samples": 25043,
+          "namedTopInclusive": [
+            {
+              "name": "ThreadEventQueue::GetEvent::Wait",
+              "samples": 24059
+            },
+            {
+              "name": "PWebRenderBridge::Msg_SetDisplayList",
+              "samples": 206
+            },
+            {
+              "name": "PCompositorBridge::Msg_DidComposite",
+              "samples": 63
+            },
+            {
+              "name": "profiler_add_marker",
+              "samples": 46
+            },
+            {
+              "name": "PWebRenderBridge::Msg_EmptyTransaction",
+              "samples": 45
+            },
+            {
+              "name": "AddMarkerToBuffer",
+              "samples": 42
+            },
+            {
+              "name": "PVsyncBridge::Msg_NotifyVsync",
+              "samples": 35
+            },
+            {
+              "name": "nsTimerImpl::Fire",
+              "samples": 4
+            },
+            {
+              "name": "PAPZ::Msg_RequestContentRepaint",
+              "samples": 1
+            }
+          ],
+          "specific": {
+            "setDisplayList": {
+              "name": "PWebRenderBridge::Msg_SetDisplayList",
+              "samples": 206
+            },
+            "didComposite": {
+              "name": "PCompositorBridge::Msg_DidComposite",
+              "samples": 63
+            },
+            "emptyTransaction": {
+              "name": "PWebRenderBridge::Msg_EmptyTransaction",
+              "samples": 45
+            }
+          }
+        }
+      ]
+    }
+  },
+  "soakAttribution": {
+    "requestedWorstFrameMs": 452,
+    "reproducedWorstFrameMs": 222.8,
+    "exactSoakEventReproduced": false,
+    "p95Above33Samples": "12/30 soak samples were already recorded; this 60 s profile produced 485 of 2648 rAF gaps above 33 ms, but its p95 is not interchangeable with the soak p95.",
+    "verdict": "The exact 452 ms soak frame was not reproduced in this 60 s capture. No stack is claimed for it, and no multiplier is applied."
+  },
+  "limitations": [
+    "The profiler sampled at 1 ms and lowered the observed frame rate; frame numbers in this file are attribution context, not a replacement for the fixed-state or soak gates.",
+    "Only one 60 s window was captured; no rerun of the 30-minute soak or completed fixed-state windows was made.",
+    "The exact 452 ms soak frame was not present in this window; worst observed was 222.8 ms.",
+    "Panel render runs at about 1 Hz; renderPerf/renderLog/renderMissions had 10/20/6 inclusive samples, so their individual costs are at or below the sample resolution of this capture.",
+    "The trophy drawer was opened through the shipped openTrophies(\"all\") API; the closed shadow root does not expose a card count to page script. The host geometry changed while the drawer was open.",
+    "No source, userscript or package change was made by this capture.",
+    "The raw gzipped profile was extracted and then deleted from the system temp folder; this extracted summary and its SHA-256 are retained."
+  ]
+}

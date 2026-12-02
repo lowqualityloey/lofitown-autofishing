@@ -1,0 +1,425 @@
+{
+  "schema": "autofish/chromium-fresh-coverage/2",
+  "measuredAt": "2026-12-02",
+  "browser": "BrowserOS Neo Chromium 155.0.8318.26",
+  "page": "https://app.lofi.town/?ref=home_hero",
+  "version": "3.9.87",
+  "panelMounted": true,
+  "scanCompiled": true,
+  "viewport": {
+    "w": 1459,
+    "h": 954,
+    "dpr": 1
+  },
+  "method": {
+    "primary": "3 windows x 20 s per state, 2 s warm-up discarded, median of the three",
+    "collector": "temporary CDP/rAF collector around the shipped __fish.perf/status/doctor and __panel.guard probes; removed after the audit",
+    "viewports": "1179x821 dpr 1 primary; fresh 1459x954 dpr 1 expanded, Diagnostics and 40-card drawer states; one prior 1459 running pass retained",
+    "foreground": "document.visibilityState=visible and document.hasFocus=true for every accepted window",
+    "longTasks": "PerformanceObserver longtask plus LoAF; every observed script URL was the game chunk",
+    "panelTrace": "existing docs/perf/chromium-panel-trace.json, not re-profiled in this pass",
+    "sources": [
+      "docs/perf/chromium-1179-fresh-coverage.json",
+      "docs/perf/chromium-1459-expanded-fresh.json",
+      "docs/perf/chromium-1459-diagnostics-fresh.json",
+      "docs/perf/chromium-1459-trophy-drawer-fresh.json"
+    ]
+  },
+  "states": {
+    "viewport1459Expanded": {
+      "artifact": "docs/perf/chromium-1459-expanded-fresh.json",
+      "viewport": {
+        "w": 1459,
+        "h": 954,
+        "dpr": 1
+      },
+      "panelHeights": [
+        512.2,
+        512.2,
+        512.2
+      ],
+      "cards": 40,
+      "samples": [
+        {
+          "fps": 123.4,
+          "p50": 7,
+          "p95": 14,
+          "p99": 28.1,
+          "worst": 55.8,
+          "over50": 1,
+          "over100": 0,
+          "panel": {
+            "x": 23,
+            "y": 13,
+            "w": 266,
+            "h": 512.2
+          },
+          "trophies": 40
+        },
+        {
+          "fps": 126.2,
+          "p50": 7,
+          "p95": 13.9,
+          "p99": 27.8,
+          "worst": 48.6,
+          "over50": 0,
+          "over100": 0,
+          "panel": {
+            "x": 23,
+            "y": 13,
+            "w": 266,
+            "h": 512.2
+          },
+          "trophies": 40
+        },
+        {
+          "fps": 126.2,
+          "p50": 7,
+          "p95": 13.9,
+          "p99": 27.9,
+          "worst": 403.8,
+          "over50": 2,
+          "over100": 1,
+          "panel": {
+            "x": 23,
+            "y": 13,
+            "w": 266,
+            "h": 512.2
+          },
+          "trophies": 40
+        }
+      ],
+      "medians": {
+        "fps": 126.2,
+        "p50": 7,
+        "p95": 13.9,
+        "p99": 27.9,
+        "worst": 55.8,
+        "over50": 1,
+        "over100": 0,
+        "lockDialMs": 4.5,
+        "lockDialShare": 0.027,
+        "allocMBPerSec": 0,
+        "canvas2d": 0,
+        "snapshotCanvas2d": 0,
+        "panelTickErrors": 0,
+        "longTasksBot": 0
+      },
+      "longTasks": {
+        "count": 3,
+        "maxMs": 408,
+        "autofishScripts": 0,
+        "scriptUrls": [
+          "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js"
+        ]
+      },
+      "statusErrors": 0
+    },
+    "viewport1459Diagnostics": {
+      "artifact": "docs/perf/chromium-1459-diagnostics-fresh.json",
+      "viewport": {
+        "w": 1459,
+        "h": 954,
+        "dpr": 1
+      },
+      "panelHeights": [
+        651.8,
+        651.8,
+        712.6
+      ],
+      "cards": 40,
+      "samples": [
+        {
+          "fps": 117.1,
+          "p50": 7,
+          "p95": 14.1,
+          "p99": 34.7,
+          "worst": 90.5,
+          "over50": 4,
+          "over100": 0,
+          "panel": {
+            "x": 23,
+            "y": 13,
+            "w": 266,
+            "h": 651.8
+          },
+          "trophies": 40
+        },
+        {
+          "fps": 119.2,
+          "p50": 7,
+          "p95": 14.1,
+          "p99": 34.9,
+          "worst": 69.7,
+          "over50": 4,
+          "over100": 0,
+          "panel": {
+            "x": 23,
+            "y": 13,
+            "w": 266,
+            "h": 651.8
+          },
+          "trophies": 40
+        },
+        {
+          "fps": 121.5,
+          "p50": 7,
+          "p95": 14.1,
+          "p99": 27.9,
+          "worst": 83.5,
+          "over50": 2,
+          "over100": 0,
+          "panel": {
+            "x": 23,
+            "y": 13,
+            "w": 266,
+            "h": 712.6
+          },
+          "trophies": 40
+        }
+      ],
+      "medians": {
+        "fps": 119.2,
+        "p50": 7,
+        "p95": 14.1,
+        "p99": 34.7,
+        "worst": 83.5,
+        "over50": 4,
+        "over100": 0,
+        "lockDialMs": 4.53,
+        "lockDialShare": 0.027,
+        "allocMBPerSec": 0,
+        "canvas2d": 0,
+        "snapshotCanvas2d": 0,
+        "panelTickErrors": 0,
+        "longTasksBot": 0
+      },
+      "longTasks": {
+        "count": 10,
+        "maxMs": 91,
+        "autofishScripts": 0,
+        "scriptUrls": [
+          "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js"
+        ]
+      },
+      "statusErrors": 0
+    },
+    "viewport1459TrophyDrawer40": {
+      "artifact": "docs/perf/chromium-1459-trophy-drawer-fresh.json",
+      "viewport": {
+        "w": 1459,
+        "h": 954,
+        "dpr": 1
+      },
+      "panelHeights": [
+        509,
+        509,
+        509
+      ],
+      "cards": 40,
+      "samples": [
+        {
+          "fps": 116.6,
+          "p50": 7,
+          "p95": 14.1,
+          "p99": 41.7,
+          "worst": 118.4,
+          "over50": 4,
+          "over100": 1,
+          "panel": {
+            "x": 23,
+            "y": 13,
+            "w": 266,
+            "h": 509
+          },
+          "trophies": 40
+        },
+        {
+          "fps": 99,
+          "p50": 7,
+          "p95": 21,
+          "p99": 41.7,
+          "worst": 369.1,
+          "over50": 5,
+          "over100": 1,
+          "panel": {
+            "x": 23,
+            "y": 13,
+            "w": 266,
+            "h": 509
+          },
+          "trophies": 40
+        },
+        {
+          "fps": 99.6,
+          "p50": 7,
+          "p95": 21,
+          "p99": 41.8,
+          "worst": 62.5,
+          "over50": 7,
+          "over100": 0,
+          "panel": {
+            "x": 23,
+            "y": 13,
+            "w": 266,
+            "h": 509
+          },
+          "trophies": 40
+        }
+      ],
+      "medians": {
+        "fps": 99.6,
+        "p50": 7,
+        "p95": 21,
+        "p99": 41.7,
+        "worst": 118.4,
+        "over50": 5,
+        "over100": 1,
+        "lockDialMs": 4.54,
+        "lockDialShare": 0.026,
+        "allocMBPerSec": 0,
+        "canvas2d": 0,
+        "snapshotCanvas2d": 0,
+        "panelTickErrors": 0,
+        "longTasksBot": 0
+      },
+      "longTasks": {
+        "count": 23,
+        "maxMs": 369,
+        "autofishScripts": 0,
+        "scriptUrls": [
+          "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js"
+        ]
+      },
+      "statusErrors": 0
+    }
+  },
+  "prior1459Running": {
+    "artifact": "docs/perf/chromium-1459-running-fresh.json",
+    "note": "Prior 2026-12-02 1459 running pass; panel height 651.8. It is retained as historical comparison, not part of the new expanded/Diagnostics/drawer pass.",
+    "medians": {
+      "fps": 126.7,
+      "p50": 7,
+      "p95": 14,
+      "p99": 20.9,
+      "worst": 132.4,
+      "over50": 2,
+      "over100": 1,
+      "lockDialMs": 4.56,
+      "lockDialShare": 0.02,
+      "allocMBPerSec": 0,
+      "canvas2d": 0,
+      "snapshotCanvas2d": 0,
+      "panelTickErrors": 0,
+      "longTasksBot": 0
+    },
+    "panelHeights": [
+      651.8,
+      651.8,
+      651.8
+    ]
+  },
+  "thresholds": [
+    {
+      "gate": "fps >= 100",
+      "result": "FAIL",
+      "decider": "lowest state median 99.6 fps at 1459x954 40-card trophy drawer; other fresh state medians 119.2-143.6 fps"
+    },
+    {
+      "gate": "p50 <= 8 ms",
+      "result": "PASS",
+      "decider": "7 ms in every fresh state, including all three 1459 states"
+    },
+    {
+      "gate": "p95 <= 16.7 ms",
+      "result": "FAIL",
+      "decider": "1459x954 40-card trophy drawer median p95 21.0 ms; other fresh medians 7.1-14.1 ms"
+    },
+    {
+      "gate": "worst <= 50 ms",
+      "result": "FAIL",
+      "decider": "1459 expanded 55.8, 1459 Diagnostics 83.5, 1459 40-card drawer 118.4; 1179 collapsed 90.5, 1179 Diagnostics 174.1, 1179 drawer 208.7 and prior 1459 running 132.4"
+    },
+    {
+      "gate": "0 bot-attributable long tasks",
+      "result": "PASS",
+      "decider": "0 LoAF scripts from the userscript; all observed long tasks are game chunk 6795-c2f349860a8159e4.js"
+    },
+    {
+      "gate": "allocMBPerSec <= 0.1",
+      "result": "PASS",
+      "decider": "0.00 MB/s in every fresh state, including all three 1459 states"
+    },
+    {
+      "gate": "snapshot.canvas2d = 0 and readback.canvas2d = 0",
+      "result": "PASS",
+      "decider": "0/0 in every fresh state, including all three 1459 states; GL-only readback"
+    },
+    {
+      "gate": "lockDial <= 8% and <= 10 ms/call",
+      "result": "PASS",
+      "decider": "4.25-4.56 ms/call at 2.1-3.1% share across the 1179 and fresh 1459 states"
+    },
+    {
+      "gate": "panel render p95 <= 4 ms",
+      "result": "FAIL",
+      "decider": "existing trace 10.57 ms; render self 1.77 ms does not clear the measured tick bound"
+    },
+    {
+      "gate": "30-min heap growth <= 10 MB",
+      "result": "PASS",
+      "decider": "+5.1 MB heap and +5.2 MB CDP heap over the existing 31-sample series"
+    },
+    {
+      "gate": "0 tick errors",
+      "result": "PASS",
+      "decider": "0 in every fresh 1179 state and all three fresh 1459 states; 0 in the existing soak"
+    },
+    {
+      "gate": "no high-severity doctor",
+      "result": "FAIL",
+      "decider": "existing same-build soak has 6/26 detector-blind warnings; the fresh states did not rerun the soak"
+    },
+    {
+      "gate": "30-min soak p95 <= 16.7 ms",
+      "result": "FAIL",
+      "decider": "median p95 13.4 ms passes, but 2/26 samples exceed 16.7 ms (max 17.9 ms)"
+    },
+    {
+      "gate": "30-min soak worst <= 50 ms",
+      "result": "PASS",
+      "decider": "45.5 ms maximum, 0/26 above 50 ms"
+    },
+    {
+      "gate": "all approved reachable states covered",
+      "result": "PASS",
+      "decider": "1179 fixed/panel states plus 1459 expanded, Diagnostics and 40-card drawer; actual focus mask and 40-card drawer reached; exact 3x20 dial/catch proven unreachable"
+    }
+  ],
+  "coverage": {
+    "reached": [
+      "1179 stopped",
+      "1179 running idle",
+      "1179 running with Diagnostics",
+      "1179 panel collapsed",
+      "1179 panel expanded",
+      "1179 Diagnostics open",
+      "1179 40-card trophy drawer",
+      "1179 trophy viewer",
+      "1179 focus mask armed",
+      "1179 1459 running prior pass",
+      "1459 panel expanded (running)",
+      "1459 Diagnostics open",
+      "1459 40-card trophy drawer"
+    ],
+    "unreachable": [
+      "dial locked as a 3 x 20 s state: current-session locked duration 1.1 s",
+      "catch card as a 3 x 20 s state: current-session observed lifetime 841 ms; dismissed 8 ms after the catch record"
+    ],
+    "notCoveredHere": [
+      "Firefox live: owner-gated real signed-in profile, not available in this Chromium-only run",
+      "direct dist/autofish.user.js write: host-blocked by Windows EPERM; a temp-path build is byte-identical (692,120 bytes / 63e88762…), so the artifact is current; no source change and no release action"
+    ],
+    "prior1459RunningNote": "The prior 1459 running pass has panel height 651.8 and is retained as historical comparison; the fresh expanded state is the current 1459 running/panel-expanded measurement."
+  }
+}

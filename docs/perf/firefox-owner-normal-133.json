@@ -1,0 +1,34 @@
+{
+  "source": "Owner-supplied Firefox Developer Edition 3.9.87 normal-run summary, 2026-12-01. This is not the full probe payload: rAF, status, doctor, guard and viewport were not included in the returned sample.",
+  "version": "3.9.87",
+  "perf": {
+    "frames": 338126,
+    "uptimeMs": 3673435,
+    "fps": 133,
+    "p50": 7,
+    "p95": 12,
+    "worst": 27,
+    "readback": {
+      "canvas2d": 0,
+      "allocMBPerSec": 0,
+      "backend": "gl"
+    },
+    "snapshot": { "canvas2d": 0 },
+    "longtasks": { "total": 0 },
+    "scanCompiled": true
+  },
+  "status": {
+    "running": true,
+    "attempts": 84,
+    "caught": 84,
+    "catchCount": 84,
+    "presses": 441,
+    "pressAccepted": 441,
+    "errors": 0,
+    "stalls": 0
+  },
+  "notes": [
+    "84/84 catches and 441/441 accepted presses were supplied as ratios, not as separate accuracy counters.",
+    "The zero long-task count is not treated as proof of no stalls because Firefox did not report the Long Tasks API as supported in the 102 fps sample."
+  ]
+}

@@ -1,0 +1,136 @@
+# 3.9.87 performance artifacts
+
+Raw samples behind [`../reviews/2026-12-01-3.9.87-performance-audit.md`](../reviews/2026-12-01-3.9.87-performance-audit.md).
+These are local audit files, not release assets and not part of `dist/autofish.user.js`.
+
+## Chromium
+
+The `chromium-*` files include the 2026-12-01 leg and the fresh 2026-12-02 pass. The fresh
+`chromium-1179-*-fresh.json` files are three separate 20 s windows for stopped, running idle,
+running with Diagnostics, collapsed, expanded, Diagnostics open, the 40-card drawer, the viewer
+and the actual armed focus mask. The current 1459 states are `chromium-1459-expanded-fresh.json`,
+`chromium-1459-diagnostics-fresh.json` and `chromium-1459-trophy-drawer-fresh.json`; the older
+`chromium-1459-running-fresh.json` is retained as prior comparison. `chromium-1179-transient-current.json`
+records the fresh current-session dial (1.1 s) and catch card observed lifetime (0.84 s).
+`chromium-1179-fresh-coverage.json` is the 1179-only derived table; `chromium-1459-fresh-coverage.json`
+is the combined current PASS/FAIL table. All observed long tasks are game-chunk LoAF entries, not
+the userscript.
+
+The fixed-state, actual focus mask and 40-card checks are complete at both viewports. The exact
+dial/catch 3 × 20 s matrix is **NOT MET as a state and cannot exist**: the current dial lives
+1.1 s and the current catch cards were observed for 0.84 s. The running rows contain those events;
+no hold was synthesized.
+The original matrix reported a 1459 40-card drawer miss, but the stopped-bot alternating A/B did
+not reproduce it: 1459 drawer **142.9 fps median / p95 7.1** and expanded **143.2 / 7.1**; 1179
+drawer **143.4 / 7.1** and expanded **143.2 / 7.1**. The drawer is classified as **game/temporal
+variance, not panel/drawer-owned**. Known accepted residuals: panel tick p95 **10.57 >4 ms** (not
+a pass), the original 1179 collapsed/Diagnostics/drawer worst tails, and the same-build soak's
+6/26 high-severity `detector-blind` rows. Firefox is **owner-deferred to the next version** and
+remains unverified.
+
+### Controlled stopped-bot A/B (2026-12-02)
+
+The same live scene was measured with the bot stopped, expanded and drawer alternating, then the
+order reversed. Raw samples: `chromium-ab-3.9.87.json`.
+
+| A/B gate | Result | Deciding number |
+| --- | --- | --- |
+| drawer fps ≥100 | **PASS in A/B** | 1459 drawer 142.9 median; 1179 drawer 143.4 median |
+| drawer p95 ≤16.7 ms | **PASS in A/B** | 7.1 ms in every drawer/expanded window |
+| worst ≤50 ms | **NOT CLEARED** | game-caused 201.9 ms at 1459 and 83.5 ms at 1179 remain misses |
+| panel render p95 ≤4 ms | **NOT CLEARED** | 10.57 ms from the separate tick trace |
+
+The original 1459 drawer 99.6 / 21.0 / 118.4 is **not reproduced** by the alternating A/B and is
+classified as game/temporal variance, not panel/drawer-owned. The residual worst tails are
+game-caused; no userscript LoAF script was present.
+
+Original combined fresh-matrix table (retained raw evidence; deciders are in
+`chromium-1459-fresh-coverage.json`):
+
+| Gate | Result | Deciding number |
+| --- | --- | --- |
+| fps ≥100 | **FAIL** | 99.6 fps at the 1459 40-card drawer |
+| p50 ≤8 ms | **PASS** | 7 ms in every state |
+| p95 ≤16.7 ms | **FAIL** | 21.0 ms at the 1459 40-card drawer |
+| worst ≤50 ms | **FAIL** | 118.4 ms at the 1459 drawer; 55.8/83.5 at 1459 expanded/Diagnostics; 90.5/174.1/208.7 at 1179 collapsed/Diagnostics/drawer |
+| 0 bot-attributable long tasks | **PASS** | 0 userscript LoAF scripts; game chunk only |
+| alloc ≤0.1 MB/s / canvas2d 0 | **PASS** | 0.00 MB/s; 0/0 snapshot and readback |
+| lockDial ≤8% / ≤10 ms | **PASS** | 4.25–4.56 ms/call; 2.1–3.1% |
+| panel render p95 ≤4 ms | **FAIL** | 10.57 ms existing tick bound (render self 1.77) |
+| 30-min heap ≤10 MB | **PASS** | +5.1 MB |
+| 0 tick errors | **PASS** | 0 |
+| no high-severity doctor | **FAIL** | 6/26 same-build soak rows |
+| 30-min p95 ≤16.7 ms | **FAIL** | 17.9 ms max; 2/26 above |
+| 30-min worst ≤50 ms | **PASS** | 45.5 ms max; 0/26 above |
+
+## Firefox Developer Edition — real signed-in session
+
+- `firefox-real-3.9.87-matrix.json` — the complete real-session evidence: 9 fixed/run states with
+  three 20 s windows each, 30 post-warm-up soak samples, `perf()` / `status()` / `doctor()` /
+  guard, rAF summaries, viewport, panel state and final state. It was collected on the owner's real
+  `dev-edition-default-1790145745111` profile through WebDriver BiDi on `ws://127.0.0.1:9229`; no
+  profile copy and no second game session were used.
+- `firefox-real-3.9.87-summary.json` — the derived per-state/soak medians, thresholds, gate flags
+  and coverage notes for the report.
+- `firefox-real-3.9.87-profile.json` — the separate 60 s Firefox DevTools/RDP profile captured on
+  the real signed-in game tab after the fixed/soak pass. It records the exact game-content-process
+  sample counts for `findBubble`, `snapshot`, `postRenderTick`, `stepFrame`, `lockDial`, the game
+  renderer, the panel's `render`/`renderPerf`/`renderLog`/`renderMissions`, and the compositor
+  thread. It is attribution evidence, not a rerun of the fixed states or the soak, and the 1 ms
+  sampling profiler adds overhead; its rAF numbers are not gate-comparable. The raw gzipped profile
+  was extracted on the audit machine and then deleted; the summary above is the retained artifact.
+
+The real session measured 1179×821 dpr 1, plus one 1459×954 dpr 1 pass. The panel was remounted
+once with an `attachShadow` capture so its own closed-shadow controls could be driven; no
+application source or built userscript changed. Every accepted rAF window was visible and focused.
+The live game was left to generate its own dials and catches; no prompt, dial, catch or focus hold
+was frozen or synthesized.
+
+Coverage limits are recorded in both artifacts and the report:
+
+- the Firefox real session had only **11** saved trophy cards at the time (the Chromium fresh
+  pass now reaches the 40-card drawer);
+- the Firefox `Pause & hide in focus` preference was toggled, but no live focus session existed
+  then, so the **actual Firefox mask was not armed**; the Chromium 2026-12-02 pass now has the
+  actual mask armed (`on: true`, `hidden: true`, 8,544 -> 13,951 clears);
+- dials and catch cards occurred inside the running/1459×954 20 s windows, but the exact
+  **dial-locked** and **catch-card-only** states are transient, so their 3 × 20 s matrices are
+  **NOT MET**; the fresh Chromium evidence measures those lifetimes at 1.1 s and 0.84 s and marks
+them **unreachable**, not omitted;
+- Firefox exposed no JS heap API, so heap growth is **UNMEASURED**; document nodes and the GL
+  readback are recorded instead;
+- the fixed-state pass did not isolate panel render-only cost; the separate 60 s profile now
+  provides sample counts for the panel render path, with the caveat that its 1 ms sampler adds
+  overhead and the panel runs at about 1 Hz.
+
+The real Firefox result remains a NO-GO as measured, but the owner **deferred it to the next
+version**: 30-soak median 87.5 fps, p95 30 ms median / 186 ms maximum
+(12/30 above 33), worst 452 ms (10/30 above 120), 6 high-severity detector-blind and one
+frame-stall warning, with 0 tick errors and 0 allocation.
+
+## Historical Firefox normal samples
+
+`firefox-owner-normal-102.json` (102 fps / p95 20.9 / worst 69.6 on a 2,037-frame rAF series) and
+`firefox-owner-normal-133.json` (133 fps perf / p95 12 / worst 27) remain historical normal-running
+samples. The new real-session matrix supersedes their blocked status. `firefox-harness-smoke.json`
+is the earlier copied-profile smoke, explicitly **not gate-grade**.
+
+## Re-running the Firefox harness
+
+The harness is [`../../scripts/firefox-audit.js`](../../scripts/firefox-audit.js), dev-only,
+deliberately kept uncommitted for audit reruns, and absent from the userscript bundle. It uses
+Node 22+'s built-in `WebSocket` client, so it adds no package or lockfile dependency:
+
+```sh
+firefox.exe -profile C:/path/to/the/real/profile -no-remote --remote-debugging-port=9229
+node scripts/firefox-audit.js --url ws://127.0.0.1:9229 \
+  --state '' --mode probe --seconds 20 --windows 3 \
+  --out docs/perf/firefox-real-running.json
+```
+
+Use the real profile only when its game session is the one being measured. A copied profile is a
+second game session and is disconnected by the server. The harness's fixed-state `pause`/`drawer`
+actions cover some states; the real pass additionally remounted the shipped panel once to capture
+its closed root for the collapsed/expanded/Diagnostics/viewer controls. The 1459×954 pass uses
+`--viewport 1459x954`; the soak uses `--mode soak --soak-minutes 30 --sample-seconds 60`. The result
+is judged against the pre-written gates in the audit report, not by the harness itself.

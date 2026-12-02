@@ -1,0 +1,226 @@
+{
+  "schema": "autofish/chromium-fresh-coverage/1",
+  "measuredAt": "2026-12-02",
+  "browser": "BrowserOS Neo Chromium 155.0.8318.26",
+  "page": "https://app.lofi.town/?ref=home_hero",
+  "version": "3.9.87",
+  "scope": "1179x821 primary pass only; the prior 1459 running row is comparison. The current combined 1179+1459 release gate is chromium-1459-fresh-coverage.json.",
+  "panelMounted": true,
+  "scanCompiled": true,
+  "viewport": { "w": 1179, "h": 821, "dpr": 1 },
+  "method": {
+    "primary": "3 windows x 20 s per reachable state, 2 s warm-up discarded, median of the three",
+    "collector": "temporary CDP/rAF collector around the shipped __fish.perf/status/doctor and __panel.guard probes; removed after the audit",
+    "viewports": "1179x821 dpr 1 primary; one 1459x954 dpr 1 running pass",
+    "foreground": "document.visibilityState=visible and document.hasFocus=true for every accepted window",
+    "longTasks": "PerformanceObserver longtask plus LoAF; every observed script URL was the game chunk",
+    "panelTrace": "existing docs/perf/chromium-panel-trace.json, not re-profiled in this pass"
+  },
+  "states": {
+    "stopped": {
+      "artifact": "docs/perf/chromium-1179-stopped-fresh.json",
+      "panel": { "h": 680.7, "focusMode": false },
+      "paused": false,
+      "samples": [
+        { "fps": 143.6, "p95": 7.1, "worst": 7.2 },
+        { "fps": 143.6, "p95": 7.1, "worst": 13.9 },
+        { "fps": 143.6, "p95": 7.1, "worst": 14 }
+      ],
+      "medians": { "fps": 143.6, "p50": 7, "p95": 7.1, "worst": 13.9 },
+      "longTasks": { "count": 0, "maxMs": 0, "autofishScripts": 0 },
+      "statusErrors": 0
+    },
+    "runningIdle": {
+      "artifact": "docs/perf/chromium-1179-running-idle-fresh.json",
+      "panel": { "h": 512.2, "focusMode": false },
+      "paused": false,
+      "samples": [
+        { "fps": 135.3, "p95": 7.2, "worst": 208.8 },
+        { "fps": 135.2, "p95": 7.4, "worst": 42 },
+        { "fps": 137, "p95": 7.2, "worst": 27.8 }
+      ],
+      "medians": { "fps": 135.3, "p50": 7, "p95": 7.2, "worst": 42 },
+      "longTasks": { "count": 1, "maxMs": 207, "autofishScripts": 0 },
+      "statusErrors": 0
+    },
+    "runningDiagnostics": {
+      "artifact": "docs/perf/chromium-1179-running-fresh.json",
+      "panel": { "h": 651.8, "focusMode": false },
+      "paused": false,
+      "samples": [
+        { "fps": 140, "p95": 7.1, "worst": 27.8 },
+        { "fps": 139.6, "p95": 7.1, "worst": 48.8 },
+        { "fps": 140, "p95": 7.1, "worst": 20.9 }
+      ],
+      "medians": { "fps": 140, "p50": 7, "p95": 7.1, "worst": 27.8 },
+      "longTasks": { "count": 0, "maxMs": 0, "autofishScripts": 0 },
+      "statusErrors": 0
+    },
+    "collapsed": {
+      "artifact": "docs/perf/chromium-1179-collapsed-fresh.json",
+      "panel": { "h": 48, "focusMode": false },
+      "paused": false,
+      "samples": [
+        { "fps": 127.8, "p95": 14, "worst": 34.9 },
+        { "fps": 130.7, "p95": 13.9, "worst": 229.9 },
+        { "fps": 131.8, "p95": 13.9, "worst": 90.5 }
+      ],
+      "medians": { "fps": 130.7, "p50": 7, "p95": 13.9, "worst": 90.5 },
+      "longTasks": { "count": 3, "maxMs": 225, "autofishScripts": 0 },
+      "statusErrors": 0
+    },
+    "expanded": {
+      "artifact": "docs/perf/chromium-1179-expanded-fresh.json",
+      "panel": { "h": 512.2, "focusMode": false },
+      "paused": false,
+      "samples": [
+        { "fps": 135.3, "p95": 7.4, "worst": 55.6 },
+        { "fps": 132.7, "p95": 13.9, "worst": 41.8 },
+        { "fps": 137.3, "p95": 7.2, "worst": 34.9 }
+      ],
+      "medians": { "fps": 135.3, "p50": 7, "p95": 7.4, "worst": 41.8 },
+      "longTasks": { "count": 1, "maxMs": 57, "autofishScripts": 0 },
+      "statusErrors": 0
+    },
+    "diagnosticsOpen": {
+      "artifact": "docs/perf/chromium-1179-diagnostics-fresh.json",
+      "panel": { "h": 651.8, "focusMode": false },
+      "paused": false,
+      "samples": [
+        { "fps": 129.8, "p95": 13.9, "worst": 174.1 },
+        { "fps": 139, "p95": 7.1, "worst": 21.1 },
+        { "fps": 135.1, "p95": 7.2, "worst": 271.8 }
+      ],
+      "medians": { "fps": 135.1, "p50": 7, "p95": 7.2, "worst": 174.1 },
+      "longTasks": { "count": 4, "maxMs": 274, "autofishScripts": 0 },
+      "statusErrors": 0
+    },
+    "trophyDrawer40": {
+      "artifact": "docs/perf/chromium-1179-trophy-drawer-fresh.json",
+      "panel": { "h": 516.9, "focusMode": false },
+      "paused": false,
+      "cards": 40,
+      "samples": [
+        { "fps": 129.9, "p95": 13.9, "worst": 48.8 },
+        { "fps": 129.1, "p95": 13.8, "worst": 355.1 },
+        { "fps": 131.8, "p95": 13.8, "worst": 208.7 }
+      ],
+      "medians": { "fps": 129.9, "p50": 7, "p95": 13.8, "worst": 208.7 },
+      "longTasks": { "count": 5, "maxMs": 360, "autofishScripts": 0 },
+      "statusErrors": 0
+    },
+    "trophyViewer": {
+      "artifact": "docs/perf/chromium-1179-trophy-viewer-fresh.json",
+      "panel": { "h": 509, "focusMode": false },
+      "paused": false,
+      "samples": [
+        { "fps": 140.8, "p95": 7.1, "worst": 21 },
+        { "fps": 137.4, "p95": 7.1, "worst": 181 },
+        { "fps": 140.1, "p95": 7.1, "worst": 21 }
+      ],
+      "medians": { "fps": 140.1, "p50": 7, "p95": 7.1, "worst": 21 },
+      "longTasks": { "count": 1, "maxMs": 181, "autofishScripts": 0 },
+      "statusErrors": 0
+    },
+    "focusMaskArmed": {
+      "artifact": "docs/perf/chromium-1179-focus-mask-fresh.json",
+      "panel": { "h": 696.7, "focusMode": true },
+      "paused": true,
+      "samples": [
+        { "fps": 131.8, "p95": 13.9, "worst": 34.9, "promptMask": { "on": true, "hidden": true, "clears": 8544, "rect": { "w": 114, "h": 60 } } },
+        { "fps": 135.6, "p95": 13.6, "worst": 55.7, "promptMask": { "on": true, "hidden": true, "clears": 11261, "rect": { "w": 114, "h": 60 } } },
+        { "fps": 134.3, "p95": 13.8, "worst": 28, "promptMask": { "on": true, "hidden": true, "clears": 13951, "rect": { "w": 114, "h": 60 } } }
+      ],
+      "medians": { "fps": 134.3, "p50": 7, "p95": 13.8, "worst": 34.9 },
+      "longTasks": { "count": 0, "maxMs": 0, "autofishScripts": 0 },
+      "statusErrors": 0
+    },
+    "viewport1459x954": {
+      "artifact": "docs/perf/chromium-1459-running-fresh.json",
+      "viewport": { "w": 1459, "h": 954, "dpr": 1 },
+      "panel": { "h": 651.8, "focusMode": false },
+      "paused": false,
+      "samples": [
+        { "fps": 119.2, "p95": 14, "worst": 320.3 },
+        { "fps": 126.7, "p95": 14, "worst": 132.4 },
+        { "fps": 131.7, "p95": 13.9, "worst": 35 }
+      ],
+      "medians": { "fps": 126.7, "p50": 7, "p95": 14, "worst": 132.4 },
+      "longTasks": { "count": 3, "maxMs": 322, "autofishScripts": 0 },
+      "statusErrors": 0
+    }
+  },
+  "transient": {
+    "artifact": "docs/perf/chromium-1179-transient-current.json",
+        "dialLifetimeMs": 1100,
+    "dialFirstPressDelayMs": 1019,
+    "catchCardObservedLifetimeMs": [
+      841,
+      841
+    ],
+    "catchCardDismissAfterCatchRecordMs": [
+      8,
+      8
+    ],
+    "conclusion": "A 3 x 20 s dial-locked or catch-card-only state cannot exist; the current-session dial is 1.1 s and the catch cards were observed for 0.841 s (dismissed 8 ms after the catch record)."
+  },
+  "panelTrace": {
+    "artifact": "docs/perf/chromium-panel-trace.json",
+    "tickP95Ms": 10.57,
+    "renderSelfMsPerTick": 1.77,
+    "verdict": "FAIL against panel render p95 <=4 ms; not re-profiled in this pass"
+  },
+  "soak": {
+    "artifact": "docs/perf/chromium-soak.json",
+    "summary": "docs/perf/chromium-soak-summary.json",
+    "samples": 31,
+    "postWarmup": 26,
+    "fps": { "median": 138.6, "min": 122.1, "max": 143.1 },
+    "p95": { "median": 13.4, "max": 17.9, "over16_7": 2 },
+    "worst": { "max": 45.5, "over50": 0 },
+    "heapMB": { "delta": 5.1 },
+    "cdpHeapMB": { "delta": 5.2 },
+    "tickErrors": 0,
+    "doctor": { "waiting-bite": 14, "fishing": 6, "detector-blind": 6 },
+    "note": "Existing same-build 30-minute series; not relaunched in this pass."
+  },
+  "thresholdsScope": "1179-only; not the combined release gate. See chromium-1459-fresh-coverage.json for the current PASS/FAIL table including the fresh 1459 states.",
+  "thresholds": [
+    { "gate": "1179 only: fps >= 100", "result": "PASS", "decider": "lowest 1179 state median 129.9 fps at the 40-card drawer" },
+    { "gate": "1179 only: p50 <= 8 ms", "result": "PASS", "decider": "7 ms in every 1179 state" },
+    { "gate": "1179 only: p95 <= 16.7 ms", "result": "PASS", "decider": "1179 state medians 7.1-13.9 ms; highest individual window 14.0 ms" },
+    { "gate": "1179 only: worst <= 50 ms", "result": "FAIL", "decider": "collapsed 90.5 ms, Diagnostics 174.1 ms and 40-card drawer 208.7 ms; individual 229.9/271.8/355.1 ms" },
+    { "gate": "0 bot-attributable long tasks", "result": "PASS", "decider": "0 LoAF scripts from the userscript; all observed long tasks are game chunk 6795-c2f349860a8159e4.js" },
+    { "gate": "allocMBPerSec <= 0.1", "result": "PASS", "decider": "0.00 MB/s in every fresh state" },
+    { "gate": "snapshot.canvas2d = 0 and readback.canvas2d = 0", "result": "PASS", "decider": "0/0 in every fresh state; GL-only readback" },
+    { "gate": "lockDial <= 8% and <= 10 ms/call", "result": "PASS", "decider": "4.25-4.56 ms/call at 2.1-3.1% share" },
+    { "gate": "panel render p95 <= 4 ms", "result": "FAIL", "decider": "existing trace 10.57 ms; render self 1.77 ms does not clear the measured tick bound" },
+    { "gate": "30-min heap growth <= 10 MB", "result": "PASS", "decider": "+5.1 MB heap and +5.2 MB CDP heap over the existing 31-sample series" },
+    { "gate": "0 tick errors", "result": "PASS", "decider": "0 in every fresh state and 0 in the existing soak" },
+    { "gate": "no high-severity doctor", "result": "FAIL", "decider": "existing same-build soak has 6/26 detector-blind warnings; the fresh states did not rerun the soak" },
+    { "gate": "30-min soak p95 <= 16.7 ms", "result": "FAIL", "decider": "median p95 13.4 ms passes, but 2/26 samples exceed 16.7 ms (max 17.9 ms)" }
+  ],
+  "coverage": {
+    "reached": [
+      "stopped",
+      "running idle",
+      "running with Diagnostics open",
+      "panel collapsed",
+      "panel expanded",
+      "Diagnostics open",
+      "40-card trophy drawer",
+      "trophy viewer",
+      "focus mask armed",
+      "1459x954 pass",
+      "current-session dial and catch evidence"
+    ],
+    "unreachable": [
+      "dial locked as a 3 x 20 s state: current-session locked duration 1.1 s",
+      "catch card as a 3 x 20 s state: current-session observed lifetime 841 ms; dismissed 8 ms after the catch record"
+    ],
+    "not-covered-here": [
+      "Firefox live: owner-gated real signed-in profile, not available in this Chromium-only run",
+      "direct dist/autofish.user.js write: host-blocked by Windows EPERM; a temp-path build is byte-identical (692,120 bytes / 63e88762…), so the artifact is current; no source change and no release action"
+    ]
+  }
+}

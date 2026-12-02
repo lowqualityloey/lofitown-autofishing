@@ -1,0 +1,38 @@
+{
+  "harness": "firefox-audit-bidi",
+  "ws": "ws://127.0.0.1:9227",
+  "at": "2026-12-01T23:48:12.128Z",
+  "base": {
+    "href": "https://app.lofi.town/?ref=home_hero",
+    "version": "3.9.87",
+    "panel": true,
+    "fish": true,
+    "status": {
+      "running": false,
+      "paused": false,
+      "catchCount": 0,
+      "needsSeat": false,
+      "resultMissing": false
+    },
+    "doctor": {
+      "verdict": "idle",
+      "severity": "ok",
+      "action": "press Start",
+      "evidence": {}
+    },
+    "guard": {
+      "lastTickAt": 1796168891264,
+      "tickErrors": 0,
+      "lastTickError": "",
+      "zombieRevives": 0
+    },
+    "viewport": {
+      "w": 1120,
+      "h": 700,
+      "dpr": 1
+    },
+    "visibility": "visible",
+    "focus": false,
+    "nodes": 59
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "schema": "autofish/chromium-transient-current/1",
+  "measuredAt": "2026-12-02",
+  "browser": "BrowserOS Neo Chromium 155.0.8318.26",
+  "page": "https://app.lofi.town/?ref=home_hero",
+  "version": "3.9.87",
+  "viewport": { "w": 1179, "h": 821, "dpr": 1 },
+  "focusMode": false,
+  "session": {
+    "startedAtPageMs": 7701421.6,
+    "firstObserved": { "catches": 3, "dials": 10, "bubbles": 20 },
+    "lastObserved": { "catches": 5, "dials": 15, "bubbles": 33 },
+    "sampleIntervalMs": 20,
+    "source": "same __fish.status/__fish.promptMask probes the shipped panel reads"
+  },
+  "dial": {
+    "first": {
+      "lockedAt": 7700547,
+      "goneAt": 7701629,
+      "heldMs": 1100,
+      "presses": 0,
+      "verdict": "ghost"
+    },
+    "second": {
+      "lockedAt": 7703252,
+      "firstPressAt": 7704271,
+      "pressVerdictAt": 7704276,
+      "lockMs": 1130,
+      "pressDelayMs": 1019
+    },
+    "conclusion": "A real dial locked for 1.1 s and vanished with zero presses; even the next dial reached PRESS in ~1.02 s, so no 20 s dial-locked state exists."
+  },
+  "catchCards": [
+    {
+      "species": "Coelacanth",
+      "rarity": "Rare",
+      "loggedAt": 7735409,
+      "attemptCaughtAt": 7735413,
+      "firstCardShapeAt": 7734576,
+      "lastCardShapeAt": 7734993,
+      "dismissedAt": 7735417,
+      "visibleFromFirstShapeMs": 841,
+      "dismissedAfterCatchRecordMs": 8,
+      "notes": "catch 3 -> 4; card by shape at 7734576/7734993; 841 ms from the first card shape to dismissal, and 8 ms after the catch record"
+    },
+    {
+      "species": "Sea Urchin",
+      "rarity": "Common",
+      "loggedAt": 7754694,
+      "attemptCaughtAt": 7754697,
+      "firstCardShapeAt": 7753861,
+      "lastCardShapeAt": 7754277,
+      "dismissedAt": 7754702,
+      "visibleFromFirstShapeMs": 841,
+      "dismissedAfterCatchRecordMs": 8,
+      "notes": "catch 4 -> 5; card by shape at 7753861/7754277; 841 ms from the first card shape to dismissal, and 8 ms after the catch record"
+    }
+  ],
+  "conclusion": "Both current catch cards were observed for 841 ms from the first card shape to dismissal and were dismissed 8 ms after the catch record, so a 3 x 20 s catch-card-only state is physically impossible. The 20 s windows that contain these events are the running states in chromium-1179-fresh-coverage.json; no hold or synthetic card was substituted.",
+  "scope": "Chromium only. Firefox live remains owner-gated and was not measured in this run."
+}

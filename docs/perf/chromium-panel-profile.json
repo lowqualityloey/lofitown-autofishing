@@ -1,0 +1,571 @@
+{
+  "label": "chromium-expanded",
+  "secs": 10,
+  "totalMs": 10805,
+  "sampleCount": 6637,
+  "byName": {
+    "render": 17.7,
+    "renderPerf": 0,
+    "renderLog": 0,
+    "renderMissions": 0,
+    "renderTrophies": 0,
+    "findBubble": 3.3,
+    "findCatch": 0,
+    "lockDial": 0,
+    "sample": 0,
+    "stepFrame": 8,
+    "loop": 11.6,
+    "snapshot": 0,
+    "downscale": 1.6,
+    "readUIgl": 6.9,
+    "perf": 0,
+    "doctor": 1.5
+  },
+  "urls": {
+    "(none)": 9183.600000000024,
+    "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js": 1076.9999999999984,
+    "chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536": 273.09999999999997,
+    "https://app.lofi.town/_next/static/chunks/9285-b9493a977626478e.js": 192.6999999999999,
+    "chrome-extension://nngceckbapebfimnlniiiahkandclblb/content/bootstrap-autofill-overlay.js": 44.600000000000016,
+    "https://app.lofi.town/_next/static/chunks/87c73c54-09e1ba5c70e60a51.js": 18.2,
+    "https://app.lofi.town/_next/static/chunks/app/(install-gated)/page-c37ad3dc4d0ffc30.js": 7.5,
+    "https://app.lofi.town/_next/static/chunks/18-28260803c2299b94.js": 3.2,
+    "https://app.lofi.town/_next/static/chunks/4338-5232b569614b72e9.js": 1.9000000000000001,
+    "https://app.lofi.town/_next/static/chunks/5425-3d926707ee7ac0c9.js": 1.6,
+    "https://app.lofi.town/_next/static/chunks/5227-cb6bfad2c9719dc4.js": 1.6
+  },
+  "top": [
+    {
+      "ms": 4897,
+      "fn": "(idle)",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 2498.7,
+      "fn": "(program)",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 378,
+      "fn": "readPixels",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 231,
+      "fn": "_cullRecursive",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 1407
+    },
+    {
+      "ms": 198.6,
+      "fn": "readPixels",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 164.9,
+      "fn": "_cullRecursive",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 1407
+    },
+    {
+      "ms": 145.4,
+      "fn": "readPixels",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 100.8,
+      "fn": "_cullRecursive",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 1407
+    },
+    {
+      "ms": 86.1,
+      "fn": "readPixels",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 82.9,
+      "fn": "paint",
+      "url": "",
+      "line": 1306
+    },
+    {
+      "ms": 71.2,
+      "fn": "coarseScan",
+      "url": "",
+      "line": 3
+    },
+    {
+      "ms": 64.4,
+      "fn": "readPixels",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 63.4,
+      "fn": "sync",
+      "url": "https://app.lofi.town/_next/static/chunks/9285-b9493a977626478e.js",
+      "line": 1
+    },
+    {
+      "ms": 60.2,
+      "fn": "readPixels",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 53.1,
+      "fn": "requestAnimationFrame",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 48,
+      "fn": "querySelectorAll",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 46.7,
+      "fn": "_cullRecursive",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 1407
+    },
+    {
+      "ms": 44.7,
+      "fn": "readPixels",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 43.6,
+      "fn": "emit",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 435
+    },
+    {
+      "ms": 35.4,
+      "fn": "getError",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 35,
+      "fn": "wrapped",
+      "url": "chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+      "line": 6070
+    },
+    {
+      "ms": 32.4,
+      "fn": "getError",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 30.1,
+      "fn": "set culled",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 1696
+    },
+    {
+      "ms": 29.9,
+      "fn": "set culled",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 1696
+    },
+    {
+      "ms": 27,
+      "fn": "getError",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 27,
+      "fn": "get textContent",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 26.9,
+      "fn": "getError",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 26.3,
+      "fn": "_update",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 500
+    },
+    {
+      "ms": 24.5,
+      "fn": "set culled",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 1696
+    },
+    {
+      "ms": 23.3,
+      "fn": "F.profileOpen",
+      "url": "chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+      "line": 4156
+    },
+    {
+      "ms": 23.2,
+      "fn": "getError",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 22.2,
+      "fn": "clear",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 21.6,
+      "fn": "getError",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 21.4,
+      "fn": "getBoundingClientRect",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 21.1,
+      "fn": "emit",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 546
+    },
+    {
+      "ms": 20.2,
+      "fn": "_cullRecursive",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 1407
+    },
+    {
+      "ms": 18.9,
+      "fn": "getBoundingClientRect",
+      "url": "",
+      "line": 0
+    },
+    {
+      "ms": 18.5,
+      "fn": "e",
+      "url": "https://app.lofi.town/_next/static/chunks/6795-c2f349860a8159e4.js",
+      "line": 580
+    },
+    {
+      "ms": 17.1,
+      "fn": "scanRect",
+      "url": "chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+      "line": 3813
+    },
+    {
+      "ms": 16.6,
+      "fn": "floodComponents",
+      "url": "chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+      "line": 915
+    }
+  ],
+  "metricsBefore": [
+    {
+      "name": "Timestamp",
+      "value": 163068.193292
+    },
+    {
+      "name": "AudioHandlers",
+      "value": 62
+    },
+    {
+      "name": "AudioWorkletProcessors",
+      "value": 0
+    },
+    {
+      "name": "Documents",
+      "value": 5
+    },
+    {
+      "name": "Frames",
+      "value": 4
+    },
+    {
+      "name": "JSEventListeners",
+      "value": 994
+    },
+    {
+      "name": "LayoutObjects",
+      "value": 682
+    },
+    {
+      "name": "MediaKeySessions",
+      "value": 0
+    },
+    {
+      "name": "MediaKeys",
+      "value": 0
+    },
+    {
+      "name": "Nodes",
+      "value": 5305
+    },
+    {
+      "name": "Resources",
+      "value": 24
+    },
+    {
+      "name": "ContextLifecycleStateObservers",
+      "value": 52
+    },
+    {
+      "name": "V8PerContextDatas",
+      "value": 5
+    },
+    {
+      "name": "WorkerGlobalScopes",
+      "value": 1
+    },
+    {
+      "name": "UACSSResources",
+      "value": 0
+    },
+    {
+      "name": "RTCPeerConnections",
+      "value": 0
+    },
+    {
+      "name": "ResourceFetchers",
+      "value": 6
+    },
+    {
+      "name": "AdSubframes",
+      "value": 0
+    },
+    {
+      "name": "DetachedScriptStates",
+      "value": 6
+    },
+    {
+      "name": "ArrayBufferContents",
+      "value": 190
+    },
+    {
+      "name": "LayoutCount",
+      "value": 0
+    },
+    {
+      "name": "RecalcStyleCount",
+      "value": 1
+    },
+    {
+      "name": "LayoutDuration",
+      "value": 0
+    },
+    {
+      "name": "RecalcStyleDuration",
+      "value": 0.000293
+    },
+    {
+      "name": "DevToolsCommandDuration",
+      "value": 0.000127
+    },
+    {
+      "name": "ScriptDuration",
+      "value": 0.00128
+    },
+    {
+      "name": "V8CompileDuration",
+      "value": 0
+    },
+    {
+      "name": "TaskDuration",
+      "value": 0.002593
+    },
+    {
+      "name": "TaskOtherDuration",
+      "value": 0.000893
+    },
+    {
+      "name": "ThreadTime",
+      "value": 0.002707
+    },
+    {
+      "name": "ProcessTime",
+      "value": 1717.293244
+    },
+    {
+      "name": "JSHeapUsedSize",
+      "value": 111319968
+    },
+    {
+      "name": "JSHeapTotalSize",
+      "value": 135110656
+    },
+    {
+      "name": "FirstMeaningfulPaint",
+      "value": 161491.458177
+    },
+    {
+      "name": "DomContentLoaded",
+      "value": 161491.0315
+    },
+    {
+      "name": "NavigationStart",
+      "value": 161490.700525
+    }
+  ],
+  "metricsAfter": [
+    {
+      "name": "Timestamp",
+      "value": 163079.053917
+    },
+    {
+      "name": "AudioHandlers",
+      "value": 62
+    },
+    {
+      "name": "AudioWorkletProcessors",
+      "value": 0
+    },
+    {
+      "name": "Documents",
+      "value": 5
+    },
+    {
+      "name": "Frames",
+      "value": 4
+    },
+    {
+      "name": "JSEventListeners",
+      "value": 1031
+    },
+    {
+      "name": "LayoutObjects",
+      "value": 1694
+    },
+    {
+      "name": "MediaKeySessions",
+      "value": 0
+    },
+    {
+      "name": "MediaKeys",
+      "value": 0
+    },
+    {
+      "name": "Nodes",
+      "value": 6581
+    },
+    {
+      "name": "Resources",
+      "value": 24
+    },
+    {
+      "name": "ContextLifecycleStateObservers",
+      "value": 52
+    },
+    {
+      "name": "V8PerContextDatas",
+      "value": 5
+    },
+    {
+      "name": "WorkerGlobalScopes",
+      "value": 1
+    },
+    {
+      "name": "UACSSResources",
+      "value": 0
+    },
+    {
+      "name": "RTCPeerConnections",
+      "value": 0
+    },
+    {
+      "name": "ResourceFetchers",
+      "value": 6
+    },
+    {
+      "name": "AdSubframes",
+      "value": 0
+    },
+    {
+      "name": "DetachedScriptStates",
+      "value": 6
+    },
+    {
+      "name": "ArrayBufferContents",
+      "value": 191
+    },
+    {
+      "name": "LayoutCount",
+      "value": 34
+    },
+    {
+      "name": "RecalcStyleCount",
+      "value": 1391
+    },
+    {
+      "name": "LayoutDuration",
+      "value": 0.034321
+    },
+    {
+      "name": "RecalcStyleDuration",
+      "value": 0.391334
+    },
+    {
+      "name": "DevToolsCommandDuration",
+      "value": 0.82342
+    },
+    {
+      "name": "ScriptDuration",
+      "value": 3.370086
+    },
+    {
+      "name": "V8CompileDuration",
+      "value": 0
+    },
+    {
+      "name": "TaskDuration",
+      "value": 5.952879
+    },
+    {
+      "name": "TaskOtherDuration",
+      "value": 1.333718
+    },
+    {
+      "name": "ThreadTime",
+      "value": 4.872526
+    },
+    {
+      "name": "ProcessTime",
+      "value": 1724.993638
+    },
+    {
+      "name": "JSHeapUsedSize",
+      "value": 109845568
+    },
+    {
+      "name": "JSHeapTotalSize",
+      "value": 135634944
+    },
+    {
+      "name": "FirstMeaningfulPaint",
+      "value": 161491.458177
+    },
+    {
+      "name": "DomContentLoaded",
+      "value": 161491.0315
+    },
+    {
+      "name": "NavigationStart",
+      "value": 161490.700525
+    }
+  ]
+}

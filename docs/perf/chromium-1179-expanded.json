@@ -1,0 +1,827 @@
+{
+  "label": "chromium-1179-expanded",
+  "width": 1179,
+  "height": 821,
+  "seconds": 20,
+  "windows": 3,
+  "startedAt": "2026-12-01T21:52:20.238Z",
+  "version": {
+    "v": "3.9.87",
+    "panel": true,
+    "perf": true
+  },
+  "samples": [
+    {
+      "at": 1796161965301,
+      "secs": 20,
+      "frames": 2799,
+      "fps": 140,
+      "p50": 7,
+      "p95": 7.1,
+      "p99": 13.9,
+      "worst": 90.6,
+      "gaps": {
+        "over50": 2,
+        "over100": 0,
+        "over250": 0
+      },
+      "longtasks": [
+        {
+          "at": 1655838.2,
+          "ms": 93
+        }
+      ],
+      "loaf": [
+        {
+          "at": 1655833.2,
+          "ms": 98.4,
+          "block": 43.4,
+          "scripts": [
+            {
+              "inv": "FrameRequestCallback",
+              "fn": "",
+              "ms": 92.4,
+              "url": "6795-c2f349860a8159e4.js"
+            }
+          ]
+        },
+        {
+          "at": 1656016.3,
+          "ms": 69,
+          "block": 0,
+          "scripts": [
+            {
+              "inv": "FrameRequestCallback",
+              "fn": "",
+              "ms": 23.6,
+              "url": "6795-c2f349860a8159e4.js"
+            }
+          ]
+        }
+      ],
+      "nav": {
+        "visibility": "visible",
+        "hasFocus": true,
+        "w": 1179,
+        "h": 821,
+        "dpr": 1
+      },
+      "nodes": 367,
+      "mem": {
+        "used": 124448462,
+        "total": 131802066
+      },
+      "perf": {
+        "frames": 205752,
+        "uptimeMs": 1544938,
+        "fps": 143.1,
+        "p50": 7,
+        "p95": 11.6,
+        "worst": 23.8,
+        "rates": {
+          "snapshot": {
+            "callsPerSec": 28,
+            "msPerCall": 2.66,
+            "msPerSec": 74.4,
+            "share": 0.074
+          },
+          "findBubble": {
+            "callsPerSec": 123.4,
+            "msPerCall": 0.89,
+            "msPerSec": 110.1,
+            "share": 0.11
+          },
+          "lockDial": {
+            "callsPerSec": 6.3,
+            "msPerCall": 4.24,
+            "msPerSec": 26.6,
+            "share": 0.027
+          },
+          "sample": {
+            "callsPerSec": 18.2,
+            "msPerCall": 2.67,
+            "msPerSec": 48.5,
+            "share": 0.049
+          },
+          "findCatch": {
+            "callsPerSec": 12.3,
+            "msPerCall": 0.24,
+            "msPerSec": 3,
+            "share": 0.003
+          }
+        },
+        "readback": {
+          "calls": 76274,
+          "gl": 76274,
+          "canvas2d": 0,
+          "mb": 16128.8,
+          "allocMB": 4.38,
+          "allocMBPerSec": 0,
+          "bufferMB": 1.72
+        },
+        "snapshot": {
+          "gl": 24290,
+          "canvas2d": 0
+        },
+        "longtasks": {
+          "total": 76,
+          "maxMs": 241,
+          "inLast10s": 1,
+          "max10sMs": 93
+        },
+        "lockPhases": {
+          "memoTries": 9709,
+          "memo": {
+            "ms": 0,
+            "msPerCall": 0,
+            "pct": 0,
+            "hits": 0,
+            "skipped": 9709,
+            "cold": 9709
+          },
+          "grab": {
+            "ms": 28690.8,
+            "msPerCall": 2.96,
+            "pct": 69.7
+          },
+          "mask": {
+            "ms": 1842.4,
+            "msPerCall": 0.19,
+            "pct": 4.5
+          },
+          "scan": {
+            "ms": 9201.9,
+            "msPerCall": 0.95,
+            "pct": 22.4
+          },
+          "refine": {
+            "ms": 1303.1,
+            "msPerCall": 0.13,
+            "pct": 3.2
+          }
+        },
+        "scanCompiled": true,
+        "scanCompileError": null
+      },
+      "status": {
+        "running": true,
+        "paused": false,
+        "runAgeMs": 1544937,
+        "sinceBubbleMs": null,
+        "sinceDialMs": 8648,
+        "dial": false,
+        "catchCount": 39,
+        "needsSeat": false,
+        "giftOpen": false,
+        "profileOpen": false,
+        "typing": false,
+        "errors": 0,
+        "stalls": 0
+      },
+      "doctor": {
+        "verdict": "waiting-bite",
+        "severity": "ok",
+        "action": "none",
+        "evidence": {
+          "sinceDialMs": 8648
+        }
+      },
+      "panel": {
+        "guard": {
+          "lastTickAt": 1796161964554,
+          "tickErrors": 0,
+          "lastTickError": "",
+          "zombieRevives": 0
+        },
+        "focusMode": false,
+        "rect": {
+          "x": 23,
+          "y": 13,
+          "w": 266,
+          "h": 651.796875
+        }
+      }
+    },
+    {
+      "at": 1796161986323,
+      "secs": 20,
+      "frames": 2832,
+      "fps": 141.6,
+      "p50": 7,
+      "p95": 7.1,
+      "p99": 13.9,
+      "worst": 21,
+      "gaps": {
+        "over50": 0,
+        "over100": 0,
+        "over250": 0
+      },
+      "longtasks": [],
+      "loaf": [],
+      "nav": {
+        "visibility": "visible",
+        "hasFocus": true,
+        "w": 1179,
+        "h": 821,
+        "dpr": 1
+      },
+      "nodes": 367,
+      "mem": {
+        "used": 123651428,
+        "total": 137245452
+      },
+      "perf": {
+        "frames": 208724,
+        "uptimeMs": 1565960,
+        "fps": 142.6,
+        "p50": 7,
+        "p95": 12.1,
+        "worst": 21.5,
+        "rates": {
+          "snapshot": {
+            "callsPerSec": 28,
+            "msPerCall": 2.64,
+            "msPerSec": 74,
+            "share": 0.074
+          },
+          "findBubble": {
+            "callsPerSec": 123.7,
+            "msPerCall": 0.89,
+            "msPerSec": 110,
+            "share": 0.11
+          },
+          "lockDial": {
+            "callsPerSec": 6.3,
+            "msPerCall": 4.23,
+            "msPerSec": 26.7,
+            "share": 0.027
+          },
+          "sample": {
+            "callsPerSec": 17.9,
+            "msPerCall": 2.67,
+            "msPerSec": 47.9,
+            "share": 0.048
+          },
+          "findCatch": {
+            "callsPerSec": 12.2,
+            "msPerCall": 0.24,
+            "msPerSec": 3,
+            "share": 0.003
+          }
+        },
+        "readback": {
+          "calls": 77110,
+          "gl": 77110,
+          "canvas2d": 0,
+          "mb": 16274.2,
+          "allocMB": 4.38,
+          "allocMBPerSec": 0,
+          "bufferMB": 1.72
+        },
+        "snapshot": {
+          "gl": 24581,
+          "canvas2d": 0
+        },
+        "longtasks": {
+          "total": 76,
+          "maxMs": 241,
+          "inLast10s": 0,
+          "max10sMs": 0
+        },
+        "lockPhases": {
+          "memoTries": 9877,
+          "memo": {
+            "ms": 0,
+            "msPerCall": 0,
+            "pct": 0,
+            "hits": 0,
+            "skipped": 9877,
+            "cold": 9877
+          },
+          "grab": {
+            "ms": 29151.8,
+            "msPerCall": 2.95,
+            "pct": 69.7
+          },
+          "mask": {
+            "ms": 1886.7,
+            "msPerCall": 0.19,
+            "pct": 4.5
+          },
+          "scan": {
+            "ms": 9348.7,
+            "msPerCall": 0.95,
+            "pct": 22.4
+          },
+          "refine": {
+            "ms": 1303.1,
+            "msPerCall": 0.13,
+            "pct": 3.1
+          }
+        },
+        "scanCompiled": true,
+        "scanCompileError": null
+      },
+      "status": {
+        "running": true,
+        "paused": false,
+        "runAgeMs": 1565959,
+        "sinceBubbleMs": 19280,
+        "sinceDialMs": 29670,
+        "dial": false,
+        "catchCount": 39,
+        "needsSeat": false,
+        "giftOpen": false,
+        "profileOpen": false,
+        "typing": false,
+        "errors": 0,
+        "stalls": 0
+      },
+      "doctor": {
+        "verdict": "waiting-bite",
+        "severity": "ok",
+        "action": "none",
+        "evidence": {
+          "sincePromptMs": 19281
+        }
+      },
+      "panel": {
+        "guard": {
+          "lastTickAt": 1796161985555,
+          "tickErrors": 0,
+          "lastTickError": "",
+          "zombieRevives": 0
+        },
+        "focusMode": false,
+        "rect": {
+          "x": 23,
+          "y": 13,
+          "w": 266,
+          "h": 651.796875
+        }
+      }
+    },
+    {
+      "at": 1796162007337,
+      "secs": 20,
+      "frames": 2783,
+      "fps": 139.2,
+      "p50": 7,
+      "p95": 7.1,
+      "p99": 14,
+      "worst": 48.8,
+      "gaps": {
+        "over50": 0,
+        "over100": 0,
+        "over250": 0
+      },
+      "longtasks": [],
+      "loaf": [],
+      "nav": {
+        "visibility": "visible",
+        "hasFocus": true,
+        "w": 1179,
+        "h": 821,
+        "dpr": 1
+      },
+      "nodes": 367,
+      "mem": {
+        "used": 125209749,
+        "total": 142922833
+      },
+      "perf": {
+        "frames": 211653,
+        "uptimeMs": 1586973,
+        "fps": 138.5,
+        "p50": 6.9,
+        "p95": 13.4,
+        "worst": 21.5,
+        "rates": {
+          "snapshot": {
+            "callsPerSec": 28,
+            "msPerCall": 2.63,
+            "msPerSec": 73.7,
+            "share": 0.074
+          },
+          "findBubble": {
+            "callsPerSec": 123.9,
+            "msPerCall": 0.89,
+            "msPerSec": 110,
+            "share": 0.11
+          },
+          "lockDial": {
+            "callsPerSec": 6.3,
+            "msPerCall": 4.23,
+            "msPerSec": 26.7,
+            "share": 0.027
+          },
+          "sample": {
+            "callsPerSec": 18.1,
+            "msPerCall": 2.67,
+            "msPerSec": 48.3,
+            "share": 0.048
+          },
+          "findCatch": {
+            "callsPerSec": 12.2,
+            "msPerCall": 0.24,
+            "msPerSec": 3,
+            "share": 0.003
+          }
+        },
+        "readback": {
+          "calls": 78553,
+          "gl": 78553,
+          "canvas2d": 0,
+          "mb": 16543.1,
+          "allocMB": 4.38,
+          "allocMBPerSec": 0,
+          "bufferMB": 1.72
+        },
+        "snapshot": {
+          "gl": 24874,
+          "canvas2d": 0
+        },
+        "longtasks": {
+          "total": 76,
+          "maxMs": 241,
+          "inLast10s": 0,
+          "max10sMs": 0
+        },
+        "lockPhases": {
+          "memoTries": 10008,
+          "memo": {
+            "ms": 0,
+            "msPerCall": 0,
+            "pct": 0,
+            "hits": 0,
+            "skipped": 10008,
+            "cold": 10008
+          },
+          "grab": {
+            "ms": 29496.2,
+            "msPerCall": 2.95,
+            "pct": 69.7
+          },
+          "mask": {
+            "ms": 1921.4,
+            "msPerCall": 0.19,
+            "pct": 4.5
+          },
+          "scan": {
+            "ms": 9467.5,
+            "msPerCall": 0.95,
+            "pct": 22.4
+          },
+          "refine": {
+            "ms": 1327.5,
+            "msPerCall": 0.13,
+            "pct": 3.1
+          }
+        },
+        "scanCompiled": true,
+        "scanCompileError": null
+      },
+      "status": {
+        "running": true,
+        "paused": false,
+        "runAgeMs": 1586973,
+        "sinceBubbleMs": 12100,
+        "sinceDialMs": 1570,
+        "dial": true,
+        "catchCount": 40,
+        "needsSeat": false,
+        "giftOpen": false,
+        "profileOpen": false,
+        "typing": false,
+        "errors": 0,
+        "stalls": 0
+      },
+      "doctor": {
+        "verdict": "fishing",
+        "severity": "ok",
+        "action": "none",
+        "evidence": {
+          "sinceDialMs": 1571
+        }
+      },
+      "panel": {
+        "guard": {
+          "lastTickAt": 1796162006554,
+          "tickErrors": 0,
+          "lastTickError": "",
+          "zombieRevives": 0
+        },
+        "focusMode": false,
+        "rect": {
+          "x": 23,
+          "y": 13,
+          "w": 266,
+          "h": 651.796875
+        }
+      }
+    }
+  ],
+  "metricsBefore": {
+    "metrics": [
+      {
+        "name": "Timestamp",
+        "value": 163130.150644
+      },
+      {
+        "name": "AudioHandlers",
+        "value": 121
+      },
+      {
+        "name": "AudioWorkletProcessors",
+        "value": 0
+      },
+      {
+        "name": "Documents",
+        "value": 5
+      },
+      {
+        "name": "Frames",
+        "value": 4
+      },
+      {
+        "name": "JSEventListeners",
+        "value": 1233
+      },
+      {
+        "name": "LayoutObjects",
+        "value": 6416
+      },
+      {
+        "name": "MediaKeySessions",
+        "value": 0
+      },
+      {
+        "name": "MediaKeys",
+        "value": 0
+      },
+      {
+        "name": "Nodes",
+        "value": 12556
+      },
+      {
+        "name": "Resources",
+        "value": 25
+      },
+      {
+        "name": "ContextLifecycleStateObservers",
+        "value": 54
+      },
+      {
+        "name": "V8PerContextDatas",
+        "value": 5
+      },
+      {
+        "name": "WorkerGlobalScopes",
+        "value": 1
+      },
+      {
+        "name": "UACSSResources",
+        "value": 0
+      },
+      {
+        "name": "RTCPeerConnections",
+        "value": 0
+      },
+      {
+        "name": "ResourceFetchers",
+        "value": 6
+      },
+      {
+        "name": "AdSubframes",
+        "value": 0
+      },
+      {
+        "name": "DetachedScriptStates",
+        "value": 6
+      },
+      {
+        "name": "ArrayBufferContents",
+        "value": 272
+      },
+      {
+        "name": "LayoutCount",
+        "value": 0
+      },
+      {
+        "name": "RecalcStyleCount",
+        "value": 1
+      },
+      {
+        "name": "LayoutDuration",
+        "value": 0
+      },
+      {
+        "name": "RecalcStyleDuration",
+        "value": 0.000139
+      },
+      {
+        "name": "DevToolsCommandDuration",
+        "value": 0.00015
+      },
+      {
+        "name": "ScriptDuration",
+        "value": 0.001115
+      },
+      {
+        "name": "V8CompileDuration",
+        "value": 0
+      },
+      {
+        "name": "TaskDuration",
+        "value": 0.001967
+      },
+      {
+        "name": "TaskOtherDuration",
+        "value": 0.000563
+      },
+      {
+        "name": "ThreadTime",
+        "value": 0.002083
+      },
+      {
+        "name": "ProcessTime",
+        "value": 1753.189217
+      },
+      {
+        "name": "JSHeapUsedSize",
+        "value": 111365476
+      },
+      {
+        "name": "JSHeapTotalSize",
+        "value": 138256384
+      },
+      {
+        "name": "FirstMeaningfulPaint",
+        "value": 161491.458177
+      },
+      {
+        "name": "DomContentLoaded",
+        "value": 161491.0315
+      },
+      {
+        "name": "NavigationStart",
+        "value": 161490.700525
+      }
+    ]
+  },
+  "metricsAfter": {
+    "metrics": [
+      {
+        "name": "Timestamp",
+        "value": 163197.22558
+      },
+      {
+        "name": "AudioHandlers",
+        "value": 66
+      },
+      {
+        "name": "AudioWorkletProcessors",
+        "value": 0
+      },
+      {
+        "name": "Documents",
+        "value": 5
+      },
+      {
+        "name": "Frames",
+        "value": 4
+      },
+      {
+        "name": "JSEventListeners",
+        "value": 923
+      },
+      {
+        "name": "LayoutObjects",
+        "value": 2459
+      },
+      {
+        "name": "MediaKeySessions",
+        "value": 0
+      },
+      {
+        "name": "MediaKeys",
+        "value": 0
+      },
+      {
+        "name": "Nodes",
+        "value": 4487
+      },
+      {
+        "name": "Resources",
+        "value": 27
+      },
+      {
+        "name": "ContextLifecycleStateObservers",
+        "value": 54
+      },
+      {
+        "name": "V8PerContextDatas",
+        "value": 5
+      },
+      {
+        "name": "WorkerGlobalScopes",
+        "value": 1
+      },
+      {
+        "name": "UACSSResources",
+        "value": 0
+      },
+      {
+        "name": "RTCPeerConnections",
+        "value": 0
+      },
+      {
+        "name": "ResourceFetchers",
+        "value": 6
+      },
+      {
+        "name": "AdSubframes",
+        "value": 0
+      },
+      {
+        "name": "DetachedScriptStates",
+        "value": 6
+      },
+      {
+        "name": "ArrayBufferContents",
+        "value": 208
+      },
+      {
+        "name": "LayoutCount",
+        "value": 275
+      },
+      {
+        "name": "RecalcStyleCount",
+        "value": 9622
+      },
+      {
+        "name": "LayoutDuration",
+        "value": 0.239343
+      },
+      {
+        "name": "RecalcStyleDuration",
+        "value": 1.652115
+      },
+      {
+        "name": "DevToolsCommandDuration",
+        "value": 0.00101
+      },
+      {
+        "name": "ScriptDuration",
+        "value": 26.255969
+      },
+      {
+        "name": "V8CompileDuration",
+        "value": 0
+      },
+      {
+        "name": "TaskDuration",
+        "value": 35.038168
+      },
+      {
+        "name": "TaskOtherDuration",
+        "value": 6.889731
+      },
+      {
+        "name": "ThreadTime",
+        "value": 25.468059
+      },
+      {
+        "name": "ProcessTime",
+        "value": 1793.359368
+      },
+      {
+        "name": "JSHeapUsedSize",
+        "value": 105619512
+      },
+      {
+        "name": "JSHeapTotalSize",
+        "value": 123052032
+      },
+      {
+        "name": "FirstMeaningfulPaint",
+        "value": 161491.458177
+      },
+      {
+        "name": "DomContentLoaded",
+        "value": 161491.0315
+      },
+      {
+        "name": "NavigationStart",
+        "value": 161490.700525
+      }
+    ]
+  },
+  "afterResize": {
+    "w": 1179,
+    "h": 821,
+    "dpr": 1,
+    "nodes": 367,
+    "v": "3.9.87"
+  }
+}

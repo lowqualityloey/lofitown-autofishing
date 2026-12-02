@@ -1,0 +1,58 @@
+{
+  "source": "Owner-supplied Firefox Developer Edition diagnostic, 2026-12-01; gate-relevant subset as recorded in the 3.9.87 audit.",
+  "version": "3.9.87",
+  "ua": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+  "viewport": { "w": 1692, "h": 769, "dpr": 1 },
+  "visibility": "visible",
+  "focus": false,
+  "raf": {
+    "frames": 2037,
+    "fps": 102,
+    "p50": 7,
+    "p95": 20.9,
+    "p99": 55.7,
+    "worst": 69.6,
+    "over50": 27,
+    "over100": 0,
+    "over250": 0
+  },
+  "perf": {
+    "frames": 52287,
+    "uptimeMs": 621112,
+    "fps": 101.9,
+    "p50": 7,
+    "p95": 27,
+    "worst": 54,
+    "readback": {
+      "calls": 24432,
+      "gl": 24432,
+      "canvas2d": 0,
+      "allocMBPerSec": 0,
+      "bufferMB": 1.62
+    },
+    "snapshot": { "gl": 9701, "canvas2d": 0 },
+    "longtasks": { "total": 0, "maxMs": 0, "inLast10s": 0, "max10sMs": 0 },
+    "lockPhases": {
+      "grab": { "msPerCall": 2, "pct": 63.8 },
+      "mask": { "msPerCall": 0.48, "pct": 15.2 },
+      "scan": { "msPerCall": 0.53, "pct": 17.1 },
+      "refine": { "msPerCall": 0.1, "pct": 3.3 }
+    },
+    "scanCompiled": true
+  },
+  "status": {
+    "running": true,
+    "paused": false,
+    "runAgeMs": 621112,
+    "catchCount": 16,
+    "dial": false,
+    "errors": 0,
+    "stalls": 0
+  },
+  "guard": { "tickErrors": 0, "lastTickError": "", "zombieRevives": 0 },
+  "doctor": { "verdict": "fishing", "severity": "ok" },
+  "panel": true,
+  "longtaskSupported": false,
+  "loafSupported": false,
+  "nodes": 431
+}

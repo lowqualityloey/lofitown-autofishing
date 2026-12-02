@@ -1,0 +1,162 @@
+{
+  "version": "3.9.87",
+  "collectedAt": "2026-12-02",
+  "browser": "BrowserOS Neo Chromium 155.0.8318.26",
+  "page": "https://app.lofi.town/?ref=home_hero",
+  "mode": "controlled stopped-bot A/B",
+  "method": {
+    "runState": "bot stopped; same seated scene; tab visible; drawer closed for expanded windows and 40-card All drawer open for drawer windows",
+    "viewport": ["1459x954 dpr 1", "1179x821 dpr 1"],
+    "windowMs": 20000,
+    "warmupDiscardedMs": 3000,
+    "windowsPerState": 3,
+    "order": "expanded, drawer, drawer, expanded (order reversed at 1459); drawer, expanded, expanded, drawer (order reversed at 1179)",
+    "frameMetric": "requestAnimationFrame gap p50/p95/worst, computed from the exact 20 s window",
+    "longTasks": "PerformanceObserver longtask + long-animation-frame; all observed LoAF scripts are empty or game-side, never userscript",
+    "sourceGate": "original fresh matrix in docs/perf/chromium-1459-trophy-drawer-fresh.json"
+  },
+  "originalConfoundedReading": {
+    "viewport": "1459x954 dpr 1",
+    "state": "40-card trophy drawer",
+    "fps": 99.6,
+    "p50": 7,
+    "p95": 21.0,
+    "worst": 118.4,
+    "order": "expanded -> Diagnostics -> drawer while game LoAF totals rose across the session",
+    "classification": "not reproduced by the controlled A/B; game/temporal variance, not panel/drawer-owned"
+  },
+  "classification": {
+    "drawer": "game/temporal variance, not panel/drawer-owned",
+    "decidingEvidence": "With the bot stopped and the order reversed, drawer windows stay above 141 fps at both viewports with median p95 7.1 ms; expanded windows have the same profile. The drawer adds no userscript LoAF script, and the remaining long tasks are game-caused.",
+    "residuals": [
+      "panel 1 Hz tick p95 10.57 ms >4 ms from the separate trace; accepted for this pre-release, not passed",
+      "earlier game-caused worst-frame tails remain misses, not panel/drawer evidence",
+      "Firefox live remains owner-gated and unverified; owner deferred it to the next version"
+    ]
+  },
+  "phases": [
+    {
+      "id": "1459-expanded-A",
+      "viewport": "1459x954 dpr 1",
+      "state": "expanded",
+      "order": 1,
+      "wins": [
+        {"fps": 143.1, "p50": 7.0, "p95": 7.1, "worst": 21.2, "frames": 2862, "longTasks": []},
+        {"fps": 142.8, "p50": 7.0, "p95": 7.1, "worst": 35.1, "frames": 2856, "longTasks": []},
+        {"fps": 141.0, "p50": 7.0, "p95": 7.1, "worst": 201.9, "frames": 2818, "longTasks": [71, 91, 112]}
+      ]
+    },
+    {
+      "id": "1459-drawer-B",
+      "viewport": "1459x954 dpr 1",
+      "state": "40-card drawer",
+      "order": 2,
+      "wins": [
+        {"fps": 143.2, "p50": 7.0, "p95": 7.1, "worst": 34.8, "frames": 2863, "longTasks": []},
+        {"fps": 142.4, "p50": 7.0, "p95": 7.1, "worst": 55.7, "frames": 2846, "longTasks": [53]},
+        {"fps": 143.3, "p50": 7.0, "p95": 7.1, "worst": 21.2, "frames": 2866, "longTasks": []}
+      ]
+    },
+    {
+      "id": "1459-drawer-B2",
+      "viewport": "1459x954 dpr 1",
+      "state": "40-card drawer",
+      "order": 3,
+      "wins": [
+        {"fps": 143.6, "p50": 7.0, "p95": 7.1, "worst": 8.4, "frames": 2872, "longTasks": []},
+        {"fps": 142.6, "p50": 7.0, "p95": 7.1, "worst": 42.0, "frames": 2850, "longTasks": []},
+        {"fps": 141.4, "p50": 7.0, "p95": 7.2, "worst": 201.9, "frames": 2828, "longTasks": [104, 101]}
+      ]
+    },
+    {
+      "id": "1459-expanded-A2",
+      "viewport": "1459x954 dpr 1",
+      "state": "expanded",
+      "order": 4,
+      "wins": [
+        {"fps": 143.6, "p50": 7.0, "p95": 7.1, "worst": 14.0, "frames": 2871, "longTasks": []},
+        {"fps": 143.3, "p50": 7.0, "p95": 7.1, "worst": 27.8, "frames": 2865, "longTasks": []},
+        {"fps": 143.3, "p50": 7.0, "p95": 7.1, "worst": 27.9, "frames": 2866, "longTasks": []}
+      ]
+    },
+    {
+      "id": "1179-drawer-B",
+      "viewport": "1179x821 dpr 1",
+      "state": "40-card drawer",
+      "order": 1,
+      "wins": [
+        {"fps": 143.6, "p50": 7.0, "p95": 7.1, "worst": 14.0, "frames": 2870, "longTasks": []},
+        {"fps": 143.3, "p50": 7.0, "p95": 7.1, "worst": 27.9, "frames": 2866, "longTasks": []},
+        {"fps": 142.4, "p50": 7.0, "p95": 7.1, "worst": 83.5, "frames": 2846, "longTasks": [67]}
+      ]
+    },
+    {
+      "id": "1179-expanded-A",
+      "viewport": "1179x821 dpr 1",
+      "state": "expanded",
+      "order": 2,
+      "wins": [
+        {"fps": 143.1, "p50": 7.0, "p95": 7.1, "worst": 27.1, "frames": 2860, "longTasks": []},
+        {"fps": 142.0, "p50": 7.0, "p95": 7.1, "worst": 41.9, "frames": 2840, "longTasks": []},
+        {"fps": 142.9, "p50": 7.0, "p95": 7.1, "worst": 34.9, "frames": 2856, "longTasks": []}
+      ]
+    },
+    {
+      "id": "1179-expanded-A2",
+      "viewport": "1179x821 dpr 1",
+      "state": "expanded",
+      "order": 3,
+      "wins": [
+        {"fps": 143.6, "p50": 7.0, "p95": 7.1, "worst": 7.3, "frames": 2871, "longTasks": []},
+        {"fps": 143.2, "p50": 7.0, "p95": 7.1, "worst": 27.6, "frames": 2864, "longTasks": []},
+        {"fps": 143.4, "p50": 7.0, "p95": 7.1, "worst": 27.8, "frames": 2866, "longTasks": []}
+      ]
+    },
+    {
+      "id": "1179-drawer-B2",
+      "viewport": "1179x821 dpr 1",
+      "state": "40-card drawer",
+      "order": 4,
+      "wins": [
+        {"fps": 143.4, "p50": 7.0, "p95": 7.1, "worst": 21.1, "frames": 2867, "longTasks": []},
+        {"fps": 143.5, "p50": 7.0, "p95": 7.1, "worst": 14.0, "frames": 2868, "longTasks": []},
+        {"fps": 141.6, "p50": 7.0, "p95": 7.1, "worst": 28.3, "frames": 2832, "longTasks": []}
+      ]
+    }
+  ],
+  "medians": {
+    "1459": {
+      "expanded": {"fps": 143.2, "p95": 7.1, "worstMedianOfWindowsMs": 27.9},
+      "drawer": {"fps": 142.9, "p95": 7.1, "worstMedianOfWindowsMs": 34.8},
+      "fpsGate": "PASS in A/B",
+      "p95Gate": "PASS in A/B",
+      "worstGate": "not cleared in A/B; individual 201.9/201.9 ms game-caused tails remain misses"
+    },
+    "1179": {
+      "expanded": {"fps": 143.2, "p95": 7.1, "worstMedianOfWindowsMs": 27.1},
+      "drawer": {"fps": 143.4, "p95": 7.1, "worstMedianOfWindowsMs": 14.0},
+      "fpsGate": "PASS in A/B",
+      "p95Gate": "PASS in A/B",
+      "worstGate": "not cleared in A/B; individual 83.5 ms game-caused tail remains a miss"
+    }
+  },
+  "loaf": {
+    "userscriptScripts": 0,
+    "observedLongTaskWindows": [
+      {"phase": "1459-expanded-A", "window": 3, "ms": [71, 91, 112], "loafScripts": []},
+      {"phase": "1459-drawer-B", "window": 2, "ms": [53], "loafScripts": []},
+      {"phase": "1459-drawer-B2", "window": 3, "ms": [104, 101], "loafScripts": []},
+      {"phase": "1179-drawer-B", "window": 3, "ms": [67], "loafScripts": []}
+    ]
+  },
+  "restoredState": {
+    "bot": "running",
+    "panel": "expanded",
+    "drawer": "closed",
+    "viewport": "1179x821 dpr 1",
+    "tickErrors": 0,
+    "scanCompiled": true,
+    "snapshotCanvas2d": 0,
+    "readbackCanvas2d": 0
+  }
+}
