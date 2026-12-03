@@ -8,6 +8,19 @@ Copy this list into the release task and tick every item before and after publis
 
 For **3.9.83**, this checklist delegates execution to the pinned [internal runbook](3.9.83-runbook.md). Do not rebuild the 3.9.83 sequence from the generic template below; the generic sections remain the default release reference and historical record.
 
+**3.9.88 status (2026-12-03) — PUBLISHED; fresh-profile install/panel PASS (automated).** Tag
+`v3.9.88` → `0796a81`; `main` fast-forwarded `8bff53a..0796a81`; `main` CI `47004066913` concluded
+`success` at the exact SHA. Source release published `2026-12-03T00:37:01Z`, mirror
+`2026-12-03T00:38:36Z`; both assets **755,490 bytes** / SHA-256
+`2b09c37f6f6b49ab26d7b025b6854d4505f40961604f70fd3e5ab8099bf3e330`; `releases/latest` resolves to
+`v3.9.88`; `node scripts/release.js --check` exits `0`. Local gates: 668/668 tests, typecheck 0,
+docs 4/4, build and `node --check` clean. **Fresh-profile stable install and panel mount for 3.9.88
+— passed (2026-12-03, automated)** in 15.2 s: Tampermonkey 5.5.1 installed from the anonymous stable
+URL with the prompt advertising 3.9.88 and the stable `@updateURL`; `__fish.version` 3.9.88,
+`__panel.mounted` true, `__panel.guard()` 0 tick errors, 266×548 px (sign-in screen). The live in-game
+gift box was **not** watched (the browser is signed out); the gift evidence is the real-canvas/real-DOM
+Chromium harness, not a live game run.
+
 **3.9.83 status (2026-12-01) — published; fresh-profile install passed from the tagged asset (automated).** The release pin moved from `3c4ed94`
 to green CI-only `c000e36`; the release asset is unchanged at **669,778 bytes** / SHA-256
 `e6df637cccda7315d4d10c3abfe93ddb48f22fa7d51f3a0a6f93e3be7d1fef40`. `origin/main` was
