@@ -68,6 +68,10 @@
   /** @type {Record<string, boolean>} */
   var rareChimeTiers = {};
   var rareChimeTiersStored = false;
+  /** Which voice set the owner picked: the shipped motifs, or the brighter alternates. */
+  var chimeStylePref = 'classic';
+  /** 60–180 percent. The game's own music is the reason a quiet motif is not a feature. */
+  var chimeVolumePref = 100;
   CHIME_TIER_KEYS.forEach(function (kind) { rareChimeTiers[kind] = false; });
   /**
    * Migrate the old single boolean: on meant every motif, off meant silence. A stored tier map
@@ -225,6 +229,9 @@
     prefs.rareChime = !!p.rareChime;
     prefs.rareChimeTiers = chimeTierPrefs(p.rareChimeTiers, !!p.rareChime);
     prefs.rareChimeTiersStored = !!(p.rareChimeTiers && typeof p.rareChimeTiers === 'object');
+    prefs.chimeStyle = p.chimeStyle === 'new' ? 'new' : 'classic';
+    var chimeVol = Number(p.chimeVolume);
+    prefs.chimeVolume = isFinite(chimeVol) ? Math.min(180, Math.max(60, Math.round(chimeVol / 20) * 20)) : 100;
     prefs.autoClaim = !!p.autoClaim;
     if (typeof p.overnightBase === 'string') prefs.overnightBase = p.overnightBase;
     if (typeof p.hiddenStopMs === 'number') prefs.hiddenStopMs = p.hiddenStopMs;
@@ -253,6 +260,8 @@
       focusMode: !!focusPref,
       rareChime: !!rareChimePref,
       rareChimeTiers: Object.assign({}, rareChimeTiers),
+      chimeStyle: chimeStylePref === 'new' ? 'new' : 'classic',
+      chimeVolume: chimeVolumePref,
       autoClaim: !!autoClaimPref,
       overnightBase: captureBase || '',
       profile: (window.__fish && window.__fish.logProfile) ? window.__fish.logProfile() : 'default'
@@ -1118,6 +1127,61 @@
       isEventRarity(row.rarity) || !!row.shiny || !!row.golden;
   }
 
+  /*
+   * The alternates. The owner's complaint was measurable in the old profiles: Shiny was the
+   * quietest motif in the set (gain 0.038, two short notes, tail 0.30), Epic had no body under it,
+   * and Christmas was a soft doorbell rather than bells. These keep the same gentle wave set and
+   * low-pass ceiling, and add three things the renderer now supports: a slower attack for a swell,
+   * inharmonic strikes for jingle harmonics, and a longer tail where the sound needs to ring.
+   */
+  var CHIME_PROFILES_ALT = {
+    epic: {
+      wave: 'triangle', notes: [659.25, 987.77, 1318.51], step: 0.115, tail: 1.10, gain: 0.070, cutoff: 5600,
+      attack: 0.055, bass: { freq: 82.41, gain: 0.024 },
+      partials: [{ mul: 2, gain: 0.010, tail: 0.80 }, { mul: 3, gain: 0.005, tail: 0.60 }],
+      strikes: [{ freq: 2637.02, at: 0.26, tail: 0.34, gain: 0.010, wave: 'sine' }],
+    },
+    shiny: {
+      wave: 'sine', notes: [1318.51, 1760.00, 2637.02], step: 0.075, tail: 0.55, gain: 0.062, cutoff: 9000,
+      detune: 4, echo: { detune: -6, gain: 0.020 },
+      partials: [{ mul: 2.01, gain: 0.010, tail: 0.60 }, { mul: 2.99, gain: 0.006, tail: 0.45 }, { mul: 4.01, gain: 0.003, tail: 0.35 }],
+      shimmer: { freq: 3520.00, at: 0.10, gain: 0.006 },
+      strikes: [
+        { freq: 3520.00, at: 0.00, tail: 0.18, gain: 0.006, wave: 'sine' },
+        { freq: 3520.00, at: 0.19, tail: 0.16, gain: 0.005, wave: 'sine' },
+      ],
+    },
+    christmas: {
+      wave: 'sine', notes: [659.25, 523.25], step: 0.22, tail: 0.80, gain: 0.058, cutoff: 7600,
+      bass: { freq: 130.81, gain: 0.014 }, echo: { detune: 5, gain: 0.014 },
+      partials: [{ mul: 2, gain: 0.010, tail: 0.60 }, { mul: 3, gain: 0.005, tail: 0.45 }],
+      // Three jingle bursts of inharmonic high partials, then the warm E5→C5 bell over them.
+      strikes: [
+        { freq: 2093.00, at: 0.00, tail: 0.16, gain: 0.017, wave: 'sine' },
+        { freq: 2637.02, at: 0.045, tail: 0.14, gain: 0.013, wave: 'sine' },
+        { freq: 3135.96, at: 0.090, tail: 0.12, gain: 0.009, wave: 'sine' },
+        { freq: 2093.00, at: 0.25, tail: 0.16, gain: 0.014, wave: 'sine' },
+        { freq: 2637.02, at: 0.295, tail: 0.14, gain: 0.011, wave: 'sine' },
+        { freq: 3135.96, at: 0.340, tail: 0.12, gain: 0.008, wave: 'sine' },
+        { freq: 2093.00, at: 0.55, tail: 0.16, gain: 0.012, wave: 'sine' },
+        { freq: 2637.02, at: 0.595, tail: 0.14, gain: 0.009, wave: 'sine' },
+      ],
+    },
+  };
+
+  /** The selected voice set, with the shipped motif as the fallback for every other tier. */
+  function chimeVoice(kind) {
+    if (chimeStylePref === 'new' && CHIME_PROFILES_ALT[kind]) return CHIME_PROFILES_ALT[kind];
+    return CHIME_PROFILES[kind];
+  }
+
+  /** Percent into a linear gain, clamped to the shipped range. */
+  function chimeVolumeGain() {
+    var pct = Number(chimeVolumePref);
+    if (!isFinite(pct)) pct = 100;
+    return Math.min(1.8, Math.max(0.6, pct / 100));
+  }
+
   function unlockAudio() {
     try {
       var Ctx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
@@ -1132,21 +1196,28 @@
   var chimeBus = null;
 
   /**
-   * A single soft ceiling for every motif: a gentle compressor after a master gain. It keeps a
-   * four-note Golden chord from clipping without making the single-note tiers feel quiet.
+   * A single soft ceiling for every motif: a gentle compressor after a master gain. The master
+   * carries the owner's volume (60–180%) and the compressor only stops a chord from clipping; its
+   * threshold sits above the old −20 dB so a louder voice is not immediately squashed back down.
    * @param {AudioContext} ctx
    * @returns {AudioNode}
    */
   function chimeOutput(ctx) {
-    if (chimeBus) return chimeBus;
+    var vol = 0.72 * chimeVolumeGain();
+    if (chimeBus) {
+      // A volume change while a motif is ringing must not need a new audio graph.
+      try { chimeBus.gain.setTargetAtTime(vol, ctx.currentTime, 0.02); }
+      catch (e) { try { chimeBus.gain.value = vol; } catch (e2) {} }
+      return chimeBus;
+    }
     try {
       var master = ctx.createGain();
-      master.gain.setValueAtTime(0.72, ctx.currentTime);
+      master.gain.setValueAtTime(vol, ctx.currentTime);
       try {
         var comp = ctx.createDynamicsCompressor();
-        comp.threshold.setValueAtTime(-20, ctx.currentTime);
-        comp.knee.setValueAtTime(18, ctx.currentTime);
-        comp.ratio.setValueAtTime(3, ctx.currentTime);
+        comp.threshold.setValueAtTime(-14, ctx.currentTime);
+        comp.knee.setValueAtTime(20, ctx.currentTime);
+        comp.ratio.setValueAtTime(2.5, ctx.currentTime);
         comp.attack.setValueAtTime(0.005, ctx.currentTime);
         comp.release.setValueAtTime(0.15, ctx.currentTime);
         master.connect(comp);
@@ -1166,7 +1237,7 @@
    * @param {AudioNode} out
    * @param {number} freq
    * @param {number} at
-   * @param {{ wave: OscillatorType, tail: number, gain: number, cutoff?: number, detune?: number }} opts
+   * @param {{ wave: OscillatorType, tail: number, gain: number, cutoff?: number, detune?: number, attack?: number }} opts
    */
   function playChimeTone(ctx, out, freq, at, opts) {
     var osc = ctx.createOscillator();
@@ -1188,8 +1259,10 @@
     }
     source.connect(gain);
     gain.connect(out);
+    var attackOpt = Number(opts.attack) || 0;
+    var attack = attackOpt > 0 ? Math.min(attackOpt, opts.tail * 0.6) : 0.014;
     gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, opts.gain), at + 0.014);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, opts.gain), at + attack);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + opts.tail);
     osc.start(at);
     osc.stop(at + opts.tail + 0.03);
@@ -1201,7 +1274,7 @@
    */
   function playCatchChime(kind, force) {
     if (!force && !chimeAllowed(rareChimePref, rareChimeTiers, kind)) return;
-    var profile = CHIME_PROFILES[kind];
+    var profile = chimeVoice(kind);
     if (!profile) return;
     var ctx = unlockAudio();
     if (!ctx) return;
@@ -1213,12 +1286,13 @@
       var playNote = function (freq, at, tail, gain, detune) {
         playChimeTone(ctx, out, freq, at, {
           wave: profile.wave, tail: tail, gain: gain,
-          cutoff: profile.cutoff, detune: detune
+          cutoff: profile.cutoff, detune: detune, attack: profile.attack
         });
         if (profile.partials) {
           profile.partials.forEach(function (p) {
             playChimeTone(ctx, out, freq * p.mul, at, {
-              wave: 'sine', tail: Math.min(tail, p.tail || tail), gain: p.gain, cutoff: profile.cutoff
+              wave: 'sine', tail: Math.min(tail, p.tail || tail), gain: p.gain,
+              cutoff: profile.cutoff, attack: profile.attack
             });
           });
         }
@@ -1245,6 +1319,16 @@
       if (profile.shimmer) {
         playChimeTone(ctx, out, profile.shimmer.freq, t + profile.shimmer.at, {
           wave: 'sine', tail: 0.24, gain: profile.shimmer.gain, cutoff: 7000
+        });
+      }
+      // Inharmonic jingles: short, fast-decaying partials that read as bells or sleigh bells
+      // rather than as extra melody notes. Scheduled after the motif so they sit on top of it.
+      if (profile.strikes) {
+        profile.strikes.forEach(function (st) {
+          playChimeTone(ctx, out, st.freq, t + st.at, {
+            wave: st.wave || 'sine', tail: st.tail, gain: st.gain,
+            cutoff: profile.cutoff || 7600, attack: 0.004
+          });
         });
       }
     } catch (e) {}
@@ -1880,7 +1964,15 @@
     'fishing-misc/Fish-Tier-Epic': 'ui:tier-epic',
     'fishing-misc/Fish-Tier-Legendary': 'ui:tier-legendary',
     'fishing-misc/Fish-Tier-Secret': 'ui:tier-secret',
-    'shiny-star/star4': 'ui:shiny-star'
+    // The game's own sparkle: the exact seven frames its shiny card animates. Keeping all seven
+    // means the lightbox can move, not just show a different still.
+    'shiny-star/star1': 'ui:star1',
+    'shiny-star/star2': 'ui:star2',
+    'shiny-star/star3': 'ui:star3',
+    'shiny-star/star4': 'ui:star4',
+    'shiny-star/star5': 'ui:star5',
+    'shiny-star/star6': 'ui:star6',
+    'shiny-star/star7': 'ui:star7'
   };
   /** @type {Promise<Record<string, { pngUrl: string, frame: { x: number, y: number, w: number, h: number } }>> | null} */
   var fishAtlasPromise = null;
@@ -1979,10 +2071,176 @@
     }
   }
 
-  async function resolveUiSprite(key) {
-    if (fishSpriteCache[key]) return fishSpriteCache[key];
-    var atlas = await loadFishAtlas();
-    return cropAtlasEntry(key, atlas[key] || null);
+  /** @type {Promise<any> | null} */
+  var trophyStarAssetsPromise = null;
+  /** @type {Record<string, any>} */
+  var trophyStarFixes = {};
+
+  /**
+   * Crop the seven twinkle frames once: their alpha masks for matching, and one strip data URL for
+   * the overlay and for the downloaded still. CORS-clean because the atlas is fetched with
+   * crossOrigin='anonymous', the same path the species sprites already use.
+   */
+  function trophyStarAssets() {
+    if (trophyStarAssetsPromise) return trophyStarAssetsPromise;
+    trophyStarAssetsPromise = (async function () {
+      var lib = window.AutoFishTrophyStar;
+      if (!lib || typeof document === 'undefined') return null;
+      var atlas = await loadFishAtlas();
+      var hits = [];
+      for (var i = 1; i <= 7; i++) {
+        var hit = atlas['ui:star' + i];
+        if (!hit) return null;
+        hits.push(hit);
+      }
+      var sheet = await loadAtlasImage(hits[0].pngUrl);
+      if (!sheet) return null;
+      // Star5 is one row shorter than its six siblings (20x15 against 20x16). Every frame is
+      // cropped into the same 20x16 cell so the union mask and the strip stay on one grid.
+      var fw = hits[0].frame.w, fh = hits[0].frame.h;
+      var masks = [];
+      var bright = 0, brightLuma = -1;
+      for (var k = 0; k < hits.length; k++) {
+        var fr = hits[k].frame;
+        var c = document.createElement('canvas');
+        c.width = fw; c.height = fh;
+        var cx = c.getContext('2d', { willReadFrequently: true });
+        if (!cx) return null;
+        cx.drawImage(sheet, fr.x, fr.y, fr.w, fr.h, 0, 0, fr.w, fr.h);
+        var pix = cx.getImageData(0, 0, fw, fh).data;
+        masks.push(lib.maskFromAlpha(pix, fw, fh));
+        // The shipped capture should keep the brightest frame, measured rather than assumed: the
+        // seven twinkle frames differ in brightness and the middle index is not the brightest.
+        var sum = 0, n = 0;
+        for (var p = 0; p < pix.length; p += 4) {
+          if (pix[p + 3] < 128) continue;
+          sum += 0.2126 * pix[p] + 0.7152 * pix[p + 1] + 0.0722 * pix[p + 2];
+          n++;
+        }
+        var luma = n ? sum / n : 0;
+        if (luma > brightLuma) { brightLuma = luma; bright = k; }
+      }
+      var union = lib.unionMasks(masks);
+      if (!union) return null;
+      // A stored capture is at most 480 px wide, so a 6x strip is still small and stays crisp.
+      var scale = 6;
+      var strip = document.createElement('canvas');
+      strip.width = fw * hits.length * scale;
+      strip.height = fh * scale;
+      var sctx = strip.getContext('2d');
+      if (!sctx) return null;
+      sctx.imageSmoothingEnabled = false;
+      for (var j = 0; j < hits.length; j++) {
+        var f = hits[j].frame;
+        sctx.drawImage(sheet, f.x, f.y, f.w, f.h, j * fw * scale, 0, fw * scale, fh * scale);
+      }
+      return { union: union, strip: strip.toDataURL('image/png'), frames: hits.length, w: fw, h: fh, scale: scale, bright: bright };
+    })().catch(function () { return null; });
+    return trophyStarAssetsPromise;
+  }
+
+  /** @param {Blob} blob */
+  async function blobBitmap(blob) {
+    if (typeof createImageBitmap === 'function') {
+      try { return await createImageBitmap(blob); } catch (e) {}
+    }
+    if (typeof Image === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return null;
+    return new Promise(function (resolve) {
+      var url = URL.createObjectURL(blob);
+      var im = new Image();
+      im.onload = function () { try { URL.revokeObjectURL(url); } catch (e) {} resolve(im); };
+      im.onerror = function () { try { URL.revokeObjectURL(url); } catch (e) {} resolve(null); };
+      im.src = url;
+    });
+  }
+
+  function trophyStarKey(rec) {
+    return [rec && rec.at, rec && rec.species, rec && rec.weight, rec && rec.value, rec && rec.rarity].join('|');
+  }
+
+  /**
+   * Find and scrub the flat star on a shiny capture. Non-destructive: the stored blob is never
+   * rewritten; the corrected pixels live in a canvas and a data URL for this viewing only. A match
+   * below the confidence floor returns null, and the caller shows the untouched capture.
+   */
+  function prepareTrophyStar(rec) {
+    var key = trophyStarKey(rec);
+    if (Object.prototype.hasOwnProperty.call(trophyStarFixes, key)) return trophyStarFixes[key];
+    var keys = Object.keys(trophyStarFixes);
+    if (keys.length >= 16) delete trophyStarFixes[keys[0]];
+    trophyStarFixes[key] = (async function () {
+      var lib = window.AutoFishTrophyStar;
+      if (!rec || !rec.shiny || !rec.blob || rec.captureClipped || !lib || typeof document === 'undefined') return null;
+      var assets = await trophyStarAssets();
+      if (!assets) return null;
+      var bitmap = await blobBitmap(rec.blob);
+      if (!bitmap) return null;
+      var w = bitmap.width, h = bitmap.height;
+      if (!w || !h) return null;
+      var c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      var cx = c.getContext('2d', { willReadFrequently: true });
+      if (!cx) return null;
+      cx.drawImage(bitmap, 0, 0, w, h);
+      var frame;
+      try { frame = cx.getImageData(0, 0, w, h); } catch (e) { return null; }
+      // A stored capture is at most 480 px wide and the printed star measures 12–18% of its
+      // width (60 px on the 380 px reference card). An earlier 1.8–6% window found only an 8x6
+      // fragment of the real sprite, so the range has to reach a fifth of the card.
+      var hit = lib.findStar(frame, assets.union, lib.nameplateBounds(w, h), {
+        minWidth: Math.max(11, Math.round(w * 0.03)),
+        maxWidth: Math.max(20, Math.round(w * 0.2)),
+        steps: 12,
+        minScore: 0.72,
+      });
+      if (!hit) return null;
+      var scrubbed = lib.scrubStar(frame, hit, assets.union);
+      if (!scrubbed || !scrubbed.filled) return null;
+      var out = cx.createImageData(w, h);
+      out.data.set(scrubbed.data);
+      cx.putImageData(out, 0, 0);
+      // Only the encoded copy is kept: sixteen cached canvases would pin ~10 MB for the session.
+      return { ok: true, url: c.toDataURL('image/png'), w: w, h: h, hit: hit, assets: assets };
+    })().catch(function () { return null; });
+    return trophyStarFixes[key];
+  }
+
+  /**
+   * Swap the capture for its scrubbed copy and sit the animated strip exactly over the old star.
+   * Only runs while this render's image is still the one mounted, so a fast next/prev cannot leave
+   * a star on the wrong card.
+   */
+  function mountTrophyStar(img, rec, renderSeq) {
+    if (!rec || !rec.shiny) return;
+    var run = function () {
+      prepareTrophyStar(rec).then(function (fix) {
+        if (!trophyLightboxImageCurrent(img, renderSeq)) return;
+        if (!fix || !fix.ok) return;                     // low confidence: never a blind overlay
+        if (img.src !== fix.url) img.src = fix.url;
+        if (ui.trophyLbStar) { try { ui.trophyLbStar.remove(); } catch (e) {} }
+        ui.trophyLbStar = null;
+        var stage = ui.trophyLbStage;
+        if (!stage) return;
+        var ir = img.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+        if (ir.width < 8 || ir.height < 8) return;
+        var star = el('span', 'trophy-star');
+        star.setAttribute('aria-hidden', 'true');
+        star.style.left = (ir.left - sr.left + (fix.hit.x / fix.w) * ir.width) + 'px';
+        star.style.top = (ir.top - sr.top + (fix.hit.y / fix.h) * ir.height) + 'px';
+        var starW = Math.max(8, (fix.hit.w / fix.w) * ir.width);
+        star.style.width = starW + 'px';
+        star.style.height = Math.max(6, (fix.hit.h / fix.h) * ir.height) + 'px';
+        // One frame is exactly one element width inside the 7x strip, so pixel offsets keep the
+        // twinkle frame-aligned (percentage keyframes drift by up to 0.86 frame across seven steps).
+        star.style.setProperty('--star-w', starW + 'px');
+        star.style.setProperty('--star-rest', (-(fix.assets.bright || 0) * starW) + 'px');
+        star.style.backgroundImage = 'url("' + fix.assets.strip + '")';
+        stage.appendChild(star);
+        ui.trophyLbStar = star;
+      });
+    };
+    if (img.complete && img.naturalWidth) run();
+    else img.addEventListener('load', run, { once: true });
   }
 
   async function resolveTrophySprite(rec) {
@@ -2028,11 +2286,11 @@
     return 'autofish-' + slug(rec && rec.species, 'trophy') + '-' + slug(rec && rec.rarity, 'unknown') + '-' + dayKey(new Date(at || Date.now())) + '.png';
   }
 
-  /** Download the stored card blob only; a clipped or missing capture has no honest PNG to save. */
-  function downloadTrophyPng(rec) {
-    if (!rec || rec.captureClipped || !rec.blob) return;
+  /** @param {Blob | null} blob @param {any} rec */
+  function saveTrophyBlob(blob, rec) {
+    if (!blob) return;
     if (typeof URL === 'undefined' || !URL.createObjectURL || !document.body) return;
-    var url = URL.createObjectURL(rec.blob);
+    var url = URL.createObjectURL(blob);
     try {
       var a = document.createElement('a');
       a.href = url;
@@ -2044,6 +2302,49 @@
     } finally {
       setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 1000);
     }
+  }
+
+  /**
+   * Download the card. A shiny card whose star was located is composited with the brightest frame,
+   * so the saved PNG matches the lightbox instead of keeping the flat baked star. Everything else
+   * saves the stored blob unchanged.
+   */
+  function downloadTrophyPng(rec) {
+    if (!rec || rec.captureClipped || !rec.blob) return;
+    if (typeof URL === 'undefined' || !URL.createObjectURL || !document.body) return;
+    if (!rec.shiny || typeof window.AutoFishTrophyStar === 'undefined') { saveTrophyBlob(rec.blob, rec); return; }
+    prepareTrophyStar(rec).then(function (fix) {
+      if (!fix || !fix.ok || typeof document === 'undefined') { saveTrophyBlob(rec.blob, rec); return; }
+      try {
+        var c = document.createElement('canvas');
+        c.width = fix.w; c.height = fix.h;
+        var got = c.getContext('2d');
+        if (!got) { saveTrophyBlob(rec.blob, rec); return; }
+        var dcx = /** @type {CanvasRenderingContext2D} */ (got);
+        var done = function (blob) { saveTrophyBlob(blob || rec.blob, rec); };
+        var base = new Image();
+        base.onload = function () {
+          try { dcx.drawImage(base, 0, 0, fix.w, fix.h); } catch (e) {}
+          var strip = new Image();
+          strip.onload = function () {
+            try {
+              dcx.imageSmoothingEnabled = false;
+              var s = fix.assets.scale;
+              var frameIdx = fix.assets.bright || 0;
+              dcx.drawImage(strip, frameIdx * fix.assets.w * s, 0, fix.assets.w * s, fix.assets.h * s,
+                fix.hit.x, fix.hit.y, fix.hit.w, fix.hit.h);
+            } catch (e) {}
+            c.toBlob(done, 'image/png');
+          };
+          strip.onerror = function () { c.toBlob(done, 'image/png'); };
+          strip.src = fix.assets.strip;
+        };
+        base.onerror = function () { saveTrophyBlob(rec.blob, rec); };
+        base.src = fix.url;
+      } catch (e) {
+        saveTrophyBlob(rec.blob, rec);
+      }
+    }).catch(function () { saveTrophyBlob(rec.blob, rec); });
   }
 
   /**
@@ -2242,6 +2543,7 @@
         stage.appendChild(trophyMissingNode(rec, 'Card screenshot could not be read.'));
       };
       stage.appendChild(img);
+      if (typeof mountTrophyStar === 'function') mountTrophyStar(img, rec, renderSeq);
     } else {
       // A missing screenshot (including a settle failure) still has species art to show.
       trophySpriteFallback(rec, stage, renderSeq,
@@ -2292,6 +2594,7 @@
     }
     if (ui.trophyLbStage) {
       ui.trophyLbStage.textContent = '';
+      ui.trophyLbStar = null;
       paintTrophyLightboxArt(rec, ui.trophyLbStage, renderSeq, slide);
     }
   }
@@ -3178,6 +3481,36 @@
     if (lab) lab.textContent = label;
   }
 
+  /**
+   * One pointer listener shape for every specular control, one rAF for all of them. Writes only two
+   * CSS variables, and only while a pointer is actually over the control.
+   */
+  var specularQueued = 0;
+  /** @type {any} */
+  var specularTarget = null;
+  /** @type {PointerEvent | null} */
+  var specularEvent = null;
+  /** @param {PointerEvent} e */
+  function specularMove(e) {
+    if (typeof requestAnimationFrame !== 'function') return;
+    specularTarget = /** @type {any} */ (e.currentTarget);
+    specularEvent = e;
+    if (specularQueued) return;
+    specularQueued = requestAnimationFrame(function () {
+      specularQueued = 0;
+      var t = specularTarget, ev = specularEvent;
+      if (!t || !ev || !t.isConnected) return;
+      var r = t.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      t.style.setProperty('--mx', (((ev.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
+      t.style.setProperty('--my', (((ev.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
+    });
+  }
+  /** @param {HTMLElement | null | undefined} node */
+  function wireSpecular(node) {
+    if (node) node.addEventListener('pointermove', specularMove, { passive: true });
+  }
+
   var CSS = [
     '/* motion: transitions animate paint properties only (opacity, transform, color, background-color, border-color); the measured accordion height and the animated card-view height are the sole layout exceptions, and visibility is a discrete focus gate */',
     ':host{all:initial;--af-bg:rgba(17,23,28,.82);--af-glass:rgba(17,23,28,.78);--af-glass-strong:rgba(17,23,28,.94);--af-glass-pop:rgba(17,23,28,.82);--af-glass-control:rgba(17,23,28,.72);--af-scrim:rgba(6,10,14,.64);--af-stroke:rgba(255,255,255,.16);--af-surface:rgba(255,255,255,.06);--af-surface-hi:rgba(255,255,255,.11);--af-text:#f0f4f7;--af-muted:#aab6c1;--af-dim:#94a1ac;--af-accent:#5ad18b;--af-warn:#f2c14e;--af-bad:#ff8fa3;--af-gold:#ffd970;--af-sky:#8be9fd;--af-highlight:inset 0 1px 0 rgba(255,255,255,.12);--af-shadow:0 18px 48px rgba(0,0,0,.50);--af-shadow-sm:0 10px 28px rgba(0,0,0,.44);--af-ease:cubic-bezier(.22,1,.36,1);--af-fast:120ms;--af-base:180ms;--af-ctl:transform var(--af-fast) var(--af-ease),background-color var(--af-fast) var(--af-ease),border-color var(--af-fast) var(--af-ease),color var(--af-fast) var(--af-ease),opacity var(--af-fast) var(--af-ease)}',
@@ -3233,18 +3566,29 @@
     '.val:hover{border-color:rgba(255,255,255,.12)}',
     '.val:focus{border-color:rgba(90,209,139,.55);background:rgba(255,255,255,.06)}',
     '.val[aria-invalid]{border-color:#a33a3a;background:rgba(163,58,58,.12)}',
-    '.meters{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding-top:2px;border-top:1px solid rgba(255,255,255,.08)}',
-    '.m{display:flex;justify-content:space-between;color:#9aa4ae}',
-    '.m b{color:#e8ecef;font-weight:600;font-variant-numeric:tabular-nums}',
-    '.actions{display:flex;gap:6px}',
-    '.primary{flex:1;border:0;border-radius:10px;padding:9px;font:inherit;font-weight:600;cursor:pointer;background:#2f7d5a;color:#eafff2;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform var(--af-fast) var(--af-ease)}',
-    '.primary:hover{background:#378f67;box-shadow:var(--af-highlight),0 6px 18px rgba(0,0,0,.22)}',
+    // Four glass stat tiles: a label over a tabular number, an inner rim, and one accent tile for
+    // the number that matters most (time left). No layout shift: the same grid, same four leaves.
+    '.meters{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-top:2px;border-top:1px solid rgba(255,255,255,.08)}',
+    '.m{position:relative;display:flex;flex-direction:column;gap:1px;min-width:0;padding:5px 7px 6px;border-radius:10px;color:#93a0ab;background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.022) 55%,rgba(255,255,255,.008));border:1px solid rgba(255,255,255,.085);box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 1px 2px rgba(0,0,0,.16)}',
+    '.m span{font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:#93a0ab;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.m b{color:#f2f6f9;font-weight:650;font-size:13px;line-height:18px;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}',
+    '.m.hero{background:linear-gradient(160deg,rgba(90,209,139,.17),rgba(255,255,255,.03) 64%);border-color:rgba(90,209,139,.30);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 10px rgba(90,209,139,.08)}',
+    '.m.hero span{color:#a9e8c4}',
+    '.m.hero b{font-size:15px;line-height:18px}',
+    '.actions{display:flex;gap:6px;position:relative}',
+    // Specular glass: an inner top highlight, a gradient rim, and a sheen that follows the pointer
+    // (--mx/--my written by one shared rAF listener). Opacity only, so hover costs a paint, not layout.
+    '.primary,.secondary{position:relative;overflow:hidden;isolation:isolate}',
+    '.primary::after,.secondary::after{content:"";position:absolute;inset:-40%;pointer-events:none;background:radial-gradient(120px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.20),transparent 62%);opacity:0;transition:opacity 160ms var(--af-ease)}',
+    '.primary:hover::after,.secondary:hover::after{opacity:1}',
+    '.primary{flex:1;border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:9px;font:inherit;font-weight:600;cursor:pointer;background:linear-gradient(180deg,#37916a,#2b7152);color:#eafff2;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(0,0,0,.18),0 4px 14px rgba(0,0,0,.22);transition:transform var(--af-fast) var(--af-ease),border-color var(--af-fast) var(--af-ease)}',
+    '.primary:hover{background:linear-gradient(180deg,#3d9d73,#2f7b59);border-color:rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 6px 18px rgba(0,0,0,.26)}',
     '.primary:active{transform:translateY(1px) scale(.995)}',
-    '.primary.stop{background:#a33a3a;color:#ffecec}',
-    '.primary.stop:hover{background:#ba4747}',
+    '.primary.stop{background:linear-gradient(180deg,rgba(172,64,64,.96),rgba(128,40,40,.96));border-color:rgba(255,150,150,.26);color:#ffecec}',
+    '.primary.stop:hover{background:linear-gradient(180deg,#c04d4d,#923333);border-color:rgba(255,170,170,.38)}',
     '.primary:disabled{opacity:.45;cursor:default}',
-    '.secondary{flex:none;border:0;border-radius:10px;padding:9px 10px;font:inherit;font-weight:600;cursor:pointer;background:rgba(255,255,255,.10);color:#dfe5ea;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform var(--af-fast) var(--af-ease)}',
-    '.secondary:hover{background:rgba(255,255,255,.16)}',
+    '.secondary{flex:none;border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:9px 10px;font:inherit;font-weight:600;cursor:pointer;background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.07));color:#dfe5ea;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14);transition:transform var(--af-fast) var(--af-ease),border-color var(--af-fast) var(--af-ease)}',
+    '.secondary:hover{background:linear-gradient(180deg,rgba(255,255,255,.19),rgba(255,255,255,.10));border-color:rgba(255,255,255,.20)}',
     '.secondary:active{transform:translateY(1px) scale(.995)}',
     '.secondary:disabled{opacity:.45;cursor:default}',
     '.banner{font-size:11px;color:#f2c14e;background:rgba(242,193,78,.10);border-bottom:1px solid rgba(242,193,78,.22);padding:6px 10px}',
@@ -3254,6 +3598,13 @@
     '.banner.focus{color:#cfe0ff;background:rgba(122,162,247,.12);border-bottom-color:rgba(122,162,247,.30)}',
     '.banner.typing{color:#cfe0ff;background:rgba(122,162,247,.12);border-bottom-color:rgba(122,162,247,.30)}',
     '.banner.info{color:#cfd6dd;background:rgba(255,255,255,.05);border-bottom-color:rgba(255,255,255,.12)}',
+    // The hold's escape hatch. A real 28px button, outside the banner's status text, so the
+    // status line stays a sentence and the action is reachable by keyboard and screen reader.
+    '.gift-bar{display:flex;justify-content:flex-end;gap:6px;padding:0 10px 7px;background:rgba(255,120,190,.10);border-bottom:1px solid rgba(255,120,190,.28)}',
+    '.gift-bar.hide{display:none}',
+    '.gift-skip{min-height:28px;padding:3px 10px;border-radius:8px;border:1px solid rgba(255,190,220,.30);background:rgba(255,255,255,.07);color:#ffd7ec;font:inherit;font-size:11px;font-weight:600;cursor:pointer;transition:var(--af-ctl)}',
+    '.gift-skip:hover{background:rgba(255,255,255,.14);border-color:rgba(255,190,220,.50)}',
+    '.gift-skip:active{transform:scale(.97)}',
     '.dot.stalled{background:#ff6b6b;box-shadow:0 0 0 3px rgba(255,107,107,.20)}',
     '.banner.stall{color:#ffb3b3;background:rgba(255,90,90,.14);border-bottom-color:rgba(255,90,90,.34)}',
     '.banner.result{color:#ffd0a0;background:rgba(255,145,80,.14);border-bottom-color:rgba(255,145,80,.34)}',
@@ -3271,11 +3622,18 @@
     '.inline-prompt-btn.ok{background:#2f7d5a;border-color:#2f7d5a;color:#eafff2}',
     '.inline-prompt-btn.danger{background:#a33a3a;border-color:#a33a3a;color:#ffecec}',
     '.logbox{display:flex;flex-direction:column;gap:4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)}',
-    '.trophy-bar{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:6px 9px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.05);color:#dfe5ea;font:inherit;font-size:11.5px;font-weight:600;text-align:left;cursor:pointer;transition:var(--af-ctl)}',
-    '.trophy-bar:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.22)}',
+    // Spotlight row: the same button, one soft radial light that follows the pointer, a rim that
+    // brightens, a count pill that glows, and a chevron that eases right. Focus ring is unchanged.
+    '.trophy-bar{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:6px 9px;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.022) 58%,rgba(255,255,255,.008));color:#dfe5ea;font:inherit;font-size:11.5px;font-weight:600;text-align:left;cursor:pointer;overflow:hidden;isolation:isolate;box-shadow:inset 0 1px 0 rgba(255,255,255,.10);transition:var(--af-ctl)}',
+    '.trophy-bar::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(150px circle at var(--mx,50%) var(--my,50%),rgba(255,217,112,.16),transparent 62%);opacity:0;transition:opacity 160ms var(--af-ease)}',
+    '.trophy-bar:hover{background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.035) 58%);border-color:rgba(255,255,255,.24);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}',
+    '.trophy-bar:hover::before{opacity:1}',
+    '.trophy-bar:hover .trophy-bar-count{color:#fff0c4;background:rgba(255,217,112,.14);box-shadow:0 0 12px rgba(255,217,112,.24)}',
+    '.trophy-bar:hover .msi:last-child{transform:translateX(1.5px)}',
+    '.trophy-bar .msi:last-child{transition:transform var(--af-fast) var(--af-ease)}',
     '.trophy-bar:active{transform:scale(.995)}',
     '.trophy-bar .trophy-bar-label{flex:1;min-width:0}',
-    '.trophy-bar .trophy-bar-count{min-width:22px;padding:1px 6px;border-radius:99px;background:rgba(255,255,255,.08);color:#aab4bf;font-size:11px;font-variant-numeric:tabular-nums;text-align:center}',
+    '.trophy-bar .trophy-bar-count{min-width:22px;padding:1px 6px;border-radius:99px;background:rgba(255,255,255,.08);color:#aab4bf;font-size:11px;font-variant-numeric:tabular-nums;text-align:center;transition:background-color var(--af-fast) var(--af-ease),color var(--af-fast) var(--af-ease)}',
     '.trophy-bar.has-cards .trophy-bar-count{color:#8fe6c0;background:rgba(126,231,199,.10)}',
     '.trophy-bar .msi{flex:none}',
     '.loghead{display:flex;align-items:center;gap:4px}',
@@ -3360,7 +3718,7 @@
     '.trophy-pop.closing{opacity:0;transform:translateY(4px) scale(.985);pointer-events:none}',
     '@keyframes trophy-pop-in{from{opacity:0;transform:translateY(5px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}',
     '.trophy-pop.opening{animation:trophy-pop-in var(--af-base) var(--af-ease) both}',
-    '.card.pop-open .body,.card.pop-open .banner{display:none!important}',
+    '.card.pop-open .body,.card.pop-open .banner,.card.pop-open .gift-bar{display:none!important}',
     '.card.pop-open .trophy-pop{position:relative;inset:auto}',
     '.trophy-status{font-size:11px;color:#5ad18b;padding:2px 0}',
     '.trophy-head{display:flex;align-items:center;gap:6px}',
@@ -3441,10 +3799,16 @@
     '@keyframes trophy-lb-slide-prev{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}',
     '.trophy-lb-img.slide-next,.trophy-lb-fallback.slide-next{animation:trophy-lb-slide-next var(--af-base) var(--af-ease) both}',
     '.trophy-lb-img.slide-prev,.trophy-lb-fallback.slide-prev{animation:trophy-lb-slide-prev var(--af-base) var(--af-ease) both}',
-    '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}',
+    // The game's own twinkle, seven frames at steps(7). The capture's flat star is scrubbed in
+    // memory and this sits exactly over its rect; a low-confidence match never gets here.
+    '.trophy-star{--star-w:20px;--star-rest:0px;position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated;background-repeat:no-repeat;background-size:700% 100%;filter:drop-shadow(0 0 3px rgba(255,217,112,.5));animation:trophy-star-twinkle .7s steps(7) infinite;z-index:1}',
+    '@keyframes trophy-star-twinkle{from{background-position:0 0}to{background-position:calc(-7 * var(--star-w)) 0}}',
+
+    '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.trophy-star{animation:none!important;background-position:var(--star-rest) 0}}',
     '@supports not (backdrop-filter: blur(1px)){.card,.pill,.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.card{background:rgba(18,22,28,.97)}.pill{background:rgba(18,22,28,.96)}.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{background:rgba(18,22,28,.92)}}',
     '.trophy-lightbox.hide{display:none}',
-    '.hide{display:none}'
+    '.hide{display:none}',
+    '.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}'
   ].join('\n');
 
   // The eight rarity tiers the game uses, in ascending order. The strip shows all of them so an
@@ -3644,6 +4008,67 @@
     setSec.body.appendChild(chimeTiersLabel);
     setSec.body.appendChild(chimeTiers);
 
+    // Style and level. Shiny used to be the quietest motif in the set, which is backwards; these
+    // two rows are the fix a owner can use without editing the source.
+    var chimeStyleRow = el('div', 'row chime-style-row');
+    var chimeStyleLabel = el('div', 'label', 'Chime style');
+    var chimeStyleSel = /** @type {HTMLSelectElement} */ (el('select', 'sel chime-style'));
+    chimeStyleSel.setAttribute('aria-label', 'Catch chime style');
+    chimeStyleSel.title = 'Classic keeps the shipped motifs; New is the glass, cinematic and sleigh-bell set';
+    [['classic', 'Classic'], ['new', 'New']].forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = opt[0];
+      o.textContent = opt[1];
+      chimeStyleSel.appendChild(o);
+    });
+    chimeStyleSel.value = chimeStylePref === 'new' ? 'new' : 'classic';
+    chimeStyleSel.addEventListener('change', function () {
+      chimeStylePref = chimeStyleSel.value === 'new' ? 'new' : 'classic';
+      syncChimeControls();
+      savePrefs();
+      auditionChime();
+      render();
+    });
+    chimeStyleRow.append(chimeStyleLabel, chimeStyleSel);
+    setSec.body.appendChild(chimeStyleRow);
+
+    var chimeVolRow = el('div', 'row');
+    var chimeVolLabel = el('div', 'label', 'Chime volume');
+    var chimeVolBox = el('div', 'step chime-vol');
+    var chimeVolDown = el('button', null, '−');
+    chimeVolDown.type = 'button';
+    chimeVolDown.setAttribute('aria-label', 'Quieter catch chime');
+    chimeVolDown.title = 'quieter — 20% per press, 60% minimum';
+    var chimeVolVal = /** @type {HTMLInputElement} */ (el('input', 'val'));
+    chimeVolVal.type = 'text';
+    chimeVolVal.readOnly = true;
+    chimeVolVal.setAttribute('aria-label', 'Catch chime volume, percent');
+    // A read-only input announces nothing when its value is changed from outside; this status node
+    // is what tells a screen reader the new level.
+    var chimeVolUp = el('button', null, '+');
+    chimeVolUp.type = 'button';
+    chimeVolUp.setAttribute('aria-label', 'Louder catch chime');
+    chimeVolUp.title = 'louder — 20% per press, 180% maximum';
+    var bumpChimeVolume = function (delta) {
+      chimeVolumePref = Math.min(180, Math.max(60, Math.round((chimeVolumePref + delta) / 20) * 20));
+      syncChimeControls();
+      savePrefs();
+      unlockAudio();
+      playCatchChime(chimeStylePref === 'new' ? 'shiny' : 'epic', true);
+    };
+    chimeVolDown.addEventListener('click', function () { bumpChimeVolume(-20); });
+    chimeVolUp.addEventListener('click', function () { bumpChimeVolume(20); });
+    chimeVolBox.append(chimeVolDown, chimeVolVal, chimeVolUp);
+    var chimeVolStatus = el('span', 'sr-only chime-vol-status', '');
+    chimeVolStatus.setAttribute('role', 'status');
+    chimeVolStatus.setAttribute('aria-live', 'polite');
+    chimeVolRow.append(chimeVolLabel, chimeVolBox, chimeVolStatus);
+    setSec.body.appendChild(chimeVolRow);
+    ui.chimeStyleSel = chimeStyleSel;
+    ui.chimeVolVal = chimeVolVal;
+    ui.chimeVolStatus = chimeVolStatus;
+    syncChimeControls();
+
     // Unified fishserve opt-in: streams catches to catches.csv and loads the 5-minute sampler.
     var captureRow = el('div', 'row');
     var captureLabel = el('div', 'label', 'Local capture');
@@ -3712,6 +4137,7 @@
     meters.append(
       meter('left', 'Timer'), meter('catches'), meter('presses'), meter('today')
     );
+    if (meters.firstElementChild) meters.firstElementChild.classList.add('hero');
     body.appendChild(meters);
 
     // Always on the surface while capture is on, not folded into the settings: the whole point is
@@ -3730,11 +4156,14 @@
     secondary.append(uiIcon('stop'), el('span', 'btn-label', 'Stop'));
     var actions = el('div', 'actions');
     actions.append(primary, secondary);
+    wireSpecular(primary);
+    wireSpecular(secondary);
     body.appendChild(actions);
 
     // Trophy cards used to be a small icon beside CSV. A full-width, labeled row is the one place
     // the owner can see the saved collection without knowing what the icon means.
     var trophyRowBtn = el('button', 'trophy-bar');
+    wireSpecular(trophyRowBtn);
     trophyRowBtn.type = 'button';
     trophyRowBtn.appendChild(uiIcon('trophy', 'sm'));
     trophyRowBtn.appendChild(el('span', 'trophy-bar-label', 'Trophy cards'));
@@ -3910,7 +4339,26 @@
     inlinePromptActs.append(inlinePromptCancel, inlinePromptExtra, inlinePromptOk);
     inlinePrompt.append(inlinePromptMsg, inlinePromptIn, inlinePromptActs);
 
-    card.append(head, bannerEl, body, trophyPop);
+    // The gift hold's escape hatch: a real button, one press, never inside the banner's status
+    // text. A Christmas box that only offers a reward the claim path refuses can no longer trap
+    // the run for thirty minutes.
+    var giftBarEl = el('div', 'gift-bar hide');
+    var giftSkipBtn = el('button', 'gift-skip', 'Skip box');
+    giftSkipBtn.type = 'button';
+    giftSkipBtn.title = 'ignore this box for 10 minutes and keep casting';
+    giftSkipBtn.setAttribute('aria-label', 'Skip this gift box and resume casting');
+    giftSkipBtn.addEventListener('click', function () {
+      try {
+        var f = window.__fish;
+        if (f && typeof f.skipGift === 'function') f.skipGift();
+      } catch (e) {}
+      banner = ''; bannerTone = '';
+      if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
+      render();
+    });
+    giftBarEl.appendChild(giftSkipBtn);
+
+    card.append(head, bannerEl, giftBarEl, body, trophyPop);
     card.insertBefore(inlinePrompt, body);
     var pill = el('button', 'pill hide', '🎣');
     pill.type = 'button';
@@ -3976,6 +4424,7 @@
       captureToggle: captureToggle, captureLine: captureLine,
       profile: profSel, profileAdd: profAdd, profileReset: profReset,
       primary: primary, secondary: secondary, banner: bannerEl, pill: pill,
+      giftBar: giftBarEl, giftSkip: giftSkipBtn,
       tierCells: tierCells, unknownCell: unknownCell, lastCatch: lastCatch,
       trophyRowBtn: trophyRowBtn, trophyRowCount: trophyRowCount, logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
       trophyPop: trophyPop, trophyTitle: trophyTitle, trophyStatus: trophyStatus, trophyTabs: trophyTabs, trophyList: trophyList, trophyHint: trophyHint,
@@ -5003,7 +5452,7 @@
       if (reason === 'claim-control-missing') return 'gift box — claim control not found; claim it yourself';
       return 'gift box — open it and claim the Town Key to continue';
     }
-        if (status.gift.stage === 'claim') return 'gift box — claiming the Town Key';
+    if (status.gift.stage === 'claim') return 'gift box — claiming the Town Key';
     return 'gift box — opening it; the clock is paused';
   }
 
@@ -5082,6 +5531,38 @@
     if (s.pauseReason === 'user') line += ' · press Resume';
     else if (s.retryAt) line += ' · retrying ' + clockTime(s.retryAt);
     return line;
+  }
+
+  /** Keep the style/volume rows and the outside test hooks on one source of truth. */
+  var chimeUiCache = '';
+  function syncChimeControls() {
+    var key = chimeStylePref + ':' + chimeVolumePref;
+    if (window.__panel) {
+      window.__panel.chimeStyle = chimeStylePref === 'new' ? 'new' : 'classic';
+      window.__panel.chimeVolume = chimeVolumePref;
+    }
+    if (chimeUiCache === key) return;
+    chimeUiCache = key;
+    if (ui.chimeStyleSel) ui.chimeStyleSel.value = chimeStylePref === 'new' ? 'new' : 'classic';
+    if (ui.chimeVolVal) {
+      ui.chimeVolVal.value = chimeVolumePref + '%';
+      ui.chimeVolVal.title = 'Catch chime volume ' + chimeVolumePref + '% — 60% to 180%';
+    }
+    if (ui.chimeVolStatus) ui.chimeVolStatus.textContent = 'Chime volume ' + chimeVolumePref + ' percent';
+  }
+
+  /** Pending audition timers, so a second style change replaces the first instead of stacking. */
+  var auditionTimers = [];
+
+  /** Preview the selected voice set: the three alternates audition in order, classic one note. */
+  function auditionChime() {
+    try { unlockAudio(); } catch (e) {}
+    auditionTimers.forEach(function (id) { clearTimeout(id); });
+    auditionTimers = [];
+    var order = chimeStylePref === 'new' ? ['shiny', 'epic', 'christmas'] : ['shiny'];
+    order.forEach(function (kind, i) {
+      auditionTimers.push(setTimeout(function () { playCatchChime(kind, true); }, i * 620));
+    });
   }
 
   function syncChimeTierButtons() {
@@ -5282,6 +5763,7 @@
       resultNote = 'no result for ' + heldSecs + ' s — the game has not answered the last catch; the clock is held' + tail;
     }
     var giftNote = giftNoteFor(status, phase, focusOn);
+    if (ui.giftBar) ui.giftBar.classList.toggle('hide', !giftNote);
     // A focused text field is a deliberate pause, not a seat problem: the game ignores the cast
     // key while it has focus, and the run resumes on its own when focus leaves.
     var typingNote = status && status.typing
@@ -5897,6 +6379,9 @@
     rareChimeTiersStored = !!prefs.rareChimeTiersStored;
     CHIME_TIER_KEYS.forEach(function (kind) { rareChimeTiers[kind] = !!rareChimeTiers[kind]; });
     syncChimeTierButtons();
+    chimeStylePref = prefs.chimeStyle === 'new' ? 'new' : 'classic';
+    chimeVolumePref = prefs.chimeVolume;
+    syncChimeControls();
     autoClaimPref = !!prefs.autoClaim;
     if (autoClaimPref) armClaimPasses();
     renderClaimToggle();
@@ -5927,6 +6412,7 @@
     window.__panel.mounted = true;
     window.__panel.rareChime = rareChimePref;
     window.__panel.rareChimeTiers = Object.assign({}, rareChimeTiers);
+    window.__panel.auditionChime = auditionChime;
     window.__panel.state = function () { return state; };
     window.__panel.lastStall = lastStall;
     window.__panel.dispatch = dispatch;

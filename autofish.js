@@ -71,7 +71,7 @@
   } = /** @type {any} */ (window.AutoFishLoop);
   const AutoFishGift = /** @type {any} */ (window.AutoFishGift) || {};
   const {
-    classifyPrompt: classifyGiftPrompt, sameCandidate, readGiftDialog, planGiftClear,
+    classifyPrompt: classifyGiftPrompt, classifyBoxArt, giftArtBands, isGiftShaped, sameCandidate, readGiftDialog, planGiftClear,
   } = AutoFishGift;
   const { loadDialMemory, saveDialMemory } = createDialMemory(window, () => uiCanvas);
   const ledgerStore = createLedger(window);
@@ -996,14 +996,58 @@
     return bubbleAnywhere();
   };
 
+  /*
+   * Gift art corroboration. A gift prompt floats above the box; a player's name tag does not. The
+   * band above the bubble is read at most twice per half second and handed to the classifier, so
+   * a Christmas prop or a gift-costumed player cannot pass the palette test alone. The cache holds
+   * a few spots: a crowded pier has more than one tag on screen, and a single entry thrashed.
+   */
+  /** @type {Array<{ key: string, at: number, art: any }>} */
+  var giftArtCache = [];
+  function giftArtSample(b) {
+    var t = now();
+    var key = Math.round(b.cx) + ',' + Math.round(b.cy) + ',' + Math.round(b.w) + ',' + Math.round(b.h);
+    for (var c = 0; c < giftArtCache.length; c++) {
+      if (giftArtCache[c].key === key && t - giftArtCache[c].at < 500) return giftArtCache[c].art;
+    }
+    if (typeof classifyBoxArt !== 'function') return null;
+    // The live box sits over its OPEN! label, so look up first and fall back to the band below.
+    // Two reads at most, cached 500 ms. Geometry is pure (AutoFishGift.giftArtBands).
+    var bands = typeof giftArtBands === 'function' ? giftArtBands(b) : null;
+    if (!bands) return null;
+    var above = readUI(bands.above.x, bands.above.y, bands.above.w, bands.above.h);
+    var artAbove = above ? classifyBoxArt(above.d, above.w, above.h) : null;
+    var art = artAbove;
+    if (!artAbove || !artAbove.ok) {
+      var below = readUI(bands.below.x, bands.below.y, bands.below.w, bands.below.h);
+      art = (below ? classifyBoxArt(below.d, below.w, below.h) : null) || artAbove;
+    }
+    giftArtCache.push({ key: key, at: t, art: art });
+    if (giftArtCache.length > 4) giftArtCache.shift();
+    return art;
+  }
+
   /**
    * Tag a sighting for the gift gate without changing the detector's geometry. `colored` is the
    * saturated-ink share: zero for a neutral name tag, non-zero for the gift's purple OPEN!.
+   * `art` is the box palette under the prompt, when it could be read.
    * @param {any} b
    */
   function tagBubble(b) {
     if (!b) return b;
-    b.kind = typeof classifyGiftPrompt === 'function' ? classifyGiftPrompt(b) : 'unknown';
+    if (typeof classifyGiftPrompt !== 'function') { b.kind = 'unknown'; return b; }
+    var near = typeof isGiftShaped === 'function' ? isGiftShaped(b) : false;
+    var kind = classifyGiftPrompt(b);
+    b.kind = kind;
+    // A gift-shaped prompt pays for one readback: the live OPEN! has soft ink, so the box art is
+    // the proof, not just a veto. A name tag is decided by its own opaque ink and never reads.
+    if (near && b.glyph !== false) {
+      var ignored = kind === 'gift' && typeof F.giftIgnored === 'function' && F.giftIgnored(b, now());
+      if (!ignored) {
+        var art = giftArtSample(b);
+        if (art) { b.art = art; kind = classifyGiftPrompt(b, art); b.kind = kind; }
+      }
+    }
     return b;
   }
   const findBubbleRaw = F.findBubble;
@@ -2130,11 +2174,18 @@
    * seat watchdog fired, and the session paused on "sit on a chair" while nothing cleared the box.
    * This path is deliberately narrow: it taps only a classified gift prompt, clicks only an exact
    * claim control whose dialog proves a Town Key, and otherwise holds with an honest reason. */
+  /** The one zeroed counter shape; the probe and both refusal paths share it. */
+  function emptyGiftStats() {
+    return { skipped: 0, tagRefused: 0, artRejected: 0 };
+  }
+
   function emptyGiftState() {
     return {
       stage: 'none', since: 0, tries: 0, claimTries: 0, openTries: 0, boxTries: 0, actionTries: 0, lastActAt: 0,
       candidate: null, candidateAt: 0, clean: 0, blocked: false, blockedReason: '',
-      refusedAt: 0, refusedSeenAt: 0, dialogKey: '', lastDialog: null, lastDomAt: 0, dialogSeen: false,
+      refusedAt: 0, refusedSeenAt: 0, refusedSpot: null, dialogKey: '', lastDialog: null, lastDomAt: 0, dialogSeen: false,
+      // A tap needs a repeated sighting at one spot; a close control is used once per box.
+      sight: null, sightAt: 0, sightN: 0, closeTries: 0,
     };
   }
 
@@ -2154,6 +2205,8 @@
       prompt: g.candidate && g.candidateAt && t - g.candidateAt <= fresh ? { kind: 'gift' } : null,
       refusedMs: g.refusedSeenAt ? t - g.refusedSeenAt : null,
       lastActAt: g.lastActAt || 0,
+      // A dialog may only be dismissed after this episode clicked its own claim control.
+      claimed: (g.claimTries || 0) > 0,
       tries: g.tries || 0,
       openTries: g.openTries || 0,
       boxTries: g.boxTries || 0,
@@ -2195,6 +2248,19 @@
     var read = F.readGift(dialog);
     var plan = planGiftClear(read);
 
+    // The owner pressed Skip. Do not act on that box and do not re-block on it: the run resumes as
+    // soon as the dialog is gone. A dialog already up is matched by key; one that opens after Skip
+    // (key null) is only held when it would otherwise block, so a real Town-Key card still claims.
+    if (dialog && dialog.visible && F.giftSkip) {
+      if (t >= F.giftSkip.until) {
+        F.giftSkip = null;
+      } else if (F.giftSkip.key) {
+        if (String(dialog.key || '') === F.giftSkip.key) return true;
+      } else if (plan.action === 'blocked') {
+        return true;
+      }
+    }
+
     var actionGap = F.opts && F.opts.giftActionGapMs != null ? F.opts.giftActionGapMs : 1500;
     // The gap starts at the prompt/box tap too, not only after an Open: the first Open must wait
     // the same 1.5 s as the following Claim. A dialog appearing immediately is not chased.
@@ -2233,9 +2299,18 @@
       return false;
     }
 
-    if (plan.action === 'click-claim' || plan.action === 'click-open') {
-      // Open + Claim share one budget so a dialog cannot loop forever across two controls.
-      if ((F.gift.actionTries || 0) >= 3) {
+    if (plan.action === 'click-claim' || plan.action === 'click-open' || plan.action === 'click-close') {
+      // Open + Claim share one budget so a dialog cannot loop forever across two controls. The
+      // final Close has its own single try: a reward card that lingers keeps the prompt hidden,
+      // but dismissing the wrong thing twice would be worse than the honest hold.
+      if (plan.action === 'click-close' && (F.gift.closeTries || 0) >= 1) {
+        F.gift.blocked = true; F.gift.blockedReason = 'close-attempts'; F.gift.stage = 'blocked';
+        F.giftOpen = true; F.giftBlocked = true;
+        F.endGiftEpisode('blocked:' + F.gift.blockedReason);
+        L('gift blocked', { reason: F.gift.blockedReason, controls: read.dialog && read.dialog.controls });
+        return true;
+      }
+      if (plan.action !== 'click-close' && (F.gift.actionTries || 0) >= 3) {
         F.gift.blocked = true; F.gift.blockedReason = 'gift-action-attempts'; F.gift.stage = 'blocked';
         F.giftOpen = true; F.giftBlocked = true;
         F.endGiftEpisode('blocked:' + F.gift.blockedReason);
@@ -2244,25 +2319,28 @@
       }
       var claim = read.dialog && read.dialog.claim;
       var open = read.dialog && read.dialog.open;
-      var control = plan.action === 'click-open' ? open : claim;
+      var close = read.dialog && read.dialog.close;
+      var control = plan.action === 'click-open' ? open : (plan.action === 'click-close' ? close : claim);
       var ok = typeof F.clickElement === 'function' ? F.clickElement(control) : F.pressElement(control);
       if (ok) {
-        F.gift.stage = plan.action === 'click-open' ? 'open' : 'claim';
+        F.gift.stage = plan.action === 'click-open' ? 'open' : (plan.action === 'click-close' ? 'close' : 'claim');
         F.gift.lastActAt = t; F.gift.clean = 0;
-        F.gift.actionTries = (F.gift.actionTries || 0) + 1;
+        if (plan.action !== 'click-close') F.gift.actionTries = (F.gift.actionTries || 0) + 1;
         if (plan.action === 'click-open') F.gift.openTries = (F.gift.openTries || 0) + 1;
+        else if (plan.action === 'click-close') F.gift.closeTries = (F.gift.closeTries || 0) + 1;
         else F.gift.claimTries = (F.gift.claimTries || 0) + 1;
         F.gift.dialogKey = (read.dialog && read.dialog.key) || '';
         F.giftOpen = true; F.giftBlocked = false;
-        L(plan.action === 'click-open' ? 'gift open' : 'gift claim', {
+        L(plan.action === 'click-open' ? 'gift open' : (plan.action === 'click-close' ? 'gift close' : 'gift claim'), {
           key: F.gift.dialogKey, try: F.gift.actionTries,
-          openTries: F.gift.openTries, claimTries: F.gift.claimTries,
+          openTries: F.gift.openTries, claimTries: F.gift.claimTries, closeTries: F.gift.closeTries,
           controls: read.dialog && read.dialog.controls,
         });
         return true;
       }
       F.gift.blocked = true;
-      F.gift.blockedReason = plan.action === 'click-open' ? 'open-click-failed' : 'claim-click-failed';
+      F.gift.blockedReason = plan.action === 'click-open' ? 'open-click-failed'
+        : (plan.action === 'click-close' ? 'close-click-failed' : 'claim-click-failed');
       F.gift.stage = 'blocked'; F.giftOpen = true; F.giftBlocked = true;
       F.endGiftEpisode('blocked:' + F.gift.blockedReason);
       L('gift blocked', { reason: F.gift.blockedReason, controls: read.dialog && read.dialog.controls });
@@ -2305,12 +2383,19 @@
    */
   F.noteGiftPrompt = function (b, t) {
     if (!b || b.kind !== 'gift' || !F.gift) return false;
-    F.giftOpen = true;
-    F.gift.candidate = { cx: b.cx, cy: b.cy, w: b.w, h: b.h, colored: b.colored, gdark: b.gdark, via: b.via };
-    F.gift.candidateAt = t;
-    F.gift.refusedAt = 0; F.gift.refusedSeenAt = 0;
-    if (F.gift.blocked) return true;
-    if (F.gift.stage === 'none') { F.gift.stage = 'prompt'; F.gift.since = t; }
+    var g = F.gift;
+    // A single frame is not a box. The cast prompt already needs the same spot twice before it may
+    // be clicked; a gift prompt needs that too, or one stray frame with coloured ink becomes a tap.
+    var confirmMs = (F.opts && F.opts.giftConfirmMs) || 1200;
+    var sameSpot = !!(g.sight && sameCandidate(g.sight, b) && t - (g.sightAt || 0) <= confirmMs);
+    g.sight = { cx: b.cx, cy: b.cy, w: b.w, h: b.h };
+    g.sightAt = t;
+    g.sightN = sameSpot ? (g.sightN || 1) + 1 : 1;
+    g.candidate = { cx: b.cx, cy: b.cy, w: b.w, h: b.h, colored: b.colored, gdark: b.gdark, via: b.via, art: b.art || null };
+    g.candidateAt = t;
+    g.refusedAt = 0; g.refusedSeenAt = 0;
+    if (g.blocked) return true;
+    if (g.stage === 'none') { g.stage = 'prompt'; g.since = t; }
     if (!F.giftEpisode) {
       F.giftEpisode = {
         at: t,
@@ -2321,6 +2406,11 @@
       F.giftHistory.push(F.giftEpisode);
       if (F.giftHistory.length > 12) F.giftHistory.shift();
     }
+    if (g.sightN < 2) {
+      L('gift candidate sighted', { cx: b.cx, cy: b.cy, w: b.w, h: b.h, art: b.art || null });
+      return true;                                  // hold the frame; the next sighting may tap
+    }
+    F.giftOpen = true;
     var gap = F.opts && F.opts.giftOpenGapMs != null ? F.opts.giftOpenGapMs : 1500;
     var maxTries = F.opts && F.opts.giftOpenTries != null ? F.opts.giftOpenTries : 3;
     if (t - (F.gift.lastActAt || 0) < gap) return true;
@@ -2362,14 +2452,73 @@
    */
   F.noteRefusedBubble = function (b, t) {
     if (!b || b.glyph !== false || !F.gift || b.kind === 'gift') return;
-    F.gift.refusedAt = F.gift.refusedAt || t;
+    if (!F.giftStats) F.giftStats = emptyGiftStats();
+    // A name tag is not a gift box, and the previous rule turned every one of them into a hold:
+    // five seconds of an opaque white bubble paused the run and told the owner to open a box that
+    // did not exist. A hold now needs the box's own art under a gift-shaped prompt at one spot.
+    var near = typeof isGiftShaped === 'function' ? isGiftShaped(b) : false;
+    // The refused bubble's own ink is the other half of the proof. A neutral/coloured player name
+    // is opaque dark text; the gift prompt's OPEN! is saturated. Neutral text can never hold, and a
+    // coloured name still has to show a full-width box body in the art band above.
+    var colored = Number(b.colored) >= 0.02;
+    if (b.via !== 'box' || !near || !colored) {
+      F.giftStats.tagRefused = Math.min(999, (F.giftStats.tagRefused || 0) + 1);
+      return;
+    }
+    // Cheap rejects are done; only now does a hold candidate pay for its art readback.
+    var art = b.art || giftArtSample(b);
+    if (b.art == null && art) b.art = art;
+    if (!art || art.ok !== true) {
+      F.giftStats.tagRefused = Math.min(999, (F.giftStats.tagRefused || 0) + 1);
+      if (art && art.ok === false) F.giftStats.artRejected = (F.giftStats.artRejected || 0) + 1;
+      return;
+    }
+    if (!sameCandidate(F.gift.refusedSpot, b)) F.gift.refusedAt = t;
+    F.gift.refusedSpot = { cx: b.cx, cy: b.cy, w: b.w, h: b.h };
     F.gift.refusedSeenAt = t;
     if (F.gift.blocked) return;
-    if (t - F.gift.refusedAt > ((F.opts && F.opts.giftUnreadableMs) || 5000)) {
+    if (t - (F.gift.refusedAt || t) > ((F.opts && F.opts.giftUnreadableMs) || 5000)) {
       F.gift.blocked = true; F.gift.blockedReason = 'prompt-unreadable';
       F.gift.stage = 'blocked'; F.giftOpen = true; F.giftBlocked = true;
-      L('gift blocked', { reason: F.gift.blockedReason });
+      L('gift blocked', { reason: F.gift.blockedReason, art: b.art || null });
     }
+  };
+
+  /**
+   * Owner escape from a box the bot will not finish: ignore this candidate for the usual cooldown
+   * and release the hold, so a Christmas reward the claim path refuses cannot trap the run. Never
+   * clicks anything, so it is safe while a dialog is up.
+   */
+  F.skipGift = function (t) {
+    if (!F.gift) return false;
+    var at = typeof t === 'number' ? t : now();
+    var cand = F.gift.candidate || F.gift.refusedSpot || F.lastBubble;
+    if (cand) {
+      F.ignoreGiftCandidate({ cx: cand.cx, cy: cand.cy, w: cand.w, h: cand.h, colored: cand.colored, gdark: cand.gdark }, at, 'skipped');
+    }
+    // A dialog that is already up is the other half of the trap: ignoring the prompt alone let the
+    // very next frame re-block on the same reward card. Remember the exact dialog key so the clear
+    // path can leave it alone (and never re-block on it) while the owner deals with it.
+    // Read the dialog on screen first: lastDialog can be a frame or two behind, and skipping the
+    // wrong key would let the live dialog re-block on the very next frame.
+    /** @type {any} */
+    var dlg = null;
+    if (typeof readGiftDialog === 'function' && typeof document !== 'undefined') {
+      try { dlg = readGiftDialog(document); } catch (e) { dlg = null; }
+    }
+    if (!dlg && F.gift) dlg = F.gift.lastDialog || null;
+    var ignoreMs = F.opts && F.opts.giftIgnoreMs != null ? F.opts.giftIgnoreMs : 600000;
+    F.giftSkip = {
+      // A dialog already up is skipped by exact key; with none up, the box itself is skipped and
+      // any dialog it opens inside the window is held instead of blocking the run.
+      key: dlg && dlg.visible && dlg.key ? String(dlg.key) : null,
+      until: at + ignoreMs,
+    };
+    if (!F.giftStats) F.giftStats = emptyGiftStats();
+    F.giftStats.skipped = (F.giftStats.skipped || 0) + 1;
+    F.clearGift('skipped');
+    L('gift skipped', { cx: cand && cand.cx, cy: cand && cand.cy, w: cand && cand.w, h: cand && cand.h });
+    return true;
   };
 
   /** Release a gift hold by hand (or from the bounded clear path). */
@@ -2473,8 +2622,11 @@
       gift: {
         open: !!F.giftOpen, blocked: !!F.giftBlocked, stage: g.stage || 'none',
         tries: g.tries || 0, openTries: g.openTries || 0, boxTries: g.boxTries || 0,
-        actionTries: g.actionTries || 0, claimTries: g.claimTries || 0, reason: g.blockedReason || null,
+        actionTries: g.actionTries || 0, claimTries: g.claimTries || 0, closeTries: g.closeTries || 0,
+        sightN: g.sightN || 0, reason: g.blockedReason || null,
       },
+      stats: F.giftStats || emptyGiftStats(),
+      skippedDialog: F.giftSkip ? { until: F.giftSkip.until } : null,
       history: (F.giftHistory || []).slice(-8),
       ignored: (F.giftIgnores || []).filter(function (r) { return r.until > now(); }).map(function (r) {
         return { cx: r.cx, cy: r.cy, w: r.w, h: r.h, until: r.until, misses: r.misses, why: r.why };
@@ -2589,7 +2741,9 @@
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
     F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false;
-    F.giftIgnores = []; F.giftHistory = []; F.giftEpisode = null;
+    F.giftIgnores = []; F.giftHistory = []; F.giftEpisode = null; F.giftSkip = null;
+    F.giftStats = emptyGiftStats();
+    giftArtCache = [];
     F.geoTrace = []; F.geoReasons = {}; F.planReason = null;
     clearPendingWin();
     F.paused = false; F.lastBubble = null; F.lastBubbleAt = 0; F.lastCardRect = null;

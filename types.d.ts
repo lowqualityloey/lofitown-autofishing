@@ -603,6 +603,7 @@ interface Rect {
     AutoFishLedger?: Record<string, any>;
     AutoFishMissions?: Record<string, any>;
     AutoFishGift?: Record<string, any>;
+    AutoFishTrophyStar?: Record<string, any>;
     AutoFishDiagnostics?: Record<string, any>;
     AutoFishLoop?: AutoFishLoopApi;
     __fish?: FishApi | FishCore | null;

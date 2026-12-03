@@ -92,6 +92,117 @@ test('only a wide/short bubble with saturated ink is a gift prompt', () => {
   assert.equal(GIFT.classifyPrompt({ w: 360, h: 260, glyph: true, gdark: 0.2, colored: 0.2 }), 'cast', 'a card is not a prompt');
 });
 
+test('box art corroborates the prompt, and only a read band may veto it', () => {
+  const open = { w: 108, h: 50, glyph: true, gdark: 0.18, colored: 0.08 };
+  assert.equal(GIFT.classifyPrompt(open, { ok: true }), 'gift');
+  assert.equal(GIFT.classifyPrompt(open, { ok: false }), 'cast', 'a readable band that is not a gift box fails closed');
+  assert.equal(GIFT.classifyPrompt(open, null), 'gift', 'an unreadable band is not evidence against the prompt');
+  assert.equal(GIFT.classifyPrompt({ w: 70, h: 28, glyph: false, gdark: 0.265, colored: 0 }, { ok: true }), 'name-tag',
+    'a name tag is never a gift, even sitting over gift-coloured art');
+});
+
+test('the art band is total: no centre, no rect', () => {
+  assert.equal(GIFT.giftArtBands({ w: 108, h: 50 }), null, 'a candidate without a centre has no band');
+  assert.equal(GIFT.giftArtBands({ cx: NaN, cy: 10, w: 108, h: 50 }), null);
+  assert.ok(GIFT.giftArtBands({ cx: 0, cy: 0, w: 108, h: 50 }), 'a corner candidate still yields counts');
+});
+
+test('the gift-shape window is one shared rule', () => {
+  assert.equal(GIFT.isGiftShaped({ w: 108, h: 50 }), true);
+  assert.equal(GIFT.isGiftShaped({ w: 44, h: 50 }), false);
+  assert.equal(GIFT.isGiftShaped({ w: 191, h: 50 }), false);
+  assert.equal(GIFT.isGiftShaped({ w: 108, h: 21 }), false);
+  assert.equal(GIFT.isGiftShaped({ w: 108, h: 111 }), false);
+  assert.equal(GIFT.isGiftShaped(null), false);
+});
+
+test('the art band reaches the box, not just the gap under the label', () => {
+  // Reference screenshot: prompt 108x51 centred at 630,744.5; the box spans y 505..666.
+  const bands = GIFT.giftArtBands({ cx: 630, cy: 744.5, w: 108, h: 51 });
+  assert.ok(bands && bands.above && bands.below);
+  assert.ok(bands.above.h >= 51 * 2.4, 'the band is tall enough to hold the body: ' + JSON.stringify(bands.above));
+  assert.ok(bands.above.y + bands.above.h >= 700, 'the band starts at the label and reaches up: ' + JSON.stringify(bands.above));
+  assert.ok(bands.above.y <= 600, 'and it covers the box body at y 600: ' + JSON.stringify(bands.above));
+  assert.ok(bands.above.w >= 118 && bands.below.w === bands.above.w, 'both bands share one width');
+  assert.equal(GIFT.giftArtBands(null), null);
+});
+
+test('a neutral prompt over wrapping is a gift, and a neutral prompt over ground is not', () => {
+  // The live OPEN! measures soft, not saturated: white text with a lavender edge.
+  const neutral = { w: 108, h: 51, glyph: true, gdark: 0.003, colored: 0 };
+  assert.equal(GIFT.classifyPrompt(neutral), 'cast', 'ink alone cannot prove it');
+  assert.equal(GIFT.classifyPrompt(neutral, { ok: true }), 'gift', 'wrapping under the prompt is positive proof');
+  assert.equal(GIFT.classifyPrompt(neutral, { ok: false }), 'cast', 'readable non-wrapping art stays a cast prompt');
+  assert.equal(GIFT.classifyPrompt({ w: 70, h: 28, glyph: false, gdark: 0.265, colored: 0.02 }, { ok: true }), 'name-tag',
+    'a name tag never becomes a gift, even over wrapping');
+});
+
+test('the box-art classifier wants the box palette, not a dark or transparent band', () => {
+  function band(w, h, rgb, a) {
+    const d = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; d[i + 3] = a == null ? 255 : a;
+    }
+    return d;
+  }
+  // The measured reference box: a pink body with a cream ribbon over it.
+  const wrapped = new Uint8ClampedArray(60 * 30 * 4);
+  for (let y = 0; y < 30; y++) {
+    for (let x = 0; x < 60; x++) {
+      const i = (y * 60 + x) * 4;
+      const ribbon = x >= 25 && x < 35;
+      wrapped[i] = ribbon ? 232 : 206;
+      wrapped[i + 1] = ribbon ? 214 : 122;
+      wrapped[i + 2] = ribbon ? 176 : 132;
+      wrapped[i + 3] = 255;
+    }
+  }
+  const box = GIFT.classifyBoxArt(wrapped, 60, 30);
+  assert.equal(box.ok, true, 'pink gift wrap with a cream ribbon reads as a box');
+  assert.ok(box.pink > 0.4 && box.cream > 0.05, 'both palette shares are measured: ' + JSON.stringify(box));
+  assert.ok(box.widest >= 0.7, 'the box body spans the sampled band: ' + JSON.stringify(box));
+  const cream = GIFT.classifyBoxArt(band(60, 30, [232, 214, 176]), 60, 30);
+  assert.equal(cream.ok, false, 'cream ribbon alone is not enough without pink or warm ink');
+  const dark = GIFT.classifyBoxArt(band(60, 30, [28, 26, 30]), 60, 30);
+  assert.equal(dark.ok, false, 'dark ground is not a gift box');
+  const clear = GIFT.classifyBoxArt(band(60, 30, [206, 122, 132], 0), 60, 30);
+  assert.equal(clear.fill, 0, 'transparent pixels are not coverage');
+  assert.equal(GIFT.classifyBoxArt(null, 60, 30), null);
+
+  // A pink-haired avatar in a cream sweater satisfies the same palette but is not box-shaped:
+  // its body is narrow with world around it, so no row spans the band.
+  const avatar = new Uint8ClampedArray(60 * 30 * 4);
+  for (let y = 0; y < 30; y++) {
+    for (let x = 0; x < 60; x++) {
+      const i = (y * 60 + x) * 4;
+      const inHair = x >= 19 && x < 41 && y >= 3 && y < 10;
+      const inFace = x >= 22 && x < 38 && y >= 10 && y < 18;
+      const inSweater = x >= 18 && x < 42 && y >= 18 && y < 30;
+      const rgb = inHair ? [226, 120, 150] : inFace ? [236, 190, 156] : inSweater ? [238, 226, 198] : [40, 44, 58];
+      avatar[i] = rgb[0]; avatar[i + 1] = rgb[1]; avatar[i + 2] = rgb[2]; avatar[i + 3] = 255;
+    }
+  }
+  const person = GIFT.classifyBoxArt(avatar, 60, 30);
+  assert.equal(person.ok, false, 'a pastel player is not a gift box: ' + JSON.stringify(person));
+  assert.ok(person.widest < 0.7, 'no full-width wrapping row: ' + JSON.stringify(person));
+
+  // Holiday boxes swap the body for green; the cream ribbon is unchanged.
+  const green = new Uint8ClampedArray(60 * 30 * 4);
+  for (let y = 0; y < 30; y++) {
+    for (let x = 0; x < 60; x++) {
+      const i = (y * 60 + x) * 4;
+      const ribbon = x >= 25 && x < 35;
+      green[i] = ribbon ? 232 : 48;
+      green[i + 1] = ribbon ? 214 : 132;
+      green[i + 2] = ribbon ? 176 : 62;
+      green[i + 3] = 255;
+    }
+  }
+  const holiday = GIFT.classifyBoxArt(green, 60, 30);
+  assert.equal(holiday.ok, true, 'a green holiday box is still a box: ' + JSON.stringify(holiday));
+  assert.ok(holiday.green > 0.4, 'the green body is measured: ' + JSON.stringify(holiday));
+});
+
 test('the glyph metric separates neutral tag ink from the purple gift ink', () => {
   const W = 108, H = 50;
   const paint = (rgb) => {
@@ -176,12 +287,31 @@ test('the first Open waits 1.5 s after the prompt tap, even when the dialog appe
   const clock = { t: 1000 };
   const h = coreHarness(live.doc, clock);
   delete h.F.opts.giftActionGapMs;   // exercise the shipped default, not a test override
-  assert.equal(h.api.noteGiftPrompt({ kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 }, 1000), true);
+  const prompt = { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 };
+  assert.equal(h.api.noteGiftPrompt(prompt, 1000), true);
+  assert.equal(h.taps.length, 0, 'one sighting is not a box');
+  assert.equal(h.api.noteGiftPrompt(prompt, 1040), true);
   assert.equal(h.taps.length, 1, 'the prompt tap is the first action');
   assert.equal(h.api.tryClearGift(1499), true);
   assert.equal(h.clicks.length, 0, 'the first Open stays inside the 1.5 s gap');
-  assert.equal(h.api.tryClearGift(2500), true);
+  assert.equal(h.api.tryClearGift(2600), true);
   assert.equal(h.clicks.length, 1, 'the Open is clicked after the gap');
+});
+
+test('a claimed Town Key card is closed by its own Close control, but never before a claim', () => {
+  const after = giftDialog('Starter gift — a Town Key for your town', ['Close']);
+  const read = GIFT.readGiftDialog(after.doc);
+  assert.ok(read && read.close, 'the exact Close control is read');
+  assert.equal(GIFT.planGiftClear({ dialog: read, now: T0, claimed: false }).action, 'blocked',
+    'an unclaimed reward card is never dismissed');
+  assert.equal(GIFT.planGiftClear({ dialog: read, now: T0, claimed: false }).reason, 'claim-control-missing');
+  const plan = GIFT.planGiftClear({ dialog: read, now: T0, claimed: true });
+  assert.equal(plan.action, 'click-close');
+  assert.equal(plan.reason, 'gift-close');
+  // A disabled Close is not a control at all.
+  const disabled = after.buttons[0];
+  disabled.getAttribute = (name) => (name === 'aria-disabled' ? 'true' : null);
+  assert.equal(GIFT.readGiftDialog(after.doc).close, null);
 });
 
 test('the open prompt is tapped at most three times, with one box fallback and a settle delay', () => {
@@ -208,7 +338,8 @@ function emptyGift() {
   return {
     stage: 'none', since: 0, tries: 0, claimTries: 0, openTries: 0, boxTries: 0, actionTries: 0, lastActAt: 0,
     candidate: null, candidateAt: 0, clean: 0, blocked: false, blockedReason: '',
-    refusedAt: 0, refusedSeenAt: 0, dialogKey: '', lastDialog: null, lastDomAt: 0, dialogSeen: false,
+    refusedAt: 0, refusedSeenAt: 0, refusedSpot: null, dialogKey: '', lastDialog: null, lastDomAt: 0, dialogSeen: false,
+    sight: null, sightAt: 0, sightN: 0, closeTries: 0,
     giftIgnores: [], giftHistory: [], giftEpisode: null,
   };
 }
@@ -218,7 +349,7 @@ function coreHarness(doc, clock) {
   const F = {
     running: true, paused: false, needsSeat: false, giftOpen: false, giftBlocked: false,
     gift: emptyGift(),
-    giftIgnores: [], giftHistory: [], giftEpisode: null,
+    giftIgnores: [], giftHistory: [], giftEpisode: null, giftSkip: null,
     opts: { giftOpenGapMs: 0, giftActionGapMs: 0, giftOpenTries: 3, giftPromptFreshMs: 2500, giftUnreadableMs: 5000, giftIgnoreMs: 600000 },
     profileOpen() { return false; },
     pressElement(el) { clicks.push(el); return true; },
@@ -233,11 +364,25 @@ function coreHarness(doc, clock) {
     readGiftDialog: GIFT.readGiftDialog,
     planGiftClear: GIFT.planGiftClear,
     sameCandidate: GIFT.sameCandidate,
+    isGiftShaped: GIFT.isGiftShaped,
     emptyGiftState: emptyGift,
+    emptyGiftStats: () => ({ skipped: 0, tagRefused: 0, artRejected: 0 }),
   };
-  const src = ['readGift', 'tryClearGift', 'noteGiftPrompt', 'noteRefusedBubble', 'clearGift', 'ignoreGiftCandidate', 'endGiftEpisode', 'giftIgnored'].map(method).join('\n');
-  vm.runInNewContext(src + '\nthis.api = { readGift: F.readGift, tryClearGift: F.tryClearGift, noteGiftPrompt: F.noteGiftPrompt, noteRefusedBubble: F.noteRefusedBubble, clearGift: F.clearGift, ignoreGiftCandidate: F.ignoreGiftCandidate, endGiftEpisode: F.endGiftEpisode, giftIgnored: F.giftIgnored };', ctx);
+  const src = ['readGift', 'tryClearGift', 'noteGiftPrompt', 'noteRefusedBubble', 'skipGift', 'clearGift', 'ignoreGiftCandidate', 'endGiftEpisode', 'giftIgnored'].map(method).join('\n');
+  vm.runInNewContext(src + '\nthis.api = { readGift: F.readGift, tryClearGift: F.tryClearGift, noteGiftPrompt: F.noteGiftPrompt, noteRefusedBubble: F.noteRefusedBubble, clearGift: F.clearGift, ignoreGiftCandidate: F.ignoreGiftCandidate, endGiftEpisode: F.endGiftEpisode, giftIgnored: F.giftIgnored, skipGift: typeof F.skipGift === \'function\' ? F.skipGift : null };', ctx);
   return { F, api: ctx.api, taps, clicks, logs };
+}
+
+/**
+ * A gift tap needs two sightings at one spot inside 1.2 s, exactly like the cast prompt. Most tests
+ * care about what happens after the tap, so this is the one helper that produces it.
+ * @param {{ api: any }} h
+ * @param {any} prompt
+ * @param {number} at
+ */
+function confirmSight(h, prompt, at) {
+  assert.equal(h.api.noteGiftPrompt(prompt, at), true);
+  return h.api.noteGiftPrompt(prompt, at + 40);
 }
 
 test('the real core opens the prompt, claims one Town Key, and releases the hold', () => {
@@ -247,7 +392,10 @@ test('the real core opens the prompt, claims one Town Key, and releases the hold
   const prompt = { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2, via: 'box' };
 
   assert.equal(h.api.noteGiftPrompt(prompt, clock.t), true);
-  assert.equal(h.taps.length, 1, 'the prompt is tapped once');
+  assert.equal(h.taps.length, 0, 'one frame is a sighting, not a box');
+  assert.equal(h.F.giftOpen, false, 'an unconfirmed sighting must not pause the session');
+  assert.equal(h.api.noteGiftPrompt(prompt, clock.t + 40), true);
+  assert.equal(h.taps.length, 1, 'the confirmed prompt is tapped once');
   assert.equal(h.F.giftOpen, true);
   assert.equal(h.F.gift.stage, 'prompt');
 
@@ -281,11 +429,11 @@ test('a fruitless 46x65 candidate is remembered after one tap and no dialog', ()
   const clock = { t: 1000 };
   const h = coreHarness(makeDoc([]), clock);
   const blob = { kind: 'gift', cx: 742, cy: 333, w: 46, h: 65, colored: 0.03, gdark: 0.03, glyph: true, via: 'box' };
-  assert.equal(h.api.noteGiftPrompt(blob, clock.t), true);
-  assert.equal(h.taps.length, 1, 'the first sighting still gets one bounded tap');
-  clock.t = 3501;
+  confirmSight(h, blob, clock.t);
+  assert.equal(h.taps.length, 1, 'the confirmed sighting still gets one bounded tap');
+  clock.t = 4010;
   assert.equal(h.api.tryClearGift(clock.t), false);
-  clock.t = 3601;
+  clock.t = 4110;
   assert.equal(h.api.tryClearGift(clock.t), false);
   assert.equal(h.taps.length, 1, 'the clear path never taps again');
   assert.equal(h.F.giftIgnores.length, 1, 'the fruitless candidate is remembered');
@@ -319,12 +467,12 @@ test('a candidate with an Open or Claim attempt is never ignored', () => {
   const clock = { t: 1000 };
   const h = coreHarness(makeDoc([]), clock);
   const blob = { kind: 'gift', cx: 742, cy: 333, w: 46, h: 65 };
-  h.api.noteGiftPrompt(blob, clock.t);
+  confirmSight(h, blob, clock.t);
   h.F.giftEpisode.dialogSeen = false;
   h.F.gift.openTries = 1;
-  clock.t = 3501;
+  clock.t = 4010;
   h.api.tryClearGift(clock.t);
-  clock.t = 3601;
+  clock.t = 4110;
   h.api.tryClearGift(clock.t);
   assert.equal(h.F.giftIgnores.length, 0, 'a control click is proof this was a real box');
   assert.equal(h.F.giftHistory[0].outcome, 'cleared');
@@ -335,7 +483,7 @@ test('a real gift dialog is never ignored', () => {
   const clock = { t: 1000 };
   const h = coreHarness(live.doc, clock);
   const prompt = { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2, via: 'box' };
-  h.api.noteGiftPrompt(prompt, clock.t);
+  confirmSight(h, prompt, clock.t);
   clock.t = 1100;
   assert.equal(h.api.tryClearGift(clock.t), true);
   assert.equal(h.F.giftEpisode.dialogSeen, true, 'the dialog is plain-data evidence');
@@ -352,7 +500,7 @@ test('the real core holds a non-Town-Key gift without clicking its Claim', () =>
   const live = giftDialog('Gift box — a rare fish lure', ['Claim gift box']);
   const clock = { t: 1000 };
   const h = coreHarness(live.doc, clock);
-  h.api.noteGiftPrompt({ kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 }, 1000);
+  confirmSight(h, { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 }, 1000);
   assert.equal(h.api.tryClearGift(1100), true);
   assert.equal(h.clicks.length, 0, 'no click without a proven Town Key');
   assert.equal(h.F.giftBlocked, true);
@@ -372,11 +520,13 @@ test('three open taps and one box fallback bound the prompt; the next frame hold
   for (let i = 0; i < 4; i++) {
     clock.t = 3000 + i * 1600;
     assert.equal(h.api.noteGiftPrompt(prompt, clock.t), true);
+    assert.equal(h.api.noteGiftPrompt(prompt, clock.t + 40), true);
   }
   assert.equal(h.taps.filter((t) => t.y === 200).length, 3, 'the prompt itself is tapped three times');
   assert.equal(h.taps.filter((t) => t.y !== 200).length, 1, 'the box below the first failed tap is tried once');
   clock.t = 3000 + 4 * 1600;
   assert.equal(h.api.noteGiftPrompt(prompt, clock.t), true);
+  assert.equal(h.api.noteGiftPrompt(prompt, clock.t + 40), true);
   assert.equal(h.taps.length, 4, 'the next sighting is a hold, not another tap');
   assert.equal(h.F.giftBlocked, true);
   assert.equal(h.F.gift.blockedReason, 'open-attempts');
@@ -387,9 +537,9 @@ test('a gift prompt found anywhere gets no blind box tap', () => {
   const h = coreHarness(makeDoc([]), clock);
   h.F.opts.giftOpenGapMs = 1500;
   const prompt = { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2, via: 'anywhere' };
-  assert.equal(h.api.noteGiftPrompt(prompt, 3000), true);
+  confirmSight(h, prompt, 3000);
   clock.t = 5000;
-  assert.equal(h.api.noteGiftPrompt(prompt, 5000), true);
+  confirmSight(h, prompt, 5000);
   assert.equal(h.taps.length, 2, 'both taps stay on the prompt');
   assert.ok(h.taps.every((tap) => tap.x === 100 && tap.y === 200), 'no tap lands below an anywhere prompt');
 });
@@ -398,7 +548,7 @@ test('the real core opens a gift dialog, then claims its Town Key, then releases
   const openDialog = giftDialog('Gift box — open it to see your reward', ['Open gift box']);
   const clock = { t: 1000 };
   const h = coreHarness(openDialog.doc, clock);
-  h.api.noteGiftPrompt({ kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 }, 1000);
+  confirmSight(h, { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 }, 1000);
 
   // First frame: the box's Open control is the only safe action.
   assert.equal(h.api.tryClearGift(1100), true);
@@ -451,7 +601,7 @@ test('the real core refuses to click a paid or profile dialog', () => {
     const live = giftDialog(text, ['Claim gift box']);
     const clock = { t: 1000 };
     const h = coreHarness(live.doc, clock);
-    h.api.noteGiftPrompt({ kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 }, 1000);
+    confirmSight(h, { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 }, 1000);
     const acted = h.api.tryClearGift(1100);
     assert.equal(h.clicks.length, 0, text + ' must not be clicked');
     if (reason === 'paid-dialog') {
@@ -463,17 +613,131 @@ test('the real core refuses to click a paid or profile dialog', () => {
   }
 });
 
-test('an unreadable white bubble holds after five seconds and stays held while it is seen', () => {
+test('a player name tag never holds the run, however long it sits there', () => {
   const clock = { t: 1000 };
   const h = coreHarness(makeDoc([]), clock);
-  const tag = { glyph: false, via: 'box', w: 70, h: 28 };
-  h.api.noteRefusedBubble(tag, 1000);
-  h.api.noteRefusedBubble(tag, 4000);
+  // The live bug: a crowded town, a name tag with opaque text, and a run that paused forever.
+  const tag = { glyph: false, via: 'box', w: 70, h: 28, colored: 0.03, art: { ok: false } };
+  for (let t = 1000; t <= 60_000; t += 250) h.api.noteRefusedBubble(tag, t);
+  assert.equal(h.F.giftBlocked, false, 'a name tag is not a gift box');
+  assert.equal(h.F.giftOpen, false, 'nothing was opened, so nothing may pause');
+  assert.ok(h.F.giftStats.tagRefused > 0, 'the refusal is counted for the probe');
+  assert.ok(h.F.giftStats.artRejected > 0, 'the non-gift art is counted separately');
+});
+
+test('a neutral name tag cannot hold even over art that reads as a box', () => {
+  const clock = { t: 1000 };
+  const h = coreHarness(makeDoc([]), clock);
+  // The bubble's own ink must be saturated too. Neutral dark text is a tag at any size, and the
+  // art band below a tag is the player, not wrapping.
+  const tag = { glyph: false, via: 'box', w: 70, h: 28, colored: 0, gdark: 0.26, art: { ok: true } };
+  for (let t = 1000; t <= 60_000; t += 250) h.api.noteRefusedBubble(tag, t);
+  assert.equal(h.F.giftBlocked, false, 'a neutral tag never becomes a gift hold');
+  assert.equal(h.F.giftOpen, false);
+});
+
+test('a gift-shaped bubble over box art still holds after five seconds', () => {
+  const clock = { t: 1000 };
+  const h = coreHarness(makeDoc([]), clock);
+  const box = { glyph: false, via: 'box', w: 108, h: 50, colored: 0.08, gdark: 0.02, art: { ok: true } };
+  h.api.noteRefusedBubble(box, 1000);
+  h.api.noteRefusedBubble(box, 4000);
   assert.equal(h.F.giftBlocked, false, 'five seconds have not elapsed yet');
-  h.api.noteRefusedBubble(tag, 6001);
+  h.api.noteRefusedBubble(box, 6001);
   assert.equal(h.F.giftBlocked, true);
   assert.equal(h.F.gift.blockedReason, 'prompt-unreadable');
   assert.equal(h.F.giftOpen, true);
+});
+
+test('a hold at one spot is not inherited by a different box', () => {
+  const clock = { t: 1000 };
+  const h = coreHarness(makeDoc([]), clock);
+  const box = { glyph: false, via: 'box', w: 108, h: 50, colored: 0.08, gdark: 0.02, art: { ok: true } };
+  h.api.noteRefusedBubble(box, 1000);
+  h.api.noteRefusedBubble(box, 4000);
+  h.api.noteRefusedBubble({ glyph: false, via: 'box', w: 108, h: 50, cx: 900, cy: 300, colored: 0.08, gdark: 0.02, art: { ok: true } }, 4500);
+  assert.equal(h.F.giftBlocked, false, 'a new spot restarts the five-second clock');
+  h.api.noteRefusedBubble({ glyph: false, via: 'box', w: 108, h: 50, cx: 900, cy: 300, colored: 0.08, gdark: 0.02, art: { ok: true } }, 9601);
+  assert.equal(h.F.giftBlocked, true, 'the new spot holds after its own five seconds of sightings');
+});
+
+test('skipGift ignores the candidate for ten minutes and releases the hold', () => {
+  const clock = { t: 1000 };
+  const h = coreHarness(makeDoc([]), clock);
+  const prompt = { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2, via: 'box' };
+  confirmSight(h, prompt, clock.t);
+  assert.equal(h.F.giftOpen, true, 'the box is holding the water');
+  assert.equal(h.api.skipGift(clock.t), true);
+  assert.equal(h.F.giftOpen, false, 'the hold is released');
+  assert.equal(h.F.gift.stage, 'none');
+  assert.ok(h.F.giftSkip && h.F.giftSkip.key === null, 'with no dialog up the box itself is skipped');
+  assert.equal(h.api.giftIgnored(prompt, clock.t + 1000), true, 'the same box is ignored');
+  assert.equal(h.api.giftIgnored(prompt, clock.t + 601000), false, 'the ignore expires after ten minutes');
+  assert.equal(h.F.giftStats.skipped, 1);
+});
+
+test('Skip releases a stuck dialog instead of re-blocking on the next frame', () => {
+  const live = giftDialog('Gift box — a rare fish lure', ['Claim gift box']);
+  const clock = { t: 1000 };
+  const h = coreHarness(live.doc, clock);
+  const prompt = { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2, via: 'box' };
+  confirmSight(h, prompt, clock.t);
+  assert.equal(h.api.tryClearGift(1100), true);
+  assert.equal(h.F.giftBlocked, true, 'the claim path refuses a non-Town-Key reward');
+  assert.equal(h.F.gift.blockedReason, 'claim-not-town-key');
+  assert.ok(h.F.gift.lastDialog && h.F.gift.lastDialog.key, 'the blocked dialog is recorded');
+
+  assert.equal(h.api.skipGift(1200), true);
+  assert.equal(h.F.giftOpen, false, 'the hold is released');
+  assert.ok(h.F.giftSkip && h.F.giftSkip.until > 1200, 'the exact dialog is remembered');
+
+  assert.equal(h.api.tryClearGift(1300), true, 'a dialog we were told to skip keeps the input off the water');
+  assert.equal(h.F.giftBlocked, false, 'but it is never reported as a blocked box');
+  assert.equal(h.F.giftOpen, false, 'and the session is not paused');
+  assert.equal(h.clicks.length, 0, 'nothing is clicked');
+
+  clock.t = 1200 + 600001;
+  h.api.tryClearGift(clock.t);
+  assert.equal(h.F.giftBlocked, true, 'after the window the dialog is handled honestly again');
+  assert.equal(h.F.giftSkip, null, 'the expired window is dropped');
+});
+
+test('a dialog that opens after Skip is held, not re-blocked', () => {
+  // Skip pressed on the prompt before the box had a dialog: the window has no key, so a card that
+  // opens a frame later must not set the blocked hold the owner just escaped.
+  const live = giftDialog('Gift box — a rare fish lure', ['Claim gift box']);
+  const clock = { t: 1000 };
+  const h = coreHarness(live.doc, clock);
+  h.F.giftSkip = { key: null, until: clock.t + 600000 };
+  assert.equal(h.api.tryClearGift(1100), true, 'the refused card still keeps input off the water');
+  assert.equal(h.F.giftBlocked, false, 'but the run is not told it is blocked');
+  assert.equal(h.F.giftOpen, false, 'and the session is not paused');
+  assert.equal(h.clicks.length, 0, 'nothing is clicked');
+  // A Town-Key card in the same window is real progress, not a trap, so it is still claimed.
+  const key = giftDialog('Starter gift — a Town Key for your town', ['Claim gift box']);
+  const real = coreHarness(key.doc, clock);
+  real.F.giftSkip = { key: null, until: clock.t + 600000 };
+  assert.equal(real.api.tryClearGift(1200), true);
+  assert.equal(real.clicks.length, 1, 'a claimable Town Key is not suppressed by Skip');
+  assert.equal(real.F.gift.stage, 'claim');
+});
+
+test('Skip records the dialog on screen, not a stale cached one', () => {
+  const live = giftDialog('Gift box — a rare fish lure', ['Claim gift box']);
+  const clock = { t: 1000 };
+  const h = coreHarness(live.doc, clock);
+  const prompt = { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2, via: 'box' };
+  confirmSight(h, prompt, clock.t);
+  assert.equal(h.api.tryClearGift(1100), true);
+  // The cache can be one frame behind; skipping its key would let the live dialog re-block.
+  h.F.gift.lastDialog = { key: 'stale|open|Open', visible: true };
+  const fresh = GIFT.readGiftDialog(live.doc);
+  assert.ok(fresh && fresh.key && fresh.key !== 'stale|open|Open');
+  assert.equal(h.api.skipGift(1200), true);
+  assert.equal(h.F.giftSkip.key, fresh.key, 'the dialog on screen wins');
+  assert.equal(h.api.tryClearGift(1300), true);
+  assert.equal(h.F.giftBlocked, false, 'and it cannot re-block');
+  assert.equal(h.F.giftOpen, false);
 });
 
 test('the gift probe exposes the dialog controls, box point and bounded counters', () => {
@@ -499,6 +763,7 @@ test('the gift probe exposes the dialog controls, box point and bounded counters
     window: { innerWidth: 1000, innerHeight: 800, devicePixelRatio: 1 },
     uiCanvas: null,
     readGiftDialog: GIFT.readGiftDialog,
+    emptyGiftStats: () => ({ skipped: 0, tagRefused: 0, artRejected: 0 }),
     now: () => 1000,
   };
   vm.runInNewContext(method('giftProbe') + '\nthis.api = F.giftProbe;', ctx);
@@ -704,10 +969,18 @@ test('the panel carries the gift fact, suppresses the chair note, and shows its 
 });
 
 test('the core never returns a gift candidate through the generic cast gate', () => {
-  assert.match(CORE, /b\.kind = typeof classifyGiftPrompt === 'function' \? classifyGiftPrompt\(b\) : 'unknown';/);
+  assert.match(CORE, /function tagBubble\(b\)/);
+  assert.match(CORE, /kind = classifyGiftPrompt\(b, art\)/, 'the box art is corroborated before a tap');
+  assert.match(CORE, /function giftArtSample\(b\)/);
   assert.match(CORE, /F\.noteGiftPrompt = function \(b, t\)/);
+  assert.match(CORE, /if \(g\.sightN < 2\)/, 'a gift tap needs a repeated sighting');
+  assert.match(CORE, /F\.skipGift = function \(t\)/);
+  assert.match(CORE, /click-close/);
   assert.match(CORE, /F\.tryClearGift = function \(t\)/);
   assert.match(CORE, /F\.noteRefusedBubble = function \(b, t\)/);
+  assert.match(CORE, /if \(b\.via !== 'box' \|\| !near \|\| !colored\)/, 'a hold needs a prompt box, a gift shape and saturated ink');
+  assert.match(CORE, /if \(!art \|\| art\.ok !== true\)/, 'and it needs positively wrapping art');
+  assert.match(CORE, /var colored = Number\(b\.colored\) >= 0\.02/, 'the refused bubble carries its own ink proof');
   assert.match(LOOP_SRC, /if \(tryClearGift\(t\)\) return;/);
   assert.match(LOOP_SRC, /const ignoredGift = !!\(b && giftIgnored\(b, t\)\);/);
   assert.match(LOOP_SRC, /if \(b && !ignoredGift && noteGiftPrompt\(b, t\)\) return;/);

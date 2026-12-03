@@ -644,7 +644,7 @@ test('panel UI polish: semantic pill, global focus-visible, Escape dialog, Troph
 
 test('panel critique final polish: toggle aria-labelledby, modal focus trap, inline trophy clear status, syntax hints, and deduped log', () => {
   assert.ok(src.includes("af-lbl-") && src.includes("'aria-labelledby'"), 'all settings toggles link to row labels via aria-labelledby');
-  assert.ok(src.includes("pop-open") && src.includes("card.append(head, bannerEl, body, trophyPop)"), 'banner sits under head and hides cleanly while pop-open modal expands');
+  assert.ok(src.includes("pop-open") && src.includes("card.append(head, bannerEl, giftBarEl, body, trophyPop)"), 'banner and its skip action sit under head and hide cleanly while pop-open modal expands');
   assert.ok(src.includes("trophyStatus") && src.includes("'Cleared saved trophy cards.'"), 'trophy clear reports inline status inside the dialog');
   assert.ok(src.includes("e.key === 'Tab'") && src.includes("button:not(:disabled)"), 'modal traps Tab/Shift+Tab inside enabled trophy dialog controls');
   assert.ok(src.includes('invalid duration') && src.includes('invalid time') && src.includes("removeAttribute('aria-invalid')"), 'stepper and clock inputs revert invalid text, clear aria-invalid, and show syntax hint');
@@ -975,6 +975,74 @@ test('event chimes are bell-shaped and the tier chips are neutral glass with ful
   assert.ok(src.includes('.chime-tier.on{border-color:rgba(126,231,199,.42);background:rgba(126,231,199,.10);color:#8fe6c0}'), 'the selected chip is mint glass');
   assert.ok(src.includes('.chime-tier.on::before'), 'the selected chip carries a small dot');
   assert.ok(!src.includes('background:rgba(90,209,139,.16)'), 'the saturated green fill is gone');
+});
+
+test('the alternate voices are louder, longer and still soft, and the volume math is bounded', () => {
+  const start = src.indexOf('var CHIME_PROFILES_ALT');
+  const end = src.indexOf('function chimeVoice(');
+  assert.ok(start > 0 && end > start, 'the alternate profiles have stable boundaries');
+  const sandbox = {};
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = CHIME_PROFILES_ALT;', sandbox);
+  const alt = sandbox.api;
+  assert.deepEqual(Object.keys(alt).sort(), ['christmas', 'epic', 'shiny'], 'only the three named tiers change');
+  for (const [kind, p] of Object.entries(alt)) {
+    assert.ok(['sine', 'triangle'].includes(p.wave), kind + ' avoids harsh waveforms');
+    assert.ok(p.tail > 0.3 && p.tail <= 1.2, kind + ' rings longer but stays short');
+    assert.ok(p.gain > 0.05 && p.gain <= 0.075, kind + ' is louder without becoming a shout');
+    assert.ok(p.cutoff > 0 && p.cutoff <= 9000, kind + ' keeps a low-pass ceiling');
+  }
+  assert.ok(alt.shiny.gain > 0.038, 'Shiny is no longer the quietest motif in the set');
+  assert.deepEqual(Array.from(alt.shiny.notes), [1318.51, 1760.00, 2637.02], 'Shiny rises through three glass notes');
+  assert.ok(alt.shiny.echo && alt.shiny.echo.detune < 0, 'Shiny keeps its octave echo');
+  assert.ok(alt.epic.attack >= 0.05 && alt.epic.bass, 'Epic swells in over a low fifth');
+  assert.equal(alt.epic.tail, 1.10);
+  assert.ok(alt.christmas.strikes.length >= 6, 'Christmas is sleigh bells, not one doorbell');
+  assert.deepEqual(Array.from(alt.christmas.notes), [659.25, 523.25], 'the warm E5→C5 bell still carries the motif');
+
+  assert.match(src, /strikes\.forEach/, 'strikes are scheduled by the shared renderer');
+  assert.match(src, /threshold\.setValueAtTime\(-14/, 'the compressor no longer squashes a louder voice');
+  assert.match(src, /comp\.ratio\.setValueAtTime\(2\.5/);
+  assert.ok(src.includes("'Chime style'") && src.includes("'Chime volume'"), 'both rows exist');
+  assert.ok(src.includes('prefs.chimeStyle') && src.includes('chimeVolume: chimeVolumePref'), 'both choices persist');
+  assert.ok(src.includes('function auditionChime(') && src.includes("['shiny', 'epic', 'christmas']"), 'changing style auditions the new voices');
+  assert.ok(src.includes('playCatchChime(kind, true)'), 'the audition bypasses the tier switch');
+
+  const vStart = src.indexOf('function chimeVolumeGain(');
+  const vEnd = src.indexOf('\n  }', vStart);
+  assert.ok(vStart > 0 && vEnd > vStart);
+  const vol = {};
+  vm.runInNewContext('var chimeVolumePref = 100;\n' + src.slice(vStart, vEnd + 4) + '\nthis.f = chimeVolumeGain; this.set = function (v) { chimeVolumePref = v; };', vol);
+  assert.equal(vol.f(), 1, 'default is unity');
+  vol.set(60); assert.equal(vol.f(), 0.6, 'the floor is 60%');
+  vol.set(180); assert.equal(vol.f(), 1.8, 'the ceiling is 180%');
+  vol.set(500); assert.equal(vol.f(), 1.8, 'an out-of-range stored value is clamped');
+  vol.set('nonsense'); assert.equal(vol.f(), 1, 'a corrupt stored value falls back to unity');
+});
+
+test('the action block, trophy row and capture viewer carry the glass pass and the star surgery', () => {
+  assert.match(src, /\.meters\{display:grid;grid-template-columns:1fr 1fr;gap:6px/, 'the stat tiles are a 2x2 grid');
+  assert.ok(src.includes('.m.hero{'), 'the timer tile is the accent tile');
+  assert.ok(src.includes("meters.firstElementChild.classList.add('hero')"));
+  assert.ok(src.includes('.primary::after') && src.includes('radial-gradient(120px circle at var(--mx'), 'the actions carry a pointer sheen');
+  assert.ok(src.includes('.trophy-bar::before') && src.includes('.trophy-bar:hover .trophy-bar-count'), 'the trophy row has a spotlight and a glowing count');
+  assert.ok(src.includes('function wireSpecular(') && src.includes('function specularMove('), 'one shared pointer listener');
+  assert.ok(src.includes("style.setProperty('--mx'"), 'the listener writes CSS variables only');
+  assert.ok(src.includes("if (typeof requestAnimationFrame !== 'function') return;"), 'no rAF in a DOM-less test takes the cheap exit');
+  assert.ok(src.includes('.gift-skip') && src.includes("'Skip box'"), 'the gift hold has a real skip button');
+  assert.ok(src.includes('giftBarEl') && src.includes('ui.giftBar.classList.toggle'), 'the skip bar only shows during a gift hold');
+  assert.ok(src.includes('typeof f.skipGift'), 'the button releases the hold through the core');
+  assert.ok(src.includes("'shiny-star/star1': 'ui:star1'") && src.includes("'shiny-star/star7': 'ui:star7'"), 'all seven twinkle frames are indexed');
+  assert.ok(!src.includes('function resolveUiSprite('), 'the dead sprite resolver is gone');
+  assert.ok(src.includes('function trophyStarAssets(') && src.includes('steps(7)'), 'the seven frames become one animated strip');
+  assert.ok(src.includes('function prepareTrophyStar(') && src.includes('function mountTrophyStar('), 'the capture is matched and scrubbed in memory');
+  assert.ok(src.includes('Math.round(w * 0.2)') && src.includes('minScore: 0.72'), 'the search range covers the real 60 px star and refuses weak matches');
+  assert.ok(src.includes('if (!fix || !fix.ok) return;'), 'a low-confidence match never gets a blind overlay');
+  assert.ok(src.includes('frameIdx * fix.assets.w') && src.includes('brightLuma'), 'the download composites the measured brightest frame');
+  assert.ok(src.includes('.trophy-star{') && src.includes('@keyframes trophy-star-twinkle'), 'the overlay uses the game twinkle');
+  assert.ok(src.includes("star.style.setProperty('--star-rest'") && src.includes("setProperty('--star-w'"), 'pixel offsets keep the twinkle frame-aligned');
+  assert.ok(src.includes('.trophy-star{animation:none!important'), 'reduced motion freezes the star on one frame');
+  assert.ok(src.includes('background-position:var(--star-rest) 0'), 'the frozen frame is the measured brightest one');
+
 });
 
 test('the labeled Trophy cards row sits above Catch history and keeps the CSV action in the header', () => {

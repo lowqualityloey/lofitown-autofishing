@@ -22,6 +22,9 @@
   // Exact button labels only. A substring match would accept "Claim Cozier" or "Open profile".
   var CLAIM_TEXT = /^(claim|claim gift|claim gift box|collect|collect gift|receive|receive gift)$/i;
   var OPEN_TEXT = /^(open|open gift|open gift box)$/i;
+  // The box's last step. A reward card that lingers over the water keeps the CAST! prompt hidden,
+  // so a proven gift dialog may also be dismissed by its own exact Close control.
+  var CLOSE_TEXT = /^(close|close dialog|close gift|done|ok|okay|continue|got it|dismiss)$/i;
   var GIFT_TEXT = /gift|town\s*key|starter\s+gift/i;
   var TOWN_KEY = /town\s*key/i;
   var PAID_TEXT = /subscribe|subscription|cozier|checkout|purchase|price|\$\s?\d/i;
@@ -105,31 +108,134 @@
   }
 
   /**
+   * Where to look for the box that belongs to a prompt: one band above the label and one below.
+   *
+   * The live layout puts the box above its OPEN! label with a gap of about one prompt height, and
+   * the wrapping body above that (`Marlin's` screenshot: prompt 108x51 at 576,719, box 519..740 x
+   * 505..666). A band the height of the prompt read only the gap and vetoed the real box, so the
+   * band is 2.6 prompt heights: gap plus body plus the ribbon.
+   *
+   * Pure numbers in/out so the reference proportions can be checked without a canvas.
+   * @param {{ cx: number, cy: number, w?: number, h?: number } | null | undefined} b
+   * @returns {{ above: { x: number, y: number, w: number, h: number }, below: { x: number, y: number, w: number, h: number } } | null}
+   */
+  function giftArtBands(b) {
+    if (!b) return null;
+    var cx = Number(b.cx), cy = Number(b.cy);
+    // A candidate without a centre is not a place; returning a NaN rect would make readUI throw
+    // and swallow a region that never existed.
+    if (!isFinite(cx) || !isFinite(cy)) return null;
+    var w = Math.max(16, Math.round((Number(b.w) || 100) * 1.1));
+    var h = Math.max(24, Math.round((Number(b.h) || 40) * 2.6));
+    var x = Math.max(0, Math.round(cx - w / 2));
+    var gap = Math.max(4, Math.round((Number(b.h) || 40) * 0.15));
+    var half = (Number(b.h) || 40) / 2;
+    return {
+      above: { x: x, y: Math.max(0, Math.round(cy - half - gap - h)), w: w, h: h },
+      below: { x: x, y: Math.max(0, Math.round(cy + half + gap)), w: w, h: h },
+    };
+  }
+
+  /**
+   * The world prompt's shape window, in one place: wide and short, from a small tag to a card. A
+   * name tag is smaller and a card is much larger. Pure numbers in, boolean out.
+   * @param {Record<string, any> | null | undefined} b
+   */
+  function isGiftShaped(b) {
+    if (!b) return false;
+    var w = Number(b.w), h = Number(b.h);
+    return isFinite(w) && isFinite(h) && w >= 45 && w <= 190 && h >= 22 && h <= 110;
+  }
+
+  /**
+   * Gift-box art, read from the bands of world pixels above and below a prompt.
+   *
+   * The OPEN! bubble floats above the box; a player name tag does not. Seasonal props and
+   * gift-costumed players are the reason a hue test alone is not enough: a pink-haired avatar in a
+   * cream sweater satisfies any palette the wrapping does. So the box is also a *shape*: its body
+   * is wider than the prompt, and the sampled band holds at least one row that is pink or warm all
+   * the way across. A character occupies its own width with world around it and cannot.
+   *
+   * Pure on purpose (RGBA buffer in, plain numbers out) so it can be tested on a hand-built image.
+   * @param {Uint8Array | Uint8ClampedArray | null | undefined} d
+   * @param {number} w
+   * @param {number} h
+   * @returns {{ pink: number, cream: number, warm: number, green: number, fill: number, widest: number, ok: boolean } | null}
+   */
+  function classifyBoxArt(d, w, h) {
+    if (!d || !w || !h) return null;
+    var n = w * h, pink = 0, cream = 0, warm = 0, green = 0, solid = 0;
+    var body = new Uint8Array(n);
+    for (var p = 0, i = 0; p < n; p++, i += 4) {
+      if (d[i + 3] < 140) continue;
+      solid++;
+      var r = d[i], g = d[i + 1], b = d[i + 2];
+      if (r >= 140 && r - g >= 22 && r - b >= 14 && g >= 70) { pink++; body[p] = 1; }
+      else if (r >= 205 && g >= 190 && b >= 150 && r - b >= 25 && r - b <= 90) cream++;
+      else if (r >= 120 && r - g >= 45 && g < 90 && b < 110) { warm++; body[p] = 1; }
+      else if (g >= 90 && g - r >= 18 && g - b >= 14) { green++; body[p] = 1; }
+    }
+    if (!n) return null;
+    // Widest row of wrapping colour: the box's body spans the whole sampled band, an avatar does not.
+    var widest = 0;
+    for (var y = 0; y < h; y++) {
+      var run = 0;
+      for (var x = 0; x < w; x++) if (body[y * w + x]) run++;
+      if (run > widest) widest = run;
+    }
+    var out = {
+      pink: +(pink / n).toFixed(3),
+      cream: +(cream / n).toFixed(3),
+      warm: +(warm / n).toFixed(3),
+      green: +(green / n).toFixed(3),
+      fill: +(solid / n).toFixed(3),
+      widest: +(widest / w).toFixed(3),
+      ok: false,
+    };
+    // The measured reference box is a solid pink body with a cream ribbon over it. Holiday boxes
+    // swap the body for deep red or green, so those bodies stand in for the pink.
+    out.ok = (out.pink >= 0.03 || out.warm >= 0.02 || out.green >= 0.02) && out.cream >= 0.005 &&
+      (out.pink + out.cream + out.warm + out.green) >= 0.045 && out.fill >= 0.25 && out.widest >= 0.7;
+    return out;
+  }
+
+  /**
    * What a white bubble is. The world prompt is a wide, short white bubble whose glyphs are
    * purple/cream on a pink gift box; a player name tag is neutral opaque dark text, and CAST!/REEL!
    * are soft neutral text. `colored` is the measured share of saturated dark ink. It is 0 for a
-   * name tag and non-zero for OPEN!, which is the only thing that lets the core tap it.
+   * name tag and non-zero for OPEN!, and a prompt needs either that ink or positively wrapping art
+   * under it before the core may tap it.
    *
-   * Fail closed: no `colored` metric, a strange size or an opaque blob is not a gift. The caller can
-   * still read a name tag / cast bubble and treat it as it always did.
+   * Fail closed, in this order: opaque glyph text is a name tag at any size (a coloured username is
+   * not a gift box); a strange size is not the world prompt; and when the caller supplies the art
+   * under the bubble, an unreadable band vetoes the gift reading.
    * @param {Record<string, any> | null | undefined} candidate
+   * @param {{ ok?: boolean } | null} [art] the box-art reading from classifyBoxArt
    * @returns {'gift' | 'cast' | 'name-tag' | 'unknown'}
    */
-  function classifyPrompt(candidate) {
+  function classifyPrompt(candidate, art) {
     if (!candidate) return 'unknown';
-    var w = Number(candidate.w) || 0;
-    var h = Number(candidate.h) || 0;
     var dark = Number(candidate.gdark);
     var colored = Number(candidate.colored);
     if (!isFinite(dark)) dark = candidate.glyph === false ? 1 : 0;
     if (!isFinite(colored)) colored = 0;
+    // Opaque tag ink never belongs to OPEN!: the bubble prints translucent purple letters, while a
+    // name tag is opaque dark text. This has to come before the coloured check, because a player
+    // with a coloured username otherwise satisfies the gift palette.
+    if (candidate.glyph === false) return 'name-tag';
     // The reference OPEN! bubble is ~108x50; the boxed scan allows a little more. A name tag is
     // smaller; a card is much larger. Anything outside this shape is not the world prompt.
-    if (w < 45 || w > 190 || h < 22 || h > 110) {
-      return candidate.glyph === false ? 'name-tag' : 'cast';
+    if (!isGiftShaped(candidate)) return 'cast';
+    if (colored >= 0.02 && dark >= 0.02) {
+      // `undefined` art means the band could not be read; only a readable, non-box band vetoes.
+      if (art && art.ok === false) return 'cast';
+      return 'gift';
     }
-    if (colored >= 0.02 && dark >= 0.02) return 'gift';
-    if (candidate.glyph === false) return 'name-tag';
+    // The live OPEN! is white text with a lavender edge: its measured ink is soft, not saturated
+    // (colored 0, dark 0.003 on the reference screenshot), so saturated ink alone cannot be the
+    // only proof. Box art that is positively wrapping is the other half: a neutral prompt is a
+    // gift only when the band above it shows a full-width wrapping body.
+    if (art && art.ok === true) return 'gift';
     return 'cast';
   }
 
@@ -175,6 +281,8 @@
       var claim = null;
       /** @type {any} */
       var open = null;
+      /** @type {any} */
+      var close = null;
       /** @type {Array<{ text: string, className: string }>} */
       var controls = [];
       for (var n = 0; n < buttons.length; n++) {
@@ -182,9 +290,12 @@
         if (!visible(btn) || inPanel(btn)) continue;
         var label = controlLabel(btn);
         if (!label) continue;
+        var disabled = !!btn.disabled || !!(btn.getAttribute && btn.getAttribute('aria-disabled') === 'true');
         if (controls.length < 12) controls.push({ text: label, className: String(btn.className || '') });
+        if (disabled) continue;
         if (!claim && CLAIM_TEXT.test(label)) claim = btn;
         if (!open && OPEN_TEXT.test(label)) open = btn;
+        if (!close && CLOSE_TEXT.test(label)) close = btn;
       }
       var upsell = UPSELL_TEXT.test(text);
       try {
@@ -204,6 +315,7 @@
         text: text,
         claim: claim,
         open: open,
+        close: close,
         controls: controls,
         townKey: townKey,
         paid: paid,
@@ -260,6 +372,10 @@
       if (d.paid) return { action: 'blocked', reason: 'paid-dialog' };
       // The box has two shapes: an Open step first, then a Town Key Claim. The Open control is
       // only safe inside a dialog that already proved gift words (readGiftDialog refuses the rest).
+      // A reward card that lingers after the claim keeps the cast prompt hidden. Only a dialog we
+      // already claimed, whose claim control is gone (or disabled), may be dismissed by its own
+      // exact Close control; a fresh dialog is never closed before it is claimed.
+      if (d.close && r.claimed && !d.claim) return { action: 'click-close', reason: 'gift-close' };
       if (d.claim && d.townKey) return { action: 'click-claim', reason: 'town-key-claim' };
       if (d.open) return { action: 'click-open', reason: 'gift-open' };
       if (!d.claim) return { action: 'blocked', reason: 'claim-control-missing' };
@@ -281,11 +397,15 @@
   return {
     classifyPrompt,
     classifyGiftPrompt,
+    classifyBoxArt,
+    giftArtBands,
+    isGiftShaped,
     sameCandidate,
     readGiftDialog,
     planGiftClear,
     CLAIM_TEXT,
     OPEN_TEXT,
+    CLOSE_TEXT,
     TOWN_KEY,
   };
 });

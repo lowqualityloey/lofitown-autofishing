@@ -489,3 +489,40 @@ test('the header update control is a drag-safe link and becomes inert without an
     closePanel(h);
   }
 });
+
+test('the glass stat tiles, chime style and volume rows, and the hidden skip bar render', async () => {
+  const h = await mountPanel();
+  try {
+    const tiles = h.root.querySelectorAll('.meters .m');
+    assert.equal(tiles.length, 4, 'four stat tiles');
+    assert.ok(tiles[0].classList.contains('hero'), 'the timer tile is the hero tile');
+    assert.equal(tiles[0].querySelector('span').textContent, 'Timer');
+    assert.equal(tiles[3].querySelector('span').textContent, 'today');
+
+    const style = h.root.querySelector('.chime-style');
+    assert.ok(style, 'the chime style selector rendered');
+    assert.equal(style.value, 'classic');
+    assert.equal(style.options.length, 2);
+
+    const vol = h.root.querySelector('.chime-vol .val');
+    assert.ok(vol, 'the volume stepper rendered');
+    assert.equal(vol.value, '100%');
+    const status = h.root.querySelector('.chime-vol-status');
+    assert.ok(status, 'the stepper has a live status for assistive tech');
+    assert.equal(status.textContent, 'Chime volume 100 percent');
+    h.root.querySelector('[aria-label="Louder catch chime"]').click();
+    assert.equal(vol.value, '120%', 'the stepper raises by 20%');
+    assert.equal(status.textContent, 'Chime volume 120 percent', 'the new level is announced');
+    assert.equal(h.window.__panel.chimeVolume, 120, 'the choice is exposed and persisted');
+
+    const bar = h.root.querySelector('.gift-bar');
+    assert.ok(bar, 'the gift bar exists');
+    assert.ok(bar.classList.contains('hide'), 'it stays hidden without a gift hold');
+    assert.equal(bar.querySelector('.gift-skip').textContent, 'Skip box');
+
+    const row = h.root.querySelector('.trophy-bar');
+    assert.ok(row.querySelector('.trophy-bar-count'), 'the count pill survived the glass pass');
+  } finally {
+    closePanel(h);
+  }
+});
