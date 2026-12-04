@@ -137,6 +137,7 @@ interface Rect {
         todayMs?: number;
         seat?: boolean;
         gift?: boolean;
+        giftStuck?: boolean;
         resultMissing?: boolean;
         stalled?: boolean;
         sinceBubbleMs?: number | null;

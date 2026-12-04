@@ -861,6 +861,16 @@ test('an unclaimed gift stops as gift-blocked instead of waiting forever', () =>
   assert.equal(stopped.state.stopReason, 'gift-blocked');
 });
 
+test('an escaped gift hold stops at once instead of waiting out the 30-minute backstop', () => {
+  let { state } = reduce(createState(), { type: 'start', at: T0 });
+  const held = tick(state, T0 + 1000, { gift: true });
+  assert.equal(held.state.pauseReason, 'gift');
+  const stopped = tick(held.state, T0 + 2000, { gift: true, giftStuck: true });
+  assert.equal(stopped.state.phase, 'cooldown');
+  assert.equal(stopped.state.stopReason, 'gift-blocked');
+  assert.ok(stopped.actions.some((a) => a.type === 'stopCore'), 'the core stops with the session');
+});
+
 test('a continued Flow run restores elapsed time and catches, then posts one row at Stop', () => {
   const restoredMs = 2 * 3600_000 + 14 * 60_000;
   const startedAt = T0 - restoredMs;

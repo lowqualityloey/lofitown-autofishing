@@ -19,7 +19,9 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  // Exact button labels only. A substring match would accept "Claim Cozier" or "Open profile".
+  // Whole-word, deny-listed labels. A bare substring match would accept "Claim Cozier" or
+  // "Open profile"; the vocabulary below accepts the game's case/spacing/punctuation variants and
+  // the safe claim synonyms while any deny token vetoes the control outright.
   var CLAIM_TEXT = /^(claim|claim gift|claim gift box|collect|collect gift|receive|receive gift)$/i;
   var OPEN_TEXT = /^(open|open gift|open gift box)$/i;
   // The box's last step. A reward card that lingers over the water keeps the CAST! prompt hidden,
@@ -49,7 +51,88 @@
    * @param {any} el
    */
   function controlLabel(el) {
-    return textOf(el).replace(/[!！»›→]+$/g, '').trim();
+    return controlText(el).replace(/[!！»›→]+$/g, '').trim();
+  }
+
+  /**
+   * The label a player sees, with an accessible-name fallback. A button whose glyph is an icon can
+   * still carry the words in aria-label/title; that is the only text the classifier can trust.
+   * @param {any} el
+   * @returns {string}
+   */
+  function controlText(el) {
+    var t = textOf(el);
+    if (t) return t;
+    try {
+      var a = el.getAttribute && el.getAttribute('aria-label');
+      if (a) return String(a).trim();
+      var title = el.getAttribute && el.getAttribute('title');
+      if (title) return String(title).trim();
+    } catch (e) {}
+    return '';
+  }
+
+  /**
+   * Lowercase, every punctuation run to a space, collapse. "Claim  Gift-Box!" and "claim gift box"
+   * become the same token sequence; no character-level substring survives.
+   * @param {string} text
+   * @returns {string[]}
+   */
+  function labelWords(text) {
+    return String(text == null ? '' : text)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/^\s+|\s+$/g, '')
+      .split(' ')
+      .filter(Boolean);
+  }
+
+  // A deny token anywhere in the label refuses it: these are the Cozier upsell, a purchase, a
+  // profile/DM action, an economy number, or a shop/settings control. "Claim Cozier" is never a
+  // Town Key claim even though it contains the verb.
+  var DENY_WORD = /^(?:cozier|coziers|subscribe|subscription|purchase|buy|price|upgrade|profile|dm|dms|burrow|burrows|shop|store|settings|trade|invite|share|friend|friends|coin|coins|gem|gems|\d+)$/;
+  var CLAIM_VERB = { claim: 1, collect: 1, receive: 1 };
+  var CLAIM_FILLER = { gift: 1, gifts: 1, box: 1, boxes: 1, reward: 1, rewards: 1, town: 1, key: 1,
+    now: 1, free: 1, item: 1, items: 1, starter: 1, the: 1, your: 1, a: 1, an: 1, all: 1 };
+  var CLAIM_SET = Object.assign({}, CLAIM_VERB, CLAIM_FILLER);
+  var OPEN_WORD = { open: 1, gift: 1, gifts: 1, box: 1, boxes: 1, starter: 1, the: 1, your: 1, now: 1 };
+  var CLOSE_WORD = { close: 1, done: 1, ok: 1, okay: 1, continue: 1, dismiss: 1, got: 1, it: 1,
+    thanks: 1, thank: 1, you: 1, back: 1, next: 1, dialog: 1, window: 1, the: 1 };
+
+  /**
+   * @param {string[]} words
+   * @param {Record<string, number>} allowed
+   */
+  function everyWordIn(words, allowed) {
+    for (var i = 0; i < words.length; i++) if (!allowed[words[i]]) return false;
+    return true;
+  }
+
+  /**
+   * @param {string[]} words
+   * @param {Record<string, number>} set
+   */
+  function anyWordIn(words, set) {
+    for (var i = 0; i < words.length; i++) if (set[words[i]]) return true;
+    return false;
+  }
+
+  /**
+   * What an enabled control inside a proven gift dialog means. Returns '' when it is not a safe
+   * claim/open/close: unknown wording, any deny token, or an empty label. The whole word sequence
+   * must fit one kind, so "Claim gift box" and "Collect" pass, "Claim Cozier" and "Claim 500 coins"
+   * do not.
+   * @param {any} el
+   * @returns {'' | 'claim' | 'open' | 'close'}
+   */
+  function controlKind(el) {
+    var words = labelWords(controlText(el));
+    if (!words.length) return '';
+    for (var i = 0; i < words.length; i++) if (DENY_WORD.test(words[i])) return '';
+    if (anyWordIn(words, CLAIM_VERB) && everyWordIn(words, CLAIM_SET)) return 'claim';
+    if (anyWordIn(words, OPEN_WORD) && everyWordIn(words, OPEN_WORD)) return 'open';
+    if (anyWordIn(words, CLOSE_WORD) && everyWordIn(words, CLOSE_WORD)) return 'close';
+    return '';
   }
 
   /**
@@ -137,6 +220,25 @@
   }
 
   /**
+   * Clamp a sampled band to the UI canvas. The bands are computed from a world point and only
+   * clamped at 0, so a prompt near the bottom or right edge can ask readUI for pixels past the
+   * buffer; the read then fails and looks exactly like "no art". Pure numbers in/out.
+   * @param {{ x: number, y: number, w: number, h: number } | null | undefined} r
+   * @param {number} cw
+   * @param {number} ch
+   * @returns {{ x: number, y: number, w: number, h: number } | null}
+   */
+  function clampBand(r, cw, ch) {
+    if (!r) return null;
+    if (!isFinite(cw) || !isFinite(ch) || cw <= 0 || ch <= 0) return r;
+    var w = Math.max(0, Math.min(Number(r.w) || 0, cw));
+    var h = Math.max(0, Math.min(Number(r.h) || 0, ch));
+    var x = Math.max(0, Math.min(Math.round(Number(r.x) || 0), Math.max(0, cw - w)));
+    var y = Math.max(0, Math.min(Math.round(Number(r.y) || 0), Math.max(0, ch - h)));
+    return { x: x, y: y, w: Math.round(w), h: Math.round(h) };
+  }
+
+  /**
    * The world prompt's shape window, in one place: wide and short, from a small tag to a card. A
    * name tag is smaller and a card is much larger. Pure numbers in, boolean out.
    * @param {Record<string, any> | null | undefined} b
@@ -208,10 +310,12 @@
    *
    * Fail closed, in this order: opaque glyph text is a name tag at any size (a coloured username is
    * not a gift box); a strange size is not the world prompt; and when the caller supplies the art
-   * under the bubble, an unreadable band vetoes the gift reading.
+   * under the bubble, an unreadable band vetoes the gift reading. A soft-ink prompt whose band
+   * could not be read at all is the one uncertainty the core may probe as `gift?`; a readable
+   * band that says "not a box" still vetoes.
    * @param {Record<string, any> | null | undefined} candidate
    * @param {{ ok?: boolean } | null} [art] the box-art reading from classifyBoxArt
-   * @returns {'gift' | 'cast' | 'name-tag' | 'unknown'}
+   * @returns {'gift' | 'gift?' | 'cast' | 'name-tag' | 'unknown'}
    */
   function classifyPrompt(candidate, art) {
     if (!candidate) return 'unknown';
@@ -236,6 +340,9 @@
     // only proof. Box art that is positively wrapping is the other half: a neutral prompt is a
     // gift only when the band above it shows a full-width wrapping body.
     if (art && art.ok === true) return 'gift';
+    // The band could not be read at all (not "read and rejected"). The prompt is still gift-shaped
+    // and soft-inked, so the core may hold briefly for one more read instead of casting through it.
+    if (candidate.artUnreadable) return 'gift?';
     return 'cast';
   }
 
@@ -293,9 +400,10 @@
         var disabled = !!btn.disabled || !!(btn.getAttribute && btn.getAttribute('aria-disabled') === 'true');
         if (controls.length < 12) controls.push({ text: label, className: String(btn.className || '') });
         if (disabled) continue;
-        if (!claim && CLAIM_TEXT.test(label)) claim = btn;
-        if (!open && OPEN_TEXT.test(label)) open = btn;
-        if (!close && CLOSE_TEXT.test(label)) close = btn;
+        var kind = controlKind(btn);
+        if (!claim && kind === 'claim') claim = btn;
+        if (!open && kind === 'open') open = btn;
+        if (!close && kind === 'close') close = btn;
       }
       var upsell = UPSELL_TEXT.test(text);
       try {
@@ -407,5 +515,8 @@
     OPEN_TEXT,
     CLOSE_TEXT,
     TOWN_KEY,
+    normalizeLabel: function (text) { return labelWords(text).join(' '); },
+    controlKind,
+    clampBand,
   };
 });

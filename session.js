@@ -494,6 +494,9 @@
         }
       }
       if (fact.gift === false) return runningAgain(s, at);
+      // The hold escaped at 180 s: the box is still there and the bot will not press into it.
+      // Stop now instead of waiting out the 30-minute backstop; the panel names the reason.
+      if (fact.giftStuck === true) return { state: s, actions: stopSession(s, at, 'gift-blocked') };
       if (s.giftSince != null && at - s.giftSince > GIFT_STOP_MS) {
         return { state: s, actions: stopSession(s, at, 'gift-blocked') };
       }

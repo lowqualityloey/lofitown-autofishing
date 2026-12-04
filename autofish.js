@@ -71,7 +71,7 @@
   } = /** @type {any} */ (window.AutoFishLoop);
   const AutoFishGift = /** @type {any} */ (window.AutoFishGift) || {};
   const {
-    classifyPrompt: classifyGiftPrompt, classifyBoxArt, giftArtBands, isGiftShaped, sameCandidate, readGiftDialog, planGiftClear,
+    classifyPrompt: classifyGiftPrompt, classifyBoxArt, giftArtBands, clampBand, isGiftShaped, sameCandidate, readGiftDialog, planGiftClear,
   } = AutoFishGift;
   const { loadDialMemory, saveDialMemory } = createDialMemory(window, () => uiCanvas);
   const ledgerStore = createLedger(window);
@@ -1015,11 +1015,17 @@
     // Two reads at most, cached 500 ms. Geometry is pure (AutoFishGift.giftArtBands).
     var bands = typeof giftArtBands === 'function' ? giftArtBands(b) : null;
     if (!bands) return null;
-    var above = readUI(bands.above.x, bands.above.y, bands.above.w, bands.above.h);
+    // The bands only clamp at 0; a prompt near an edge asks for pixels past the frame and the read
+    // fails, which looks identical to "no box". Clamp to the real UI canvas before reading.
+    var cw = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.width : 0;
+    var ch = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.height : 0;
+    var aboveBand = typeof clampBand === 'function' ? clampBand(bands.above, cw, ch) : bands.above;
+    var belowBand = typeof clampBand === 'function' ? clampBand(bands.below, cw, ch) : bands.below;
+    var above = aboveBand ? readUI(aboveBand.x, aboveBand.y, aboveBand.w, aboveBand.h) : null;
     var artAbove = above ? classifyBoxArt(above.d, above.w, above.h) : null;
     var art = artAbove;
-    if (!artAbove || !artAbove.ok) {
-      var below = readUI(bands.below.x, bands.below.y, bands.below.w, bands.below.h);
+    if ((!artAbove || !artAbove.ok) && belowBand) {
+      var below = readUI(belowBand.x, belowBand.y, belowBand.w, belowBand.h);
       art = (below ? classifyBoxArt(below.d, below.w, below.h) : null) || artAbove;
     }
     giftArtCache.push({ key: key, at: t, art: art });
@@ -1046,6 +1052,12 @@
       if (!ignored) {
         var art = giftArtSample(b);
         if (art) { b.art = art; kind = classifyGiftPrompt(b, art); b.kind = kind; }
+        else {
+          // The read was attempted and produced nothing. That is uncertainty, not evidence of a
+          // cast: classify again with the flag so a soft-ink gift prompt can be probed briefly.
+          b.artUnreadable = true;
+          kind = classifyGiftPrompt(b); b.kind = kind;
+        }
       }
     }
     return b;
@@ -2183,6 +2195,12 @@
     return {
       stage: 'none', since: 0, tries: 0, claimTries: 0, openTries: 0, boxTries: 0, actionTries: 0, lastActAt: 0,
       candidate: null, candidateAt: 0, clean: 0, blocked: false, blockedReason: '',
+      // A blocked hold is bounded: blockedAt ages it, retryUsed grants one extra attempt, and
+      // escaped means the run must stand down. clicks is the per-box dialog-control budget.
+      blockedAt: 0, blockedReadAt: 0, retryUsed: false, retries: 0, escaped: false, escapedAt: 0,
+      escapeReason: '', clicks: 0,
+      // The 'gift?' probe: a soft-ink gift-shaped prompt whose art band could not be read.
+      suspectSpot: null, suspectAt: 0, suspectUntil: 0, suspects: 0,
       refusedAt: 0, refusedSeenAt: 0, refusedSpot: null, dialogKey: '', lastDialog: null, lastDomAt: 0, dialogSeen: false,
       // A tap needs a repeated sighting at one spot; a close control is used once per box.
       sight: null, sightAt: 0, sightN: 0, closeTries: 0,
@@ -2277,34 +2295,91 @@
     // A block is a hold on input, not a reason to stop observing: findBubble still runs after this
     // returns false, so a removed prompt can release the hold without ever pressing the water.
     if (F.gift.blocked) {
-      // A capped Open/Claim must keep holding while the dialog it could not finish is still up.
-      // Only 'none' means another surface owns the pause; every actionable plan is a hold here.
-      if (read.dialog && read.dialog.visible &&
-        (plan.action === 'blocked' || plan.action === 'click-open' || plan.action === 'click-claim')) return true;
-      var promptRecent = !!(read.prompt && read.prompt.kind === 'gift');
-      var refusedRecent = read.refusedMs != null && read.refusedMs < ((F.opts && F.opts.giftUnreadableMs) || 5000);
-      if (!promptRecent && !refusedRecent) {
-        F.gift.clean = (F.gift.clean || 0) + 1;
-        if (F.gift.clean >= 2) {
-          if (F.giftEpisode && F.giftEpisode.taps > 0 && !F.giftEpisode.dialogSeen &&
-            !(F.gift.openTries || F.gift.claimTries) && F.gift.candidate) {
-            F.ignoreGiftCandidate(F.gift.candidate, t, 'no-dialog');
-          }
-          F.clearGift('cleared');
+      // A block is a bounded hold, not a terminal state. While the dialog is still up a safe,
+      // in-budget action may recover it (a disabled claim became enabled, a second step appeared);
+      // one extra attempt is allowed at 30 s; at 180 s the hold escapes with its evidence. A
+      // click-budget block never recovers: its whole point is that the budget is spent.
+      if (!F.gift.blockedAt) F.gift.blockedAt = t;
+      var blockedAge = t - F.gift.blockedAt;
+      var retryMs = (F.opts && F.opts.giftBlockedRetryMs) || 30000;
+      var escapeMs = (F.opts && F.opts.giftBlockedEscapeMs) || 180000;
+      var replanMs = (F.opts && F.opts.giftBlockedReplanMs) || 2500;
+      var dialogVisible = !!(read.dialog && read.dialog.visible);
+      var actionable = plan.action === 'click-claim' || plan.action === 'click-open' || plan.action === 'click-close';
+      var cap = plan.action === 'click-close' ? 1 : 3;
+      var used = plan.action === 'click-close' ? (F.gift.closeTries || 0) : (F.gift.actionTries || 0);
+      var budgetOut = F.gift.blockedReason === 'click-budget' || (F.gift.clicks || 0) >= 6;
+      var canRecover = dialogVisible && actionable && used < cap && blockedAge >= replanMs && !budgetOut;
+      var canRetry = dialogVisible && actionable && used >= cap && !F.gift.retryUsed &&
+        blockedAge >= retryMs && !budgetOut;
+      if (dialogVisible) F.gift.blockedReadAt = t;
+      if (canRecover || canRetry) {
+        if (canRetry) {
+          F.gift.retryUsed = true; F.gift.retries = (F.gift.retries || 0) + 1;
+          if (plan.action === 'click-close') F.gift.closeTries = cap - 1; else F.gift.actionTries = cap - 1;
+          L('gift hold retry', { action: plan.action, retries: F.gift.retries, ageMs: blockedAge });
+        } else {
+          L('gift hold recovered', { action: plan.action, ageMs: blockedAge });
+        }
+        F.gift.blocked = false; F.gift.blockedReason = ''; F.gift.blockedAt = 0; F.gift.blockedReadAt = 0;
+        F.gift.stage = 'recheck'; F.giftBlocked = false;
+        // fall through to the action below
+      } else if (dialogVisible) {
+        if (blockedAge >= escapeMs && !F.gift.escaped) {
+          F.gift.escaped = true; F.gift.escapedAt = t;
+          F.gift.escapeReason = F.gift.blockedReason || plan.reason || 'blocked';
+          F.gift.stage = 'escaped';
+          F.endGiftEpisode('escaped:' + F.gift.escapeReason);
+          L('gift escape', {
+            reason: F.gift.escapeReason, ageMs: blockedAge, retries: F.gift.retries || 0,
+            dialog: read.dialog && read.dialog.controls,
+          });
+        }
+        // Never press into a dialog we could not finish. The session stops on giftEscaped; this
+        // return keeps the loop held until it does (or the owner presses Skip).
+        return true;
+      } else {
+        if (blockedAge >= escapeMs) {
+          var escapeWhy = F.gift.blockedReason || plan.reason || 'blocked';
+          if (F.gift.candidate) F.ignoreGiftCandidate(F.gift.candidate, t, 'escape:' + escapeWhy);
+          F.clearGift('escape:' + escapeWhy);
+          L('gift escape', { reason: escapeWhy, ageMs: blockedAge, dialog: false });
           return false;
         }
-      } else {
-        F.gift.clean = 0;
+        var promptRecent = !!(read.prompt && read.prompt.kind === 'gift');
+        var refusedRecent = read.refusedMs != null && read.refusedMs < ((F.opts && F.opts.giftUnreadableMs) || 5000);
+        if (!promptRecent && !refusedRecent) {
+          F.gift.clean = (F.gift.clean || 0) + 1;
+          if (F.gift.clean >= 2) {
+            if (F.giftEpisode && F.giftEpisode.taps > 0 && !F.giftEpisode.dialogSeen &&
+              !(F.gift.openTries || F.gift.claimTries) && F.gift.candidate) {
+              F.ignoreGiftCandidate(F.gift.candidate, t, 'no-dialog');
+            }
+            F.clearGift('cleared');
+            return false;
+          }
+        } else {
+          F.gift.clean = 0;
+        }
+        return false;
       }
-      return false;
     }
 
     if (plan.action === 'click-claim' || plan.action === 'click-open' || plan.action === 'click-close') {
       // Open + Claim share one budget so a dialog cannot loop forever across two controls. The
       // final Close has its own single try: a reward card that lingers keeps the prompt hidden,
-      // but dismissing the wrong thing twice would be worse than the honest hold.
+      // but dismissing the wrong thing twice would be worse than the honest hold. Every attempted
+      // control click counts against one box-wide budget, so even a failing click cannot loop.
+      if ((F.gift.clicks || 0) >= 6) {
+        F.gift.blocked = true; F.gift.blockedReason = 'click-budget'; F.gift.stage = 'blocked';
+        F.gift.blockedAt = t; F.giftOpen = true; F.giftBlocked = true;
+        F.endGiftEpisode('blocked:' + F.gift.blockedReason);
+        L('gift blocked', { reason: F.gift.blockedReason, clicks: F.gift.clicks, controls: read.dialog && read.dialog.controls });
+        return true;
+      }
       if (plan.action === 'click-close' && (F.gift.closeTries || 0) >= 1) {
         F.gift.blocked = true; F.gift.blockedReason = 'close-attempts'; F.gift.stage = 'blocked';
+        F.gift.blockedAt = t;
         F.giftOpen = true; F.giftBlocked = true;
         F.endGiftEpisode('blocked:' + F.gift.blockedReason);
         L('gift blocked', { reason: F.gift.blockedReason, controls: read.dialog && read.dialog.controls });
@@ -2312,6 +2387,7 @@
       }
       if (plan.action !== 'click-close' && (F.gift.actionTries || 0) >= 3) {
         F.gift.blocked = true; F.gift.blockedReason = 'gift-action-attempts'; F.gift.stage = 'blocked';
+        F.gift.blockedAt = t;
         F.giftOpen = true; F.giftBlocked = true;
         F.endGiftEpisode('blocked:' + F.gift.blockedReason);
         L('gift blocked', { reason: F.gift.blockedReason, controls: read.dialog && read.dialog.controls });
@@ -2321,6 +2397,7 @@
       var open = read.dialog && read.dialog.open;
       var close = read.dialog && read.dialog.close;
       var control = plan.action === 'click-open' ? open : (plan.action === 'click-close' ? close : claim);
+      F.gift.clicks = (F.gift.clicks || 0) + 1;       // attempts, not successes: a failing click is still spent
       var ok = typeof F.clickElement === 'function' ? F.clickElement(control) : F.pressElement(control);
       if (ok) {
         F.gift.stage = plan.action === 'click-open' ? 'open' : (plan.action === 'click-close' ? 'close' : 'claim');
@@ -2341,13 +2418,14 @@
       F.gift.blocked = true;
       F.gift.blockedReason = plan.action === 'click-open' ? 'open-click-failed'
         : (plan.action === 'click-close' ? 'close-click-failed' : 'claim-click-failed');
-      F.gift.stage = 'blocked'; F.giftOpen = true; F.giftBlocked = true;
+      F.gift.blockedAt = t; F.gift.stage = 'blocked'; F.giftOpen = true; F.giftBlocked = true;
       F.endGiftEpisode('blocked:' + F.gift.blockedReason);
       L('gift blocked', { reason: F.gift.blockedReason, controls: read.dialog && read.dialog.controls });
       return true;
     }
     if (plan.action === 'blocked') {
       F.gift.blocked = true; F.gift.blockedReason = plan.reason; F.gift.stage = 'blocked';
+      F.gift.blockedAt = t;
       F.giftOpen = true; F.giftBlocked = true;
       F.endGiftEpisode('blocked:' + plan.reason);
       L('gift blocked', { reason: plan.reason, controls: read.dialog && read.dialog.controls });
@@ -2382,7 +2460,10 @@
    * so a gift bubble never becomes a CAST/REEL press and never clears needsSeat by accident.
    */
   F.noteGiftPrompt = function (b, t) {
-    if (!b || b.kind !== 'gift' || !F.gift) return false;
+    if (!b || !F.gift) return false;
+    // A gift-shaped prompt whose art band could not be read is not a cast. Probe it briefly.
+    if (b.kind === 'gift?') return F.noteGiftSuspect(b, t);
+    if (b.kind !== 'gift') return false;
     var g = F.gift;
     // A single frame is not a box. The cast prompt already needs the same spot twice before it may
     // be clicked; a gift prompt needs that too, or one stray frame with coloured ink becomes a tap.
@@ -2432,7 +2513,7 @@
     }
     if ((F.gift.tries || 0) >= maxTries) {
       F.gift.blocked = true; F.gift.blockedReason = 'open-attempts'; F.gift.stage = 'blocked';
-      F.giftBlocked = true;
+      F.gift.blockedAt = t; F.giftBlocked = true;
       F.endGiftEpisode('blocked:' + F.gift.blockedReason);
       L('gift blocked', { reason: F.gift.blockedReason });
       return true;
@@ -2441,6 +2522,37 @@
     F.gift.lastActAt = t; F.gift.tries = (F.gift.tries || 0) + 1; F.gift.clean = 0;
     if (F.giftEpisode) F.giftEpisode.taps = (F.giftEpisode.taps || 0) + 1;
     L('gift prompt tap', { x: b.cx, y: b.cy, w: b.w, h: b.h, ok, tries: F.gift.tries });
+    return true;
+  };
+
+  /**
+   * A gift-shaped prompt whose art band could not be read: hold the frame and re-read instead of
+   * casting through it. Bounded twice: 2.5 s of holding per spot, then the spot is allowed to cast
+   * for 30 s. This path never taps, never sets giftOpen and never pauses the session.
+   */
+  F.noteGiftSuspect = function (b, t) {
+    if (!b || !F.gift) return false;
+    var g = F.gift;
+    var at = typeof t === 'number' ? t : now();
+    var spot = { cx: b.cx, cy: b.cy, w: b.w, h: b.h };
+    var same = !!(g.suspectSpot && sameCandidate(g.suspectSpot, b));
+    if (same && g.suspectUntil) {
+      if (at < g.suspectUntil) return false;        // suppressed: let the cast path have this spot
+      g.suspectSpot = spot; g.suspectAt = at; g.suspectUntil = 0;   // cooldown over: probe again
+      return true;
+    }
+    if (!same) {
+      g.suspectSpot = spot; g.suspectAt = at; g.suspectUntil = 0;
+      g.suspects = (g.suspects || 0) + 1;
+      L('gift suspect', { cx: b.cx, cy: b.cy, w: b.w, h: b.h, art: b.art || null });
+      return true;
+    }
+    var holdMs = (F.opts && F.opts.giftSuspectMs) || 2500;
+    if (at - (g.suspectAt || at) >= holdMs) {
+      g.suspectUntil = at + ((F.opts && F.opts.giftSuspectCooldownMs) || 30000);
+      L('gift suspect expired', { cx: b.cx, cy: b.cy, w: b.w, h: b.h, holdMs: at - (g.suspectAt || at) });
+      return false;
+    }
     return true;
   };
 
@@ -2479,7 +2591,7 @@
     if (F.gift.blocked) return;
     if (t - (F.gift.refusedAt || t) > ((F.opts && F.opts.giftUnreadableMs) || 5000)) {
       F.gift.blocked = true; F.gift.blockedReason = 'prompt-unreadable';
-      F.gift.stage = 'blocked'; F.giftOpen = true; F.giftBlocked = true;
+      F.gift.blockedAt = t; F.gift.stage = 'blocked'; F.giftOpen = true; F.giftBlocked = true;
       L('gift blocked', { reason: F.gift.blockedReason, art: b.art || null });
     }
   };
@@ -3447,6 +3559,10 @@
         tries: F.gift.tries || 0,
         blocked: !!F.gift.blocked,
         reason: F.gift.blockedReason || null,
+        blockedMs: F.gift.blocked && F.gift.blockedAt ? Math.max(0, Math.round(now() - F.gift.blockedAt)) : 0,
+        retries: F.gift.retries || 0,
+        escaped: !!F.gift.escaped,
+        escapeReason: F.gift.escapeReason || null,
         // Compact, plain-data evidence for the panel banner; DOM nodes stay out of the status.
         dialog: F.gift.lastDialog ? {
           text: String(F.gift.lastDialog.text || '').slice(0, 120),
@@ -3465,6 +3581,7 @@
       } : null,
       giftOpen: !!F.giftOpen,
       giftBlocked: !!F.giftBlocked,
+      giftEscaped: !!(F.gift && F.gift.escaped),
       lastBubbleCause: F.lastBubbleCause || null,
       lastDialCause: F.lastDialCause || null,
       lastAttemptLoss: F.lastAttemptLoss || null,

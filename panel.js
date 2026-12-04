@@ -5506,6 +5506,10 @@
       blocked: !!g.blocked,
       stage: g.stage || null,
       reason: g.reason || null,
+      blockedMs: Number(g.blockedMs) || 0,
+      retries: Number(g.retries) || 0,
+      escaped: !!g.escaped,
+      escapeReason: g.escapeReason || null,
       dialog: d && d.text ? String(d.text).slice(0, 160) : null,
       controls: (d && d.controls ? d.controls : []).slice(0, 8).map(function (c) {
         return { text: String((c && c.text) || ''), className: String((c && c.className) || '') };
@@ -5522,6 +5526,9 @@
     if (!g || !g.open) return '';
     var bits = ['gift: ' + (g.blocked ? 'blocked' : (g.stage || 'open'))];
     if (g.reason) bits.push('reason=' + g.reason);
+    if (g.blocked && g.blockedMs) bits.push('age=' + Math.round(g.blockedMs / 1000) + 's');
+    if (g.retries) bits.push('retries=' + g.retries);
+    if (g.escaped) bits.push('escaped=' + (g.escapeReason || 'yes'));
     var d = g.dialog;
     if (d && d.text) bits.push('dialog="' + String(d.text).slice(0, 80) + '"');
     var controls = (d && d.controls ? d.controls : []).slice(0, 4).map(function (c) {
@@ -5557,7 +5564,7 @@
     window: 'the clock window closed',
     errors: 'too many errors',
     'no-seat': 'the character never sat down',
-    'gift-blocked': 'the gift box never opened',
+    'gift-blocked': 'the gift box could not be cleared',
     'core-crash': 'the fishing core kept stopping'
   });
 
@@ -6337,6 +6344,7 @@
       // a gift box is never a cast prompt and never a seat problem; it holds the clock and the
       // core alive so the core can clear it, and releases both when the box is gone
       gift: !!(status && status.giftOpen),
+      giftStuck: !!(status && status.giftEscaped),
       // the game can hold itself in waiting-for-result; the reducer owns this distinct pause
       resultMissing: !!(status && status.resultMissing),
       // a stalled core - or one that has stopped altogether - is not fishing time

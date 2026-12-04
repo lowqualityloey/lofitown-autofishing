@@ -97,6 +97,13 @@ test('box art corroborates the prompt, and only a read band may veto it', () => 
   assert.equal(GIFT.classifyPrompt(open, { ok: true }), 'gift');
   assert.equal(GIFT.classifyPrompt(open, { ok: false }), 'cast', 'a readable band that is not a gift box fails closed');
   assert.equal(GIFT.classifyPrompt(open, null), 'gift', 'an unreadable band is not evidence against the prompt');
+  assert.equal(GIFT.classifyPrompt(open, { ok: false }), 'cast');
+  assert.equal(GIFT.classifyPrompt({ w: 108, h: 50, glyph: true, gdark: 0.002, colored: 0, artUnreadable: true }, null), 'gift?',
+    'a soft prompt whose art read failed is probed, not cast through');
+  assert.equal(GIFT.classifyPrompt({ w: 108, h: 50, glyph: true, gdark: 0.002, colored: 0 }, null), 'cast',
+    'no read attempt is no gift');
+  assert.equal(GIFT.classifyPrompt({ w: 108, h: 50, glyph: true, gdark: 0.18, colored: 0.08, artUnreadable: true }), 'gift',
+    'saturated ink is already proof on its own');
   assert.equal(GIFT.classifyPrompt({ w: 70, h: 28, glyph: false, gdark: 0.265, colored: 0 }, { ok: true }), 'name-tag',
     'a name tag is never a gift, even sitting over gift-coloured art');
 });
@@ -338,6 +345,8 @@ function emptyGift() {
   return {
     stage: 'none', since: 0, tries: 0, claimTries: 0, openTries: 0, boxTries: 0, actionTries: 0, lastActAt: 0,
     candidate: null, candidateAt: 0, clean: 0, blocked: false, blockedReason: '',
+    blockedAt: 0, blockedReadAt: 0, retryUsed: false, retries: 0, escaped: false, escapedAt: 0,
+    escapeReason: '', clicks: 0, suspectSpot: null, suspectAt: 0, suspectUntil: 0, suspects: 0,
     refusedAt: 0, refusedSeenAt: 0, refusedSpot: null, dialogKey: '', lastDialog: null, lastDomAt: 0, dialogSeen: false,
     sight: null, sightAt: 0, sightN: 0, closeTries: 0,
     giftIgnores: [], giftHistory: [], giftEpisode: null,
@@ -368,8 +377,8 @@ function coreHarness(doc, clock) {
     emptyGiftState: emptyGift,
     emptyGiftStats: () => ({ skipped: 0, tagRefused: 0, artRejected: 0 }),
   };
-  const src = ['readGift', 'tryClearGift', 'noteGiftPrompt', 'noteRefusedBubble', 'skipGift', 'clearGift', 'ignoreGiftCandidate', 'endGiftEpisode', 'giftIgnored'].map(method).join('\n');
-  vm.runInNewContext(src + '\nthis.api = { readGift: F.readGift, tryClearGift: F.tryClearGift, noteGiftPrompt: F.noteGiftPrompt, noteRefusedBubble: F.noteRefusedBubble, clearGift: F.clearGift, ignoreGiftCandidate: F.ignoreGiftCandidate, endGiftEpisode: F.endGiftEpisode, giftIgnored: F.giftIgnored, skipGift: typeof F.skipGift === \'function\' ? F.skipGift : null };', ctx);
+  const src = ['readGift', 'tryClearGift', 'noteGiftPrompt', 'noteGiftSuspect', 'noteRefusedBubble', 'skipGift', 'clearGift', 'ignoreGiftCandidate', 'endGiftEpisode', 'giftIgnored'].map(method).join('\n');
+  vm.runInNewContext(src + '\nthis.api = { readGift: F.readGift, tryClearGift: F.tryClearGift, noteGiftPrompt: F.noteGiftPrompt, noteGiftSuspect: F.noteGiftSuspect, noteRefusedBubble: F.noteRefusedBubble, clearGift: F.clearGift, ignoreGiftCandidate: F.ignoreGiftCandidate, endGiftEpisode: F.endGiftEpisode, giftIgnored: F.giftIgnored, skipGift: typeof F.skipGift === \'function\' ? F.skipGift : null };', ctx);
   return { F, api: ctx.api, taps, clicks, logs };
 }
 
@@ -973,6 +982,7 @@ test('the panel carries the gift fact, suppresses the chair note, and shows its 
         { text: 'Claim Town Key', className: 'cozy-btn primary' },
         { text: 'Close', className: 'cozy-btn ghost' },
       ] },
+      blockedMs: 4200, retries: 1, escaped: true, escapeReason: 'claim-click-failed',
     },
   };
   const line = sandbox.giftDiagText(held);
@@ -980,6 +990,9 @@ test('the panel carries the gift fact, suppresses the chair note, and shows its 
   assert.match(line, /reason=claim-not-town-key/, 'the raw reason token is in the copy');
   assert.match(line, /dialog="Gift box — claim your Town Key"/, 'the dialog text the classifier read is in the copy');
   assert.match(line, /controls=Claim Town Key \[cozy-btn\], Close \[cozy-btn\]/, 'the control labels and classes are in the copy');
+  assert.match(line, /age=4s/, 'the block age is in the copy');
+  assert.match(line, /retries=1/, 'the one granted retry is in the copy');
+  assert.match(line, /escaped=claim-click-failed/, 'the escape reason is in the copy');
   assert.equal(sandbox.giftDiagText({ gift: { open: false } }), '', 'no hold means no Diagnostics line');
   assert.equal(sandbox.giftDiagText({}), '');
   assert.equal(sandbox.giftDiagText(null), '');
@@ -989,6 +1002,10 @@ test('the panel carries the gift fact, suppresses the chair note, and shows its 
   assert.equal(exported.reason, 'claim-not-town-key');
   assert.match(exported.dialog, /Town Key/);
   assert.equal(exported.controls.length, 2);
+  assert.equal(exported.blockedMs, 4200);
+  assert.equal(exported.retries, 1);
+  assert.equal(exported.escaped, true);
+  assert.equal(exported.escapeReason, 'claim-click-failed');
   assert.equal(sandbox.giftExportDiag(null), null);
   assert.match(src, /giftExportDiag\(st && st\.gift\)/, 'exportRun() carries the gift facts');
   assert.match(src, /ui\.diagGift/, 'the Diagnostics pane owns a gift line');
@@ -997,6 +1014,8 @@ test('the panel carries the gift fact, suppresses the chair note, and shows its 
   assert.ok(src.includes('giftNote || seatNote'), 'the gift note outranks the chair note');
   assert.ok(src.includes('host.dataset.gift = \'1\''), 'the gift state is observable outside the closed root');
   assert.ok(src.includes('gift: !!(status && status.giftOpen)'), 'the live reducer tick carries the gift fact');
+  assert.ok(src.includes("giftStuck: !!(status && status.giftEscaped)"), 'the tick carries the escape');
+  assert.ok(src.includes("'gift-blocked': 'the gift box could not be cleared'"), 'the stop copy names the real failure');
   assert.match(src, /\.banner\.gift\{/, 'the gift banner has its own style');
 });
 
@@ -1017,4 +1036,138 @@ test('the core never returns a gift candidate through the generic cast gate', ()
   assert.match(LOOP_SRC, /const ignoredGift = !!\(b && giftIgnored\(b, t\)\);/);
   assert.match(LOOP_SRC, /if \(b && !ignoredGift && noteGiftPrompt\(b, t\)\) return;/);
   assert.match(LOOP_SRC, /if \(F\.giftOpen\) return;/);
+});
+
+/* ---- 3.9.90: tolerant controls, bounded holds, and the unreadable-art probe ---------------- */
+
+test('control labels are matched by words, not exact strings, and upsells are refused', () => {
+  const kind = (text) => GIFT.controlKind(makeEl({ text }));
+  assert.equal(kind('Claim  Gift-Box!'), 'claim');
+  assert.equal(kind('claim the gift box'), 'claim');
+  assert.equal(kind('Collect your reward'), 'claim');
+  assert.equal(kind('Receive'), 'claim');
+  assert.equal(kind('Claim Cozier'), '', 'an upsell is never a gift claim');
+  assert.equal(kind('Claim 500 coins'), '', 'a currency number is not a Town Key gift');
+  assert.equal(kind('Subscribe'), '');
+  assert.equal(kind('Open'), 'open');
+  assert.equal(kind('Open Gift'), 'open');
+  assert.equal(kind('Close'), 'close');
+  assert.equal(kind('Got it'), 'close');
+  assert.equal(kind('Play'), '');
+  const aria = makeEl({ text: '' });
+  aria.getAttribute = (name) => (name === 'aria-label' ? 'Claim gift box' : null);
+  assert.equal(GIFT.controlKind(aria), 'claim', 'aria-label is read when the text is empty');
+  assert.equal(GIFT.normalizeLabel('  Claim   Gift-Box! '), 'claim gift box');
+});
+
+test('clampBand keeps a sampled band inside the UI canvas', () => {
+  assert.deepEqual(GIFT.clampBand({ x: -10, y: 90, w: 50, h: 30 }, 200, 100), { x: 0, y: 70, w: 50, h: 30 });
+  assert.deepEqual(GIFT.clampBand({ x: 180, y: 90, w: 50, h: 30 }, 200, 100), { x: 150, y: 70, w: 50, h: 30 });
+  assert.deepEqual(GIFT.clampBand({ x: 10, y: 10, w: 500, h: 500 }, 200, 100), { x: 0, y: 0, w: 200, h: 100 });
+  assert.equal(GIFT.clampBand(null, 200, 100), null);
+  assert.deepEqual(GIFT.clampBand({ x: 1, y: 2, w: 3, h: 4 }, 0, 0), { x: 1, y: 2, w: 3, h: 4 }, 'no canvas means no clamp');
+});
+
+test('an unreadable gift-shaped prompt is probed for 2.5 s, then left to cast for 30 s', () => {
+  const clock = { t: 5000 };
+  const h = coreHarness(makeDoc([]), clock);
+  const b = { kind: 'gift?', cx: 300, cy: 400, w: 108, h: 50, glyph: true, colored: 0, gdark: 0.002, via: 'box' };
+  assert.equal(h.api.noteGiftPrompt(b, 5000), true);
+  assert.equal(h.taps.length, 0, 'a probe never taps');
+  assert.equal(h.F.giftOpen, false, 'a probe never pauses the session');
+  assert.equal(h.F.gift.suspects, 1);
+  assert.equal(h.api.noteGiftPrompt(b, 6000), true);
+  assert.equal(h.api.noteGiftPrompt(b, 7500), false, 'the hold expires at 2.5 s');
+  assert.equal(h.F.gift.suspectUntil, 37500);
+  assert.equal(h.api.noteGiftPrompt(b, 8000), false, 'the spot casts during the cooldown');
+  assert.equal(h.api.noteGiftPrompt(b, 37600), true, 'the cooldown ending restarts one probe');
+  assert.equal(h.F.gift.suspects, 1, 'the same spot is not counted as a new suspect');
+  const other = { kind: 'gift?', cx: 700, cy: 400, w: 108, h: 50 };
+  assert.equal(h.api.noteGiftPrompt(other, 37700), true);
+  assert.equal(h.F.gift.suspects, 2);
+  assert.ok(h.logs.some((l) => l.msg === 'gift suspect expired'));
+  assert.ok(h.logs.some((l) => l.msg === 'gift suspect'));
+});
+
+test('a blocked hold re-plans and recovers when the dialog changes under it', () => {
+  const live = giftDialog('Starter gift — a Town Key for your town', ['Claim gift box']);
+  const clock = { t: 10000 };
+  const h = coreHarness(live.doc, clock);
+  h.F.gift = Object.assign(emptyGift(), {
+    blocked: true, blockedReason: 'claim-click-failed', blockedAt: clock.t - 3000, stage: 'blocked',
+  });
+  h.F.giftOpen = true; h.F.giftBlocked = true;
+  assert.equal(h.api.tryClearGift(clock.t), true);
+  assert.equal(h.clicks.length, 1, 'the late claim is pressed once');
+  assert.equal(h.F.gift.blocked, false);
+  assert.equal(h.F.gift.stage, 'claim');
+  assert.ok(h.logs.some((l) => l.msg === 'gift hold recovered' && l.extra.ageMs === 3000));
+});
+
+test('a capped hold gets exactly one extra attempt at 30 s', () => {
+  const live = giftDialog('Starter gift — a Town Key for your town', ['Claim gift box']);
+  const clock = { t: 40000 };
+  const h = coreHarness(live.doc, clock);
+  h.F.gift = Object.assign(emptyGift(), {
+    blocked: true, blockedReason: 'gift-action-attempts', blockedAt: clock.t - 31000,
+    actionTries: 3, retryUsed: false, stage: 'blocked',
+  });
+  h.F.giftOpen = true; h.F.giftBlocked = true;
+  assert.equal(h.api.tryClearGift(clock.t), true);
+  assert.equal(h.F.gift.retries, 1);
+  assert.equal(h.F.gift.retryUsed, true);
+  assert.equal(h.clicks.length, 1);
+  assert.equal(h.F.gift.actionTries, 3, 'cap-1 then the click increments it');
+  assert.ok(h.logs.some((l) => l.msg === 'gift hold retry'));
+  clock.t += 31000;
+  h.F.gift.blocked = true; h.F.gift.blockedReason = 'gift-action-attempts'; h.F.gift.blockedAt = clock.t;
+  assert.equal(h.api.tryClearGift(clock.t), true);
+  assert.equal(h.clicks.length, 1, 'no second retry');
+  assert.equal(h.F.gift.blocked, true);
+});
+
+test('a hold that cannot be finished escapes at 180 s without pressing anything', () => {
+  const live = giftDialog('Cozier gift box — subscribe for $4.99', ['Claim gift box']);
+  const clock = { t: 200000 };
+  const h = coreHarness(live.doc, clock);
+  h.F.gift = Object.assign(emptyGift(), {
+    blocked: true, blockedReason: 'click-budget', blockedAt: clock.t - 180001, clicks: 6,
+    candidate: { cx: 300, cy: 400, w: 108, h: 50 }, stage: 'blocked',
+  });
+  h.F.giftOpen = true; h.F.giftBlocked = true;
+  assert.equal(h.api.tryClearGift(clock.t), true);
+  assert.equal(h.clicks.length, 0, 'never press into a dialog it cannot finish');
+  assert.equal(h.F.gift.escaped, true);
+  assert.equal(h.F.gift.stage, 'escaped');
+  assert.equal(h.F.gift.escapeReason, 'click-budget');
+  assert.ok(h.logs.some((l) => l.msg === 'gift escape' && l.extra.dialog));
+});
+
+test('a hold with no dialog left ends by ignoring the box', () => {
+  const clock = { t: 300000 };
+  const h = coreHarness(makeDoc([]), clock);
+  const cand = { cx: 300, cy: 400, w: 108, h: 50, colored: 0.08, gdark: 0.2 };
+  h.F.gift = Object.assign(emptyGift(), {
+    blocked: true, blockedReason: 'open-attempts', blockedAt: clock.t - 180001, candidate: cand, stage: 'blocked',
+  });
+  h.F.giftOpen = true;
+  assert.equal(h.api.tryClearGift(clock.t), false);
+  assert.equal(h.F.giftOpen, false, 'the hold is released');
+  assert.equal(h.F.gift.stage, 'none');
+  assert.equal(h.F.giftIgnores.length, 1);
+  assert.equal(h.F.giftIgnores[0].cx, 300);
+  assert.ok(h.logs.some((l) => l.msg === 'gift escape' && l.extra.dialog === false));
+});
+
+test('the per-box control budget is six attempts, including failed ones', () => {
+  const live = giftDialog('Starter gift — a Town Key for your town', ['Claim gift box']);
+  const clock = { t: 60000 };
+  const h = coreHarness(live.doc, clock);
+  h.F.gift = Object.assign(emptyGift(), { stage: 'claim', clicks: 6 });
+  h.F.giftOpen = true;
+  assert.equal(h.api.tryClearGift(clock.t), true);
+  assert.equal(h.clicks.length, 0);
+  assert.equal(h.F.gift.blocked, true);
+  assert.equal(h.F.gift.blockedReason, 'click-budget');
+  assert.equal(h.F.gift.blockedAt, clock.t);
 });

@@ -34,6 +34,24 @@ function mkAccuracy(F) {
   )(F, () => 5000, pressVerdictReport);
 }
 
+test('the gift block reports its age, retries and escape as plain status evidence', () => {
+  const F = {
+    stats: {}, catches: [], events: [], widthReport: () => [],
+    giftOpen: true, giftBlocked: true,
+    gift: {
+      stage: 'escaped', tries: 1, blocked: true, blockedReason: 'claim-click-failed',
+      blockedAt: 4000, retries: 2, escaped: true, escapeReason: 'claim-click-failed',
+      lastDialog: null, candidate: null,
+    },
+  };
+  const st = mkStatus(F)();
+  assert.equal(st.gift.blockedMs, 1000, 'the age is measured against the status clock');
+  assert.equal(st.gift.retries, 2);
+  assert.equal(st.gift.escaped, true);
+  assert.equal(st.gift.escapeReason, 'claim-click-failed');
+  assert.equal(st.giftEscaped, true, 'the panel reads one top-level fact');
+});
+
 test('catchCount is a sequence, not the length of the 400-row display ring', () => {
   const F = {
     stats: { catchSeq: 401 },
