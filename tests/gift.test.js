@@ -937,7 +937,8 @@ test('the panel carries the gift fact, suppresses the chair note, and shows its 
   const src = fs.readFileSync(path.join(__dirname, '..', 'panel.js'), 'utf8');
   const block = src.slice(src.indexOf('function seatNoteFor('), src.indexOf('function render()'));
   const sandbox = {};
-  vm.runInNewContext(block + '\nthis.seatNoteFor = seatNoteFor; this.giftNoteFor = giftNoteFor; this.giftBannerDiag = giftBannerDiag;', sandbox);
+  vm.runInNewContext(block + '\nthis.seatNoteFor = seatNoteFor; this.giftNoteFor = giftNoteFor; this.giftBannerDiag = giftBannerDiag;'
+    + '\nthis.giftDiagText = giftDiagText; this.giftExportDiag = giftExportDiag;', sandbox);
   const gift = { gift: { open: true, stage: 'blocked', blocked: true, reason: 'claim-not-town-key' }, needsSeat: true, giftBlocked: true };
   assert.equal(sandbox.seatNoteFor(gift, 'running', false), '', 'a gift must not show the chair note');
   assert.match(sandbox.giftNoteFor(gift, 'running', false), /claim it yourself/);
@@ -961,6 +962,37 @@ test('the panel carries the gift fact, suppresses the chair note, and shows its 
   assert.match(diag, /box=100,280/, 'the banner carries the fallback box point');
   assert.equal(sandbox.giftBannerDiag({}), '', 'no gift fact means no diagnostic');
   assert.ok(src.includes("ui.banner.title = giftDiag ? 'gift diagnostics — ' + giftDiag : ''"), 'the banner exposes the diagnostic as its title');
+
+  // The pane and the exported run report carry the same raw facts the banner shows: the reason
+  // token and the dialog text the classifier actually read. Without them a stuck TownKey report
+  // cannot say which dialog or which control was on screen.
+  const held = {
+    gift: {
+      open: true, blocked: true, stage: 'blocked', reason: 'claim-not-town-key',
+      dialog: { text: 'Gift box — claim your Town Key', controls: [
+        { text: 'Claim Town Key', className: 'cozy-btn primary' },
+        { text: 'Close', className: 'cozy-btn ghost' },
+      ] },
+    },
+  };
+  const line = sandbox.giftDiagText(held);
+  assert.match(line, /^gift: blocked/, 'the Diagnostics line names the blocked state');
+  assert.match(line, /reason=claim-not-town-key/, 'the raw reason token is in the copy');
+  assert.match(line, /dialog="Gift box — claim your Town Key"/, 'the dialog text the classifier read is in the copy');
+  assert.match(line, /controls=Claim Town Key \[cozy-btn\], Close \[cozy-btn\]/, 'the control labels and classes are in the copy');
+  assert.equal(sandbox.giftDiagText({ gift: { open: false } }), '', 'no hold means no Diagnostics line');
+  assert.equal(sandbox.giftDiagText({}), '');
+  assert.equal(sandbox.giftDiagText(null), '');
+
+  const exported = sandbox.giftExportDiag(held.gift);
+  assert.equal(exported.blocked, true);
+  assert.equal(exported.reason, 'claim-not-town-key');
+  assert.match(exported.dialog, /Town Key/);
+  assert.equal(exported.controls.length, 2);
+  assert.equal(sandbox.giftExportDiag(null), null);
+  assert.match(src, /giftExportDiag\(st && st\.gift\)/, 'exportRun() carries the gift facts');
+  assert.match(src, /ui\.diagGift/, 'the Diagnostics pane owns a gift line');
+  assert.match(src, /renderDiagGift\(status\)/, 'the pane paints the gift line from live status');
 
   assert.ok(src.includes('giftNote || seatNote'), 'the gift note outranks the chair note');
   assert.ok(src.includes('host.dataset.gift = \'1\''), 'the gift state is observable outside the closed root');

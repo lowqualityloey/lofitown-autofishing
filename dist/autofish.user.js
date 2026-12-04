@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.88
+// @version      3.9.89
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -284,6 +284,8 @@ window.__autofishInstalled = true;
         if (!F.resultMissing) return false;
         F.resultMissing = false;
         F.resultMissingAt = 0;
+        // The panel runs on wall time; both stamps are cleared with the latch they belong to.
+        F.resultMissingWallAt = 0;
         F.resultMissingAttempt = null;
         L('result missing cleared', { why: why || null });
         return true;
@@ -293,6 +295,9 @@ window.__autofishInstalled = true;
         if (F.resultMissing) return false;
         F.resultMissing = true;
         F.resultMissingAt = t;
+        // `t` is the loop clock (performance.now()). Record the wall-clock instant once, at the
+        // latch, so the panel's reload grace can compare Date.now() with Date.now().
+        F.resultMissingWallAt = Date.now();
         const a = F.attempt;
         // Why the result could not be seen, not just that it was not seen. A short card draws
         // species/weight/value text, so `parseWhy: 'empty'` means the game drew no card at all - a
@@ -3919,7 +3924,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.88" };
+  const F = { version: "3.9.89" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const {
@@ -6589,7 +6594,7 @@ const SPECIES = [
     // catch into a failed request. The panel passes a URL only when the user turned POST catches on.
     F.geo = null; F.ghostGeo = null; F.catches = []; F.logUrl = (opts && opts.logUrl) ? String(opts.logUrl) : null;
     clearResultMissing('start');
-    F.resultMissingAt = 0; F.resultMissingAttempt = null;
+    F.resultMissingAt = 0; F.resultMissingWallAt = 0; F.resultMissingAttempt = null;
     // A fresh start has no prompt to learn the widget from: prefer the circle the last run locked
     // (scaled if the canvas was a different size), else the middle of the play area. Never a
     // literal point measured at one viewport - dialAnywhere() is the backstop when this is wrong.
@@ -7305,6 +7310,7 @@ const SPECIES = [
       typing: !!F.typing,
       resultMissing: !!F.resultMissing,
       resultMissingAt: F.resultMissingAt || null,
+      resultMissingWallAt: F.resultMissingWallAt || null,
       resultMissingAttempt: F.resultMissingAttempt || null,
       lastResultMissing: F.lastResultMissing || null,
       // inlined (not a helper): status.test.js compiles F.status out of the core
@@ -12170,9 +12176,12 @@ const SPECIES = [
     if (!autoRecoverOn()) return;
     var now = Date.now();
     // The grace belongs to the latch, not to this panel's tick history: a remount 55 s into a hold
-    // must not restart the 60 s.
-    var since = (status && typeof status.resultMissingAt === 'number' && status.resultMissingAt > 0)
-      ? status.resultMissingAt
+    // must not restart the 60 s. Both sides must be wall clocks: status.resultMissingAt is the
+    // core's performance.now() stamp, and comparing it with Date.now() made the grace look already
+    // spent (the 3.9.88 audit's ~8 s reload). Prefer the wall stamp written with the latch; an old
+    // core falls back to the session's own wall-clock hold time.
+    var since = (status && typeof status.resultMissingWallAt === 'number' && status.resultMissingWallAt > 0)
+      ? status.resultMissingWallAt
       : (state.resultSince || state.pausedAt || now);
     if (now - since < RESULT_MISSING_RELOAD_GRACE_MS) return;
     var gateFn = window.AutoFishSession && window.AutoFishSession.reloadGate;
@@ -13361,9 +13370,10 @@ const SPECIES = [
     var perfRate = el('div', 'perf', '');
     var diagHold = el('div', 'perf diag-hold hide', '');
     var diagStall = el('div', 'perf diag-stall hide', '');
+    var diagGift = el('div', 'perf diag-gift hide', '');
     var perfJson = el('pre', 'perfjson hide', '');
     perfBox.title = 'frame budget and fish accuracy; click or press Enter for the full calibration report';
-    perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, perfJson);
+    perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, perfJson);
     diagSec.body.appendChild(perfBox);
 
     // Tier 2 lives below the run view, never above it.
@@ -13557,7 +13567,7 @@ const SPECIES = [
       trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
       trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbDownload: trophyLbDownload, trophyLbClose: trophyLbClose,
-      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, diagHold: diagHold, diagStall: diagStall, perfJson: perfJson
+      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, perfJson: perfJson
     });
 
     inlinePromptCancel.addEventListener('click', function () {
@@ -14481,6 +14491,14 @@ const SPECIES = [
     ui.diagHold.title = text ? 'what the catch-card detectors reported when the result went missing' : '';
   }
 
+  function renderDiagGift(status) {
+    if (!ui.diagGift) return;
+    var text = giftDiagText(status);
+    if (ui.diagGift.textContent !== text) ui.diagGift.textContent = text;
+    ui.diagGift.classList.toggle('hide', !text);
+    ui.diagGift.title = text ? 'what the gift classifier read from the blocking dialog' : '';
+  }
+
   /**
    * Record the first tick of each cast-stall incident. The 3.9.85 report could only show that the
    * panel was paused: no numbers said whether the game had gone silent, a profile was swallowing
@@ -14604,6 +14622,45 @@ const SPECIES = [
     var p = g.prompt;
     if (p) bits.push('prompt=' + [p.cx, p.cy, p.w, p.h].join(','));
     if (g.boxPoint) bits.push('box=' + g.boxPoint.x + ',' + g.boxPoint.y);
+    return bits.join(' · ');
+  }
+
+  /**
+   * The gift facts a diagnostics copy must carry: the raw blocked reason and the dialog text the
+   * classifier actually read. The banner phrases the reason for a player; this keeps the evidence.
+   * Read-only, null-safe, and additive to exportRun().
+   */
+  function giftExportDiag(g) {
+    if (!g) return null;
+    var d = g.dialog || null;
+    return {
+      open: !!g.open,
+      blocked: !!g.blocked,
+      stage: g.stage || null,
+      reason: g.reason || null,
+      dialog: d && d.text ? String(d.text).slice(0, 160) : null,
+      controls: (d && d.controls ? d.controls : []).slice(0, 8).map(function (c) {
+        return { text: String((c && c.text) || ''), className: String((c && c.className) || '') };
+      }),
+    };
+  }
+
+  /**
+   * One Diagnostics line for a gift hold: the raw reason token, the dialog text and the first
+   * control labels/classes. The banner names the consequence; this is the evidence a report needs.
+   */
+  function giftDiagText(status) {
+    var g = status && status.gift;
+    if (!g || !g.open) return '';
+    var bits = ['gift: ' + (g.blocked ? 'blocked' : (g.stage || 'open'))];
+    if (g.reason) bits.push('reason=' + g.reason);
+    var d = g.dialog;
+    if (d && d.text) bits.push('dialog="' + String(d.text).slice(0, 80) + '"');
+    var controls = (d && d.controls ? d.controls : []).slice(0, 4).map(function (c) {
+      var cls = String((c && c.className) || '').split(/\s+/).filter(Boolean)[0];
+      return String((c && c.text) || '?') + (cls ? ' [' + cls + ']' : '');
+    });
+    if (controls.length) bits.push('controls=' + controls.join(', '));
     return bits.join(' · ');
   }
 
@@ -14820,6 +14877,7 @@ const SPECIES = [
     renderPerf();
     renderDiagHold(status);
     renderDiagStall();
+    renderDiagGift(status);
 
     var resultMissing = chipMissing;
     var primary = ui.primary;
@@ -14879,8 +14937,11 @@ const SPECIES = [
     if (resultMissing) {
       // The old copy claimed an "input lock" the panel never measured. Say what is known: the game
       // has not answered the last catch, the clock is held, and what the panel will do about it.
-      var heldAt = status && typeof status.resultMissingAt === 'number' ? status.resultMissingAt
-        : (state.pausedAt != null ? state.pausedAt : Date.now());
+      // Wall time on both sides, like the reload grace: a performance.now() stamp here printed a
+      // ~1.8e9 s hold in the 3.9.88 audit.
+      var heldAt = status && typeof status.resultMissingWallAt === 'number' && status.resultMissingWallAt > 0
+        ? status.resultMissingWallAt
+        : (state.resultSince || (state.pausedAt != null ? state.pausedAt : Date.now()));
       var heldSecs = Math.max(0, Math.round((Date.now() - heldAt) / 1000));
       var recovering = autoRecoverOn();
       var tail = ' — reload the game to recover';
@@ -15310,7 +15371,16 @@ const SPECIES = [
 
   /** What exportRun() adds when the panel is mounted; null fields when it is not. */
   function exportDiag() {
-    return { guard: guardDiag(), blind: blindDiag(), stall: lastStall };
+    // The gift evidence is read from the live status at export time, so the copy reflects the
+    // hold as it stands, not the last painted tick.
+    /** @type {any} */
+    var gift = null;
+    try {
+      var f = fish();
+      var st = f && typeof f.status === 'function' ? f.status() : null;
+      gift = giftExportDiag(st && st.gift);
+    } catch (e) { gift = null; }
+    return { guard: guardDiag(), blind: blindDiag(), stall: lastStall, gift: gift };
   }
 
   /**

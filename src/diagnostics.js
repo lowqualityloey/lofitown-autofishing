@@ -266,6 +266,8 @@
         if (!F.resultMissing) return false;
         F.resultMissing = false;
         F.resultMissingAt = 0;
+        // The panel runs on wall time; both stamps are cleared with the latch they belong to.
+        F.resultMissingWallAt = 0;
         F.resultMissingAttempt = null;
         L('result missing cleared', { why: why || null });
         return true;
@@ -275,6 +277,9 @@
         if (F.resultMissing) return false;
         F.resultMissing = true;
         F.resultMissingAt = t;
+        // `t` is the loop clock (performance.now()). Record the wall-clock instant once, at the
+        // latch, so the panel's reload grace can compare Date.now() with Date.now().
+        F.resultMissingWallAt = Date.now();
         const a = F.attempt;
         // Why the result could not be seen, not just that it was not seen. A short card draws
         // species/weight/value text, so `parseWhy: 'empty'` means the game drew no card at all - a

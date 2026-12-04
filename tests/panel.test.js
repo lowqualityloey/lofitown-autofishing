@@ -369,7 +369,7 @@ test('the frame report is on the panel, because a browser may take no console at
   // The Zen tab takes no synthetic keystrokes, so __fish.perf() cannot be read there. The numbers
   // still have to be reachable: on the panel, and from a screenshot.
   assert.ok(src.includes('perfLine: perfLine'), 'the line is registered for render');
-  assert.ok(src.includes('perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, perfJson)'), 'the block is built in the card, with the last hold and stall evidence above the JSON');
+  assert.ok(src.includes('perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, perfJson)'), 'the block is built in the card, with the last hold, stall and gift evidence above the JSON');
   const fn = src.slice(src.indexOf('function renderPerf('), src.indexOf('function render()'));
   assert.ok(fn.length > 0, 'renderPerf exists');
   assert.ok(fn.includes('fish().perf()'), 'the numbers are perf()\'s, not re-derived counters');
@@ -1572,11 +1572,21 @@ function autoReloadHarness(mode, durationMs, opts) {
     banners: banners,
     reloads: reloads,
     store: store,
-    auto: function () { sandbox.api.auto({ resultMissing: true, resultMissingAt: now - 60_001 }); },
+    // The latch stamps two clocks: resultMissingAt is the core's performance.now(), and
+    // resultMissingWallAt is Date.now() at the same instant. The panel's grace may only read the
+    // wall stamp, so the default fixture carries both and a test may override either.
+    auto: function (over) {
+      sandbox.api.auto(Object.assign({
+        resultMissing: true,
+        resultMissingAt: now - 60_001,
+        resultMissingWallAt: now - 60_001
+      }, over || {}));
+    },
     check: function () { return sandbox.api.check(); },
     /** The same plain write the periodic block and persist() make after a tick. */
     heartbeat: function () { return sandbox.writeHeartbeat(); },
     setLastStall: function (ev) { sandbox.lastStall = ev; },
+    now: function () { return now; },
     reset: function () { replaceState(Session.createState({ mode: runMode })); },
     dispatch: dispatch,
     window: sandbox.window,
@@ -1646,6 +1656,35 @@ test('a stuck catch auto-reload continues the same run, without asking', () => {
   assert.deepEqual(run.rows[0], {
     reason: 'user', minutes: 10, catches: 7, startedAt: run.T0
   }, 'the single row carries the same run, not a second copy');
+});
+
+test('the reload grace compares wall time, never the core loop clock', () => {
+  // The 3.9.88 audit's ~8 s auto-reload: status.resultMissingAt is the loop's performance.now() and
+  // the panel compared it with Date.now(), so the 60 s grace looked spent the moment the latch was
+  // set. The latch now carries resultMissingWallAt, and the panel may only use that.
+  const freshHold = autoReloadHarness();
+  freshHold.auto({ resultMissingAt: 60_001, resultMissingWallAt: freshHold.now() - 1_000 });
+  assert.equal(freshHold.reloads.length, 0, 'a 1 s hold is inside the grace even with an old loop clock');
+
+  const almost = autoReloadHarness();
+  almost.auto({ resultMissingAt: 60_001, resultMissingWallAt: almost.now() - 59_999 });
+  assert.equal(almost.reloads.length, 0, '59.999 s is still inside the grace');
+
+  const spent = autoReloadHarness();
+  spent.auto({ resultMissingAt: 60_001, resultMissingWallAt: spent.now() - 60_001 });
+  assert.equal(spent.reloads.length, 1, 'the wall grace elapses after 60 s and reloads');
+
+  // An older core has no wall stamp. The fallback must be the session's wall-clock hold time, not
+  // the perf-domain core stamp it replaced.
+  const fallbackFresh = autoReloadHarness();
+  fallbackFresh.state.resultSince = fallbackFresh.now() - 1_000;
+  fallbackFresh.auto({ resultMissingAt: 60_001, resultMissingWallAt: null });
+  assert.equal(fallbackFresh.reloads.length, 0, 'a fresh session hold blocks the reload');
+
+  const fallbackSpent = autoReloadHarness();
+  fallbackSpent.state.resultSince = fallbackSpent.now() - 60_001;
+  fallbackSpent.auto({ resultMissingAt: 60_001, resultMissingWallAt: null });
+  assert.equal(fallbackSpent.reloads.length, 1, 'an expired session hold reloads');
 });
 
 test('a manual reload still asks: Continue Flow restores the run, Start fresh posts one row', () => {

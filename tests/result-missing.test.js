@@ -57,7 +57,8 @@ test('the pure detector waits out the full threshold and only fires on a win-lik
 
 test('a late result clears the latch and its evidence', () => {
   const F = {
-    resultMissing: true, resultMissingAt: 9001, resultMissingAttempt: { n: 3 },
+    resultMissing: true, resultMissingAt: 9001, resultMissingWallAt: 12_345,
+    resultMissingAttempt: { n: 3 },
     pendingWin: { closedAt: 1000 }, attempt: { n: 3, presses: 2, dials: 1, dialHits: 2 },
     stats: { resultMissing: 1 },
   };
@@ -67,6 +68,7 @@ test('a late result clears the latch and its evidence', () => {
   assert.equal(api.clearResultMissing('catch card'), true);
   assert.equal(F.resultMissing, false);
   assert.equal(F.resultMissingAt, 0);
+  assert.equal(F.resultMissingWallAt, 0, 'the wall stamp is cleared with the latch it belongs to');
   assert.equal(F.resultMissingAttempt, null);
   assert.deepEqual(logs[0], ['result missing cleared', { why: 'catch card' }]);
   assert.equal(api.clearResultMissing('again'), false, 'clearing an unset latch is a no-op');
@@ -77,6 +79,11 @@ test('a late result clears the latch and its evidence', () => {
   assert.equal(F.resultMissing, true);
   assert.equal(F.resultMissingAttempt.n, 3);
   assert.equal(F.stats.resultMissing, 1);
+  // The latch argument is the loop clock; the panel's reload grace runs on Date.now(). The core
+  // records a wall instant beside it so the two clocks are never compared by accident.
+  assert.equal(typeof F.resultMissingWallAt, 'number');
+  assert.ok(F.resultMissingWallAt > 1e12, 'the wall stamp is an epoch, not the loop clock');
+  assert.notEqual(F.resultMissingWallAt, 9002);
   assert.equal(api.markResultMissing(9003, 'again'), false, 'the latch is not re-counted');
   assert.equal(api.clearResultMissing('cast prompt'), true);
   assert.equal(F.resultMissingAttempt, null, 'the live attempt is cleared');
@@ -143,6 +150,7 @@ test('status exposes the latch and every cast retry stops while it is set', () =
   const status = slice(CORE, 'F.status = function () {', 'accuracy: {');
   assert.match(status, /resultMissing: !!F\.resultMissing/);
   assert.match(status, /resultMissingAt:/);
+  assert.match(status, /resultMissingWallAt:/);
   assert.match(status, /resultMissingAttempt:/);
   assert.match(LOOP_SRC, /if \(!F\.resultMissing && \(!F\.castHold \|\| seatProbe\)/);
   assert.match(LOOP_SRC, /seatWatch && !F\.geo && !F\.needsSeat && !F\.resultMissing/);
@@ -176,6 +184,7 @@ test('the panel names the state and makes it observable', () => {
   assert.match(PANEL, /if \(resultMissingNow\(\)\)[\s\S]{0,180}window\.location\.reload\(\)/);
   assert.match(PANEL, /function resultMissingNow\(\)/);
   assert.match(PANEL, /host\.dataset\.resultMissing = '1'/);
+  assert.match(PANEL, /status\.resultMissingWallAt/, 'the panel ages the hold on the wall clock it compares against');
   assert.match(PANEL, /chipMissing \? 'no result' :/, 'the phase chip names the state');
 });
 

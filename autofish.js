@@ -2718,7 +2718,7 @@
     // catch into a failed request. The panel passes a URL only when the user turned POST catches on.
     F.geo = null; F.ghostGeo = null; F.catches = []; F.logUrl = (opts && opts.logUrl) ? String(opts.logUrl) : null;
     clearResultMissing('start');
-    F.resultMissingAt = 0; F.resultMissingAttempt = null;
+    F.resultMissingAt = 0; F.resultMissingWallAt = 0; F.resultMissingAttempt = null;
     // A fresh start has no prompt to learn the widget from: prefer the circle the last run locked
     // (scaled if the canvas was a different size), else the middle of the play area. Never a
     // literal point measured at one viewport - dialAnywhere() is the backstop when this is wrong.
@@ -3434,6 +3434,7 @@
       typing: !!F.typing,
       resultMissing: !!F.resultMissing,
       resultMissingAt: F.resultMissingAt || null,
+      resultMissingWallAt: F.resultMissingWallAt || null,
       resultMissingAttempt: F.resultMissingAttempt || null,
       lastResultMissing: F.lastResultMissing || null,
       // inlined (not a helper): status.test.js compiles F.status out of the core
