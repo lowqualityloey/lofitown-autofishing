@@ -645,3 +645,18 @@ test('simulator 8: text-fallback catch card rescues missed visual cards and bloc
   assert.deepEqual(sim.taps[0], { t: 6300, x: 801, y: 452 });
   assert.equal(sim.F.textCardAt, 0, 'clears textCardAt after fallback card dismissal');
 });
+
+test('simulator 11: a travelling run takes no casts and never claims a missing seat', () => {
+  const sim = createHarness({ castRetryMs: 1000, seatWatchdogMs: 2000, seatHoldRetryMs: 3000 });
+  sim.io.traveling = () => true;
+  sim.state.bubbleResult = { cx: 840, cy: 411, w: 108, h: 50, via: 'box', glyph: true, n: 1, confirmed: true };
+  sim.state.dialLockResult = { cx: 840, cy: 411, R: 96, width: 90 };
+
+  for (let t = 1300; t <= 50000; t += 500) sim.stepAt(t);
+
+  assert.equal(sim.taps.length, 0, 'no prompt taps while travelling');
+  assert.equal(sim.spaces.length, 0, 'no cast retries while travelling');
+  assert.equal(sim.F.geo, null, 'no dial is locked while travelling');
+  assert.equal(sim.F.needsSeat, false, 'the seat watchdog cannot claim a chair mid-walk');
+  assert.ok(sim.F.stats.travelFrames > 10, 'frames are still counted, so the loop watchdog stays quiet');
+});

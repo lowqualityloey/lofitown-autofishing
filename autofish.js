@@ -947,12 +947,9 @@
     } catch (e) { return false; }
   };
 
-  /** Best-effort read of the game's own seat state: true only when the local player is
-   * demonstrably seated (a seat id or a sit animation), null otherwise - including when the React
-   * fiber tree or the game object cannot be read. The watchdog treats anything but true as
-   * unknown, so this can delay a seat hold, never cause one. Verified live 2026-11-29: seated
-   * reports animationState "sit_right" and currentSeatId "x440y336". */
-  F.seatState = function () {
+  /** Find the live game object in the React fiber tree. The tree is walked fresh for each caller;
+   * callers that run per frame cache the result themselves. */
+  function findGame() {
     try {
       var body = document.body;
       if (!body) return null;
@@ -974,9 +971,307 @@
           if (o && typeof o === 'object' && o.localPlayer) { game = o; break; }
         }
       }
+      return game;
+    } catch (e) { return null; }
+  }
+
+  /** Best-effort read of the game's own seat state: true only when the local player is
+   * demonstrably seated (a seat id or a sit animation), null otherwise - including when the React
+   * fiber tree or the game object cannot be read. The watchdog treats anything but true as
+   * unknown, so this can delay a seat hold, never cause one. Verified live 2026-11-29: seated
+   * reports animationState "sit_right" and currentSeatId "x440y336". */
+  F.seatState = function () {
+    try {
+      var game = findGame();
       var lp = game && game.localPlayer;
       return lp && (lp.currentSeatId || /^sit/i.test(String(lp.animationState || ''))) ? true : null;
     } catch (e) { return null; }
+  };
+
+  /** The local player's animation state (sit_up, sit_right, idle_up, ...), or null. The seat
+   * animation carries the facing: only sit_up faces this shoreline seat. */
+  F.seatFacing = function () {
+    try {
+      var game = findGame();
+      var lp = game && game.localPlayer;
+      return lp && typeof lp.animationState === 'string' && lp.animationState ? lp.animationState : null;
+    } catch (e) { return null; }
+  };
+
+  /* ------------------------------------ return to the fishing spot (3.9.94) ---- */
+  /* The pure route lives in src/travel.js. This half reads the page and performs its actions; it
+   * runs only after an auto-reload repair, and the core ignores input while travelActive() is true. */
+
+  const Travel = (typeof window !== 'undefined' && window.AutoFishTravel) || null;
+  const TRAVEL_VK = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  var travelKeyTimer = null;
+  /** @type {string|null} */
+  var travelHeldKey = null;
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  var faceSitTimer = null;
+
+  /** Cancel a pending face-the-shoreline re-seat. */
+  function faceCancel() {
+    if (faceSitTimer) { clearTimeout(faceSitTimer); faceSitTimer = null; }
+  }
+
+  /** Release a held travel key, if any. Safe to call at any time. */
+  function travelRelease() {
+    if (travelKeyTimer) { clearTimeout(travelKeyTimer); travelKeyTimer = null; }
+    if (travelHeldKey) {
+      travelKey(travelHeldKey, 'keyup');
+      travelHeldKey = null;
+    }
+  }
+
+  /** Dispatch one key event on both targets the game listens on. */
+  function travelKey(key, type) {
+    const vk = TRAVEL_VK[key] || 0;
+    const init = { key: key, code: key, keyCode: vk, which: vk, bubbles: true, cancelable: true, composed: true };
+    const targets = [window, document];
+    for (var i = 0; i < targets.length; i++) {
+      const ev = new KeyboardEvent(type, init);
+      try {
+        Object.defineProperty(ev, 'keyCode', { get: function () { return vk; } });
+        Object.defineProperty(ev, 'which', { get: function () { return vk; } });
+      } catch (e) { /* the init already carried both where the browser accepts them */ }
+      try { targets[i].dispatchEvent(ev); } catch (e) {}
+    }
+  }
+
+  function travelHold(key, ms) {
+    travelRelease();
+    travelKey(key, 'keydown');
+    travelHeldKey = key;
+    travelKeyTimer = setTimeout(function () {
+      travelKeyTimer = null;
+      if (travelHeldKey === key) { travelKey(key, 'keyup'); travelHeldKey = null; }
+    }, Math.max(40, ms || 0));
+  }
+
+  /** The first visible button/link whose accessible name is exactly `name`. */
+  function travelButton(name) {
+    try {
+      const bs = document.querySelectorAll('button,[role=button],a');
+      for (var i = 0; i < bs.length; i++) {
+        const b = bs[i];
+        const label = (b.getAttribute('aria-label') || b.textContent || '').trim();
+        if (label !== name) continue;
+        const r = b.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) return /** @type {HTMLElement} */ (b);
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /** The map's zone label (`Vivid Swamp`): a plain span that only exists while the map is open. */
+  function travelLabel(zoneLabel) {
+    try {
+      const els = document.querySelectorAll('span,div');
+      for (var i = 0; i < els.length; i++) {
+        const el = els[i];
+        if (el.children.length) continue;
+        if ((el.textContent || '').trim() !== zoneLabel) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && r.left >= 0 && r.top >= 0) return /** @type {HTMLElement} */ (el);
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /** A real pointer sequence at a viewport point. The topmost element can be a decorative
+   * `pointer-events:none` overlay (the browser agent draws one), which would swallow the input
+   * because the event is dispatched on it directly; skip those and press the first real target. */
+  function travelClickPoint(x, y) {
+    try {
+      let hit = /** @type {any} */ (gameCanvas);
+      const stack = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [document.elementFromPoint(x, y)];
+      for (var i = 0; i < stack.length; i++) {
+        const el = stack[i];
+        if (!el) continue;
+        let pe = '';
+        try { pe = getComputedStyle(el).pointerEvents; } catch (e) { pe = ''; }
+        if (pe === 'none') continue;
+        hit = el;
+        break;
+      }
+      if (!hit) return false;
+      const b = {
+        bubbles: true, cancelable: true, composed: true,
+        clientX: x, clientY: y, screenX: x, screenY: y,
+        pointerId: 1, pointerType: 'mouse', isPrimary: true, width: 1, height: 1,
+      };
+      hit.dispatchEvent(new PointerEvent('pointerover', Object.assign({}, b, { buttons: 0 })));
+      hit.dispatchEvent(new PointerEvent('pointermove', Object.assign({}, b, { buttons: 0 })));
+      hit.dispatchEvent(new PointerEvent('pointerdown', Object.assign({}, b, { buttons: 1, pressure: 0.5 })));
+      hit.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, b, { buttons: 0, pressure: 0 })));
+      hit.dispatchEvent(new MouseEvent('click', b));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /** The camera's world-left edge, or null when the game does not expose its stage transform. */
+  function travelCameraLeft() {
+    try {
+      const app = window.__PIXI_DEVTOOLS__ && window.__PIXI_DEVTOOLS__.app;
+      const stage = app && app.stage;
+      const world = stage && stage.children && stage.children[1];
+      const m = world && world.worldTransform;
+      const scale = (stage && stage.scale && stage.scale.x) || 1;
+      if (!m || typeof m.tx !== 'number' || !isFinite(m.tx) || !(scale > 0)) return null;
+      const left = -m.tx / scale;
+      return isFinite(left) && left > -1000 && left < 8000 ? left : null;
+    } catch (e) { return null; }
+  }
+
+  /** Fresh observations for the planner. A throwing read must not end the route. */
+  function travelObserve() {
+    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, cameraLeft: null, playerX: null, seated: false, prompt: false };
+    const label = travelLabel(Travel.spotOf(F.travel.spot).zoneLabel);
+    let seated = null;
+    try { seated = F.seatState(); } catch (e) { seated = null; }
+    let prompt = false;
+    try { prompt = !!F.findBubble(); } catch (e) { prompt = false; }
+    // The player's world x is the zoom-independent walk reference; the camera is the fallback for
+    // a page where the game object cannot be read.
+    let playerX = null;
+    try {
+      const game = castGame();
+      const pos = game && game.localPlayer && (game.localPlayer.currentPos || game.localPlayer.serverPos);
+      if (pos && typeof pos.x === 'number' && isFinite(pos.x)) playerX = pos.x;
+    } catch (e) { playerX = null; }
+    return {
+      playVisible: !!travelButton('Play'),
+      hud: !!travelButton('World Map'),
+      mapOpen: !!label,
+      cameraLeft: travelCameraLeft(),
+      playerX: playerX,
+      seated: seated === true,
+      prompt: prompt,
+    };
+  }
+
+  F.travelActive = function () {
+    return !!(F.travel && F.travel.state && F.travel.state.step !== 'done' && F.travel.state.step !== 'failed');
+  };
+
+  F.travelState = function () {
+    if (!F.travel) return null;
+    const st = F.travel.state;
+    return {
+      spot: F.travel.spot,
+      phase: st.step,
+      reason: st.reason || null,
+      elapsedMs: Math.round(now() - F.travel.startedAt),
+      actions: F.travel.actions || 0,
+      lastAction: F.travel.lastAction || null,
+    };
+  };
+
+  /** Arm the route. Called by the panel before the continued run's startCore. */
+  F.returnToSpot = function (spotId) {
+    if (!Travel) { L('travel unavailable', {}); return false; }
+    travelRelease();
+    const spot = Travel.spotOf(spotId || Travel.DEFAULT_SPOT);
+    const t = now();
+    F.travel = { spot: spot.id, state: Travel.start(spot.id, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
+    L('travel start', { spot: spot.id });
+    return true;
+  };
+
+  F.travelCancel = function (reason) {
+    if (!F.travel) return false;
+    travelRelease();
+    F.travel.state.step = 'failed';
+    F.travel.state.reason = reason || 'cancelled';
+    L('travel cancelled', { reason: reason || 'cancelled' });
+    return true;
+  };
+
+  /** One planning tick. The panel calls this from its timer; actions are synchronous except holds. */
+  F.travelStep = function () {
+    if (!F.travel || !Travel) return null;
+    const t = now();
+    if (F.travel.holdUntil > t) return F.travelState();
+    const st = F.travel.state;
+    if (st.step === 'done' || st.step === 'failed') return F.travelState();
+    const spot = Travel.spotOf(F.travel.spot);
+    let obs;
+    try { obs = travelObserve(); } catch (e) { obs = {}; }
+    const res = Travel.next(st, obs, t);
+    const before = st.step;
+    F.travel.state = res.state;
+    if (res.state.step !== before) L('travel', { step: res.state.step, from: before });
+    const a = res.action;
+    if (!a || a.kind === 'wait') return F.travelState();
+    let ok = true;
+    if (a.kind === 'hold') {
+      travelHold(a.key, a.ms);
+      F.travel.holdUntil = t + a.ms + 40;
+      L('travel hold', { key: a.key, ms: a.ms, cameraLeft: obs.cameraLeft == null ? null : Math.round(obs.cameraLeft) });
+    } else if (a.kind === 'clickPlay' || a.kind === 'clickMap' || a.kind === 'sit') {
+      const name = a.kind === 'clickPlay' ? 'Play' : a.kind === 'clickMap' ? 'World Map' : spot.seatLabel;
+      const el = travelButton(name);
+      ok = !!(el && F.clickElement(el));
+    } else if (a.kind === 'clickZone') {
+      // The zone tile is a DOM button (aria-label = the zone) under the map; pressing it is exact
+      // and avoids the label-offset guess. The coordinate click remains for a canvas-only map.
+      const tile = travelButton(spot.zoneLabel);
+      if (tile) {
+        ok = !!(F.clickElement(tile));
+      } else {
+        const label = travelLabel(spot.zoneLabel);
+        if (label) {
+          const r = label.getBoundingClientRect();
+          ok = travelClickPoint(r.left + r.width * 0.42, r.top + r.height * 6.1);
+        } else ok = false;
+      }
+    } else if (a.kind === 'done') {
+      travelRelease();
+      L('travel done', { ms: Math.round(t - F.travel.startedAt) });
+    } else if (a.kind === 'fail') {
+      travelRelease();
+      L('travel failed', { reason: a.reason });
+    }
+    F.travel.actions++;
+    F.travel.lastAction = a.kind + (ok === false ? ':miss' : '');
+    if (ok === false) L('travel action missed', { action: a.kind, step: res.state.step });
+    return F.travelState();
+  };
+
+  /**
+   * Force a wrong-facing seat back toward the shoreline. Live 2026-12-05: a seat clicked while
+   * facing right reports animationState `sit_right`, seatState() true, isRaycastHittingWater(50)
+   * false and no CAST prompt; the 45 s watchdog still treats it as seated. Holding ArrowUp for
+   * 600 ms stands the character and sets `sit_up`, and the seat takes the prompt again. Bounded
+   * by a 5 s cooldown; the core skips blind cast retries while the re-seat is in progress.
+   */
+  F.faceSeat = function (t) {
+    try {
+      if (!F.running || F.paused) return false;
+      if (F.travelActive && F.travelActive()) return false;
+      if (F.seatState() !== true) return false;
+      var anim = F.seatFacing();
+      if (!anim || /^sit_up$/.test(anim) || /^idle_up$/.test(anim)) return false;
+      if ((F.faceTries || 0) >= 3) return false;
+      if (t - (F.lastFaceAt || 0) < 5000) return false;
+      F.lastFaceAt = t;
+      F.faceTries = (F.faceTries || 0) + 1;
+      F.faceHoldUntil = t + 1700;
+      travelHold('ArrowUp', 600);
+      faceCancel();
+      faceSitTimer = setTimeout(function () {
+        faceSitTimer = null;
+        try {
+          var spot = Travel ? Travel.spotOf(F.travel && F.travel.spot) : null;
+          var seat = travelButton(spot ? spot.seatLabel : 'Sit in a portable seat');
+          if (seat) F.clickElement(seat);
+        } catch (e) {}
+      }, 800);
+      L('face shore', { from: anim, holdMs: 600 });
+      return true;
+    } catch (e) { return false; }
   };
 
   /** Close the game's message log when its own close button is on screen. Escape does not close it
@@ -1037,10 +1332,70 @@
     if (q.taps >= PLAYER_TAPS) q.blockedUntil = t + PLAYER_BLOCK_MS;
   }
 
+  /** The game object behind the canvas, cached for the page. The fiber walk is too expensive to
+   * repeat per findBubble() call; a destroyed game or a missing local player invalidates it. */
+  function castGame() {
+    if (F.castGameRef && !F.castGameRef.destroyed && F.castGameRef.localPlayer) return F.castGameRef;
+    F.castGameRef = findGame();
+    return F.castGameRef;
+  }
+
+  /**
+   * The game's CAST prompt is a Pixi button (`pixi-ui-elements/cast_button_*`) on FishingManager's
+   * own UI stage, not one of the canvas blobs the pixel probe was tuned on. Live 2026-12-05 the
+   * button was visibly on screen (`castUI.container.visible === true`, bounds 501,378,114,63) while
+   * `findBubble()` returned null; the world stage does not contain it. Reading the game's own UI
+   * node is exact: it is shown only for the local player seated within the fishing reach, and
+   * hidden while the minigame runs. The pixel path stays as the fallback.
+   */
+  function castPromptBubble() {
+    try {
+      const game = castGame();
+      if (!game) return null;
+      // Identity against the live object list is the validity check: a scene rebuild replaces the
+      // manager, and the old object then drops out of gameObjects regardless of the scene name.
+      let fm = F.fishingMgr;
+      if (!fm || fm.destroyed || !fm.castUI || (game.gameObjects || []).indexOf(fm) < 0) {
+        fm = (game.gameObjects || []).find((o) => o && o.name === 'FishingManager') || null;
+        F.fishingMgr = fm;
+      }
+      const c = fm && fm.castUI && fm.castUI.container;
+      if (!c || !c.visible) return null;
+      let sp = /** @type {any} */ (null);
+      const stack = [c];
+      let n = 0;
+      while (stack.length && n++ < 400) {
+        const node = stack.pop();
+        const tex = node.texture && (node.texture.label || (node.texture.textureCacheIds && node.texture.textureCacheIds[0]));
+        if (/cast_button/i.test(String(tex || ''))) { sp = node; break; }
+        const kids = node.children;
+        if (kids) for (let i = 0; i < kids.length; i++) stack.push(kids[i]);
+      }
+      if (!sp) return null;
+      let p = /** @type {any} */ (sp);
+      while (p) { if (!p.visible) return null; if (p === c) break; p = p.parent; }
+      if (p !== c) return null;
+      const b = sp.getBounds && sp.getBounds();
+      if (!b || !(b.width >= 8) || !(b.height >= 8)) return null;
+      const canvas = uiCanvas || gameCanvas || (game.app && game.app.renderer && game.app.renderer.canvas);
+      if (!canvas) return null;
+      const r = canvas.getBoundingClientRect();
+      if (!r || !(r.width > 0) || !(r.height > 0) || !(canvas.width > 0) || !(canvas.height > 0)) return null;
+      const sx = r.width / canvas.width, sy = r.height / canvas.height;
+      const x = r.left + b.x * sx, y = r.top + b.y * sy, w = b.width * sx, h = b.height * sy;
+      if (w < 8 || h < 8 || x + w < 0 || y + h < 0 || x > r.right || y > r.bottom) return null;
+      return { cx: x + w / 2, cy: y + h / 2, w: w, h: h, x: x, y: y, via: 'cast-ui', glyph: true, kind: 'cast' };
+    } catch (e) { return null; }
+  }
+
   F.findBubble = function () {
     const t = now();
     if (t - (F.bubbleScanAt || 0) < (F.geo ? 90 : 40)) return null;
     F.bubbleScanAt = t;
+    // The cast prompt is an exact game UI node, not a canvas readback: checking it first lets a
+    // hidden prompt fall through to the pixel path without paying for a snapshot it does not need.
+    const cast = castPromptBubble();
+    if (cast) return cast;
     if (!snapshot()) return null;
     if (bubbleGate()) {
       const b = bubbleInBox();
@@ -2932,6 +3287,7 @@
     F.pressStamp = null; F.dialBlinks = 0; F.pressWait = null; F.dialAnyAt = 0;
     F.pend = null; F.outcomes = []; F.sweep = {}; F.bands = {}; F.dialLastPress = null;
     F.bubbleMiss = 0; F.stallRetry = 0; F.lastSpaceTry = 0; F.lastCastTry = 0; F.needsSeat = false;
+    F.faceTries = 0; F.faceHoldUntil = 0; F.lastFaceAt = 0; F.faceCheckAt = 0;
     F.typing = false; F.typingAt = 0; F.seatGraceAt = 0; F.lastChatClose = 0; F.lossCardAt = 0;
     F.seatProbeAt = 0; F.seatProofLogged = false;
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
@@ -2958,7 +3314,10 @@
 
   F.stop = function () {
     F.running = false;
+    if (F.travelActive && F.travelActive()) F.travelCancel('stopped');
     unwatchSurfaces();
+    faceCancel();
+    F.faceHoldUntil = 0; F.lastFaceAt = 0; F.faceCheckAt = 0; F.faceTries = 0;
     F.castHold = false;      // a stopped core must not inherit a hold from the session that held it
     perf.stoppedAt = now();   // freeze the measurement window; a later perf() must not be diluted
     cancelPend();
@@ -2978,6 +3337,8 @@
   /** Hold the loop where it is without ending the session: no presses until resume(). */
   F.pause = function () {
     F.paused = true;
+    faceCancel();
+    F.faceHoldUntil = 0;
     cancelPend();
     clearPendingWin();
     F.pressWait = null;
@@ -3487,6 +3848,7 @@
   const loopIo = {
     isVisible: () => document.visibilityState === 'visible',
     now,
+    traveling: () => !!(F.travelActive && F.travelActive()),
     stop: () => F.stop(),
     findCatch: () => F.findCatch(),
     fallbackCatchCard: (t) => fallbackCatchCard(t),
@@ -3667,6 +4029,8 @@
       giftOpen: !!F.giftOpen,
       giftBlocked: !!F.giftBlocked,
       giftEscaped: !!(F.gift && F.gift.escaped),
+      travel: F.travelState ? F.travelState() : null,
+      traveling: F.travelActive ? !!F.travelActive() : false,
       lastBubbleCause: F.lastBubbleCause || null,
       lastDialCause: F.lastDialCause || null,
       lastAttemptLoss: F.lastAttemptLoss || null,
@@ -4073,6 +4437,7 @@
         try { return typeof F.exportClaimState === 'function' ? F.exportClaimState() : null; }
         catch (e) { return { error: String((e && e.message) || e) }; }
       })(),
+      travel: F.travelState ? F.travelState() : null,
       presses: pressAcceptSummary(F.pressLog),
       prediction: predictionSummary(F.predLog),
       pressLog: (F.pressLog || []).slice(-60),

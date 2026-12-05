@@ -1,0 +1,251 @@
+'use strict';
+/**
+ * The return-to-the-seat planner (src/travel.js) in isolation: every transition is driven by an
+ * observation and a millisecond clock, so the whole reload route is exercised without a browser.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const Travel = require('../src/travel.js');
+const SPOT = 'vivid-swamp-marlins-rear';
+
+/** A scripted clock around one planning state. */
+function run(now) {
+  const h = {
+    now: now || 0,
+    s: Travel.start(SPOT, now || 0),
+    acts: [],
+    at(t, obs) {
+      h.now = t;
+      const r = Travel.next(h.s, obs || {}, t);
+      h.s = r.state;
+      const a = r.action;
+      if (a && a.kind !== 'wait') h.acts.push(Object.assign({ t: t }, a));
+      return a;
+    },
+  };
+  return h;
+}
+
+/** Boot → map → zone click → zone loaded, returning with the first walk step pending. */
+function toWalk(h) {
+  assert.equal(h.at(0, { playVisible: true }).kind, 'clickPlay');
+  assert.equal(h.at(1200, { playVisible: true }).kind, 'wait');
+  assert.equal(h.at(1700, { hud: true }).kind, 'clickMap');
+  assert.equal(h.at(6700, { mapOpen: true }).kind, 'clickZone');
+  assert.equal(h.s.step, 'zoneWait');
+  h.at(14700, { mapOpen: false });
+  assert.equal(h.s.step, 'walkLeft');
+  return h;
+}
+
+test('travel: happy path with a readable camera reaches the seat and the CAST prompt', () => {
+  const h = run();
+  assert.equal(h.at(0, { playVisible: true }).kind, 'clickPlay');
+  assert.equal(h.at(1200, { playVisible: true }).kind, 'wait');
+  assert.equal(h.at(1700, { hud: true }).kind, 'clickMap');
+  assert.equal(h.at(6700, { mapOpen: true }).kind, 'clickZone');
+
+  let left = 624;
+  let hold = h.at(14700, { mapOpen: false, cameraLeft: left });
+  assert.equal(hold.kind, 'hold');
+  assert.equal(hold.key, 'ArrowLeft');
+  let guard = 0;
+  while (hold.kind === 'hold' && hold.key === 'ArrowLeft' && guard++ < 40) {
+    left = Math.max(200, left - 40);
+    hold = h.at(h.now + 600, { cameraLeft: left });
+  }
+  assert.equal(hold.kind, 'hold');
+  assert.equal(hold.key, 'ArrowUp', 'the walk stops at the van and stands at the water');
+  assert.equal(hold.ms, 1000);
+
+  const sit = h.at(h.now + 1200, { cameraLeft: 200 });
+  assert.equal(sit.kind, 'sit');
+  assert.equal(h.s.step, 'sitWait');
+
+  assert.equal(h.at(h.now + 2600, { seated: true, prompt: false }).kind, 'wait');
+  assert.equal(h.s.step, 'verify');
+  assert.equal(h.at(h.now + 400, { seated: true, prompt: true }).kind, 'done');
+  assert.equal(Travel.phaseOf(h.s), 'done');
+
+  const kinds = h.acts.map((a) => a.kind);
+  assert.ok(kinds.includes('clickPlay'));
+  assert.ok(kinds.includes('clickMap'));
+  assert.ok(kinds.includes('clickZone'));
+  assert.equal(kinds.filter((k) => k === 'sit').length, 1, 'one seat click on the happy path');
+  assert.equal(kinds.filter((k) => k === 'done').length, 1, 'done is emitted once');
+});
+
+test('travel: the player world x is the walk target and overrides a zoomed camera', () => {
+  const h = toWalk(run());
+  // toWalk already committed its no-position 2.4 s hold at 14700; this is the next planning tick.
+  // The camera would stop here, but the player is still far from the shoreline: keep walking.
+  let a = h.at(h.now + 2650, { cameraLeft: 200, playerX: 700 });
+  assert.equal(a.kind, 'hold');
+  assert.equal(a.key, 'ArrowLeft');
+  // The camera still looks fine, but the player has reached the target: stand at the water.
+  a = h.at(h.now + 600, { cameraLeft: 500, playerX: 460 });
+  assert.equal(a.kind, 'hold');
+  assert.equal(a.key, 'ArrowUp');
+  assert.equal(a.ms, 1000);
+  assert.equal(h.s.step, 'walkUp');
+});
+
+test('travel: a short final hold stops in the water band instead of overshooting it', () => {
+  const h = toWalk(run());
+  // The live failure: x 474.7 was outside isRaycastHittingWater(50); one 400 ms step was too far.
+  const a = h.at(h.now + 2650, { cameraLeft: 300, playerX: 474.7 });
+  assert.equal(a.kind, 'hold');
+  assert.equal(a.key, 'ArrowLeft');
+  assert.ok(a.ms >= 120 && a.ms < 400, `expected a fine hold, got ${a.ms} ms`);
+});
+
+test('travel: the camera target is the fallback when the game object is unreadable', () => {
+  const h = toWalk(run());
+  let a = h.at(h.now + 2650, { cameraLeft: 301, playerX: null });
+  assert.equal(a.key, 'ArrowLeft', 'above the fallback target the character keeps walking');
+  assert.ok(a.ms < 400, `the fallback also scales its last hold (${a.ms} ms)`);
+  a = h.at(h.now + 600, { cameraLeft: 274, playerX: null });
+  assert.equal(a.key, 'ArrowUp', 'at the fallback target the character stands');
+});
+
+test('travel: the measured 810 spawn-to-seat walk fits the 7 s cap', () => {
+  const h = toWalk(run());
+  // Live 2026-12-05 (142.9 fps): 810 -> 472 in ~3.75 s at 0.090 px/ms, 36.2 px per 400 ms step.
+  let x = 810;
+  let cam = 624;
+  let a = h.at(h.now + 2650, { playerX: x, cameraLeft: cam });
+  let held = 0;
+  let guard = 0;
+  while (a.kind === 'hold' && a.key === 'ArrowLeft' && guard++ < 30) {
+    held += a.ms;
+    const dx = 90 * (a.ms / 1000);
+    x = Math.max(43, x - dx);
+    cam -= dx;
+    a = h.at(h.now + a.ms + 130, { playerX: x, cameraLeft: cam });
+  }
+  assert.equal(a.key, 'ArrowUp');
+  assert.equal(a.ms, 1000);
+  assert.ok(held < 7000, `the measured walk (${held} ms) must fit walkCapMs`);
+  assert.ok(held >= 3400 && held <= 4200, `expected the measured ~3.8 s walk, got ${held} ms`);
+});
+
+test('travel: the fixed 2.4 s + 1.4 s fallback fits the 7 s cap and lands in the water band', () => {
+  const spot = Travel.SPOTS[SPOT];
+  const held = spot.walkLeftMs + spot.walkLeftMs2;
+  assert.equal(held, 3800, 'the fallback is still the measured 3.8 s');
+  assert.ok(held < spot.walkCapMs, `the fallback (${held} ms) must fit walkCapMs`);
+  const landing = 810 - held * spot.walkPxPerMs;
+  assert.ok(landing >= 460 && landing <= 473,
+    `the 810 spawn minus 342 px should land in the water band, got x ${landing}`);
+});
+
+test('travel: a tab already in town skips Play', () => {
+  const h = run();
+  const a = h.at(0, { hud: true });
+  assert.equal(a.kind, 'clickMap');
+  assert.equal(h.acts.filter((x) => x.kind === 'clickPlay').length, 0);
+});
+
+test('travel: the map gets one retry, then the route fails with its step named', () => {
+  const h = run();
+  h.at(0, { hud: true });
+  assert.equal(h.at(6700, {}).kind, 'clickMap', 'second attempt');
+  const fail = h.at(11700, {});
+  assert.equal(fail.kind, 'fail');
+  assert.equal(fail.reason, 'map did not open');
+  assert.equal(h.s.step, 'failed');
+  assert.equal(h.acts.filter((a) => a.kind === 'clickMap').length, 2);
+});
+
+test('travel: without a stage transform the two proven ArrowLeft holds are used', () => {
+  const h = toWalk(run());
+  const first = h.acts[h.acts.length - 1];
+  assert.equal(first.kind, 'hold');
+  assert.equal(first.key, 'ArrowLeft');
+  assert.equal(first.ms, 2400);
+
+  const second = h.at(h.now + 2600, { cameraLeft: null });
+  assert.equal(second.kind, 'hold');
+  assert.equal(second.ms, 1400);
+
+  const up = h.at(h.now + 2100, { cameraLeft: null });
+  assert.equal(up.key, 'ArrowUp');
+  assert.equal(up.ms, 1000);
+
+  assert.equal(h.at(h.now + 1200, {}).kind, 'sit');
+});
+
+test('travel: a camera that never moves fails fast instead of holding left forever', () => {
+  const h = toWalk(run());
+  let guard = 0;
+  let last = null;
+  while (h.s.step === 'walkLeft' && guard++ < 60) {
+    last = h.at(h.now + 600, { cameraLeft: 624 });
+  }
+  assert.equal(last.kind, 'fail');
+  assert.equal(last.reason, 'did not reach the van');
+  assert.ok(guard < 25, 'bounded by walkCapMs');
+});
+
+test('travel: the zone never opening is named, not walked through', () => {
+  const h = run();
+  h.at(0, { hud: true });
+  h.at(6700, { mapOpen: true });
+  h.at(6700 + 8000, { mapOpen: true });
+  assert.equal(h.s.step, 'zoneWait');
+  const fail = h.at(6700 + 8400, { mapOpen: true });
+  assert.equal(fail.kind, 'fail');
+  assert.equal(fail.reason, 'zone did not open');
+});
+
+test('travel: a seat click that does not take gets one stand-up-and-sit retry', () => {
+  const h = toWalk(run());
+  h.at(h.now + 2700, { cameraLeft: null });
+  h.at(h.now + 2100, { cameraLeft: null });
+  assert.equal(h.at(h.now + 1200, {}).kind, 'sit');
+  assert.equal(h.s.step, 'sitWait');
+
+  const nudge = h.at(h.now + 2600, { seated: false });
+  assert.equal(nudge.kind, 'hold');
+  assert.equal(nudge.key, 'ArrowUp');
+  assert.equal(nudge.ms, 600, 'a stand-and-face hold must clear the 0.5 s movement threshold');
+  assert.equal(h.at(h.now + 800, { seated: false }).kind, 'sit', 'sit again');
+  assert.equal(h.s.step, 'sitWait');
+
+  assert.equal(h.at(h.now + 2600, { seated: true }).kind, 'wait');
+  assert.equal(h.at(h.now + 400, { seated: true, prompt: true }).kind, 'done');
+  assert.equal(h.acts.filter((a) => a.kind === 'sit').length, 2, 'exactly one retry');
+});
+
+test('travel: seated but no prompt gets one nudge, then fails', () => {
+  const h = toWalk(run());
+  h.at(h.now + 2700, { cameraLeft: null });
+  h.at(h.now + 2100, { cameraLeft: null });
+  h.at(h.now + 1200, {});                 // sit
+  h.at(h.now + 2600, { seated: true });   // sitWait → verify
+  const nudge = h.at(h.now + 4000, { seated: true });
+  assert.equal(nudge.kind, 'hold');
+  assert.equal(nudge.key, 'ArrowUp');
+  assert.equal(nudge.ms, 600, 'the nudge must be long enough to stand a seated character');
+  assert.equal(h.at(h.now + 800, { seated: true }).kind, 'sit');
+  const fail = h.at(h.now + 4900, { seated: true });
+  assert.equal(fail.kind, 'fail');
+  assert.equal(fail.reason, 'no cast prompt');
+});
+
+test('travel: the 75 s budget ends the route before it can loop', () => {
+  const h = run();
+  h.s.deadline = 1000;
+  const a = h.at(1200, { playVisible: true });
+  assert.equal(a.kind, 'fail');
+  assert.equal(a.reason, 'budget');
+});
+
+test('travel: a finished route does not plan another action', () => {
+  const h = run();
+  h.s.step = 'done';
+  const r = Travel.next(h.s, { hud: true }, 500);
+  assert.equal(r.action, null);
+  assert.equal(r.state.step, 'done');
+});

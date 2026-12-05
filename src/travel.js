@@ -1,0 +1,288 @@
+// @ts-check
+/* src/travel.js — headless "return to the fishing spot" planner.
+ *
+ * The auto-reload repair (result-missing, cast-stall) reloads the page and continues the same run,
+ * but the reloaded page lands on the login screen and Play drops the character in Main Town. This
+ * module is the pure decision half of walking back to the Vivid Swamp seat; the host adapter in
+ * autofish.js reads the page and performs the actions. No DOM, no timers: every transition is
+ * driven by an observation and a clock, so the whole route is testable in Node.
+ *
+ * UMD: browser global AutoFishTravel, CommonJS require('./src/travel.js').
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.AutoFishTravel = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  /**
+   * The seat route, calibrated live on 2026-12-05 (docs/LIVE-TESTING.md): Play → World Map →
+   * Vivid Swamp tile → ArrowLeft until the player reaches the shoreline → ArrowUp one second →
+   * portable seat → CAST!. The primary target is the player's world x, which does not move when
+   * the game's zoom changes; the camera target is the default-zoom fallback, and the fixed holds
+   * are the last resort when neither the game object nor the stage transform can be read.
+   */
+  const SPOTS = {
+    'vivid-swamp-marlins-rear': {
+      id: 'vivid-swamp-marlins-rear',
+      zoneLabel: 'Vivid Swamp',
+      seatLabel: 'Sit in a portable seat',
+      walkTargetPlayerX: 472, // aim at the right edge of the live water band (460-473): the >=120 ms
+                              // final hold carries ~10 px further. Live 2026-12-05 the verified seat
+                              // landed at 465.831 (water true) and the 472 target's holds reach it.
+      walkPxPerMs: 0.09,     // live walk speed: 400 ms of ArrowLeft moves ~36.2 world px
+                              // (0.089955 px/ms over 1-6 s, 0.089937 with A; 142.9 fps, 2026-12-05)
+      walkTargetX: 279,      // fallback camera left at the default zoom (live 2026-12-05: 279 at the
+                              // verified seat x 465.831; 274 stopped ~6 px left of it)
+      walkStepMs: 400,       // one ArrowLeft hold while the player x is still above the target
+      walkLeftMs: 2400,      // no position or stage transform: the two proven holds. 3.8 s at
+      walkLeftMs2: 1400,     // 0.090 px/ms carries 342 px, from the 810 spawn to x 468 (water band)
+      walkUpMs: 1000,        // stands the character and steps it onto the water line
+      nudgeUpMs: 600,        // a seated character needs a real hold to stand and face the water
+      walkCapMs: 7000,       // the measured 3.74 s walk (337 px at 0.090 px/ms) plus a 3 s margin
+      bootCapMs: 20000,      // a reloaded tab may take a while to draw the game
+      playCapMs: 15000,      // Play pressed but Main Town never appeared
+      mapCapMs: 5000,        // the map dialog is quick; a miss gets one retry
+      zoneCapMs: 8000,       // the zone load is the slowest step
+      seatCapMs: 2500,       // a seat click lands on the next game frame
+      verifyCapMs: 4000,     // the CAST! bubble is the proof the seat is fishing-ready
+      budgetMs: 75000,       // one attempt, then the existing manual seat hold takes over
+    },
+  };
+  const DEFAULT_SPOT = 'vivid-swamp-marlins-rear';
+
+  /** @param {string | null | undefined} id */
+  function spotOf(id) {
+    return (id && SPOTS[id]) || SPOTS[DEFAULT_SPOT];
+  }
+
+  /** @param {string} kind @param {Record<string, any>} [extra] */
+  function action(kind, extra) {
+    return Object.assign({ kind: kind }, extra || {});
+  }
+
+  /**
+   * @param {any} s
+   * @param {string} step
+   * @param {number} now
+   * @param {number} [waitMs]
+   */
+  function go(s, step, now, waitMs) {
+    s.step = step;
+    s.stepAt = now;
+    s.until = now + (waitMs || 0);
+    return s;
+  }
+
+  /**
+   * @param {any} s
+   * @param {string} reason
+   * @param {number} now
+   * @returns {{state: any, action: any}}
+   */
+  function fail(s, reason, now) {
+    s.step = 'failed';
+    s.reason = reason;
+    s.stepAt = now;
+    s.until = now;
+    return { state: s, action: action('fail', { reason: reason }) };
+  }
+
+  /**
+   * A fresh route. `now` and every later clock are the same millisecond clock.
+   * @param {string | null | undefined} spotId
+   * @param {number} now
+   */
+  function start(spotId, now) {
+    const spot = spotOf(spotId);
+    return {
+      spot: spot.id,
+      step: 'boot',          // boot|play|map|mapWait|zoneWait|walkLeft|walkUp|sit|sitWait|sitRetry|verify|verifyNudge|done|failed
+      startedAt: now,
+      deadline: now + spot.budgetMs,
+      stepAt: now,
+      until: now,            // no action is due before this
+      reason: null,
+      attempts: { map: 0, seat: 0, nudge: 0 },
+      walk: { leftMs: 0, fixed: 0 },
+      lastAction: null,
+      actions: 0,
+    };
+  }
+
+  /**
+   * One planning tick. Pure: it only reads `state` and `obs` and mutates `state`.
+   *
+   * Observations the adapter provides:
+   *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null), seated, prompt
+   *
+   * Actions it can return:
+   *   clickPlay | clickMap | clickZone | sit | hold {key, ms} | wait | done | fail {reason}
+   *
+   * @param {any} state
+   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, cameraLeft?: number | null, playerX?: number | null, seated?: boolean, prompt?: boolean}} obs
+   * @param {number} now
+   * @returns {{state: any, action: any}}
+   */
+  function next(state, obs, now) {
+    const s = state;
+    const spot = spotOf(s.spot);
+    const o = obs || {};
+    if (s.step === 'done' || s.step === 'failed') return { state: s, action: null };
+    if (now > s.deadline) return fail(s, 'budget', now);
+    if (now < s.until) return { state: s, action: action('wait') };
+
+    switch (s.step) {
+      case 'boot':
+        if (o.hud) {
+          s.attempts.map = 1;
+          go(s, 'mapWait', now, spot.mapCapMs);
+          return { state: s, action: action('clickMap') };
+        }
+        if (o.playVisible) {
+          go(s, 'play', now, 1200);
+          return { state: s, action: action('clickPlay') };
+        }
+        if (now - s.startedAt > spot.bootCapMs) return fail(s, 'game never loaded', now);
+        s.until = now + 500;
+        return { state: s, action: action('wait') };
+
+      case 'play':
+        if (o.hud) {
+          s.attempts.map = 1;
+          go(s, 'mapWait', now, spot.mapCapMs);
+          return { state: s, action: action('clickMap') };
+        }
+        if (now - s.stepAt > spot.playCapMs) return fail(s, 'play did not enter town', now);
+        s.until = now + 500;
+        return { state: s, action: action('wait') };
+
+      case 'mapWait':
+        if (o.mapOpen) {
+          // The map is up. The zone tile is clicked once; the next state waits for it to close.
+          go(s, 'zoneWait', now, spot.zoneCapMs);
+          return { state: s, action: action('clickZone') };
+        }
+        if (s.attempts.map < 2) {
+          s.attempts.map++;
+          go(s, 'mapWait', now, spot.mapCapMs);
+          return { state: s, action: action('clickMap') };
+        }
+        return fail(s, 'map did not open', now);
+
+      case 'zoneWait':
+        if (!o.mapOpen) {
+          go(s, 'walkLeft', now, 0);
+          // fall through to the first walk action on the same tick
+        } else if (now - s.stepAt > spot.zoneCapMs) {
+          return fail(s, 'zone did not open', now);
+        } else {
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+      // eslint-disable-next-line no-fallthrough
+      case 'walkLeft': {
+        if (o.seated) {
+          go(s, 'verify', now, 0);
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+        // The player's world x is preferred: the camera value at the same tile depends on zoom.
+        const px = typeof o.playerX === 'number' && isFinite(o.playerX) ? o.playerX : null;
+        const cam = typeof o.cameraLeft === 'number' && isFinite(o.cameraLeft) ? o.cameraLeft : null;
+        const remaining = px != null ? px - spot.walkTargetPlayerX : (cam != null ? cam - spot.walkTargetX : null);
+        const atTarget = remaining == null ? null : remaining <= 0;
+        if (atTarget === true) {
+          go(s, 'walkUp', now, spot.walkUpMs + 150);
+          return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.walkUpMs }) };
+        }
+        if (atTarget === false) {
+          if (s.walk.leftMs >= spot.walkCapMs) return fail(s, 'did not reach the van', now);
+          // Near the shoreline, hold only as long as the remaining distance: a full 400 ms step
+          // from the live 474.7 position landed past the waterline and the CAST prompt stayed hidden.
+          // The camera fallback uses the same scaling: its 300/288 stop was the same dry tile.
+          const rem = remaining == null ? 0 : remaining;
+          const ms = Math.max(120, Math.min(spot.walkStepMs, Math.round(rem / spot.walkPxPerMs)));
+          s.walk.leftMs += ms;
+          s.until = now + ms + 120;
+          return { state: s, action: action('hold', { key: 'ArrowLeft', ms: ms }) };
+        }
+        // No readable position: the two holds that reached the van in both live passes.
+        if (s.walk.fixed === 0) {
+          s.walk.fixed = 1;
+          s.until = now + spot.walkLeftMs + 150;
+          return { state: s, action: action('hold', { key: 'ArrowLeft', ms: spot.walkLeftMs }) };
+        }
+        if (s.walk.fixed === 1) {
+          s.walk.fixed = 2;
+          s.until = now + spot.walkLeftMs2 + 150;
+          return { state: s, action: action('hold', { key: 'ArrowLeft', ms: spot.walkLeftMs2 }) };
+        }
+        go(s, 'walkUp', now, spot.walkUpMs + 150);
+        return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.walkUpMs }) };
+      }
+
+      case 'walkUp':
+        // The ArrowUp hold has finished: one seat click, then wait for the game to seat it.
+        go(s, 'sitWait', now, spot.seatCapMs);
+        return { state: s, action: action('sit') };
+
+      case 'sitWait':
+        if (o.seated) {
+          go(s, 'verify', now, 400);
+          return { state: s, action: action('wait') };
+        }
+        if (s.attempts.seat === 0) {
+          // One nudge: stand, face the shoreline (up), sit again. The 600 ms hold is the
+          // shortest live tap that both stands a seated character and sets sit_up; shorter
+          // holds leave it sit_right, where the seat reads as taken but CAST! never appears.
+          s.attempts.seat = 1;
+          go(s, 'sitRetry', now, spot.nudgeUpMs + 150);
+          return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.nudgeUpMs }) };
+        }
+        return fail(s, 'seat not taken', now);
+
+      case 'sitRetry':
+        s.attempts.seat = 2;
+        go(s, 'sitWait', now, spot.seatCapMs);
+        return { state: s, action: action('sit') };
+
+      case 'verify':
+        if (o.prompt) {
+          s.step = 'done';
+          s.stepAt = now;
+          s.until = now;
+          return { state: s, action: action('done') };
+        }
+        if (now - s.stepAt >= spot.verifyCapMs) {
+          if (s.attempts.nudge === 0) {
+            s.attempts.nudge = 1;
+            go(s, 'verifyNudge', now, spot.nudgeUpMs + 150);
+            return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.nudgeUpMs }) };
+          }
+          return fail(s, 'no cast prompt', now);
+        }
+        s.until = now + 400;
+        return { state: s, action: action('wait') };
+
+      case 'verifyNudge':
+        go(s, 'verify', now, spot.verifyCapMs);
+        return { state: s, action: action('sit') };
+
+      default:
+        return fail(s, 'unknown step ' + s.step, now);
+    }
+  }
+
+  /** A short human phase for logs and the panel banner. */
+  /** @param {any} s */
+  function phaseOf(s) {
+    if (!s) return 'none';
+    if (s.step === 'done') return 'done';
+    if (s.step === 'failed') return 'failed';
+    return s.step;
+  }
+
+  return { SPOTS, DEFAULT_SPOT, spotOf, start, next, phaseOf };
+});

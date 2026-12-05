@@ -354,10 +354,23 @@
     if (!isVisible()) { F.hidden = true; return; }
     if (F.hidden) { F.hidden = false; F.hiddenPauses++; }
     if (F.paused) return;
+    // A face-the-shoreline hold is in progress: no blind cast retry until the seat is re-taken.
+    if (F.faceHoldUntil && t < F.faceHoldUntil) return;
     if (F.opts.maxMinutes > 0 && t - F.startedAt > F.opts.maxMinutes * 60000) {
       L('maxMinutes');
       if (o.stop) o.stop();
       else if (F.stop) F.stop();
+      return;
+    }
+    // A reload repair starts on the login screen and walks back to the seat. Until that routine
+    // says it is seated, the core owns no input: a cast retry here would fish Main Town's square,
+    // and the 45 s seat watchdog would hold the run for the chair the routine is walking to.
+    const traveling = !!(o.traveling ? o.traveling() : (F.traveling ? F.traveling() : false));
+    if (traveling) {
+      F.needsSeat = false;
+      F.seatProbeAt = 0; F.seatProofLogged = false;
+      F.lastCastTry = t; F.seatGraceAt = t;
+      F.stats.travelFrames = (F.stats.travelFrames || 0) + 1;
       return;
     }
     // A focused text field (game chat, the town search box) swallows the synthetic Space, so the
@@ -497,6 +510,7 @@
         const rung = (F.bubbleMiss = (F.bubbleMiss || 0) + 1);
         F.lastRung = rung;
         F.needsSeat = false;                                  // a prompt is up: the character is seated
+        F.faceTries = 0;                                      // the facing is right again
         F.seatProbeAt = 0; F.seatProofLogged = false;         // evidence resets the probe window
         const rec = castRecovery(rung);
         var isBox = b.via !== 'anywhere';
@@ -660,6 +674,7 @@
           F.attempt.pendingLoss = null;
         }
         F.needsSeat = false;                                    // a dial means the cast took
+        F.faceTries = 0;                                        // and the facing is right
         F.seatProbeAt = 0; F.seatProofLogged = false;
         L('dial locked', { cx: g.cx, cy: g.cy, R: g.R, width: Math.round(g.width), arm: F.dialArm, attempt: F.attempt ? F.attempt.n : null, rung: F.lastRung || 0, cause: dcCause });
         const dialW = Number(g.width) || 0;
@@ -692,6 +707,20 @@
       if (closeChat) closeChat(t);
     }
     const holdingCard = !!(F.cardWait != null || F.trophyWaitAt || F.textCardAt);
+    // A seated character can face away from the water (sit_left/sit_right) and never get the
+    // CAST prompt. seatState() is still true, so the 45 s watchdog calls it seated and the core
+    // retries casts forever. Once the prompt has been absent long enough, stand it, face up and
+    // sit again; this is the same motion the walkthrough does by hand.
+    if (!F.geo && !F.needsSeat && !F.resultMissing && !F.castHold && !holdingCard &&
+      t - (F.faceCheckAt || 0) > 2000) {
+      F.faceCheckAt = t;
+      const seatNow = o.seatState ? o.seatState() : (F.seatState ? F.seatState() : null);
+      if (seatNow === true) {
+        const face = F.faceSeat;
+        const promptGap = t - Math.max(F.lastPress || 0, F.lastBubbleAt || 0, F.geoAt || 0, F.startedAt, F.seatGraceAt || 0);
+        if (face && promptGap > (F.opts.faceAfterMs || 5000) && face(t)) return;
+      }
+    }
     if (!F.resultMissing && (!F.castHold || seatProbe) && F.opts.castRetryMs && !holdingCard && t - Math.max(F.lastPress || 0, F.geoAt || 0, F.lastBubbleAt || 0, F.lastCastTry || 0, F.startedAt) > F.opts.castRetryMs) {
       F.lastCastTry = t;
       F.stats.castRetries = (F.stats.castRetries || 0) + 1;

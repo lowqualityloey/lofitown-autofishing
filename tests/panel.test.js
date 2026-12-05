@@ -369,7 +369,7 @@ test('the frame report is on the panel, because a browser may take no console at
   // The Zen tab takes no synthetic keystrokes, so __fish.perf() cannot be read there. The numbers
   // still have to be reachable: on the panel, and from a screenshot.
   assert.ok(src.includes('perfLine: perfLine'), 'the line is registered for render');
-  assert.ok(src.includes('perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, perfJson)'), 'the block is built in the card, with the last hold, stall and gift evidence above the JSON');
+  assert.ok(src.includes('perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, perfJson)'), 'the block is built in the card, with the last hold, stall, gift and travel evidence above the JSON');
   const fn = src.slice(src.indexOf('function renderPerf('), src.indexOf('function render()'));
   assert.ok(fn.length > 0, 'renderPerf exists');
   assert.ok(fn.includes('fish().perf()'), 'the numbers are perf()\'s, not re-derived counters');
@@ -1542,6 +1542,7 @@ function autoReloadHarness(mode, durationMs, opts) {
   const prompts = [];
   const banners = [];
   const reloads = [];
+  const travel = [];
   const store = new Map();
 
   function replaceState(next) {
@@ -1573,11 +1574,16 @@ function autoReloadHarness(mode, durationMs, opts) {
     lastStall: null,
     autoReloadAt: 0,
     LIVE_KEY: 'autofish.live',
+    RETURN_SPOT: 'vivid-swamp-marlins-rear',
     RELOAD_GUARD_KEY: 'autofish.reloads',
     RESULT_MISSING_RELOAD_GRACE_MS: 60_000,
     FLOW_RESUME_WINDOW_MS: 15 * 60_000,
     window: {
       __panel: { resumeAfterReload: true, autoRecover: true },
+      __fish: {
+        returnToSpot: function (spot) { travel.push({ type: 'start', spot: spot }); return true; },
+        travelCancel: function (reason) { travel.push({ type: 'cancel', reason: reason }); return true; }
+      },
       AutoFishSession: {
         MAX_RETRIES: 3,
         CAST_STALL_MS: 90_000,
@@ -1591,6 +1597,7 @@ function autoReloadHarness(mode, durationMs, opts) {
       } }
     },
     Date: { now: function () { return now; } },
+    fish: function () { return sandbox.window.__fish; },
     localStorage: { removeItem: function (key) { store.delete(key); } },
     readJSON: readJSON,
     writeJSON: writeJSON,
@@ -1627,6 +1634,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     prompts: prompts,
     banners: banners,
     reloads: reloads,
+    travel: travel,
     store: store,
     // The latch stamps two clocks: resultMissingAt is the core's performance.now(), and
     // resultMissingWallAt is Date.now() at the same instant. The panel's grace may only read the
@@ -1789,6 +1797,19 @@ test('a continued Flow keeps its restored count in the session and the panel dis
   assert.match(start, /state\.baseCatchCount = state\.catchCount/, 'a core start pins the restored count as its base');
   assert.ok(src.includes('ui.mCatches.textContent = String(state.catchCount || 0)'), 'the caught metric reads the session count, not a fresh core zero');
   assert.ok(src.includes('host.dataset.catches = String(state.catchCount || 0)'), 'the observable dataset carries the session count too');
+});
+
+test('an auto-reload repair arms the walk back to the Vivid Swamp seat', () => {
+  const run = autoReloadHarness();
+  run.auto();
+  const live = JSON.parse(run.store.get('autofish.live'));
+  assert.equal(live.returnSpot, 'vivid-swamp-marlins-rear', 'the reload payload carries the seat intent');
+
+  run.reset();
+  run.check();
+  assert.ok(run.banners.some(function (b) { return /returning to the Vivid Swamp seat/.test(b.msg); }), 'the banner says where it is going');
+  assert.deepEqual(run.travel[0], { type: 'start', spot: 'vivid-swamp-marlins-rear' }, 'travel is armed before the core starts');
+  assert.equal(run.state.phase, 'running', 'the run still continues');
 });
 
 test('a stuck catch auto-reload continues a timed run instead of restarting it', () => {

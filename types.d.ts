@@ -578,6 +578,7 @@ interface Rect {
     saveDialMemory(g: GeoLock): boolean;
     tryEscapeProfile(t: number): void;
     typingFocus?(): boolean;
+    traveling?(): boolean;
     closeChat?(t: number): boolean;
     seatState?(): true | null;
     log(msg: string, extra?: Record<string, any>): void;
@@ -609,6 +610,7 @@ interface Rect {
     AutoFishSession?: AutoFishSessionApi;
     AutoFishTiming?: Record<string, any>;
     AutoFishVision?: Record<string, any>;
+    AutoFishTravel?: Record<string, any>;
     AutoFishLedger?: Record<string, any>;
     AutoFishMissions?: Record<string, any>;
     AutoFishGift?: Record<string, any>;

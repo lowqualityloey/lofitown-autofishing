@@ -25,6 +25,8 @@
   var PREF_KEY = 'autofish.prefs';
   var POS_KEY = 'autofish.panel';
   var LIVE_KEY = 'autofish.live';
+  // The seat an auto-reload returns to. The routine lives in src/travel.js + autofish.js.
+  var RETURN_SPOT = 'vivid-swamp-marlins-rear';
   var BUDGET_KEY = 'autofish:budget:v1';
   var BUDGET_PREFIX = BUDGET_KEY + ':';
   var UPDATE_CACHE_KEY = 'autofish:update:v1';
@@ -3180,6 +3182,7 @@
     writeJSON(LIVE_KEY, Object.assign(liveHeartbeat(), {
       pauseReason: 'result-missing',
       autoReload: true,
+      returnSpot: RETURN_SPOT,
     }));
     autoReloadAt = now;
     heartbeatAt = now;
@@ -3303,7 +3306,8 @@
           writeJSON(LIVE_KEY, Object.assign(liveHeartbeat(), {
             pauseReason: 'cast-stall',
             autoReload: true,
-            autoReloadWhy: 'cast-stall'
+            autoReloadWhy: 'cast-stall',
+            returnSpot: RETURN_SPOT
           }));
           autoReloadAt = at;
           heartbeatAt = at;
@@ -3429,15 +3433,21 @@
         state.todayMs = live.todayMs;
         baseTodayMs = Math.max(baseTodayMs, live.todayMs);
       }
+      // Arm the walk back before the core starts: the first frame after a reload is Main Town,
+      // and a cast there is a wasted line plus a 45 s seat watchdog.
+      var spot = typeof live.returnSpot === 'string' ? live.returnSpot : null;
+      if (spot) { try { if (fish() && fish().returnToSpot) fish().returnToSpot(spot); } catch (e) {} }
       var cont = dispatch({ type: 'start', at: Date.now(), restore: { fishingMs: heldMs, catchCount: heldCatches, startedAt: startedAt } });
       var continued = (cont.actions || []).some(function (a) { return a.type === 'startCore'; });
       if (continued && (state.phase === 'running' || state.phase === 'waiting')) {
         var done = live.autoReloadWhy === 'cast-stall'
           ? 'game reloaded after a stuck cast · run continued'
           : 'game reloaded after a stuck catch · run continued';
-        showTempBanner(done, 'success', 8000);
+        if (spot) showTempBanner(done + ' · returning to the Vivid Swamp seat', '', 12000);
+        else showTempBanner(done, 'success', 8000);
         return done;
       }
+      if (!continued && spot) { try { if (fish() && fish().travelCancel) fish().travelCancel('run not continued'); } catch (e) {} }
     }
 
     // Flow has no duration limit, so a reload can cost a multi-hour run. Offer the same run back
@@ -4404,9 +4414,10 @@
     var diagHold = el('div', 'perf diag-hold hide', '');
     var diagStall = el('div', 'perf diag-stall hide', '');
     var diagGift = el('div', 'perf diag-gift hide', '');
+    var diagTravel = el('div', 'perf diag-stall hide', '');
     var perfJson = el('pre', 'perfjson hide', '');
     perfBox.title = 'frame budget and fish accuracy; click or press Enter for the full calibration report';
-    perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, perfJson);
+    perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, perfJson);
     diagSec.body.appendChild(perfBox);
 
     // Tier 2 lives below the run view, never above it.
@@ -4602,7 +4613,7 @@
       trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
       trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbDownload: trophyLbDownload, trophyLbClose: trophyLbClose,
-      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, perfJson: perfJson
+      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, diagTravel: diagTravel, perfJson: perfJson
     });
 
     inlinePromptCancel.addEventListener('click', function () {
@@ -5600,6 +5611,26 @@
     ui.diagStall.title = text ? 'what the detectors and the page showed when the cast never landed' : '';
   }
 
+  /** One Diagnostics line for the reload repair's walk; hidden when no walk has run. */
+  function renderDiagTravel() {
+    if (!ui.diagTravel) return;
+    /** @type {any} */
+    var t = null;
+    try { t = fish() && fish().travelState ? fish().travelState() : null; } catch (e) { t = null; }
+    var text = '';
+    if (t) {
+      var secs = Math.max(0, Math.round((t.elapsedMs || 0) / 1000));
+      text = t.phase === 'failed'
+        ? 'return to seat failed: ' + (t.reason || 'unknown') + ' · sit manually'
+        : t.phase === 'done'
+          ? 'returned to the seat in ' + secs + ' s · fishing'
+          : 'return to seat: ' + t.phase + ' · ' + secs + ' s' + (t.lastAction ? ' · ' + t.lastAction : '');
+    }
+    if (ui.diagTravel.textContent !== text) ui.diagTravel.textContent = text;
+    ui.diagTravel.classList.toggle('hide', !text);
+    ui.diagTravel.title = text ? 'the reload repair walking back to the Vivid Swamp seat' : '';
+  }
+
   /** The chair warning is only for a seat problem; a gift hold or focus owns the banner. */
   function seatNoteFor(status, phase, focusOn) {
     if (status && status.typing) return '';        // focus in a text field is not a missing chair
@@ -5924,6 +5955,7 @@
     renderDiagHold(status);
     renderDiagStall();
     renderDiagGift(status);
+    renderDiagTravel();
 
     var resultMissing = chipMissing;
     var primary = ui.primary;
@@ -6487,7 +6519,10 @@
       var st = f && typeof f.status === 'function' ? f.status() : null;
       gift = giftExportDiag(st && st.gift);
     } catch (e) { gift = null; }
-    return { guard: guardDiag(), blind: blindDiag(), stall: lastStall, gift: gift };
+    /** @type {any} */
+    var travel = null;
+    try { travel = fish() && fish().travelState ? fish().travelState() : null; } catch (e) { travel = null; }
+    return { guard: guardDiag(), blind: blindDiag(), stall: lastStall, gift: gift, travel: travel };
   }
 
   /**
@@ -6538,6 +6573,19 @@
 
   /** @param {{ at: number, phases: Record<string, number> }} tp */
   function tickOnce(tp) {
+    // The reload repair's walk home. It runs before the status read so the same tick sees the new
+    // phase; the core ignores input while it is active (loopIo.traveling).
+    try {
+      var f0 = fish();
+      var travelBefore = f0 && f0.travelState ? f0.travelState() : null;
+      if (f0 && f0.travelStep) f0.travelStep();
+      var travelAfter = f0 && f0.travelState ? f0.travelState() : null;
+      if (travelAfter && travelBefore && travelAfter.phase !== travelBefore.phase) {
+        if (travelAfter.phase === 'done') showTempBanner('back at the Vivid Swamp seat · fishing', 'success', 8000);
+        else if (travelAfter.phase === 'failed') banner = 'return to the seat failed — ' + (travelAfter.reason || 'unknown') + '; sit manually';
+      }
+    } catch (e) { noteTickError('travel', e); }
+    tickMark(tp, 'travel');
     // A focus session ending releases a hold it started; a manual toggle is never touched here.
     try { focusTick(); } catch (e) { noteTickError('focus', e); }
     tickMark(tp, 'focus');
@@ -6735,6 +6783,7 @@
     window.__panel.auditionChime = auditionChime;
     window.__panel.state = function () { return state; };
     window.__panel.lastStall = lastStall;
+    window.__panel.lastTravel = function () { try { return fish().travelState ? fish().travelState() : null; } catch (e) { return null; } };
     window.__panel.dispatch = dispatch;
     window.__panel.unmount = unmount;
     window.__panel.captureDiag = captureDiag;

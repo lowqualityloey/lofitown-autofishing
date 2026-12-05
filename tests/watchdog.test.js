@@ -82,6 +82,20 @@ test('the panel says stalled instead of running', () => {
   assert.match(PANEL, /host\.dataset\.stalled = '1'/, 'the state is observable from outside the shadow root');
 });
 
+test('a seated character facing away is turned toward the shoreline instead of casting forever', () => {
+  // Live 2026-12-05: the portable seat can be clicked while facing right. seatState() is true
+  // (sit_right), but isRaycastHittingWater is false and CAST! never appears, so the 45 s
+  // watchdog called it seated and the core kept pressing Space. The core now stands it with a
+  // 600 ms ArrowUp and sits again, bounded to three tries.
+  assert.match(LOOP_SRC, /F\.faceHoldUntil/);
+  assert.match(LOOP_SRC, /const face = F\.faceSeat;/);
+  assert.match(LOOP_SRC, /promptGap > \(F\.opts\.faceAfterMs \|\| 5000\)/);
+  assert.match(CORE, /F\.faceSeat = function/);
+  assert.match(CORE, /travelHold\('ArrowUp', 600\)/);
+  assert.match(CORE, /F\.faceTries = \(F\.faceTries \|\| 0\) \+ 1/);
+  assert.match(CORE, /\(F\.faceTries \|\| 0\) >= 3/, 'the recovery is bounded');
+});
+
 test('a stalled tick does not charge the session clock', () => {
   assert.match(PANEL, /stalled: !!\(status && \(!status\.running \|\| status\.stalled\)\)/, 'the tick fact carries the stall - and a stopped core is no fishing time either');
   // the tick branch is the LAST credit (stopSession() credits once too, before it)
