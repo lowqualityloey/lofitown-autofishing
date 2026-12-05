@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.91
+// @version      3.9.92
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -4079,7 +4079,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.91" };
+  const F = { version: "3.9.92" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const {
@@ -9663,7 +9663,7 @@ const SPECIES = [
     prefs.rareChimeTiersStored = !!(p.rareChimeTiers && typeof p.rareChimeTiers === 'object');
     prefs.chimeStyle = p.chimeStyle === 'new' ? 'new' : 'classic';
     var chimeVol = Number(p.chimeVolume);
-    prefs.chimeVolume = isFinite(chimeVol) ? Math.min(180, Math.max(60, Math.round(chimeVol / 20) * 20)) : 100;
+    prefs.chimeVolume = isFinite(chimeVol) ? Math.min(180, Math.max(60, Math.round(chimeVol / 5) * 5)) : 100;
     prefs.autoClaim = !!p.autoClaim;
     if (typeof p.overnightBase === 'string') prefs.overnightBase = p.overnightBase;
     if (typeof p.hiddenStopMs === 'number') prefs.hiddenStopMs = p.hiddenStopMs;
@@ -11412,7 +11412,7 @@ const SPECIES = [
     'shiny-star/star6': 'ui:star6',
     'shiny-star/star7': 'ui:star7'
   };
-  /** @type {Promise<Record<string, { pngUrl: string, frame: { x: number, y: number, w: number, h: number } }>> | null} */
+  /** @type {Promise<Record<string, { pngUrl: string, frame: { x: number, y: number, w: number, h: number }, frames: { x: number, y: number, w: number, h: number }[] }>> | null} */
   var fishAtlasPromise = null;
   /** @type {Record<string, Promise<HTMLImageElement | null>>} */
   var fishAtlasImages = {};
@@ -11427,7 +11427,7 @@ const SPECIES = [
   function loadFishAtlas() {
     if (fishAtlasPromise) return fishAtlasPromise;
     fishAtlasPromise = (async function () {
-      /** @type {Record<string, { pngUrl: string, frame: { x: number, y: number, w: number, h: number } }>} */
+      /** @type {Record<string, { pngUrl: string, frame: { x: number, y: number, w: number, h: number }, frames: { x: number, y: number, w: number, h: number }[] }>} */
       var index = {};
       if (typeof fetch !== 'function') return index;
       var origin = atlasOrigin();
@@ -11440,7 +11440,12 @@ const SPECIES = [
           var frames = json && json.frames;
           if (!fileId || !frames) return;
           var pngUrl = 'https://utfs.io/a/3c8oj5o1o1/' + fileId;
-          Object.keys(frames).forEach(function (k) {
+          // Natural key order keeps Billy-Bass-1..29 in animation order even when the JSON
+          // object is not authored that way. Every frame is retained; the first stays the static
+          // species sprite used by the list and by every single-frame species.
+          Object.keys(frames).sort(function (a, b) {
+            return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+          }).forEach(function (k) {
             var slash = k.indexOf('/');
             if (slash < 0) return;
             var prefix = k.slice(0, slash);
@@ -11450,9 +11455,13 @@ const SPECIES = [
             var subSlash = rest.indexOf('/');
             var speciesKey = (subSlash >= 0 ? rest.slice(0, subSlash) : rest).toLowerCase();
             var mapKey = kind + ':' + speciesKey;
-            if (!index[mapKey]) {
-              var fr = frames[k] && frames[k].frame;
-              if (fr && fr.w > 0 && fr.h > 0) index[mapKey] = { pngUrl: pngUrl, frame: fr };
+            var fr = frames[k] && frames[k].frame;
+            if (!fr || !(fr.w > 0) || !(fr.h > 0)) return;
+            var slot = index[mapKey];
+            if (!slot) {
+              index[mapKey] = { pngUrl: pngUrl, frame: fr, frames: [fr] };
+            } else if (slot.pngUrl === pngUrl && slot.frames.indexOf(fr) < 0) {
+              slot.frames.push(fr);
             }
           });
         } catch (e) {}
@@ -11467,7 +11476,7 @@ const SPECIES = [
           var pngUrl = 'https://utfs.io/a/3c8oj5o1o1/' + fileId;
           Object.keys(UI_ATLAS_FRAMES).forEach(function (fk) {
             var fr = frames[fk] && frames[fk].frame;
-            if (fr && fr.w > 0 && fr.h > 0) index[UI_ATLAS_FRAMES[fk]] = { pngUrl: pngUrl, frame: fr };
+            if (fr && fr.w > 0 && fr.h > 0) index[UI_ATLAS_FRAMES[fk]] = { pngUrl: pngUrl, frame: fr, frames: [fr] };
           });
         } catch (e) {}
       })()]));
@@ -11504,6 +11513,52 @@ const SPECIES = [
       var url = c.toDataURL('image/png');
       fishSpriteCache[cacheKey] = url;
       return url;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** @type {Record<string, { url: string, count: number, w: number, h: number, frameW: number, frameH: number }>} */
+  var fishStripCache = {};
+
+  /**
+   * Composite every retained frame into one horizontal strip. Billy Bass is the only species with
+   * more than one frame, but both his base and shiny rows are built the same way, so the lightbox
+   * never depends on the pack's optional single strip asset.
+   */
+  async function cropAtlasStrip(cacheKey, hit) {
+    if (!hit || !hit.frames || hit.frames.length < 2) return null;
+    if (fishStripCache[cacheKey]) return fishStripCache[cacheKey];
+    var sheetImg = await loadAtlasImage(hit.pngUrl);
+    if (!sheetImg || typeof document === 'undefined') return null;
+    try {
+      var frames = hit.frames;
+      var frameW = frames[0].w;
+      var frameH = frames[0].h;
+      var totalW = 0;
+      var maxH = 0;
+      for (var i = 0; i < frames.length; i++) {
+        // Uniform frames are what the CSS steps() animation assumes; anything else stays still.
+        if (frames[i].w !== frameW || frames[i].h !== frameH) return null;
+        totalW += frames[i].w;
+        if (frames[i].h > maxH) maxH = frames[i].h;
+      }
+      if (!(totalW > 0) || !(maxH > 0)) return null;
+      var c = document.createElement('canvas');
+      c.width = totalW;
+      c.height = maxH;
+      var ctx = c.getContext('2d');
+      if (!ctx) return null;
+      var x = 0;
+      for (var j = 0; j < frames.length; j++) {
+        var fr = frames[j];
+        ctx.drawImage(sheetImg, fr.x, fr.y, fr.w, fr.h, x, 0, fr.w, fr.h);
+        x += fr.w;
+      }
+      var url = c.toDataURL('image/png');
+      var out = { url: url, count: frames.length, w: totalW, h: maxH, frameW: frameW, frameH: frameH };
+      fishStripCache[cacheKey] = out;
+      return out;
     } catch (e) {
       return null;
     }
@@ -11681,7 +11736,7 @@ const SPECIES = [
     else img.addEventListener('load', run, { once: true });
   }
 
-  async function resolveTrophySprite(rec) {
+  function trophySpriteQuery(rec) {
     if (!rec || !rec.species || typeof document === 'undefined') return null;
     var raw = String(rec.species);
     var base = raw.replace(/^(Shiny|Golden)\s+/i, '').trim();
@@ -11691,21 +11746,50 @@ const SPECIES = [
         if (info && info.base) base = info.base;
       }
     } catch (e) {}
-    var cacheKey = (rec.shiny ? 'shiny:' : 'base:') + base.toLowerCase();
-    if (fishSpriteCache[cacheKey]) return fishSpriteCache[cacheKey];
-    var atlas = await loadFishAtlas();
+    if (!base) return null;
     var cands = [base.toLowerCase()];
     var qm = base.replace(/\?/g, '-questionMark').toLowerCase();
     if (qm !== cands[0]) cands.push(qm);
-    var order = rec.shiny ? ['shiny', 'base', 'ui'] : ['base', 'ui'];
-    /** @type {{ pngUrl: string, frame: { x: number, y: number, w: number, h: number } } | null} */
-    var hit = null;
-    for (var i = 0; i < order.length && !hit; i++) {
-      for (var j = 0; j < cands.length && !hit; j++) {
-        hit = atlas[order[i] + ':' + cands[j]] || null;
+    return {
+      cacheKey: (rec.shiny ? 'shiny:' : 'base:') + base.toLowerCase(),
+      cands: cands,
+      order: rec.shiny ? ['shiny', 'base', 'ui'] : ['base', 'ui']
+    };
+  }
+
+  function findTrophyAtlasHit(atlas, query) {
+    var order = query.order;
+    var cands = query.cands;
+    for (var i = 0; i < order.length; i++) {
+      for (var j = 0; j < cands.length; j++) {
+        var hit = atlas[order[i] + ':' + cands[j]];
+        if (hit) return hit;
       }
     }
-    return cropAtlasEntry(cacheKey, hit);
+    return null;
+  }
+
+  async function resolveTrophySprite(rec) {
+    var query = trophySpriteQuery(rec);
+    if (!query) return null;
+    if (fishSpriteCache[query.cacheKey]) return fishSpriteCache[query.cacheKey];
+    var atlas = await loadFishAtlas();
+    return cropAtlasEntry(query.cacheKey, findTrophyAtlasHit(atlas, query));
+  }
+
+  /**
+   * The animated species art. Returns null unless the species has more than one atlas frame, so
+   * every still sprite keeps its existing path and only Billy Bass gets a strip.
+   */
+  async function resolveTrophySpriteAnimation(rec) {
+    var query = trophySpriteQuery(rec);
+    if (!query) return null;
+    var cacheKey = 'strip:' + query.cacheKey;
+    if (fishStripCache[cacheKey]) return fishStripCache[cacheKey];
+    var atlas = await loadFishAtlas();
+    var hit = findTrophyAtlasHit(atlas, query);
+    if (!hit || !hit.frames || hit.frames.length < 2) return null;
+    return cropAtlasStrip(cacheKey, hit);
   }
 
   function clearTrophyLbIdle() {
@@ -11940,23 +12024,45 @@ const SPECIES = [
 
   function trophySpriteFallback(rec, stage, renderSeq, note, slide, unavailableNote) {
     var unavailable = unavailableNote || 'Card art was clipped; species art unavailable.';
-    resolveTrophySprite(rec).then(function (url) {
+    // Old harness slices do not define the animation resolver; keep the still path in that case.
+    var animPromise = Promise.resolve().then(function () {
+      return typeof resolveTrophySpriteAnimation === 'function'
+        ? resolveTrophySpriteAnimation(rec)
+        : null;
+    }).catch(function () { return null; });
+    Promise.all([resolveTrophySprite(rec), animPromise]).then(function (found) {
       if (!trophyLightboxStageCurrent(stage, renderSeq)) return;
-      if (!url) {
+      var url = found[0];
+      var anim = found[1];
+      var moving = !!(anim && anim.url && anim.count > 1);
+      if (!url && !moving) {
         stage.appendChild(trophyMissingNode(rec, unavailable));
         return;
       }
       var wrap = el('div', 'trophy-lb-fallback' + (slide ? ' slide-' + slide : ''));
-      var img = document.createElement('img');
-      img.className = 'trophy-lb-img trophy-sprite';
-      img.src = url;
-      img.alt = rec.species + ' species art';
-      img.onerror = function () {
-        if (!trophyLightboxStageCurrent(stage, renderSeq)) return;
-        stage.textContent = '';
-        stage.appendChild(trophyMissingNode(rec, unavailable));
-      };
-      wrap.appendChild(img);
+      if (anim && anim.url && anim.count > 1) {
+        // The strip is a data URL composited from the same atlas; the list thumb keeps using the
+        // static first frame, so only the open lightbox pays for the animation.
+        var billy = el('span', 'trophy-lb-billy');
+        billy.setAttribute('role', 'img');
+        billy.setAttribute('aria-label', rec.species + ' species art');
+        billy.style.backgroundImage = 'url("' + anim.url + '")';
+        billy.style.backgroundSize = (anim.count * 100) + '% 100%';
+        billy.style.setProperty('aspect-ratio', anim.frameW + ' / ' + anim.frameH);
+        billy.style.setProperty('--billy-frames', String(anim.count));
+        wrap.appendChild(billy);
+      } else {
+        var img = document.createElement('img');
+        img.className = 'trophy-lb-img trophy-sprite';
+        img.src = url || '';
+        img.alt = rec.species + ' species art';
+        img.onerror = function () {
+          if (!trophyLightboxStageCurrent(stage, renderSeq)) return;
+          stage.textContent = '';
+          stage.appendChild(trophyMissingNode(rec, unavailable));
+        };
+        wrap.appendChild(img);
+      }
       wrap.appendChild(el('div', 'trophy-lb-clipped-note', note));
       stage.appendChild(wrap);
     }).catch(function () {
@@ -12956,6 +13062,20 @@ const SPECIES = [
     if (node) node.addEventListener('pointermove', specularMove, { passive: true });
   }
 
+  // 29 explicit stops: background-position percentages plus steps() drift by up to 1.79 frames
+  // across the loop; one stop per frame keeps every frame on screen for exactly 1/29 of the cycle.
+  var BILLY_FRAME_COUNT = 29;
+  var BILLY_KEYFRAMES = (function () {
+    var pct = function (value) {
+      return value.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
+    };
+    var out = [];
+    for (var i = 0; i < BILLY_FRAME_COUNT; i++) {
+      out.push(pct((i / BILLY_FRAME_COUNT) * 100) + '%{background-position-x:' + pct((i / (BILLY_FRAME_COUNT - 1)) * 100) + '%}');
+    }
+    return out.join('');
+  })();
+
   var CSS = [
     '/* motion: transitions animate paint properties only (opacity, transform, color, background-color, border-color); the measured accordion height and the animated card-view height are the sole layout exceptions, and visibility is a discrete focus gate */',
     ':host{all:initial;--af-bg:rgba(17,23,28,.82);--af-glass:rgba(17,23,28,.78);--af-glass-strong:rgba(17,23,28,.94);--af-glass-pop:rgba(17,23,28,.82);--af-glass-control:rgba(17,23,28,.72);--af-scrim:rgba(6,10,14,.64);--af-stroke:rgba(255,255,255,.16);--af-surface:rgba(255,255,255,.06);--af-surface-hi:rgba(255,255,255,.11);--af-text:#f0f4f7;--af-muted:#aab6c1;--af-dim:#94a1ac;--af-accent:#5ad18b;--af-warn:#f2c14e;--af-bad:#ff8fa3;--af-gold:#ffd970;--af-sky:#8be9fd;--af-highlight:inset 0 1px 0 rgba(255,255,255,.12);--af-shadow:0 18px 48px rgba(0,0,0,.50);--af-shadow-sm:0 10px 28px rgba(0,0,0,.44);--af-ease:cubic-bezier(.22,1,.36,1);--af-fast:120ms;--af-base:180ms;--af-ctl:transform var(--af-fast) var(--af-ease),background-color var(--af-fast) var(--af-ease),border-color var(--af-fast) var(--af-ease),color var(--af-fast) var(--af-ease),opacity var(--af-fast) var(--af-ease)}',
@@ -13118,16 +13238,25 @@ const SPECIES = [
     // turn "Legendary" into "Legend…". Three tracks leave room for the longest label un-wrapped.
     // 4px side padding leaves enough track for the longest label plus the selected dot. The old
     // 6px padding wrapped "Halloween" onto a second line at the live 264px panel width.
-    '.chime-tier{min-width:0;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.045);color:#aab4bf;font:inherit;font-size:11px;line-height:1.15;padding:4px;min-height:30px;border-radius:8px;cursor:pointer;white-space:normal;overflow:visible;text-overflow:clip;transition:transform var(--af-fast) var(--af-ease)}',
+    '.chime-tier{min-width:0;border:1px solid var(--af-stroke);background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 38%,transparent 62%),var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:#aab4bf;font:inherit;font-size:11px;line-height:1.15;padding:4px;min-height:30px;border-radius:8px;cursor:pointer;white-space:normal;overflow:visible;text-overflow:clip;transition:var(--af-ctl)}',
     '.chime-tier:last-child{grid-column:2}',
-    '.chime-tier:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.20);color:#e8ecef}',
-    '.chime-tier:disabled{opacity:.42;cursor:default;background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.08);color:#7f8993}',
+    '.chime-tier:hover{background:linear-gradient(145deg,rgba(255,255,255,.11),rgba(255,255,255,.03) 38%,transparent 62%),rgba(17,23,28,.84);border-color:rgba(255,255,255,.24);color:#e8ecef;transform:translateY(-1px)}',
+    '.chime-tier:focus-visible{outline:2px solid rgba(90,209,139,.72);outline-offset:2px;border-color:rgba(90,209,139,.52)}',
+    '.chime-tier:disabled{opacity:.42;cursor:default;background:linear-gradient(145deg,rgba(255,255,255,.035),transparent 55%),rgba(17,23,28,.80);border-color:rgba(255,255,255,.08);color:#7f8993}',
     '.focus-status{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
     '.focus-status.on{color:#5ad18b}',
     '.focus-status.warn{color:#f2c14e}',
     '.chime-tier:active{transform:scale(.97)}',
-    '.chime-tier.on{border-color:rgba(126,231,199,.42);background:rgba(126,231,199,.10);color:#8fe6c0}',
+    '.chime-tier.on{border-color:rgba(126,231,199,.46);background:linear-gradient(145deg,rgba(126,231,199,.20),rgba(126,231,199,.055) 42%,transparent 70%),rgba(17,23,28,.78);box-shadow:var(--af-highlight),0 0 0 1px rgba(126,231,199,.08);color:#b7f5d6}',
     '.chime-tier.on::before{content:\'\';display:inline-block;width:5px;height:5px;border-radius:50%;background:#8fe6c0;margin-right:5px;vertical-align:1px;box-shadow:0 0 6px rgba(126,231,199,.5)}',
+    '.chime-vol{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0}',
+    '.chime-vol-range{appearance:none;-webkit-appearance:none;flex:1 1 auto;min-width:0;width:100%;height:28px;margin:0;padding:0;background:transparent;cursor:pointer;accent-color:var(--af-accent)}',
+    '.chime-vol-range:focus-visible{outline:2px solid rgba(90,209,139,.55);outline-offset:3px;border-radius:99px}',
+    '.chime-vol-range::-webkit-slider-runnable-track{height:4px;border-radius:99px;background:linear-gradient(90deg,rgba(90,209,139,.85) 0 var(--vol-pct,33.3%),rgba(255,255,255,.14) var(--vol-pct,33.3%) 100%)}',
+    '.chime-vol-range::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#eafff4;border:2px solid var(--af-accent);box-shadow:0 1px 4px rgba(0,0,0,.35)}',
+    '.chime-vol-range::-moz-range-track{height:4px;border-radius:99px;background:linear-gradient(90deg,rgba(90,209,139,.85) 0 var(--vol-pct,33.3%),rgba(255,255,255,.14) var(--vol-pct,33.3%) 100%)}',
+    '.chime-vol-range::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#eafff4;border:2px solid var(--af-accent);box-shadow:0 1px 4px rgba(0,0,0,.35)}',
+    '.chime-vol-num{flex:none;min-width:38px;text-align:right;font-variant-numeric:tabular-nums;color:#e8ecef;font-size:11px}',
     '.timedgrp{display:flex;flex-direction:column;gap:9px}',
     // A static glass word: no wave, no gradient, no motion. Flow is mint; Timed is muted.
     // Base .icon owns a transform transition for the small icon buttons. Override it here: the Mode
@@ -13245,6 +13374,10 @@ const SPECIES = [
     '.trophy-lb-missing-note{font-size:11.5px;color:#aab4bf}',
     '.trophy-lb-missing-why{font-size:11px;color:#8b95a0;overflow-wrap:anywhere}',
     '.trophy-lb-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;max-width:100%}',
+    // Billy Bass only: one 50x28 frame at a time from a 29-frame strip, lightbox-only. The list
+    // thumb keeps the first-frame sprite, so the animation never runs behind a closed lightbox.
+    '.trophy-lb-billy{display:block;flex:none;width:220px;max-width:100%;aspect-ratio:50/28;background-repeat:no-repeat;background-position:0 0;background-size:2900% 100%;image-rendering:pixelated;animation:trophy-billy-move 1.2s steps(1,end) infinite}',
+    '@keyframes trophy-billy-move{' + BILLY_KEYFRAMES + '}',
     '.trophy-lb-clipped-note{max-width:min(76vw,340px);text-align:center;font-size:11px;color:#cfd6dd;background:var(--af-glass-control);border:1px solid var(--af-stroke);border-radius:10px;padding:5px 9px;box-shadow:var(--af-highlight);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}',
     '@keyframes trophy-lb-slide-next{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}',
     '@keyframes trophy-lb-slide-prev{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}',
@@ -13255,8 +13388,8 @@ const SPECIES = [
     '.trophy-star{--star-w:20px;--star-rest:0px;position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated;background-repeat:no-repeat;background-size:700% 100%;filter:drop-shadow(0 0 3px rgba(255,217,112,.5));animation:trophy-star-twinkle .7s steps(7) infinite;z-index:1}',
     '@keyframes trophy-star-twinkle{from{background-position:0 0}to{background-position:calc(-7 * var(--star-w)) 0}}',
 
-    '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.trophy-star{animation:none!important;background-position:var(--star-rest) 0}}',
-    '@supports not (backdrop-filter: blur(1px)){.card,.pill,.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.card{background:rgba(18,22,28,.97)}.pill{background:rgba(18,22,28,.96)}.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{background:rgba(18,22,28,.92)}}',
+    '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.trophy-star{animation:none!important;background-position:var(--star-rest) 0}.trophy-lb-billy{animation:none!important;background-position:0 0}}',
+    '@supports not (backdrop-filter: blur(1px)){.card,.pill,.chime-tier,.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.card{background:rgba(18,22,28,.97)}.pill{background:rgba(18,22,28,.96)}.chime-tier{background:rgba(18,22,28,.96)}.chime-tier.on{background:rgba(24,48,40,.96)}.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{background:rgba(18,22,28,.92)}}',
     '.trophy-lightbox.hide{display:none}',
     '.hide{display:none}',
     '.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}'
@@ -13475,7 +13608,7 @@ const SPECIES = [
     chimeStyleSel.value = chimeStylePref === 'new' ? 'new' : 'classic';
     chimeStyleSel.addEventListener('change', function () {
       chimeStylePref = chimeStyleSel.value === 'new' ? 'new' : 'classic';
-      syncChimeControls();
+      syncChimeControls(false);
       savePrefs();
       auditionChime();
       render();
@@ -13485,38 +13618,54 @@ const SPECIES = [
 
     var chimeVolRow = el('div', 'row');
     var chimeVolLabel = el('div', 'label', 'Chime volume');
-    var chimeVolBox = el('div', 'step chime-vol');
-    var chimeVolDown = el('button', null, '−');
-    chimeVolDown.type = 'button';
-    chimeVolDown.setAttribute('aria-label', 'Quieter catch chime');
-    chimeVolDown.title = 'quieter — 20% per press, 60% minimum';
-    var chimeVolVal = /** @type {HTMLInputElement} */ (el('input', 'val'));
-    chimeVolVal.type = 'text';
-    chimeVolVal.readOnly = true;
-    chimeVolVal.setAttribute('aria-label', 'Catch chime volume, percent');
-    // A read-only input announces nothing when its value is changed from outside; this status node
-    // is what tells a screen reader the new level.
-    var chimeVolUp = el('button', null, '+');
-    chimeVolUp.type = 'button';
-    chimeVolUp.setAttribute('aria-label', 'Louder catch chime');
-    chimeVolUp.title = 'louder — 20% per press, 180% maximum';
-    var bumpChimeVolume = function (delta) {
-      chimeVolumePref = Math.min(180, Math.max(60, Math.round((chimeVolumePref + delta) / 20) * 20));
-      syncChimeControls();
-      savePrefs();
+    var chimeVolBox = el('div', 'chime-vol');
+    var chimeVolRange = /** @type {HTMLInputElement} */ (el('input', 'chime-vol-range'));
+    chimeVolRange.type = 'range';
+    chimeVolRange.min = '60';
+    chimeVolRange.max = '180';
+    chimeVolRange.step = '5';
+    chimeVolRange.value = String(chimeVolumePref);
+    chimeVolRange.setAttribute('aria-label', 'Catch chime volume');
+    chimeVolRange.setAttribute('aria-valuetext', chimeVolumePref + ' percent');
+    chimeVolRange.title = 'Catch chime volume — 60% to 180%; double-click for 100%';
+    var chimeVolNum = el('span', 'chime-vol-num', chimeVolumePref + '%');
+    chimeVolNum.setAttribute('aria-hidden', 'true');
+    var normalizeChimeVolume = function (value) {
+      var num = Number(value);
+      if (!isFinite(num)) return chimeVolumePref;
+      return Math.min(180, Math.max(60, Math.round(num / 5) * 5));
+    };
+    var previewChimeVolume = function () {
       unlockAudio();
       playCatchChime(chimeStylePref === 'new' ? 'shiny' : 'epic', true);
     };
-    chimeVolDown.addEventListener('click', function () { bumpChimeVolume(-20); });
-    chimeVolUp.addEventListener('click', function () { bumpChimeVolume(20); });
-    chimeVolBox.append(chimeVolDown, chimeVolVal, chimeVolUp);
+    // Drag and arrow keys update the visible number immediately; persistence and the audible
+    // preview wait for the committed change, so a drag is one setting and one sound.
+    chimeVolRange.addEventListener('input', function () {
+      chimeVolumePref = normalizeChimeVolume(chimeVolRange.value);
+      syncChimeControls(false);           // no live-region churn on every drag frame
+    });
+    chimeVolRange.addEventListener('change', function () {
+      chimeVolumePref = normalizeChimeVolume(chimeVolRange.value);
+      syncChimeControls();
+      savePrefs();
+      previewChimeVolume();
+    });
+    chimeVolRange.addEventListener('dblclick', function () {
+      chimeVolumePref = 100;
+      syncChimeControls();
+      savePrefs();
+      previewChimeVolume();
+    });
+    chimeVolBox.append(chimeVolRange, chimeVolNum);
     var chimeVolStatus = el('span', 'sr-only chime-vol-status', '');
     chimeVolStatus.setAttribute('role', 'status');
     chimeVolStatus.setAttribute('aria-live', 'polite');
     chimeVolRow.append(chimeVolLabel, chimeVolBox, chimeVolStatus);
     setSec.body.appendChild(chimeVolRow);
     ui.chimeStyleSel = chimeStyleSel;
-    ui.chimeVolVal = chimeVolVal;
+    ui.chimeVolRange = chimeVolRange;
+    ui.chimeVolNum = chimeVolNum;
     ui.chimeVolStatus = chimeVolStatus;
     syncChimeControls();
 
@@ -15043,20 +15192,28 @@ const SPECIES = [
 
   /** Keep the style/volume rows and the outside test hooks on one source of truth. */
   var chimeUiCache = '';
-  function syncChimeControls() {
+  /** 60 is empty and 180 is full; one decimal is enough for a 4px track. */
+  function chimeVolumePct(value) {
+    return (Math.round(((value - 60) / 120) * 1000) / 10) + '%';
+  }
+  function syncChimeControls(announce) {
     var key = chimeStylePref + ':' + chimeVolumePref;
     if (window.__panel) {
       window.__panel.chimeStyle = chimeStylePref === 'new' ? 'new' : 'classic';
       window.__panel.chimeVolume = chimeVolumePref;
     }
-    if (chimeUiCache === key) return;
-    chimeUiCache = key;
-    if (ui.chimeStyleSel) ui.chimeStyleSel.value = chimeStylePref === 'new' ? 'new' : 'classic';
-    if (ui.chimeVolVal) {
-      ui.chimeVolVal.value = chimeVolumePref + '%';
-      ui.chimeVolVal.title = 'Catch chime volume ' + chimeVolumePref + '% — 60% to 180%';
+    if (chimeUiCache !== key) {
+      chimeUiCache = key;
+      if (ui.chimeStyleSel) ui.chimeStyleSel.value = chimeStylePref === 'new' ? 'new' : 'classic';
+      if (ui.chimeVolRange) {
+        ui.chimeVolRange.value = String(chimeVolumePref);
+        ui.chimeVolRange.setAttribute('aria-valuetext', chimeVolumePref + ' percent');
+        ui.chimeVolRange.style.setProperty('--vol-pct', chimeVolumePct(chimeVolumePref));
+      }
+      if (ui.chimeVolNum) ui.chimeVolNum.textContent = chimeVolumePref + '%';
     }
-    if (ui.chimeVolStatus) ui.chimeVolStatus.textContent = 'Chime volume ' + chimeVolumePref + ' percent';
+    // The sr-only status is a commit announcement, not a drag-time ticker.
+    if (announce !== false && ui.chimeVolStatus) ui.chimeVolStatus.textContent = 'Chime volume ' + chimeVolumePref + ' percent';
   }
 
   /** Pending audition timers, so a second style change replaces the first instead of stacking. */

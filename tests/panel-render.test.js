@@ -504,16 +504,44 @@ test('the glass stat tiles, chime style and volume rows, and the hidden skip bar
     assert.equal(style.value, 'classic');
     assert.equal(style.options.length, 2);
 
-    const vol = h.root.querySelector('.chime-vol .val');
-    assert.ok(vol, 'the volume stepper rendered');
-    assert.equal(vol.value, '100%');
+    const range = h.root.querySelector('.chime-vol-range');
+    assert.ok(range, 'the volume slider rendered');
+    assert.equal(range.type, 'range');
+    assert.equal(range.min, '60');
+    assert.equal(range.max, '180');
+    assert.equal(range.step, '5');
+    assert.equal(range.value, '100');
+    assert.equal(range.getAttribute('aria-valuetext'), '100 percent');
+    const num = h.root.querySelector('.chime-vol-num');
+    assert.equal(num.textContent, '100%', 'the visible numeric value starts at 100%');
     const status = h.root.querySelector('.chime-vol-status');
-    assert.ok(status, 'the stepper has a live status for assistive tech');
+    assert.ok(status, 'the slider has a live status for assistive tech');
     assert.equal(status.textContent, 'Chime volume 100 percent');
-    h.root.querySelector('[aria-label="Louder catch chime"]').click();
-    assert.equal(vol.value, '120%', 'the stepper raises by 20%');
-    assert.equal(status.textContent, 'Chime volume 120 percent', 'the new level is announced');
-    assert.equal(h.window.__panel.chimeVolume, 120, 'the choice is exposed and persisted');
+    assert.equal(h.root.querySelector('.chime-vol .val'), null, 'the old stepper input is gone');
+    assert.equal(h.root.querySelector('[aria-label="Louder catch chime"]'), null, 'the old louder button is gone');
+
+    range.value = '125';
+    range.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    assert.equal(num.textContent, '125%', 'dragging updates the visible number immediately');
+    assert.equal(range.getAttribute('aria-valuetext'), '125 percent', 'the spoken value follows the slider');
+    assert.equal(range.style.getPropertyValue('--vol-pct'), '54.2%', 'the track fill follows the thumb');
+    assert.equal(h.window.__panel.chimeVolume, 125, 'the live preview is exposed');
+    assert.equal(status.textContent, 'Chime volume 100 percent', 'dragging does not spam the live region');
+    range.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(h.window.__panel.chimeVolume, 125, 'the committed choice is persisted');
+    assert.equal(status.textContent, 'Chime volume 125 percent', 'the commit announces once');
+
+    range.value = '143';
+    range.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(range.value, '145', 'an off-step value snaps to the nearest 5');
+    assert.equal(num.textContent, '145%', 'the numeric readout follows the snap');
+    assert.equal(range.style.getPropertyValue('--vol-pct'), '70.8%', 'the fill snaps with the value');
+    assert.equal(h.window.__panel.chimeVolume, 145);
+
+    range.dispatchEvent(new h.window.MouseEvent('dblclick', { bubbles: true }));
+    assert.equal(range.value, '100', 'double-click resets the slider to 100');
+    assert.equal(num.textContent, '100%');
+    assert.equal(status.textContent, 'Chime volume 100 percent', 'the reset is announced');
 
     const bar = h.root.querySelector('.gift-bar');
     assert.ok(bar, 'the gift bar exists');

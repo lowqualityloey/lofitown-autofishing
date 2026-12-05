@@ -162,6 +162,10 @@ function fakeElement(tagName) {
     contains() { return true; },
     get offsetParent() { return {}; },
   };
+  Object.defineProperty(node.style, 'setProperty', {
+    enumerable: false,
+    value(name, value) { node.style[name] = String(value); },
+  });
   Object.defineProperty(node, 'textContent', {
     get() { return text; },
     set(value) {
@@ -385,6 +389,57 @@ test('a missing non-clipped capture shows species art in both list and lightbox'
   assert.equal(stage.children[0].children[0].className, 'trophy-lb-img trophy-sprite');
   assert.equal(stage.children[0].children[0].src, sprite);
   assert.equal(stage.children[0].children[1].textContent, 'No card screenshot saved; showing species art instead.');
+});
+
+test('Billy Bass animates only in the lightbox, from the 29-frame strip', async () => {
+  const rec = {
+    id: 'billy-1', at: 1_800_000_000_000, profile: 'default',
+    species: 'Billy Bass', rarity: 'Uncommon',
+    weight: '1.2kg', value: '$40', blob: null, captureClipped: false,
+    captureError: 'inner-not-settled',
+  };
+  const stage = fakeElement('div');
+  let staticCalls = 0;
+  const sandbox = {
+    document: fakeDocument(),
+    el,
+    trophyLightboxRenderSeq: 1,
+    trophyLightboxOpen: true,
+    trophyLightboxUrl: null,
+    ui: { trophyLbStage: stage },
+    resolveTrophySprite: async () => { staticCalls++; return 'data:image/png;base64,c3RpbGw='; },
+    resolveTrophySpriteAnimation: async () => ({
+      url: 'data:image/png;base64,c3RyaXA=',
+      count: 29,
+      w: 1450,
+      h: 28,
+      frameW: 50,
+      frameH: 28,
+    }),
+    trophyMissingNode: () => { throw new Error('a Billy strip must not fall back to the placeholder'); },
+    trophyLightboxImageCurrent: () => false,
+    revokeLightboxUrl() {},
+  };
+  vm.runInNewContext(
+    section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
+      '\nthis.api = { paintTrophyLightboxArt };',
+    sandbox
+  );
+  sandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
+  await flush();
+  assert.equal(stage.children.length, 1);
+  const wrap = stage.children[0];
+  assert.equal(wrap.className, 'trophy-lb-fallback');
+  const billy = wrap.children[0];
+  assert.equal(billy.className, 'trophy-lb-billy', 'the animated strip replaces the still image');
+  assert.equal(billy.role, 'img', 'the strip keeps an image role');
+  assert.equal(billy['aria-label'], 'Billy Bass species art');
+  assert.equal(billy.style.backgroundImage, 'url("data:image/png;base64,c3RyaXA=")');
+  assert.equal(billy.style.backgroundSize, '2900% 100%', 'all 29 frames are packed into one strip');
+  assert.equal(billy.style['aspect-ratio'], '50 / 28', 'the box uses one frame aspect, not the whole 1450px strip');
+  assert.equal(billy.style['--billy-frames'], '29');
+  assert.equal(wrap.children[1].textContent, 'No card screenshot saved; showing species art instead.');
+  assert.equal(staticCalls, 1, 'the still is still resolved for records that have no strip');
 });
 
 test('a blob-less clipped record paints the list species sprite', async () => {

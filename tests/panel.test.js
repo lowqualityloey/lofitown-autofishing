@@ -972,8 +972,13 @@ test('event chimes are bell-shaped and the tier chips are neutral glass with ful
   assert.ok(src.includes("legendary: 'Legendary', secret: 'Secret', golden: 'Golden'"), 'the chip labels are spelled out, never abbreviated');
   assert.ok(src.includes("shiny: 'Shiny', halloween: 'Halloween', christmas: 'Christmas'"), 'the event labels are full words');
   assert.ok(src.includes('grid-template-columns:repeat(3,minmax(0,1fr))'), 'three columns fit the full labels');
-  assert.ok(src.includes('.chime-tier.on{border-color:rgba(126,231,199,.42);background:rgba(126,231,199,.10);color:#8fe6c0}'), 'the selected chip is mint glass');
+  assert.match(src, /\.chime-tier\{[^}]*background:linear-gradient\(145deg,rgba\(255,255,255,\.075\)[^}]*var\(--af-glass-control\)/, 'every tier chip carries the glass gradient');
+  assert.match(src, /\.chime-tier\{[^}]*border:1px solid var\(--af-stroke\)[^}]*box-shadow:var\(--af-highlight\)[^}]*backdrop-filter:blur\(12px\) saturate\(1\.1\)/, 'the chip uses the shared stroke, highlight and 12px blur');
+  assert.ok(src.includes('.chime-tier:focus-visible{outline:2px solid rgba(90,209,139,.72)'), 'the chip has a keyboard focus ring');
+  assert.ok(src.includes('.chime-tier:hover{') && src.includes('transform:translateY(-1px)'), 'hovering lifts the chip by one pixel');
+  assert.ok(src.includes('border-color:rgba(126,231,199,.46)') && src.includes('color:#b7f5d6'), 'the selected chip is mint glass');
   assert.ok(src.includes('.chime-tier.on::before'), 'the selected chip carries a small dot');
+  assert.match(src, /@supports not \(backdrop-filter: blur\(1px\)\)\{[\s\S]*?\.chime-tier\{background:rgba\(18,22,28,\.96\)\}/, 'the no-blur fallback keeps the chip opaque');
   assert.ok(!src.includes('background:rgba(90,209,139,.16)'), 'the saturated green fill is gone');
 });
 
@@ -1017,6 +1022,35 @@ test('the alternate voices are louder, longer and still soft, and the volume mat
   vol.set(180); assert.equal(vol.f(), 1.8, 'the ceiling is 180%');
   vol.set(500); assert.equal(vol.f(), 1.8, 'an out-of-range stored value is clamped');
   vol.set('nonsense'); assert.equal(vol.f(), 1, 'a corrupt stored value falls back to unity');
+});
+
+test('the chime volume row is a 60-180 step-5 slider with a numeric value and reset', () => {
+  assert.ok(src.includes("chimeVolRange.type = 'range'"), 'the volume control is a native range input');
+  assert.ok(src.includes("chimeVolRange.min = '60'") && src.includes("chimeVolRange.max = '180'") && src.includes("chimeVolRange.step = '5'"), 'the slider is bounded to 60-180 in steps of 5');
+  assert.ok(src.includes("chimeVolRange.setAttribute('aria-valuetext', chimeVolumePref + ' percent')"), 'the slider exposes a spoken percent value');
+  assert.ok(src.includes("chimeVolRange.addEventListener('change'"), 'a committed change persists the level');
+  assert.ok(src.includes("chimeVolRange.addEventListener('dblclick'"), 'double-click resets the level');
+  assert.ok(src.includes('chimeVolumePref = 100;'), 'the reset lands on 100 percent');
+  assert.ok(src.includes("'.chime-vol-num{") && src.includes("'.chime-vol-range{"), 'the slider and its numeric readout have dedicated styles');
+  assert.ok(src.includes('--vol-pct') && src.includes("style.setProperty('--vol-pct'"), 'the track fill is driven by the committed percentage');
+  assert.ok(src.includes('syncChimeControls(false)'), 'drag frames do not announce through the live status');
+  assert.ok(!src.includes('chimeVolDown') && !src.includes('bumpChimeVolume'), 'the minus/plus stepper is gone');
+  assert.ok(src.includes('Math.round(chimeVol / 5) * 5'), 'stored values are normalised to the slider step');
+});
+
+test('the atlas keeps every Billy frame while the list thumb still uses the first', () => {
+  assert.match(src, /Object\.keys\(frames\)\.sort\(function \(a, b\) \{[\s\S]{0,140}numeric: true/, 'atlas keys are read in natural numeric order');
+  assert.match(src, /index\[mapKey\] = \{ pngUrl: pngUrl, frame: fr, frames: \[fr\] \}/, 'the first frame seeds one retained frame list');
+  assert.match(src, /slot\.frames\.indexOf\(fr\) < 0[\s\S]{0,80}slot\.frames\.push\(fr\)/, 'every distinct frame is retained');
+  assert.ok(src.includes('async function cropAtlasStrip('), 'frames are composited into one strip');
+  assert.ok(src.includes("var cacheKey = 'strip:' + query.cacheKey"), 'the animation strip has its own cache key');
+  assert.match(src, /async function resolveTrophySpriteAnimation\(rec\)[\s\S]{0,700}hit\.frames\.length < 2/, 'single-frame species stay on the still path');
+  assert.ok(src.includes("'.trophy-lb-billy{") && src.includes('aspect-ratio:50/28') && src.includes('background-size:2900% 100%'), 'the lightbox draws a 29-frame 50:28 strip');
+  assert.ok(src.includes('animation:trophy-billy-move 1.2s steps(1,end) infinite'), 'the strip runs as a stepped animation');
+  assert.ok(src.includes("var BILLY_FRAME_COUNT = 29"), 'the keyframe generator is pinned to the real frame count');
+  assert.ok(src.includes('@keyframes trophy-billy-move{') && src.includes('BILLY_KEYFRAMES'), 'explicit per-frame keyframes are emitted');
+  assert.ok(src.includes('.trophy-lb-billy{animation:none!important;background-position:0 0}'), 'reduced motion rests on the first frame');
+  assert.ok(!src.includes('function renderBillyBass'), 'no separate per-frame DOM loop is used');
 });
 
 test('the action block, trophy row and capture viewer carry the glass pass and the star surgery', () => {
@@ -1313,6 +1347,8 @@ test('trophy chrome is settled: no permanent tier boxes, no full-row hover wash,
   assert.ok(src.includes('@media (max-height:720px){.trophy-lb-hint{display:none!important}}'), 'the hint is hidden where it would overflow the fixed shell');
   assert.match(src, /\.trophy-lb-stage\{[^}]*flex:0 0 auto;[^}]*aspect-ratio:4\/5;max-height:74vh/, 'the stage is one fixed 4:5 box');
   assert.match(src, /\.trophy-lb-img\.trophy-sprite\{min-width:220px;min-height:220px;image-rendering:pixelated\}/, 'the sprite fallback has a real pixelated minimum');
+  assert.match(src, /\.trophy-lb-billy\{[^}]*width:220px[^}]*aspect-ratio:50\/28[^}]*image-rendering:pixelated/, 'the Billy strip is a real pixelated 220px stage child');
+  assert.ok(src.includes('trophyLightboxStageCurrent(stage, renderSeq)') && src.includes('trophySpriteFallback'), 'the animated fallback stays behind the same stage guard');
   assert.ok(!src.includes('min-width:140px;min-height:140px'), 'the duplicate 140px sprite rule is gone');
   assert.ok(src.includes('.trophy-lb-dock{') && src.includes('max-width:calc(100% - 32px)'), 'the dock can wrap and leaves room for close');
   assert.ok(src.includes('.trophy-lb-missing{') && src.includes('aspect-ratio:4/5'), 'missing capture is a card-shaped placeholder');
