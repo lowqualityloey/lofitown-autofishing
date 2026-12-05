@@ -8,6 +8,18 @@ Copy this list into the release task and tick every item before and after publis
 
 For **3.9.83**, this checklist delegates execution to the pinned [internal runbook](3.9.83-runbook.md). Do not rebuild the 3.9.83 sequence from the generic template below; the generic sections remain the default release reference and historical record.
 
+**3.9.91 status (2026-12-05) — PUBLISHED; fresh-profile install/panel PASS (automated).** Tag
+`v3.9.91` → `ad736c7`; `main` CI run `47453258301` concluded `success` at the exact SHA. Source
+release published `2026-12-05T00:18:01Z`, mirror `00:18:48Z`; both assets **776,913 bytes** / SHA-256
+`2c59f2e3c028fad596e321e40be4e3ebaadf9e0539f3dde4bd8fce3fe05b5896`; `releases/latest` resolves to
+`v3.9.91`; `node scripts/release.js --check` exits `0`. Local gates: 684/684 tests, typecheck 0,
+dist equals a fresh build. **Fresh-profile install and panel mount for 3.9.91 — PASS in 18.8 s**:
+Tampermonkey 5.5.1 installed from the anonymous stable URL with the prompt advertising 3.9.91 and
+the stable `@updateURL`; `__fish.version` 3.9.91, `__panel.mounted` true, `__panel.guard()` 0 tick
+errors, 266 × 548 px (sign-in screen). Live Ego Lite verification at 1330x918 covered the fixed
+4:5 stage, a 430x703 stored card and the 220 px pixelated sprite; a real gate-miss "Late capture"
+badge and a real 4:5 padded new capture remain RNG-gated. No npm publish; rollback is plan §7.
+
 **3.9.90 status (2026-12-05) — PUBLISHED; fresh-profile install/panel PASS (automated).** Tag
 `v3.9.90` → `6fb924c`; `main` CI run `47446240329` concluded `success` at the exact SHA. Source
 release published `2026-12-04T23:23:26Z`, mirror `23:23:37Z`; both assets **771,674 bytes** / SHA-256
