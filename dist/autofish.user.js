@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.92
+// @version      3.9.93
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -1086,10 +1086,105 @@ const SPECIES = [
     return { why: 'ok', rec };
   }
 
+
+  /* --------------------------------------------------------- readback health ------ */
+  /** How long a readback path cools down after three consecutive transient failures. */
+  const READBACK_RETRY_MS = 2000;
+
+  /**
+   * A tiny state machine for one GPU readback path. It is deliberately plain data: the caller
+   * owns the context and passes the clock, so the cooldown policy is testable without a canvas.
+   * @returns {{ failures: number, off: boolean, permanent: boolean, reason: string | null, retryAt: number, probing: boolean, recoveries: number, ever: boolean }}
+   */
+  function createReadbackState() {
+    return { failures: 0, off: false, permanent: false, reason: null, retryAt: 0, probing: false, recoveries: 0, ever: false };
+  }
+
+  /**
+   * May this path be used now? While cooling down, only one probe is allowed at/after retryAt.
+   * @param {ReturnType<typeof createReadbackState>} state
+   * @param {number} nowMs
+   */
+  function readbackBegin(state, nowMs) {
+    if (!state.off) return true;
+    if (state.permanent || nowMs < state.retryAt) return false;
+    state.off = false;
+    state.reason = null;
+    state.retryAt = 0;
+    state.failures = 2;
+    state.probing = true;
+    return true;
+  }
+
+  /**
+   * A successful read clears the failure count. A success after a cooldown probe is a recovery.
+   * @param {ReturnType<typeof createReadbackState>} state
+   */
+  function readbackOk(state) {
+    const wasProbing = !!state.probing;
+    state.failures = 0;
+    state.off = false;
+    state.permanent = false;
+    state.reason = null;
+    state.retryAt = 0;
+    state.probing = false;
+    state.ever = true;
+    if (wasProbing) state.recoveries++;
+  }
+
+  /**
+   * Record a failed read. Permanent failures never retry; three transient failures cool down.
+   * @param {ReturnType<typeof createReadbackState>} state
+   * @param {number} nowMs
+   * @param {string} reason
+   * @param {{ permanent?: boolean }} [opts]
+   */
+  function readbackFail(state, nowMs, reason, opts) {
+    const permanent = !!(opts && opts.permanent);
+    state.reason = reason || 'error';
+    if (permanent) {
+      state.off = true;
+      state.permanent = true;
+      state.retryAt = 0;
+      state.probing = false;
+      return;
+    }
+    state.failures++;
+    if (state.probing || state.failures >= 3) {
+      state.off = true;
+      state.permanent = false;
+      state.retryAt = nowMs + READBACK_RETRY_MS;
+      state.probing = false;
+    }
+  }
+
+  /**
+   * @param {ReturnType<typeof createReadbackState>} state
+   * @param {number} nowMs
+   * @param {string} onPath
+   */
+  function readbackStatus(state, nowMs, onPath) {
+    const off = !!(state && state.off);
+    return {
+      path: off ? 'canvas2d' : (onPath || 'none'),
+      reason: off ? (state.reason || 'error') : null,
+      retryInMs: off && !state.permanent ? Math.max(0, Math.ceil(state.retryAt - nowMs)) : null,
+      fails: state ? state.failures : 0,
+      recoveries: state ? state.recoveries : 0,
+      permanent: !!(state && state.permanent),
+    };
+  }
+
   return {
     cssPoint,
     flipRows,
     glRowY,
+    READBACK_RETRY_MS,
+    createReadbackState,
+    readbackBegin,
+    readbackOk,
+    readbackFail,
+    readbackStatus,
     BUBBLE_BOX_REF,
     BUBBLE_BOX_MIN_W,
     BUBBLE_BOX_MIN_H,
@@ -4079,7 +4174,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.92" };
+  const F = { version: "3.9.93" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const {
@@ -4089,7 +4184,8 @@ const SPECIES = [
   } = /** @type {any} */ (window.AutoFishLedger);
   const {
     cssPoint, flipRows, glRowY, promptBox, seatPromptBox, floodComponents, glyphMetrics,
-    textSince, parseCard,
+    textSince, parseCard, READBACK_RETRY_MS, createReadbackState, readbackBegin, readbackOk,
+    readbackFail, readbackStatus,
   } = /** @type {any} */ (window.AutoFishVision);
   const {
     wrap180, deltaOmega, fitOmega, planPress, sweepBias, omegaBand, widthBand, cardShapeOk,
@@ -4118,7 +4214,7 @@ const SPECIES = [
    * average cost of each detector, so a change can be justified by numbers rather than a guess.
    */
   /** @type {FishPerf} */
-  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
+  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
   /* lockDial is one timer around five different kinds of work - a remembered circle, a GPU readback,
    * a rim mask, a 4,950-circle scan and the 40-sample refinement - and the sum of the parts that had
    * been measured separately (readback 7-9 ms, mask 0.38 ms, coarse scan 0.75 ms) did not reach the
@@ -4266,7 +4362,6 @@ const SPECIES = [
     for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
     return { ink: n > 0, density: n / 256 };
   }
-  function hasInk(c) { return inkStats(c).ink; }
 
   /**
    * The game used to paint the world on the renderer canvas and the prompts on a second 2D layer.
@@ -4410,16 +4505,21 @@ const SPECIES = [
   let glBuf = null;
   /** @type {Uint8Array | null} */
   let glRow = null;
-  let glFails = 0;
+  /** One health state for the full-resolution surface; reset when the canvas changes. */
+  let glHealth = createReadbackState();
 
   /**
    * The WebGL context that owns this canvas, or null for a 2D layer. Cached per canvas: a 2D
-   * surface must not pay a failed getContext probe on every read.
+   * surface must not pay a failed getContext probe on every read. A transient failure cools the
+   * path down instead of caching null forever; only an initial no-webgl answer is permanent.
    */
   function webglFor(c) {
-    if (c === glCanvasRef) return glCtx;
-    glCanvasRef = c; glCtx = null; glFails = 0;
+    if (c !== glCanvasRef) {
+      glCanvasRef = c; glCtx = null; glHealth = createReadbackState();
+    }
     if (!c) return null;
+    if (glCtx) return glCtx;
+    if (!readbackBegin(glHealth, now())) return null;
     const app = window.__PIXI_DEVTOOLS__ && window.__PIXI_DEVTOOLS__.app;
     let g = app && app.renderer && app.renderer.gl;
     if (!g || g.canvas !== c) {
@@ -4428,6 +4528,12 @@ const SPECIES = [
       if (!g) { try { g = c.getContext('webgl'); } catch (e) { g = null; } }
     }
     glCtx = g && g.canvas === c && typeof g.readPixels === 'function' ? g : null;
+    if (!glCtx) {
+      // A surface that has never produced a context is a 2D canvas, not a transient failure:
+      // probing it again every read was the bug this cache exists to avoid. A context that
+      // worked before and is missing now gets the bounded retry instead.
+      readbackFail(glHealth, now(), glHealth.ever ? 'no-context' : 'no-webgl', { permanent: !glHealth.ever });
+    }
     return glCtx;
   }
 
@@ -4504,10 +4610,15 @@ const SPECIES = [
     const gl = webglFor(uiCanvas);
     if (gl) {
       const r = readUIgl(gl, x, y, w, h);
-      if (r) return r;
-      // Three failed reads say the surface cannot be read through its context; stop paying for
-      // both paths on every detector call and let the 2D fallback carry the session.
-      if (++glFails >= 3) { glCtx = null; L('readback fallback', { surface: '2d' }); }
+      if (r) { readbackOk(glHealth); return r; }
+      const lost = !!(gl.isContextLost && gl.isContextLost());
+      readbackFail(glHealth, now(), lost ? 'context-lost' : 'gl-read');
+      if (glHealth.off) {
+        // Retire the context only after the health state has cooled the path. A single failed
+        // read still retries on the next call, so a one-frame GPU hiccup costs no context probe.
+        glCtx = null;
+        L('readback fallback', { surface: '2d', reason: glHealth.reason, retryInMs: readbackStatus(glHealth, now(), 'gl').retryInMs });
+      }
     }
     return readUI2d(x, y, w, h);
   }
@@ -4519,7 +4630,6 @@ const SPECIES = [
   const LU = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
   const SA = (c) => Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]);
   const RIM = (c) => c[3] > 60 && SA(c) <= 22 && LU(c) >= 158 && LU(c) <= 246;
-  const WHT = (c) => c[3] > 120 && c[0] >= 225 && c[1] >= 225 && c[2] >= 225;
   /**
    * Colour matching by nearest reference, not by saturation. The saturation test passed any
    * greenish pixel, which put several arcs on the ring: the run list then held up to four of
@@ -4654,7 +4764,9 @@ const SPECIES = [
   let sglCanvas = null;
   /** @type {Uint8Array | null} */
   let sbytes = null;
-  let sglOff = false, sglChecked = false, sglFails = 0;
+  let sglChecked = false;
+  /** One health state for the quarter-scale snapshot; the context, FBO and check are reset with it. */
+  let sglHealth = createReadbackState();
 
   /**
    * The quarter-scale copy WITHOUT a fresh array every tick.
@@ -4687,14 +4799,25 @@ const SPECIES = [
     return sgl.checkFramebufferStatus(sgl.FRAMEBUFFER) === sgl.FRAMEBUFFER_COMPLETE;
   }
 
+  /** Drop the offscreen GL handles; the health state decides when to build them again. */
+  function sglReset() {
+    sgl = null; sglCanvas = null; sglTex = null; sglFbo = null; sbytes = null; sglChecked = false;
+  }
+
   function downscaleGl(w, h) {
-    if (sglOff) return null;
+    if (!readbackBegin(sglHealth, now())) return null;
     try {
       if (!sgl) {
         sglCanvas = document.createElement('canvas');
         sgl = sglCanvas.getContext('webgl2', { antialias: false, depth: false, stencil: false })
            || sglCanvas.getContext('webgl', { antialias: false, depth: false, stencil: false });
-        if (!sgl) { sglOff = true; L('downscale readback', { via: '2d', why: 'no webgl' }); return null; }
+        if (!sgl) {
+          // A browser with no WebGL is a deterministic 2D answer, but a previously working
+          // context that cannot be recreated is a transient event and gets the cooldown.
+          readbackFail(sglHealth, now(), sglHealth.ever ? 'no-context' : 'no-webgl', { permanent: !sglHealth.ever });
+          L('downscale readback', { via: '2d', why: sglHealth.reason, retryInMs: readbackStatus(sglHealth, now(), 'gl').retryInMs });
+          return null;
+        }
         sglTex = sgl.createTexture();
         sglFbo = sgl.createFramebuffer();
         sgl.bindTexture(sgl.TEXTURE_2D, sglTex);
@@ -4704,43 +4827,66 @@ const SPECIES = [
         sgl.texParameteri(sgl.TEXTURE_2D, sgl.TEXTURE_WRAP_T, sgl.CLAMP_TO_EDGE);
       }
       if (sgl.isContextLost && sgl.isContextLost()) {
-        sgl = null; sglCanvas = null; sglTex = null; sglFbo = null; sbytes = null; sglChecked = false;
-        if (++sglFails >= 3) { sglOff = true; L('downscale readback', { via: '2d', why: 'context lost' }); }
+        sglReset();
+        readbackFail(sglHealth, now(), 'context-lost');
+        if (sglHealth.off) L('downscale readback', { via: '2d', why: sglHealth.reason, retryInMs: readbackStatus(sglHealth, now(), 'gl').retryInMs });
         return null;
       }
-      if (!sglCanvas || sglCanvas.width !== w || sglCanvas.height !== h) {
-        if (!sglCanvas) return null;
+      if (!sglCanvas) {
+        readbackFail(sglHealth, now(), 'no-canvas');
+        sglReset();
+        if (sglHealth.off) L('downscale readback', { via: '2d', why: sglHealth.reason, retryInMs: readbackStatus(sglHealth, now(), 'gl').retryInMs });
+        return null;
+      }
+      if (sglCanvas.width !== w || sglCanvas.height !== h) {
         sglCanvas.width = w; sglCanvas.height = h;
         sbytes = null;
         if (!sglAttach(w, h)) {
-          sgl = null; sglCanvas = null; sglTex = null; sglFbo = null; sglChecked = false;
-          if (++sglFails >= 3) { sglOff = true; L('downscale readback', { via: '2d', why: 'fbo' }); }
+          sglReset();
+          readbackFail(sglHealth, now(), 'fbo');
+          if (sglHealth.off) L('downscale readback', { via: '2d', why: sglHealth.reason, retryInMs: readbackStatus(sglHealth, now(), 'gl').retryInMs });
           return null;
         }
       }
       const n = w * h * 4;
       if (!sbytes || sbytes.length !== n) sbytes = new Uint8Array(n);
       sgl.bindTexture(sgl.TEXTURE_2D, sglTex);
+      const tUp = now();
       sgl.texImage2D(sgl.TEXTURE_2D, 0, sgl.RGBA, sgl.RGBA, sgl.UNSIGNED_BYTE, sbuf);
+      perf.snapUp += now() - tUp;
       sgl.bindFramebuffer(sgl.FRAMEBUFFER, sglFbo);
+      const tRead = now();
       sgl.readPixels(0, 0, w, h, sgl.RGBA, sgl.UNSIGNED_BYTE, sbytes);
-      if (sgl.getError() !== sgl.NO_ERROR) return null;
+      const err = sgl.getError();
+      perf.snapRead += now() - tRead;
+      if (err !== sgl.NO_ERROR) {
+        readbackFail(sglHealth, now(), 'gl-error');
+        if (sglHealth.off) L('downscale readback', { via: '2d', why: sglHealth.reason, retryInMs: readbackStatus(sglHealth, now(), 'gl').retryInMs });
+        return null;
+      }
       if (!sglChecked && sctx) {
-        sglChecked = true;
+        const tCmp = now();
         const ref = sctx.getImageData(0, 0, w, h).data;
         let bad = 0, seen = 0;
         for (let i = 0; i < ref.length; i += 4 * 17) { seen++; if (Math.abs(ref[i] - sbytes[i]) > 8) bad++; }
+        perf.snapCmp += now() - tCmp;
         if (bad > seen * 0.02) {
-          sglOff = true;
+          // Mirrored pixels are deterministic, not transient: retrying this would feed the
+          // detectors upside-down data. Keep the permanent guard.
+          readbackFail(sglHealth, now(), 'mismatch', { permanent: true });
+          sglReset();
           L('downscale readback', { via: '2d', why: 'mismatch', bad, seen });
           return null;
         }
+        sglChecked = true;
         L('downscale readback', { via: 'gl', w, h });
       }
+      readbackOk(sglHealth);
       return sbytes;
     } catch (e) {
-      sglOff = true;
-      L('downscale readback', { via: '2d', why: String((e && e.message) || e) });
+      sglReset();
+      readbackFail(sglHealth, now(), 'exception');
+      L('downscale readback', { via: '2d', why: String((e && e.message) || e), retryInMs: readbackStatus(sglHealth, now(), 'gl').retryInMs });
       return null;
     }
   }
@@ -4756,14 +4902,23 @@ const SPECIES = [
     }
     if (sbuf.width !== w || sbuf.height !== h) { sbuf.width = w; sbuf.height = h; }
     if (!sctx) return false;
+    const tDraw = now();
     sctx.clearRect(0, 0, w, h);
-    try { sctx.drawImage(uiCanvas, 0, 0, w * SDOWN, h * SDOWN, 0, 0, w, h); } catch (e) { return false; }
+    try { sctx.drawImage(uiCanvas, 0, 0, w * SDOWN, h * SDOWN, 0, 0, w, h); } catch (e) {
+      perf.snapDraw += now() - tDraw;
+      perf.snapPhaseN++;
+      return false;
+    }
+    perf.snapDraw += now() - tDraw;
+    perf.snapPhaseN++;
     const glBytes = downscaleGl(w, h);
     if (glBytes) {
       sdata = glBytes;                          // reused buffer: nothing allocated per tick
       perf.snapGL++;
     } else {
+      const tRead = now();
       sdata = sctx.getImageData(0, 0, w, h).data;
+      perf.snapRead += now() - tRead;
       perf.snap2d++;
       perf.allocMB += (w * h * 4) / 1048576;    // getImageData always hands back a fresh copy
     }
@@ -8173,6 +8328,11 @@ const SPECIES = [
     };
   }
 
+  /** Compact phase timing: totals plus a per-call average, no per-frame arrays. */
+  function phaseReport(total, samples) {
+    return { ms: +total.toFixed(2), msPerCall: samples ? +(total / samples).toFixed(2) : null };
+  }
+
   /**
    * Frame budget and per-detector cost, from the last ~10 s of frames.
    *
@@ -8197,6 +8357,7 @@ const SPECIES = [
       r.msPerSec = r.msPerSec == null ? null : +r.msPerSec.toFixed(1);
       r.share = r.share == null ? null : +r.share.toFixed(3);
     }
+    const healthAt = now();
     return {
       frames: perf.n,
       uptimeMs: Math.round(uptime),
@@ -8217,6 +8378,12 @@ const SPECIES = [
         allocMB: +perf.allocMB.toFixed(2),
         allocMBPerSec: uptime ? +(perf.allocMB / (uptime / 1000)).toFixed(2) : null,
         bufferMB: glBuf ? +(glBuf.byteLength / 1048576).toFixed(2) : 0,
+        // Which path is actually serving each read, why it is off, and how long until a probe.
+        // The counters above say how often a path was used; this says whether it can be used.
+        health: {
+          ui: readbackStatus(glHealth, healthAt, uiCanvas ? (glCtx ? 'gl' : 'canvas2d') : 'none'),
+          snapshot: readbackStatus(sglHealth, healthAt, uiCanvas ? (sgl ? 'gl' : 'canvas2d') : 'none'),
+        },
       },
       // Where lockDial's ms go. `pct` is that phase's share of lockDial's own total, so the parts
       // account for the call instead of being compared against guesses. `memo.hits` counts the
@@ -8224,6 +8391,15 @@ const SPECIES = [
       // Which path served the quarter-scale snapshot. 3.9.10 shipped a GL path that never engaged
       // and left no trace; a counter is the difference between noticing in a minute and never.
       snapshot: { gl: perf.snapGL, canvas2d: perf.snap2d },
+      // Where a real quarter-scale refresh spends its time. Cached snapshot() calls do not
+      // increment samples, so these are costs, not a per-detector loop average.
+      snapshotPhases: {
+        samples: perf.snapPhaseN,
+        draw: phaseReport(perf.snapDraw, perf.snapPhaseN),
+        upload: phaseReport(perf.snapUp, perf.snapPhaseN),
+        read: phaseReport(perf.snapRead, perf.snapPhaseN),
+        compare: phaseReport(perf.snapCmp, perf.snapPhaseN),
+      },
       // Seen from outside the loop. A block the bot did not cause looks identical to one it did,
       // and only this counter separates them; inLast10s is what doctor() reads.
       longtasks: longTaskReport(),
@@ -14726,10 +14902,6 @@ const SPECIES = [
 
   function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
 
-  function parseClock(hhmm) {
-    var m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
-    return m ? (Number(m[1]) % 24) * 60 + Number(m[2]) : 0;
-  }
   /** Strict version for a typed clock value: a typo must not silently become midnight. */
   function parseClockInput(text) {
     var m = /^(\d{1,2}):(\d{1,2})$/.exec(String(text == null ? '' : text).trim());
@@ -14754,7 +14926,7 @@ const SPECIES = [
       input.value = next;   // same focus issue as the minute steppers
     }
     function nudge(delta) {
-      var next = clockText(parseClock(state.window[key()]) + delta * stepMinutes);
+      var next = clockText(/** @type {AutoFishSessionApi} */ (window.AutoFishSession).parseClock(state.window[key()]) + delta * stepMinutes);
       apply(next);
     }
     minus.addEventListener('click', function () { nudge(-1); });
@@ -15627,9 +15799,70 @@ const SPECIES = [
 
   /* -------------------------------------------------------------- loop ---- */
 
+  /* Tick cost attribution: eight marks, a 240-entry ring, and no DOM. The report is diagnostic
+   * only; the panel does not read it. */
+  var TICK_PHASES = ['focus', 'heal', 'status', 'dispatch', 'stall', 'diag', 'heartbeat', 'render'];
+  /** @type {number[]} */
+  var tickPerfRing = [];
+  var tickPerf = {
+    calls: 0, totalMs: 0, last: 0, worst: 0, ring: tickPerfRing,
+    phases: { focus: 0, heal: 0, status: 0, dispatch: 0, stall: 0, diag: 0, heartbeat: 0, render: 0 }
+  };
+
+  /** Close one phase at now, accumulating into the per-tick map. */
+  function tickMark(tp, name, from) {
+    var t = performance.now();
+    var start = from == null ? tp.at : from;
+    tp.phases[name] = (tp.phases[name] || 0) + Math.max(0, t - start);
+    tp.at = t;
+  }
+
+  function recordTick(ms, phases) {
+    tickPerf.calls++;
+    tickPerf.last = ms;
+    tickPerf.totalMs += ms;
+    if (ms > tickPerf.worst) tickPerf.worst = ms;
+    tickPerf.ring.push(ms);
+    if (tickPerf.ring.length > 240) tickPerf.ring.shift();
+    for (var i = 0; i < TICK_PHASES.length; i++) {
+      var k = TICK_PHASES[i];
+      if (phases[k]) tickPerf.phases[k] += phases[k];
+    }
+  }
+
+  /** Read-only tick attribution for __panel.tickPerf(). */
+  function tickPerfReport() {
+    var ring = tickPerf.ring.slice().sort(function (a, b) { return a - b; });
+    function pct(p) {
+      return ring.length ? +ring[Math.min(ring.length - 1, Math.floor(p * ring.length))].toFixed(2) : null;
+    }
+    /** @type {any} */
+    var phases = {};
+    for (var i = 0; i < TICK_PHASES.length; i++) {
+      var k = TICK_PHASES[i];
+      var total = tickPerf.phases[k] || 0;
+      phases[k] = {
+        totalMs: +total.toFixed(2),
+        avgMs: tickPerf.calls ? +(total / tickPerf.calls).toFixed(3) : null,
+        share: tickPerf.totalMs ? +(total / tickPerf.totalMs).toFixed(3) : 0
+      };
+    }
+    return {
+      calls: tickPerf.calls,
+      p50: pct(0.5), p95: pct(0.95),
+      worst: +tickPerf.worst.toFixed(2),
+      last: +tickPerf.last.toFixed(2),
+      phases: phases
+    };
+  }
+
   function tick() {
     lastTickAt = Date.now();
-    try { tickOnce(); } catch (e) { noteTickError('tick', e); }
+    var started = performance.now();
+    /** @type {{ at: number, phases: Record<string, number> }} */
+    var tp = { at: started, phases: {} };
+    try { tickOnce(tp); } catch (e) { noteTickError('tick', e); }
+    recordTick(performance.now() - started, tp.phases);
   }
 
   /**
@@ -15911,12 +16144,15 @@ const SPECIES = [
     try { render(); } finally { preStatus = null; }
   }
 
-  function tickOnce() {
+  /** @param {{ at: number, phases: Record<string, number> }} tp */
+  function tickOnce(tp) {
     // A focus session ending releases a hold it started; a manual toggle is never touched here.
     try { focusTick(); } catch (e) { noteTickError('focus', e); }
+    tickMark(tp, 'focus');
     // Outside render(): a dead or failing overnight capture is retried from the heartbeat, so a
     // repaint (a toggle, a dispatch) can never start a sampler load or a POST of its own.
     try { healCapture(); } catch (e) { noteTickError('capture', e); }
+    tickMark(tp, 'heal');
     // A run that crosses midnight starts the new day at zero, the same way a reload does.
     var dayNow = dayKey();
     if (budgetDay && dayNow !== budgetDay) {
@@ -15924,21 +16160,28 @@ const SPECIES = [
       baseTodayMs = 0;
       state.todayMs = 0;
     }
+    var statusAt = performance.now();
     /** @type {FishStatus | null} */
     var status = null;
     try { status = fish() && fish().status ? fish().status() : null; } catch (e) {}
+    tickMark(tp, 'status', statusAt);
 
     if (state.phase === 'idle' || state.phase === 'cooldown') {
       // keep wall clocks honest and let a cooldown end on its own
       if (state.phase === 'cooldown' && state.cooldownUntil && Date.now() >= state.cooldownUntil) {
+        var cdDispatchAt = performance.now();
         dispatch({ type: 'tick', at: Date.now(), visible: document.visibilityState === 'visible', catches: 0, errors: 0, todayMs: baseTodayMs, seat: false, gift: false, focus: focusOn });
+        tickMark(tp, 'dispatch', cdDispatchAt);
         banner = '';
       } else {
+        var idleRenderAt = performance.now();
         renderWithStatus(status);
+        tickMark(tp, 'render', idleRenderAt);
       }
       return;
     }
 
+    var dispatchAt = performance.now();
     dispatch({
       type: 'tick',
       at: Date.now(),
@@ -15966,10 +16209,12 @@ const SPECIES = [
       // is what resumes. The reducer owns the clock; this fact only reports the hold's state.
       focus: focusOn
     });
+    tickMark(tp, 'dispatch', dispatchAt);
 
     // The first tick of a cast-stall incident is the only one whose facts describe the stall itself
     // (why it paused), so record it before the retry loop can rewrite them.
     recordStall(status);
+    tickMark(tp, 'stall');
 
     // 20 s running with zero prompts found means the detector is blind; grab one frame so the
     // shape of the real bubble can be measured rather than guessed. Once per session.
@@ -15977,13 +16222,17 @@ const SPECIES = [
       if (!diagAt) diagAt = Date.now();
       if (Date.now() - diagAt > 20000) { diagSent = true; captureDiag('no-prompt-after-20s'); }
     }
+    tickMark(tp, 'diag');
 
     if (Date.now() - heartbeatAt > 30000) { heartbeatAt = Date.now(); writeHeartbeat(); }
     if (Date.now() - budgetAt > 10000) { budgetAt = Date.now(); syncBudget(); }
+    tickMark(tp, 'heartbeat');
     if (banner && state.phase === 'running' && banner.indexOf('offline') === -1) { /* keep guard text visible */ }
 
     maybeAutoReloadResultMissing(status);
+    var renderAt = performance.now();
     renderWithStatus(status);
+    tickMark(tp, 'render', renderAt);
   }
 
   /* ------------------------------------------------------------- mount ---- */
@@ -16103,6 +16352,7 @@ const SPECIES = [
     window.__panel.armOvernight = armOvernight;
     window.__panel.openTrophies = openTrophyPop;
     window.__panel.checkUpdate = checkForUpdate;
+    window.__panel.tickPerf = tickPerfReport;
     window.__panel.previewChime = function (kind) { playCatchChime(String(kind || 'legendary'), true); };
     if (fish()) {
       fish().exportDiag = exportDiag;

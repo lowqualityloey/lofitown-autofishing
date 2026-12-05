@@ -38,14 +38,16 @@ test('the watchdog runs on its own timer and survives a dead tick loop', () => {
 });
 
 test('a throwing tick is recorded instead of dying silently', () => {
-  assert.match(PANEL, /function tick\(\) \{\s*lastTickAt = Date\.now\(\);\s*try \{ tickOnce\(\); \} catch \(e\) \{ noteTickError\('tick', e\); \}/);
+  const body = PANEL.slice(PANEL.indexOf('function tick()'), PANEL.indexOf('function tickOnce('));
+  assert.match(body, /try \{ tickOnce\(tp\); \} catch \(e\) \{ noteTickError\('tick', e\); \}/, 'the throw is caught');
+  assert.match(body, /recordTick\(performance\.now\(\) - started, tp\.phases\)/, 'the phase timing still closes');
   assert.ok(PANEL.includes('tickErrors++'), 'the error is counted');
   assert.ok(PANEL.includes("lastTickError = where + ': '"), 'the error is kept');
 });
 
 test('a stopped core is not charged, and the watchdog re-enters a silent loop', () => {
   assert.ok(PANEL.includes('stalled: !!(status && (!status.running || status.stalled))'), 'a stopped core is not fishing time');
-  const health = PANEL.slice(PANEL.indexOf('function health()'), PANEL.indexOf('function tickOnce()'));
+  const health = PANEL.slice(PANEL.indexOf('function health()'), PANEL.indexOf('function tickOnce(tp)'));
   assert.ok(health.includes("document.visibilityState === 'visible'"), 'a throttled background tab is not a panel error');
   assert.match(health, /noteTickError\('watchdog'[\s\S]{0,200}tick\(\);/, 'a silent loop is re-entered, not only reported');
   const revive = health.slice(health.indexOf("coreGuard(state, status) === 'revive'"));
@@ -100,7 +102,7 @@ test('the panel asks the cap before reviving and stops with a diag row', () => {
 });
 
 test('focus and capture work cannot stop the session clock', () => {
-  const start = PANEL.indexOf('function tickOnce()');
+  const start = PANEL.indexOf('function tickOnce(tp)');
   const end = PANEL.indexOf('async function mount()');
   assert.ok(start > 0 && end > start, 'the tick body is where the test found it');
   const body = PANEL.slice(start, end);

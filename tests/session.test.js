@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createState, reduce, reloadGate } = require('../session.js');
+const { createState, reduce, reloadGate, parseClock } = require('../session.js');
 
 const T0 = 1_800_000_000_000;
 
@@ -11,6 +11,17 @@ test('a fact with no clock falls back to now instead of the epoch', () => {
   const tick = reduce(state, { type: 'tick', visible: true, catches: 0, errors: 0, todayMs: 0 });
   assert.ok(tick.state.fishingMs < 5000, 'no epoch-sized phantom fishing time was credited');
   assert.equal(tick.state.phase, 'running');
+});
+
+test('parseClock keeps the panel clock contract for missing and malformed values', () => {
+  assert.equal(parseClock('00:00'), 0);
+  assert.equal(parseClock('6:05'), 365);
+  assert.equal(parseClock('23:59'), 1439);
+  assert.equal(parseClock('25:00'), 60, 'the hour wraps like the old panel parser');
+  assert.equal(parseClock(''), 0);
+  assert.equal(parseClock(null), 0);
+  assert.equal(parseClock(undefined), 0);
+  assert.equal(parseClock('nope'), 0);
 });
 
 test('start moves idle to running and asks the core to start with a backstop', () => {

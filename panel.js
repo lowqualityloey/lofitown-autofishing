@@ -5294,10 +5294,6 @@
 
   function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
 
-  function parseClock(hhmm) {
-    var m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
-    return m ? (Number(m[1]) % 24) * 60 + Number(m[2]) : 0;
-  }
   /** Strict version for a typed clock value: a typo must not silently become midnight. */
   function parseClockInput(text) {
     var m = /^(\d{1,2}):(\d{1,2})$/.exec(String(text == null ? '' : text).trim());
@@ -5322,7 +5318,7 @@
       input.value = next;   // same focus issue as the minute steppers
     }
     function nudge(delta) {
-      var next = clockText(parseClock(state.window[key()]) + delta * stepMinutes);
+      var next = clockText(/** @type {AutoFishSessionApi} */ (window.AutoFishSession).parseClock(state.window[key()]) + delta * stepMinutes);
       apply(next);
     }
     minus.addEventListener('click', function () { nudge(-1); });
@@ -6195,9 +6191,70 @@
 
   /* -------------------------------------------------------------- loop ---- */
 
+  /* Tick cost attribution: eight marks, a 240-entry ring, and no DOM. The report is diagnostic
+   * only; the panel does not read it. */
+  var TICK_PHASES = ['focus', 'heal', 'status', 'dispatch', 'stall', 'diag', 'heartbeat', 'render'];
+  /** @type {number[]} */
+  var tickPerfRing = [];
+  var tickPerf = {
+    calls: 0, totalMs: 0, last: 0, worst: 0, ring: tickPerfRing,
+    phases: { focus: 0, heal: 0, status: 0, dispatch: 0, stall: 0, diag: 0, heartbeat: 0, render: 0 }
+  };
+
+  /** Close one phase at now, accumulating into the per-tick map. */
+  function tickMark(tp, name, from) {
+    var t = performance.now();
+    var start = from == null ? tp.at : from;
+    tp.phases[name] = (tp.phases[name] || 0) + Math.max(0, t - start);
+    tp.at = t;
+  }
+
+  function recordTick(ms, phases) {
+    tickPerf.calls++;
+    tickPerf.last = ms;
+    tickPerf.totalMs += ms;
+    if (ms > tickPerf.worst) tickPerf.worst = ms;
+    tickPerf.ring.push(ms);
+    if (tickPerf.ring.length > 240) tickPerf.ring.shift();
+    for (var i = 0; i < TICK_PHASES.length; i++) {
+      var k = TICK_PHASES[i];
+      if (phases[k]) tickPerf.phases[k] += phases[k];
+    }
+  }
+
+  /** Read-only tick attribution for __panel.tickPerf(). */
+  function tickPerfReport() {
+    var ring = tickPerf.ring.slice().sort(function (a, b) { return a - b; });
+    function pct(p) {
+      return ring.length ? +ring[Math.min(ring.length - 1, Math.floor(p * ring.length))].toFixed(2) : null;
+    }
+    /** @type {any} */
+    var phases = {};
+    for (var i = 0; i < TICK_PHASES.length; i++) {
+      var k = TICK_PHASES[i];
+      var total = tickPerf.phases[k] || 0;
+      phases[k] = {
+        totalMs: +total.toFixed(2),
+        avgMs: tickPerf.calls ? +(total / tickPerf.calls).toFixed(3) : null,
+        share: tickPerf.totalMs ? +(total / tickPerf.totalMs).toFixed(3) : 0
+      };
+    }
+    return {
+      calls: tickPerf.calls,
+      p50: pct(0.5), p95: pct(0.95),
+      worst: +tickPerf.worst.toFixed(2),
+      last: +tickPerf.last.toFixed(2),
+      phases: phases
+    };
+  }
+
   function tick() {
     lastTickAt = Date.now();
-    try { tickOnce(); } catch (e) { noteTickError('tick', e); }
+    var started = performance.now();
+    /** @type {{ at: number, phases: Record<string, number> }} */
+    var tp = { at: started, phases: {} };
+    try { tickOnce(tp); } catch (e) { noteTickError('tick', e); }
+    recordTick(performance.now() - started, tp.phases);
   }
 
   /**
@@ -6479,12 +6536,15 @@
     try { render(); } finally { preStatus = null; }
   }
 
-  function tickOnce() {
+  /** @param {{ at: number, phases: Record<string, number> }} tp */
+  function tickOnce(tp) {
     // A focus session ending releases a hold it started; a manual toggle is never touched here.
     try { focusTick(); } catch (e) { noteTickError('focus', e); }
+    tickMark(tp, 'focus');
     // Outside render(): a dead or failing overnight capture is retried from the heartbeat, so a
     // repaint (a toggle, a dispatch) can never start a sampler load or a POST of its own.
     try { healCapture(); } catch (e) { noteTickError('capture', e); }
+    tickMark(tp, 'heal');
     // A run that crosses midnight starts the new day at zero, the same way a reload does.
     var dayNow = dayKey();
     if (budgetDay && dayNow !== budgetDay) {
@@ -6492,21 +6552,28 @@
       baseTodayMs = 0;
       state.todayMs = 0;
     }
+    var statusAt = performance.now();
     /** @type {FishStatus | null} */
     var status = null;
     try { status = fish() && fish().status ? fish().status() : null; } catch (e) {}
+    tickMark(tp, 'status', statusAt);
 
     if (state.phase === 'idle' || state.phase === 'cooldown') {
       // keep wall clocks honest and let a cooldown end on its own
       if (state.phase === 'cooldown' && state.cooldownUntil && Date.now() >= state.cooldownUntil) {
+        var cdDispatchAt = performance.now();
         dispatch({ type: 'tick', at: Date.now(), visible: document.visibilityState === 'visible', catches: 0, errors: 0, todayMs: baseTodayMs, seat: false, gift: false, focus: focusOn });
+        tickMark(tp, 'dispatch', cdDispatchAt);
         banner = '';
       } else {
+        var idleRenderAt = performance.now();
         renderWithStatus(status);
+        tickMark(tp, 'render', idleRenderAt);
       }
       return;
     }
 
+    var dispatchAt = performance.now();
     dispatch({
       type: 'tick',
       at: Date.now(),
@@ -6534,10 +6601,12 @@
       // is what resumes. The reducer owns the clock; this fact only reports the hold's state.
       focus: focusOn
     });
+    tickMark(tp, 'dispatch', dispatchAt);
 
     // The first tick of a cast-stall incident is the only one whose facts describe the stall itself
     // (why it paused), so record it before the retry loop can rewrite them.
     recordStall(status);
+    tickMark(tp, 'stall');
 
     // 20 s running with zero prompts found means the detector is blind; grab one frame so the
     // shape of the real bubble can be measured rather than guessed. Once per session.
@@ -6545,13 +6614,17 @@
       if (!diagAt) diagAt = Date.now();
       if (Date.now() - diagAt > 20000) { diagSent = true; captureDiag('no-prompt-after-20s'); }
     }
+    tickMark(tp, 'diag');
 
     if (Date.now() - heartbeatAt > 30000) { heartbeatAt = Date.now(); writeHeartbeat(); }
     if (Date.now() - budgetAt > 10000) { budgetAt = Date.now(); syncBudget(); }
+    tickMark(tp, 'heartbeat');
     if (banner && state.phase === 'running' && banner.indexOf('offline') === -1) { /* keep guard text visible */ }
 
     maybeAutoReloadResultMissing(status);
+    var renderAt = performance.now();
     renderWithStatus(status);
+    tickMark(tp, 'render', renderAt);
   }
 
   /* ------------------------------------------------------------- mount ---- */
@@ -6671,6 +6744,7 @@
     window.__panel.armOvernight = armOvernight;
     window.__panel.openTrophies = openTrophyPop;
     window.__panel.checkUpdate = checkForUpdate;
+    window.__panel.tickPerf = tickPerfReport;
     window.__panel.previewChime = function (kind) { playCatchChime(String(kind || 'legendary'), true); };
     if (fish()) {
       fish().exportDiag = exportDiag;

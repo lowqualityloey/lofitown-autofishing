@@ -433,6 +433,16 @@ test('the panel has a real pause, a separate stop, and typed time fields', () =>
   assert.ok(!src.includes("input.addEventListener('blur', commit)"), 'an invalid entry keeps its marker instead of being re-parsed on blur');
 });
 
+test('the panel keeps one clock parser and exposes tick attribution', () => {
+  assert.ok(!src.includes('function parseClock('), 'the duplicate panel parser must be gone');
+  assert.ok(src.includes('(window.AutoFishSession).parseClock('), 'the nudge uses the session parser');
+  assert.ok(src.includes('window.__panel.tickPerf = tickPerfReport'), 'tick cost is readable from the console');
+  assert.ok(src.includes("var TICK_PHASES = ['focus', 'heal', 'status', 'dispatch', 'stall', 'diag', 'heartbeat', 'render'];"));
+  assert.ok(src.includes('if (tickPerf.ring.length > 240) tickPerf.ring.shift();'), 'the tick ring stays bounded');
+  assert.ok(src.includes("tickMark(tp, 'render'"), 'the render phase is attributed');
+});
+
+
 test('reload resume and catch POSTs are opt-in, and resume no longer needs a clock window', () => {
   const live = src.slice(src.indexOf('function checkInterrupted'), src.indexOf('/* -------------------------------------------------------------- DOM'));
   assert.ok(live.length > 0, 'checkInterrupted exists');

@@ -538,9 +538,15 @@ test('a WebGL read is flipped top-down and a failure falls back to the 2D path',
   const flipStart = VISION_SRC.indexOf('function flipRows(');
   const flip = VISION_SRC.slice(flipStart, VISION_SRC.indexOf('function glRowY('));
   assert.ok(!/new (Uint8Array|Array)\(/.test(flip), 'the row flip must not allocate');
+  const ctx = slice('function webglFor(', 'function readUI2d(');
+  assert.match(ctx, /readbackBegin\(glHealth, now\(\)\)/, 'the GL path must probe through the cooldown state');
+  assert.match(ctx, /readbackFail\(glHealth, now\(\), glHealth\.ever \? 'no-context' : 'no-webgl'/, 'a missing context must use the transient or permanent reason');
   const read = slice('function readUI(', 'const PX =');
   assert.match(read, /const gl = webglFor\(uiCanvas\)/, 'readUI must ask the surface for a context');
-  assert.match(read, /if \(\+\+glFails >= 3\) \{ glCtx = null;/, 'repeated GL failures must disable the GL path');
+  assert.match(read, /readbackOk\(glHealth\)/, 'a successful GL read must mark the path healthy');
+  assert.match(read, /readbackFail\(glHealth, now\(\), lost \? 'context-lost' : 'gl-read'\)/, 'a failed read must feed the transient state');
+  assert.match(read, /if \(glHealth\.off\) \{/, 'only a cooled path may retire the context');
+  assert.doesNotMatch(read, /glFails/, 'the permanent three-failure disable must be gone');
   assert.match(read, /return readUI2d\(x, y, w, h\);/, 'the 2D path must remain the fallback');
   const two = slice('function readUI2d(', 'function readUIgl(');
   assert.match(two, /uctx\.getImageData\(/, 'the fallback is the old 2D read');
@@ -551,6 +557,21 @@ test('the perf report exposes the readback path and its allocation rate', () => 
   assert.match(report, /readback: \{/, 'the report must expose the readback counters');
   assert.match(report, /allocMBPerSec:/, 'the garbage rate is the number the fix targets');
   assert.match(report, /bufferMB:/, 'the reused buffer size must be visible');
+  assert.match(report, /health: \{/, 'the report must expose the cooldown health state');
+  assert.match(report, /readbackStatus\(glHealth, healthAt,/, 'the UI path health must be reported');
+  assert.match(report, /readbackStatus\(sglHealth, healthAt,/, 'the snapshot path health must be reported');
+  assert.match(report, /snapshotPhases: \{/, 'the snapshot phase timings must be visible');
+  assert.match(report, /samples: perf\.snapPhaseN/, 'the phase samples must be the timed refreshes');
+  assert.match(CORE, /perf\.snapDraw \+=/, 'the draw phase must be timed');
+  assert.match(CORE, /perf\.snapUp \+=/, 'the GL upload phase must be timed');
+  assert.match(CORE, /perf\.snapCmp \+=/, 'the pixel compare phase must be timed');
   assert.match(CORE, /perf\.readN\+\+; perf\.readGL\+\+;/, 'a GL read must be counted');
   assert.match(CORE, /perf\.readN\+\+; perf\.read2d\+\+;/, 'a 2D read must be counted');
+});
+
+test('the unreferenced ink helpers are gone and the white detector stays', () => {
+  assert.ok(!CORE.includes('function hasInk('), 'hasInk had no callers');
+  assert.ok(!/\bconst WHT = /.test(CORE), 'WHT had no callers');
+  assert.match(CORE, /const WHT_S = \(d, i\) =>/, 'WHT_S is used by the white-mask detector');
+  assert.match(CORE, /blobs\(WHT_S, 30\)/, 'WHT_S still has its caller');
 });

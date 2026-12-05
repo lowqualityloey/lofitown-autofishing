@@ -554,3 +554,20 @@ test('the glass stat tiles, chime style and volume rows, and the hidden skip bar
     closePanel(h);
   }
 });
+
+test('tickPerf attributes every tick phase with bounded samples', async () => {
+  const h = await mountPanel();
+  try {
+    const report = h.panel.tickPerf();
+    assert.ok(report.calls > 0, 'the initial mount tick is counted');
+    assert.deepEqual(Object.keys(report.phases).sort(), ['diag', 'dispatch', 'focus', 'heal', 'heartbeat', 'render', 'stall', 'status']);
+    assert.ok(report.p50 != null && report.p95 != null && report.worst >= 0, 'percentiles and worst are measured');
+    for (const [name, phase] of Object.entries(report.phases)) {
+      assert.ok(phase.totalMs >= 0, name + ' has a non-negative total');
+      assert.ok(phase.avgMs == null || phase.avgMs >= 0, name + ' has a per-call average');
+      assert.ok(phase.share >= 0, name + ' has a share');
+    }
+  } finally {
+    closePanel(h);
+  }
+});

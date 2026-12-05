@@ -286,10 +286,105 @@
     return { why: 'ok', rec };
   }
 
+
+  /* --------------------------------------------------------- readback health ------ */
+  /** How long a readback path cools down after three consecutive transient failures. */
+  const READBACK_RETRY_MS = 2000;
+
+  /**
+   * A tiny state machine for one GPU readback path. It is deliberately plain data: the caller
+   * owns the context and passes the clock, so the cooldown policy is testable without a canvas.
+   * @returns {{ failures: number, off: boolean, permanent: boolean, reason: string | null, retryAt: number, probing: boolean, recoveries: number, ever: boolean }}
+   */
+  function createReadbackState() {
+    return { failures: 0, off: false, permanent: false, reason: null, retryAt: 0, probing: false, recoveries: 0, ever: false };
+  }
+
+  /**
+   * May this path be used now? While cooling down, only one probe is allowed at/after retryAt.
+   * @param {ReturnType<typeof createReadbackState>} state
+   * @param {number} nowMs
+   */
+  function readbackBegin(state, nowMs) {
+    if (!state.off) return true;
+    if (state.permanent || nowMs < state.retryAt) return false;
+    state.off = false;
+    state.reason = null;
+    state.retryAt = 0;
+    state.failures = 2;
+    state.probing = true;
+    return true;
+  }
+
+  /**
+   * A successful read clears the failure count. A success after a cooldown probe is a recovery.
+   * @param {ReturnType<typeof createReadbackState>} state
+   */
+  function readbackOk(state) {
+    const wasProbing = !!state.probing;
+    state.failures = 0;
+    state.off = false;
+    state.permanent = false;
+    state.reason = null;
+    state.retryAt = 0;
+    state.probing = false;
+    state.ever = true;
+    if (wasProbing) state.recoveries++;
+  }
+
+  /**
+   * Record a failed read. Permanent failures never retry; three transient failures cool down.
+   * @param {ReturnType<typeof createReadbackState>} state
+   * @param {number} nowMs
+   * @param {string} reason
+   * @param {{ permanent?: boolean }} [opts]
+   */
+  function readbackFail(state, nowMs, reason, opts) {
+    const permanent = !!(opts && opts.permanent);
+    state.reason = reason || 'error';
+    if (permanent) {
+      state.off = true;
+      state.permanent = true;
+      state.retryAt = 0;
+      state.probing = false;
+      return;
+    }
+    state.failures++;
+    if (state.probing || state.failures >= 3) {
+      state.off = true;
+      state.permanent = false;
+      state.retryAt = nowMs + READBACK_RETRY_MS;
+      state.probing = false;
+    }
+  }
+
+  /**
+   * @param {ReturnType<typeof createReadbackState>} state
+   * @param {number} nowMs
+   * @param {string} onPath
+   */
+  function readbackStatus(state, nowMs, onPath) {
+    const off = !!(state && state.off);
+    return {
+      path: off ? 'canvas2d' : (onPath || 'none'),
+      reason: off ? (state.reason || 'error') : null,
+      retryInMs: off && !state.permanent ? Math.max(0, Math.ceil(state.retryAt - nowMs)) : null,
+      fails: state ? state.failures : 0,
+      recoveries: state ? state.recoveries : 0,
+      permanent: !!(state && state.permanent),
+    };
+  }
+
   return {
     cssPoint,
     flipRows,
     glRowY,
+    READBACK_RETRY_MS,
+    createReadbackState,
+    readbackBegin,
+    readbackOk,
+    readbackFail,
+    readbackStatus,
     BUBBLE_BOX_REF,
     BUBBLE_BOX_MIN_W,
     BUBBLE_BOX_MIN_H,

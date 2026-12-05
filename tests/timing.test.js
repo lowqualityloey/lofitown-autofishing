@@ -756,6 +756,38 @@ test('isCardSettled rejects white-flash and transparent frames and padCardBox ad
   assert.ok(grown.w > padded.w && grown.h > padded.h, 'retry growth is wider and taller than the default crop');
 });
 
+test('settle and plausibility gates hold their exact boundaries', () => {
+  const base = { opaqueFrac: 1, white: 0, dark: 0.2, cream: 0.2 };
+  const at = (patch) => Object.assign({}, base, patch);
+  /** @type {Array<[string, any, boolean]>} */
+  const settled = [
+    ['opaque 0.1999', at({ opaqueFrac: 0.1999 }), false],
+    ['opaque 0.20', at({ opaqueFrac: 0.20 }), true],
+    ['white 0.2499', at({ white: 0.2499 }), true],
+    ['white 0.25', at({ white: 0.25 }), false],
+    ['dark 0.0449', at({ dark: 0.0449 }), false],
+    ['dark 0.045', at({ dark: 0.045 }), true],
+    ['cream null', at({ cream: null }), true],
+    ['cream 0.1099', at({ cream: 0.1099 }), false],
+    ['cream 0.11', at({ cream: 0.11 }), true],
+  ];
+  for (const [name, metrics, want] of settled) {
+    assert.equal(T.isCardSettled(metrics), want, 'isCardSettled ' + name);
+  }
+  assert.equal(T.isCardSettled(at({ cream: 0.11 }), { minCream: 0.12 }), false, 'a custom cream floor overrides the default');
+  /** @type {Array<[string, any, boolean]>} */
+  const plausible = [
+    ['opaque 0.1999', at({ opaqueFrac: 0.1999 }), false],
+    ['opaque 0.20', at({ opaqueFrac: 0.20 }), true],
+    ['white 0.2499', at({ white: 0.2499 }), true],
+    ['white 0.25', at({ white: 0.25 }), false],
+  ];
+  for (const [name, metrics, want] of plausible) {
+    assert.equal(T.isCardFramePlausible(metrics), want, 'isCardFramePlausible ' + name);
+  }
+  assert.equal(T.isCardFramePlausible(at({ opaqueFrac: 0.1 }), { minOpaque: 0.1 }), true, 'a custom opaque floor overrides the default');
+});
+
 test('capture edge detection and cleanup keep an oversized card and a detached fin', () => {
   function edgeClean(edge) {
     const cw = 12, ch = 12;

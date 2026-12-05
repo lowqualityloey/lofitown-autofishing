@@ -407,6 +407,14 @@ interface Rect {
     armOvernight?(on?: boolean): unknown;
     captureDiag?(note?: string): void;
     guard?(): unknown;
+    tickPerf?(): {
+      calls: number;
+      p50: number | null;
+      p95: number | null;
+      worst: number;
+      last: number;
+      phases: Record<string, { totalMs: number; avgMs: number | null; share: number }>;
+    };
     [key: string]: unknown;
   }
 
