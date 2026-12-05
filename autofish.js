@@ -62,7 +62,7 @@
   } = /** @type {any} */ (window.AutoFishVision);
   const {
     wrap180, deltaOmega, fitOmega, planPress, sweepBias, omegaBand, widthBand, cardShapeOk,
-    isCardSettled, cardInkMetrics, innerCardBox, stripCardScrim, stripCardSpecks, padCardBox, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
+    isCardSettled, isCardFramePlausible, cardInkMetrics, innerCardBox, stripCardScrim, stripCardSpecks, padCardBox, fitCardAspect, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
     firstPressGate, firstPressBudget, firstPressCanMature, markFirstPressForced, rearmReady,
     dialFallbackWait, dialGhost, dialStalled, ghostBlocked, spinAlive, lossDiagnostics,
   } = /** @type {any} */ (window.AutoFishTiming);
@@ -1388,6 +1388,11 @@
    * Capture the visible catch card from uiCanvas, strip connected outer semi-transparent scrim
    * to full transparency, verify the stripped card core is settled (never white flash or mid-flip),
    * and encode as lossless PNG.
+   *
+   * With `allowFallback` a frame that misses the settle gates but is still a plausible card
+   * (isCardFramePlausible) goes through the same crop/scrub/encode path and is stored flagged as
+   * `meta.fallback`, so a slow or art-dominant card is not lost. The stored PNG is padded to the
+   * canonical 4:5 frame (fitCardAspect) so every record renders on one stage.
    */
   function captureCardBlob(card, targetCanvas, cb, opts) {
     const o = opts || {};
@@ -1395,9 +1400,14 @@
     if (!c || typeof document === 'undefined' || !card) return cb(null, 'no-canvas-or-card');
     const base = (o.box && o.box.w && o.box.h) ? o.box : (F.lastCardRect || cardBox(c.width, c.height));
     const settle = o.settle || null;
-    const inner = innerCardBox(base, 0.6);
+    const gateFrac = o.gateFrac != null ? o.gateFrac : 0.6;
+    const allowFallback = !!o.allowFallback;
+    const inner = innerCardBox(base, gateFrac);
     const innerRaw = inner ? readCanvasPixels(c, inner.x, inner.y, inner.w, inner.h) : null;
-    if (!innerRaw || !isCardSettled(innerRaw, settle)) return cb(null, 'inner-not-settled');
+    const innerMetrics = innerRaw ? cardInkMetrics(innerRaw) : null;
+    const settled = !!innerMetrics && isCardSettled(innerRaw, settle);
+    if (!settled && !(allowFallback && isCardFramePlausible(innerMetrics))) return cb(null, 'inner-not-settled');
+    const fallback = !settled;
     // Large legendary/secret art can reach beyond the default 30% side / 36% top headroom.
     // Grow the read once or twice until no opaque content reaches its source edge; transparent
     // scrim padding must not count. If the canvas itself is the limit, report the last frame clipped.
@@ -1429,7 +1439,8 @@
       const srcStart = ((cleanInner.y + y) * cleaned.w + cleanInner.x) * 4;
       cleanCore.set(cleaned.d.subarray(srcStart, srcStart + cleanInner.w * 4), y * cleanInner.w * 4);
     }
-    if (!isCardSettled({ d: cleanCore, w: cleanInner.w, h: cleanInner.h }, settle)) return cb(null, 'post-strip-not-settled');
+    const core = { d: cleanCore, w: cleanInner.w, h: cleanInner.h };
+    if (fallback ? !isCardFramePlausible(core) : !isCardSettled(core, settle)) return cb(null, 'post-strip-not-settled');
     try {
       const src = document.createElement('canvas');
       src.width = cleaned.w; src.height = cleaned.h;
@@ -1442,11 +1453,14 @@
       const scale = cleaned.w > maxW ? maxW / cleaned.w : 1;
       const dw = Math.max(1, Math.round(cleaned.w * scale));
       const dh = Math.max(1, Math.round(cleaned.h * scale));
+      // One canonical frame: pad with transparency instead of cropping or stretching the art, so
+      // a legacy record and a new one occupy the same stage box.
+      const frame = fitCardAspect(dw, dh) || { w: dw, h: dh, x: 0, y: 0 };
       const out = document.createElement('canvas');
-      out.width = dw; out.height = dh;
+      out.width = frame.w; out.height = frame.h;
       const octx = out.getContext('2d');
       if (!octx) return cb(null, 'no-output-context');
-      octx.drawImage(src, 0, 0, dw, dh);
+      octx.drawImage(src, frame.x, frame.y, dw, dh);
       if (out.toBlob) {
         out.toBlob((blob) => cb(
           blob && blob.size ? blob : null,
@@ -1454,6 +1468,9 @@
           {
             source: base, box: chosen.box, crop: chosen.clean.crop,
             output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped,
+            encoded: { w: frame.w, h: frame.h, x: frame.x, y: frame.y },
+            fallback: fallback ? 'inner-not-settled' : null,
+            settled: !fallback,
             scrubbed: true,
             scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
@@ -1471,9 +1488,13 @@
     return rarity === 'Secret' || rarity === 'Halloween' || rarity === 'Christmas';
   }
 
-  /** One retry only, and only for a dark card that had not finished its reveal. */
-  function shouldRetryDarkCapture(reason, attempt, rarity) {
-    return reason === 'inner-not-settled' && attempt < 1 && isDarkCaptureRarity(rarity);
+  /**
+   * One retry only, for every rarity: a gate miss is usually a card still finishing its reveal
+   * (a dark event card, or any art-dominant card that crowds the colour window). The retry grows
+   * the gate sample and allows the flagged fallback, so even a second miss keeps the card.
+   */
+  function shouldRetryCapture(reason, attempt) {
+    return reason === 'inner-not-settled' && attempt < 1;
   }
 
   /** Only the cream gate is relaxed; the white-flash, dark and opaque gates stay as they were. */
@@ -1577,16 +1598,20 @@
       const runCapture = (attempt) => {
         try {
           captureCardBlob(card, cardSurface, (blob, reason, meta) => {
-            // A dark Secret/event card can still be finishing its reveal at the settle deadline.
-            // One short retry on the same card box; a second failure is reported as before.
-            if (!blob && shouldRetryDarkCapture(reason, attempt, row.rarity)) {
+            // Any card can still be finishing its reveal at the settle deadline. One short retry on
+            // the same card box, with a larger gate sample; the retry also accepts a flagged late
+            // fallback, so a second gate miss still leaves a PNG.
+            if (!blob && shouldRetryCapture(reason, attempt)) {
               setTimeout(() => {
                 try { runCapture(attempt + 1); } catch (e) { finish(null, 'capture-threw', null); }
               }, 180);
               return;
             }
             finish(blob, reason, meta);
-          }, { settle: settleOpts, box: trophyBox });
+          }, {
+            settle: settleOpts, box: trophyBox,
+            allowFallback: attempt > 0, gateFrac: attempt > 0 ? 0.78 : 0.6
+          });
         } catch (e) {
           L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: 'capture-threw', err: String((e && e.message) || e) });
           finish(null, 'capture-threw', null);

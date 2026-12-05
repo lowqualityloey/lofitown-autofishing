@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.90
+// @version      3.9.91
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -1676,12 +1676,31 @@ const SPECIES = [
     const cfg = o || {};
     const minOpaque = cfg.minOpaque != null ? cfg.minOpaque : 0.20;
     const maxWhite = cfg.maxWhite != null ? cfg.maxWhite : 0.25;
-    const minDark = cfg.minDark != null ? cfg.minDark : 0.06;
-    const minCream = cfg.minCream != null ? cfg.minCream : 0.15;
+    const minDark = cfg.minDark != null ? cfg.minDark : 0.045;
+    const minCream = cfg.minCream != null ? cfg.minCream : 0.11;
     if (m.opaqueFrac < minOpaque) return false;
     if ((m.white || 0) >= maxWhite) return false;
     if ((m.dark || 0) < minDark) return false;
     if (m.cream != null && m.cream < minCream) return false;
+    return true;
+  }
+
+  /**
+   * The minimum evidence that a frame is a catch card at all rather than a transparent hole or
+   * a white pop-in flash: some opaque surface and not mostly pure white. The ink gates belong to
+   * isCardSettled; a capture that misses those can still be stored as a flagged late fallback
+   * when this passes.
+   * @param {{ w?: number, h?: number, d?: Uint8Array | Uint8ClampedArray, white?: number, opaqueFrac?: number, cream?: number }} [input]
+   * @param {{ minOpaque?: number, maxWhite?: number }} [o]
+   */
+  function isCardFramePlausible(input, o) {
+    const m = input && input.d ? cardInkMetrics(/** @type {any} */ (input)) : input;
+    if (!m || typeof m.opaqueFrac !== 'number') return false;
+    const cfg = o || {};
+    const minOpaque = cfg.minOpaque != null ? cfg.minOpaque : 0.20;
+    const maxWhite = cfg.maxWhite != null ? cfg.maxWhite : 0.25;
+    if (m.opaqueFrac < minOpaque) return false;
+    if ((m.white || 0) >= maxWhite) return false;
     return true;
   }
 
@@ -1979,6 +1998,29 @@ const SPECIES = [
   }
 
   /**
+   * Plan the canvas for a canonical capture aspect: a narrower image gains transparent side bars
+   * and a wider one gains top/bottom bars, so every stored PNG shares one frame while the art
+   * keeps its own proportions (never cropped, never stretched).
+   * @param {number} w
+   * @param {number} h
+   * @param {number} [aspect] width / height; defaults to 4:5
+   */
+  function fitCardAspect(w, h, aspect) {
+    const iw = Math.round(Number(w) || 0);
+    const ih = Math.round(Number(h) || 0);
+    if (!(iw > 0) || !(ih > 0)) return null;
+    const a = typeof aspect === 'number' && isFinite(aspect) && aspect > 0 ? aspect : 0.8;
+    const cur = iw / ih;
+    if (Math.abs(cur - a) < 1e-9) return { w: iw, h: ih, x: 0, y: 0 };
+    if (cur < a) {
+      const ow = Math.max(iw, Math.round(ih * a));
+      return { w: ow, h: ih, x: Math.floor((ow - iw) / 2), y: 0 };
+    }
+    const oh = Math.max(ih, Math.round(iw / a));
+    return { w: iw, h: oh, x: 0, y: Math.floor((oh - ih) / 2) };
+  }
+
+  /**
    * Did opaque artwork reach a source edge? A cleaned crop includes an 8px transparent
    * pad, so its bounding box may touch the source edge even when the fish itself has a
    * visible margin. Inspect alpha on the crop edge that coincides with the source edge;
@@ -2086,10 +2128,12 @@ const SPECIES = [
     cardShapeOk,
     cardInkMetrics,
     isCardSettled,
+    isCardFramePlausible,
     innerCardBox,
     stripCardScrim,
     stripCardSpecks,
     padCardBox,
+    fitCardAspect,
     captureCropTouchesEdge,
     pressOutcome,
     castRecovery,
@@ -4035,7 +4079,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.90" };
+  const F = { version: "3.9.91" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const {
@@ -4049,7 +4093,7 @@ const SPECIES = [
   } = /** @type {any} */ (window.AutoFishVision);
   const {
     wrap180, deltaOmega, fitOmega, planPress, sweepBias, omegaBand, widthBand, cardShapeOk,
-    isCardSettled, cardInkMetrics, innerCardBox, stripCardScrim, stripCardSpecks, padCardBox, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
+    isCardSettled, isCardFramePlausible, cardInkMetrics, innerCardBox, stripCardScrim, stripCardSpecks, padCardBox, fitCardAspect, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
     firstPressGate, firstPressBudget, firstPressCanMature, markFirstPressForced, rearmReady,
     dialFallbackWait, dialGhost, dialStalled, ghostBlocked, spinAlive, lossDiagnostics,
   } = /** @type {any} */ (window.AutoFishTiming);
@@ -5375,6 +5419,11 @@ const SPECIES = [
    * Capture the visible catch card from uiCanvas, strip connected outer semi-transparent scrim
    * to full transparency, verify the stripped card core is settled (never white flash or mid-flip),
    * and encode as lossless PNG.
+   *
+   * With `allowFallback` a frame that misses the settle gates but is still a plausible card
+   * (isCardFramePlausible) goes through the same crop/scrub/encode path and is stored flagged as
+   * `meta.fallback`, so a slow or art-dominant card is not lost. The stored PNG is padded to the
+   * canonical 4:5 frame (fitCardAspect) so every record renders on one stage.
    */
   function captureCardBlob(card, targetCanvas, cb, opts) {
     const o = opts || {};
@@ -5382,9 +5431,14 @@ const SPECIES = [
     if (!c || typeof document === 'undefined' || !card) return cb(null, 'no-canvas-or-card');
     const base = (o.box && o.box.w && o.box.h) ? o.box : (F.lastCardRect || cardBox(c.width, c.height));
     const settle = o.settle || null;
-    const inner = innerCardBox(base, 0.6);
+    const gateFrac = o.gateFrac != null ? o.gateFrac : 0.6;
+    const allowFallback = !!o.allowFallback;
+    const inner = innerCardBox(base, gateFrac);
     const innerRaw = inner ? readCanvasPixels(c, inner.x, inner.y, inner.w, inner.h) : null;
-    if (!innerRaw || !isCardSettled(innerRaw, settle)) return cb(null, 'inner-not-settled');
+    const innerMetrics = innerRaw ? cardInkMetrics(innerRaw) : null;
+    const settled = !!innerMetrics && isCardSettled(innerRaw, settle);
+    if (!settled && !(allowFallback && isCardFramePlausible(innerMetrics))) return cb(null, 'inner-not-settled');
+    const fallback = !settled;
     // Large legendary/secret art can reach beyond the default 30% side / 36% top headroom.
     // Grow the read once or twice until no opaque content reaches its source edge; transparent
     // scrim padding must not count. If the canvas itself is the limit, report the last frame clipped.
@@ -5416,7 +5470,8 @@ const SPECIES = [
       const srcStart = ((cleanInner.y + y) * cleaned.w + cleanInner.x) * 4;
       cleanCore.set(cleaned.d.subarray(srcStart, srcStart + cleanInner.w * 4), y * cleanInner.w * 4);
     }
-    if (!isCardSettled({ d: cleanCore, w: cleanInner.w, h: cleanInner.h }, settle)) return cb(null, 'post-strip-not-settled');
+    const core = { d: cleanCore, w: cleanInner.w, h: cleanInner.h };
+    if (fallback ? !isCardFramePlausible(core) : !isCardSettled(core, settle)) return cb(null, 'post-strip-not-settled');
     try {
       const src = document.createElement('canvas');
       src.width = cleaned.w; src.height = cleaned.h;
@@ -5429,11 +5484,14 @@ const SPECIES = [
       const scale = cleaned.w > maxW ? maxW / cleaned.w : 1;
       const dw = Math.max(1, Math.round(cleaned.w * scale));
       const dh = Math.max(1, Math.round(cleaned.h * scale));
+      // One canonical frame: pad with transparency instead of cropping or stretching the art, so
+      // a legacy record and a new one occupy the same stage box.
+      const frame = fitCardAspect(dw, dh) || { w: dw, h: dh, x: 0, y: 0 };
       const out = document.createElement('canvas');
-      out.width = dw; out.height = dh;
+      out.width = frame.w; out.height = frame.h;
       const octx = out.getContext('2d');
       if (!octx) return cb(null, 'no-output-context');
-      octx.drawImage(src, 0, 0, dw, dh);
+      octx.drawImage(src, frame.x, frame.y, dw, dh);
       if (out.toBlob) {
         out.toBlob((blob) => cb(
           blob && blob.size ? blob : null,
@@ -5441,6 +5499,9 @@ const SPECIES = [
           {
             source: base, box: chosen.box, crop: chosen.clean.crop,
             output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped,
+            encoded: { w: frame.w, h: frame.h, x: frame.x, y: frame.y },
+            fallback: fallback ? 'inner-not-settled' : null,
+            settled: !fallback,
             scrubbed: true,
             scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
@@ -5458,9 +5519,13 @@ const SPECIES = [
     return rarity === 'Secret' || rarity === 'Halloween' || rarity === 'Christmas';
   }
 
-  /** One retry only, and only for a dark card that had not finished its reveal. */
-  function shouldRetryDarkCapture(reason, attempt, rarity) {
-    return reason === 'inner-not-settled' && attempt < 1 && isDarkCaptureRarity(rarity);
+  /**
+   * One retry only, for every rarity: a gate miss is usually a card still finishing its reveal
+   * (a dark event card, or any art-dominant card that crowds the colour window). The retry grows
+   * the gate sample and allows the flagged fallback, so even a second miss keeps the card.
+   */
+  function shouldRetryCapture(reason, attempt) {
+    return reason === 'inner-not-settled' && attempt < 1;
   }
 
   /** Only the cream gate is relaxed; the white-flash, dark and opaque gates stay as they were. */
@@ -5564,16 +5629,20 @@ const SPECIES = [
       const runCapture = (attempt) => {
         try {
           captureCardBlob(card, cardSurface, (blob, reason, meta) => {
-            // A dark Secret/event card can still be finishing its reveal at the settle deadline.
-            // One short retry on the same card box; a second failure is reported as before.
-            if (!blob && shouldRetryDarkCapture(reason, attempt, row.rarity)) {
+            // Any card can still be finishing its reveal at the settle deadline. One short retry on
+            // the same card box, with a larger gate sample; the retry also accepts a flagged late
+            // fallback, so a second gate miss still leaves a PNG.
+            if (!blob && shouldRetryCapture(reason, attempt)) {
               setTimeout(() => {
                 try { runCapture(attempt + 1); } catch (e) { finish(null, 'capture-threw', null); }
               }, 180);
               return;
             }
             finish(blob, reason, meta);
-          }, { settle: settleOpts, box: trophyBox });
+          }, {
+            settle: settleOpts, box: trophyBox,
+            allowFallback: attempt > 0, gateFrac: attempt > 0 ? 0.78 : 0.6
+          });
         } catch (e) {
           L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: 'capture-threw', err: String((e && e.message) || e) });
           finish(null, 'capture-threw', null);
@@ -10955,6 +11024,9 @@ const SPECIES = [
       var at = typeof row.t === 'number' ? row.t : Date.now();
       var prof = String(row.profile || profileName() || 'default');
       var clipped = !!(meta && meta.clipped);
+      // A late capture that passed the plausibility gate keeps its PNG and is flagged so the UI
+      // can say the card may be mid-animation. It is not an error: captureError stays null.
+      var fallback = meta && meta.fallback ? String(meta.fallback) : null;
       var id = at + ':' + Math.random().toString(36).slice(2, 7);
       store.put({
         id: id,
@@ -10971,6 +11043,7 @@ const SPECIES = [
         // lightbox use the species-art fallback, and the cleanup pass has no cut image to keep.
         blob: clipped ? null : (blob || null),
         captureClipped: clipped,
+        captureFallback: clipped ? null : fallback,
         captureClean: meta && meta.scrubbed ? {
           scrimPixels: Number(meta.scrimPixels) || 0,
           edgeSpecks: Number(meta.edgeSpecks) || 0,
@@ -10982,6 +11055,8 @@ const SPECIES = [
           box: meta.box || null,
           crop: meta.crop || null,
           output: meta.output || null,
+          encoded: meta.encoded || null,
+          fallback: fallback,
           extra: Number(meta.extra) || 0,
           clipped: clipped,
         } : null,
@@ -11836,11 +11911,12 @@ const SPECIES = [
   }
 
   function buildTrophyBadges(rec, container) {
-    /** @param {string} text @param {string} color */
-    function addBadge(text, color) {
+    /** @param {string} text @param {string} color @param {string} [title] */
+    function addBadge(text, color, title) {
       var b = el('span', 'trophy-badge', text);
       b.style.color = color;
       b.style.borderColor = color;
+      if (title) b.title = title;
       container.appendChild(b);
     }
     if (rec.rarity) addBadge(rec.rarity, TIER_COLORS[rec.rarity] || '#aab4bf');
@@ -11848,6 +11924,9 @@ const SPECIES = [
     if (rec.golden) addBadge('Golden', '#ffd970');
     if (rec.keep) addBadge('Kept', '#5ad18b');
     if (rec.captureClipped) addBadge('Art cropped', '#f2c14e');
+    // A stored card whose settle gate missed but which is still a real frame. The PNG is shown as
+    // normal; the badge explains why the card may look mid-animation.
+    if (rec.captureFallback) addBadge('Late capture', '#f2c14e', 'Saved after the settle gate timed out; the card may be mid-animation.');
   }
 
   function trophyLightboxStageCurrent(stage, renderSeq) {
@@ -13117,7 +13196,6 @@ const SPECIES = [
     '.trophy-thumb.golden{border-color:rgba(255,217,112,.55);background:radial-gradient(circle,rgba(255,217,112,.16),rgba(0,0,0,.36));box-shadow:inset 0 0 10px rgba(255,217,112,.22)}',
     '.trophy-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}',
     '.trophy-sprite{image-rendering:pixelated}',
-    '.trophy-lb-img.trophy-sprite{min-width:140px;min-height:140px}',
     '.trophy-none{opacity:.55}',
     '.trophy-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}',
     '.trophy-name{font-size:11.5px;font-weight:600;color:#e8ecef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -13129,17 +13207,24 @@ const SPECIES = [
     '@keyframes trophy-lb-in{from{opacity:0}to{opacity:1}}',
     '.trophy-lightbox.lb-opening{animation:trophy-lb-in var(--af-base) var(--af-ease) both}',
     '.trophy-lightbox.lb-closing{opacity:0;pointer-events:none;transition:opacity var(--af-base) var(--af-ease)}',
-    '.trophy-lb-shell{display:flex;flex-direction:column;align-items:center;gap:16px;width:min(92vw,560px);max-height:92vh;cursor:default}',
-    '.trophy-lb-row{display:flex;align-items:center;gap:12px;width:100%}',
-    '.trophy-lb-stage{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;max-width:82vw;max-height:76vh;position:relative;z-index:0}',
-    '.trophy-lb-img{max-width:100%;max-height:74vh;width:auto;height:auto;object-fit:contain;display:block}',
-    '.trophy-lb-img.trophy-sprite{min-width:160px;min-height:160px}',
+    // The lightbox geometry is fixed: the shell has one height, the row is centred, and a hidden nav
+    // keeps its slot. Stage x/y therefore cannot move between one-record and many-record groups.
+    '.trophy-lb-shell{display:flex;flex-direction:column;align-items:center;gap:16px;width:min(94vw,660px);height:min(92vh,784px);cursor:default}',
+    '.trophy-lb-row{display:flex;align-items:center;justify-content:center;gap:12px;width:100%}',
+    // One fixed 4:5 stage for every record: a card, a padded card and a sprite all share the box,
+    // so the lightbox does not resize or jump between records. 74vh*.8 is the width whose 4:5
+    // height is exactly 74vh, so the aspect and the height cap bind together.
+    '.trophy-lb-stage{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:min(82vw,calc(74vh*.8),520px,calc(100% - 96px));aspect-ratio:4/5;max-height:74vh;position:relative;z-index:0}',
+    '.trophy-lb-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}',
+    '.trophy-lb-img.trophy-sprite{min-width:220px;min-height:220px;image-rendering:pixelated}',
     '.trophy-lb-nav{width:36px;height:36px;border-radius:99px;border:1px solid var(--af-stroke);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-text);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;opacity:1;position:relative;z-index:2;transition:opacity var(--af-base) var(--af-ease),background-color var(--af-fast) var(--af-ease),transform var(--af-fast) var(--af-ease),visibility 0s}',
     '.trophy-lb-nav:hover{background:rgba(255,255,255,.18)}',
     '.trophy-lb-nav:active{transform:scale(.94)}',
-    '.trophy-lb-nav.hide{display:none}',
+    // Reserve the 36px button + 12px gap even when a group has one card; visibility keeps layout.
+    '.trophy-lb-nav.hide{display:flex;visibility:hidden;pointer-events:none}',
     '.trophy-lb-dock{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:auto;max-width:calc(100% - 32px);min-width:0;box-sizing:border-box;padding:6px 10px;border-radius:16px;background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);border:1px solid var(--af-stroke);opacity:1;position:relative;z-index:2;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s}',
     '.trophy-lb-hint{align-self:center;font-size:11px;color:#cfd6dd;background:var(--af-glass-control);border:1px solid var(--af-stroke);border-radius:99px;padding:4px 10px;box-shadow:var(--af-highlight);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;animation:trophy-lb-in var(--af-base) var(--af-ease) both}',
+    '@media (max-height:720px){.trophy-lb-hint{display:none!important}}',
     '.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-dock{opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s linear var(--af-base)}',
     '.trophy-lightbox.chrome-idle .trophy-lb-nav{transform:scale(.92)}',
     '.trophy-lightbox.chrome-idle .trophy-lb-dock{transform:translateY(6px)}',
@@ -13155,7 +13240,7 @@ const SPECIES = [
     '.trophy-lb-close{border:0;background:var(--af-glass-strong);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-muted);width:28px;height:28px;border-radius:99px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:2px;transition:var(--af-ctl)}',
     '.trophy-lb-close:active{transform:scale(.94)}',
     '.trophy-lb-close:hover{background:rgba(255,255,255,.22);color:var(--af-text)}',
-    '.trophy-lb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(76vw,300px);aspect-ratio:4/5;padding:24px;box-sizing:border-box;text-align:center;color:#cfd6dd;background:linear-gradient(160deg,rgba(34,39,47,.96),rgba(18,22,28,.96));border:2px dashed rgba(255,255,255,.18);border-radius:14px;box-shadow:var(--af-shadow)}',
+    '.trophy-lb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(76vw,300px);max-width:100%;aspect-ratio:4/5;padding:24px;box-sizing:border-box;text-align:center;color:#cfd6dd;background:linear-gradient(160deg,rgba(34,39,47,.96),rgba(18,22,28,.96));border:2px dashed rgba(255,255,255,.18);border-radius:14px;box-shadow:var(--af-shadow)}',
     '.trophy-lb-missing-label{font-size:15px;font-weight:600;color:#e8ecef;overflow-wrap:anywhere}',
     '.trophy-lb-missing-note{font-size:11.5px;color:#aab4bf}',
     '.trophy-lb-missing-why{font-size:11px;color:#8b95a0;overflow-wrap:anywhere}',
@@ -13771,7 +13856,9 @@ const SPECIES = [
     var trophyLbHint = el('div', 'trophy-lb-hint hide', '← → browse · Keep saves · Esc closes');
     trophyLbRow.append(trophyLbPrev, trophyLbStage, trophyLbNext);
     trophyLbFoot.append(trophyLbMeta, trophyLbKeep, trophyLbDownload, trophyLbClose);
-    trophyLbShell.append(trophyLbRow, trophyLbHint, trophyLbFoot);
+    // The hint follows the dock, not the stage: showing it can only grow the shell downward and can
+    // never move the stage or the meta line when it appears or clears.
+    trophyLbShell.append(trophyLbRow, trophyLbFoot, trophyLbHint);
     trophyLightbox.appendChild(trophyLbShell);
 
     root.append(wrap, trophyLightbox);

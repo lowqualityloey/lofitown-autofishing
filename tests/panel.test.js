@@ -1303,7 +1303,17 @@ test('trophy chrome is settled: no permanent tier boxes, no full-row hover wash,
   assert.ok(!src.includes('.row.tappable:hover{background'), 'toggle rows no longer wash the whole row on hover');
   assert.ok(src.includes('.row.tappable:hover .icon'), 'the switch still shows hover feedback');
   assert.ok(src.includes('function bindRowTap('), 'full-row click behavior is preserved');
-  assert.ok(src.includes('width:min(92vw,560px)'), 'lightbox shell anchors nav to the card, not the viewport edge');
+  assert.ok(src.includes('width:min(94vw,660px)'), 'lightbox shell anchors nav to a fixed stage, not the viewport edge');
+  assert.match(src, /\.trophy-lb-shell\{[^}]*height:min\(92vh,784px\)/, 'the shell height is fixed so dock wrap cannot move the stage');
+  assert.match(src, /\.trophy-lb-row\{[^}]*justify-content:center/, 'the nav and stage row is centred inside the shell');
+  assert.match(src, /\.trophy-lb-nav\.hide\{display:flex;visibility:hidden;pointer-events:none\}/, 'a hidden nav keeps its 36px slot without accepting pointers');
+  assert.ok(!src.includes('.trophy-lb-nav.hide{display:none}'), 'a hidden nav no longer collapses its slot');
+  assert.ok(src.includes('trophyLbShell.append(trophyLbRow, trophyLbFoot, trophyLbHint)'), 'the hint sits after the dock so it cannot move the stage or meta');
+  assert.ok(!src.includes('trophyLbShell.append(trophyLbRow, trophyLbHint, trophyLbFoot)'), 'the hint is never between the stage and the dock');
+  assert.ok(src.includes('@media (max-height:720px){.trophy-lb-hint{display:none!important}}'), 'the hint is hidden where it would overflow the fixed shell');
+  assert.match(src, /\.trophy-lb-stage\{[^}]*flex:0 0 auto;[^}]*aspect-ratio:4\/5;max-height:74vh/, 'the stage is one fixed 4:5 box');
+  assert.match(src, /\.trophy-lb-img\.trophy-sprite\{min-width:220px;min-height:220px;image-rendering:pixelated\}/, 'the sprite fallback has a real pixelated minimum');
+  assert.ok(!src.includes('min-width:140px;min-height:140px'), 'the duplicate 140px sprite rule is gone');
   assert.ok(src.includes('.trophy-lb-dock{') && src.includes('max-width:calc(100% - 32px)'), 'the dock can wrap and leaves room for close');
   assert.ok(src.includes('.trophy-lb-missing{') && src.includes('aspect-ratio:4/5'), 'missing capture is a card-shaped placeholder');
 });

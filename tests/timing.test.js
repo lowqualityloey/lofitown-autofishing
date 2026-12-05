@@ -942,7 +942,9 @@ test('innerCardBox isolates interior flash from scrim and stripCardScrim clears 
 
   // Structural guards: uiCanvas-only when present, post-trim core re-check, 2500ms budget, txtAt flush on new pendingWin
   assert.match(SRC, /if \(uiCanvas\) \{\s*const uiRaw = readUI/, 'pickSettledCardSurface locks to uiCanvas when present');
-  assert.match(SRC, /if \(!isCardSettled\(\{ d: cleanCore, w: cleanInner\.w, h: cleanInner\.h \}, settle\)\) return cb\(null, 'post-strip-not-settled'\)/, 'post-strip core validation');
+  assert.match(SRC, /const core = \{ d: cleanCore, w: cleanInner\.w, h: cleanInner\.h \};/, 'the post-trim core is measured once');
+  assert.match(SRC, /if \(fallback \? !isCardFramePlausible\(core\) : !isCardSettled\(core, settle\)\) return cb\(null, 'post-strip-not-settled'\)/, 'post-strip core validation keeps the fallback path honest');
+  assert.match(SRC, /isCardFramePlausible\(innerMetrics\)/, 'the fallback gate uses the plausibility check, not the settle check');
   assert.match(SRC, /trophySettleMs != null \? F\.opts\.trophySettleMs : 2500/, '2500ms settle cap for slow epic reveals');
   assert.match(SRC, /clearPendingWin:\s*\(\)\s*=>\s*\{\s*clearPendingWin\(\);\s*F\.txtAt = now\(\);/, 'clearPendingWin in loopIo flushes stale txtAt');
 });
@@ -960,25 +962,25 @@ test('a dark Secret card gets a relaxed cream gate and one bounded capture retry
 
   assert.match(SRC, /function isDarkCaptureRarity\(rarity\) \{\s*return rarity === 'Secret' \|\| rarity === 'Halloween' \|\| rarity === 'Christmas';/, 'only Secret and event rarities relax');
   assert.match(SRC, /return isDarkCaptureRarity\(rarity\) \? \{ minCream: 0\.02 \} : undefined;/, 'every other rarity keeps the cream gate');
-  assert.match(SRC, /shouldRetryDarkCapture\(reason, attempt, row\.rarity\)/, 'the capture loop uses the bounded dark-rarity retry');
-  assert.match(SRC, /function shouldRetryDarkCapture\(reason, attempt, rarity\) \{\s*return reason === 'inner-not-settled' && attempt < 1 && isDarkCaptureRarity\(rarity\);/, 'the retry helper names the only allowed failure and attempt');
+  assert.match(SRC, /shouldRetryCapture\(reason, attempt\)/, 'the capture loop retries every rarity');
+  assert.match(SRC, /function shouldRetryCapture\(reason, attempt\) \{\s*return reason === 'inner-not-settled' && attempt < 1;/, 'the retry helper names the only allowed failure and attempt');
+  assert.match(SRC, /allowFallback: attempt > 0, gateFrac: attempt > 0 \? 0\.78 : 0\.6/, 'the retry grows the gate sample and allows the flagged fallback');
   assert.match(SRC, /ink: raw \? cardInkMetrics\(raw\) : null/, 'the timeout records the actual ink metrics');
   assert.match(SRC, /pickSettledCardSurface\(trophyBox, settleOpts\)/, 'the settle wait uses the same dark-card gate');
 });
 
-test('the dark capture retry is one bounded attempt for the right failure', () => {
+test('the capture retry is one bounded attempt for every rarity', () => {
   const start = SRC.indexOf('function isDarkCaptureRarity(');
   const end = SRC.indexOf('F.recordCatch = function', start);
   assert.ok(start > 0 && end > start, 'the capture settle helpers have stable boundaries');
   const sandbox = {};
-  vm.runInNewContext(SRC.slice(start, end) + '\nthis.api = { shouldRetryDarkCapture };', sandbox);
-  const retry = sandbox.api.shouldRetryDarkCapture;
-  assert.equal(retry('inner-not-settled', 0, 'Secret'), true, 'a Secret gets the first retry');
-  assert.equal(retry('inner-not-settled', 1, 'Secret'), false, 'a second failure is final');
-  assert.equal(retry('inner-not-settled', 2, 'Secret'), false, 'no third capture runs');
-  assert.equal(retry('inner-not-settled', 0, 'Halloween'), true, 'event cards use the same dark path');
-  assert.equal(retry('inner-not-settled', 0, 'Epic'), false, 'normal cards do not get the cream relaxation');
-  assert.equal(retry('post-strip-not-settled', 0, 'Secret'), false, 'only the inner settle is retried');
+  vm.runInNewContext(SRC.slice(start, end) + '\nthis.api = { shouldRetryCapture };', sandbox);
+  const retry = sandbox.api.shouldRetryCapture;
+  assert.equal(retry('inner-not-settled', 0), true, 'the first gate miss gets one retry, whatever the rarity');
+  assert.equal(retry('inner-not-settled', 1), false, 'a second failure is final');
+  assert.equal(retry('inner-not-settled', 2), false, 'no third capture runs');
+  assert.equal(retry('post-strip-not-settled', 0), false, 'only the inner settle is retried');
+  assert.equal(retry(undefined, 0), false, 'a missing reason is not a retry');
 });
 
 test('stripCardSpecks keeps an unusually shaped detached fin at or above the area floor', () => {

@@ -41,7 +41,7 @@ function fakeCaptureCanvas(encoded) {
   };
 }
 
-function captureSource(W, H, base, fishRight) {
+function captureSource(W, H, base, fishRight, fill) {
   const d = new Uint8ClampedArray(W * H * 4);
   function paint(x0, y0, w, h, color) {
     for (let y = y0; y < y0 + h; y++) {
@@ -52,20 +52,27 @@ function captureSource(W, H, base, fishRight) {
       }
     }
   }
-  paint(base.x, base.y, base.w, base.h, [18, 18, 18, 255]);
-  paint(base.x + 5, base.y + 5, base.w - 10, base.h - 10, [249, 238, 208, 255]);
-  paint(base.x + 30, base.y + 35, Math.max(0, fishRight - (base.x + 30)), 20, [190, 120, 80, 255]);
+  if (fill) {
+    // A flat card: opaque and non-white, but with no dark ink or cream parchment, so the settle
+    // gate fails while the frame is still a plausible card.
+    paint(base.x, base.y, base.w, base.h, fill);
+  } else {
+    paint(base.x, base.y, base.w, base.h, [18, 18, 18, 255]);
+    paint(base.x + 5, base.y + 5, base.w - 10, base.h - 10, [249, 238, 208, 255]);
+    paint(base.x + 30, base.y + 35, Math.max(0, fishRight - (base.x + 30)), 20, [190, 120, 80, 255]);
+  }
   return d;
 }
 
 function runCaptureFixture(fixture) {
-  const source = captureSource(fixture.W, fixture.H, fixture.base, fixture.fishRight);
+  const source = captureSource(fixture.W, fixture.H, fixture.base, fixture.fishRight, fixture.fill);
   const reads = [];
   const edgeChecks = [];
   const encoded = [];
+  const canvases = [];
   const sandbox = {
     F: { lastCardRect: fixture.base },
-    document: { createElement: () => fakeCaptureCanvas(encoded) },
+    document: { createElement: () => { const canvas = fakeCaptureCanvas(encoded); canvases.push(canvas); return canvas; } },
     Uint8ClampedArray,
     Math,
     isFinite,
@@ -81,6 +88,9 @@ function runCaptureFixture(fixture) {
     },
     innerCardBox: T.innerCardBox,
     isCardSettled: T.isCardSettled,
+    isCardFramePlausible: T.isCardFramePlausible,
+    cardInkMetrics: T.cardInkMetrics,
+    fitCardAspect: T.fitCardAspect,
     padCardBox: T.padCardBox,
     stripCardScrim: T.stripCardScrim,
     stripCardSpecks: T.stripCardSpecks,
@@ -97,9 +107,9 @@ function runCaptureFixture(fixture) {
   let result = null;
   sandbox.api.captureCardBlob({}, { width: fixture.W, height: fixture.H }, (blob, reason, meta) => {
     result = { blob, reason, meta };
-  });
+  }, fixture.opts);
   assert.ok(result, 'captureCardBlob calls back');
-  return Object.assign(result, { reads, edgeChecks, encoded });
+  return Object.assign(result, { reads, edgeChecks, encoded, canvases });
 }
 
 function fakeElement(tagName) {
@@ -807,4 +817,139 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
   assert.equal(wrap.children[0].alt, 'Megalodon species art');
   assert.equal(wrap.children[1].textContent, 'Card capture reached the screen edge; showing species art instead.');
   assert.equal(lightboxMissing.length, 0);
+});
+
+test('a settle-gate miss still stores the full card as a flagged late fallback', () => {
+  const base = { x: 80, y: 120, w: 360, h: 436 };
+  const out = runCaptureFixture({
+    W: 520, H: 700, base, fishRight: 0, fill: [200, 200, 200, 255],
+    opts: { box: base, allowFallback: true },
+  });
+  assert.equal(out.reason, null, 'a plausible frame no longer fails with inner-not-settled');
+  assert.ok(out.blob && out.blob.size > 0, 'the full card PNG is stored');
+  assert.deepEqual(out.encoded, ['image/png'], 'the fallback is still a lossless PNG');
+  assert.equal(out.meta.fallback, 'inner-not-settled', 'the record is flagged as a late capture');
+  assert.equal(out.meta.settled, false, 'the fallback does not claim to be settled');
+  assert.ok(out.meta.encoded && out.meta.encoded.w > 0 && out.meta.encoded.h > 0, 'the encoded frame is recorded');
+  assert.ok(Math.abs(out.meta.encoded.w / out.meta.encoded.h - 0.8) < 0.01, 'the stored PNG uses the canonical 4:5 frame');
+  assert.equal(out.meta.output.w, 376, 'the cleaned card width is still recorded');
+  assert.equal(out.meta.encoded.y, 9, 'the tall card is centred inside the padded frame');
+});
+
+test('the fallback still refuses a transparent hole or a white flash', () => {
+  const base = { x: 80, y: 120, w: 360, h: 436 };
+  const hole = runCaptureFixture({
+    W: 520, H: 700, base, fishRight: 0, fill: [0, 0, 0, 0],
+    opts: { box: base, allowFallback: true },
+  });
+  assert.equal(hole.blob, null, 'a transparent frame is not stored');
+  assert.equal(hole.reason, 'inner-not-settled', 'the miss is still reported');
+  const flash = runCaptureFixture({
+    W: 520, H: 700, base, fishRight: 0, fill: [255, 255, 255, 255],
+    opts: { box: base, allowFallback: true },
+  });
+  assert.equal(flash.blob, null, 'a white flash is not stored');
+  assert.equal(flash.reason, 'inner-not-settled', 'the flash miss is still reported');
+});
+
+test('the strict first attempt keeps the old inner-not-settled result', () => {
+  const base = { x: 80, y: 120, w: 360, h: 436 };
+  const out = runCaptureFixture({
+    W: 520, H: 700, base, fishRight: 0, fill: [200, 200, 200, 255],
+    opts: { box: base },
+  });
+  assert.equal(out.blob, null);
+  assert.equal(out.reason, 'inner-not-settled');
+  assert.equal(out.meta, undefined, 'a rejected first attempt has no metadata');
+});
+
+test('a fallback record keeps its flag, stays downloadable, and paints without the apology note', async () => {
+  const base = { x: 80, y: 120, w: 360, h: 436 };
+  const capture = runCaptureFixture({
+    W: 520, H: 700, base, fishRight: 0, fill: [200, 200, 200, 255],
+    opts: { box: base, allowFallback: true },
+  });
+  assert.equal(capture.meta.fallback, 'inner-not-settled');
+
+  const saved = [];
+  const tx = {};
+  const store = { put(row) { saved.push(row); } };
+  const saveSandbox = {
+    Date,
+    withTrophyStore: async (work) => {
+      const pending = work(store, tx);
+      setImmediate(() => { if (tx.oncomplete) tx.oncomplete(); });
+      return pending;
+    },
+    isTrophyCatchRow: (row) => !!(row && row.species),
+    profileName: () => 'default',
+    pruneTrophiesInStore: async () => [],
+    refreshTrophyCounts: async () => {},
+    renderTrophyPop: () => {},
+    trophyPopOpen: false,
+  };
+  vm.runInNewContext(
+    section('async function saveTrophyCard(', 'async function listTrophyCards(') +
+      '\nthis.api = { saveTrophyCard };',
+    saveSandbox
+  );
+  await saveSandbox.api.saveTrophyCard(
+    { t: 1_800_000_000_000, species: 'Megalodon', rarity: 'Legendary', weight: '390 kg', value: '$981' },
+    capture.blob,
+    capture.reason,
+    capture.meta
+  );
+  const rec = saved[0];
+  assert.equal(rec.blob, capture.blob, 'the fallback PNG is stored, not dropped');
+  assert.equal(rec.captureFallback, 'inner-not-settled', 'the fallback reason is persisted');
+  assert.equal(rec.captureClipped, false);
+  assert.equal(rec.captureError, null, 'a flagged fallback is not an error');
+  assert.deepEqual(rec.captureMeta.encoded, capture.meta.encoded, 'the padded frame is recorded');
+
+  const stage = fakeElement('div');
+  const sandbox = {
+    document: fakeDocument(),
+    URL: { createObjectURL() { return 'blob:fallback'; }, revokeObjectURL() {} },
+    el,
+    trophyLightboxRenderSeq: 1,
+    trophyLightboxOpen: true,
+    trophyLightboxUrl: null,
+    ui: { trophyLbStage: stage },
+    resolveTrophySprite: async () => null,
+    trophyMissingNode: () => { throw new Error('a fallback card must not use the missing placeholder'); },
+    trophyLightboxImageCurrent: () => false,
+    revokeLightboxUrl() {},
+  };
+  vm.runInNewContext(
+    section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
+      '\nthis.api = { paintTrophyLightboxArt };',
+    sandbox
+  );
+  sandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
+  await flush();
+  assert.equal(stage.children.length, 1, 'one image, no note');
+  assert.equal(stage.children[0].className, 'trophy-lb-img');
+  assert.equal(stage.children[0].src, 'blob:fallback');
+  assert.ok(!stage.textContent.includes('No card screenshot saved'), 'no apology string for a stored fallback');
+});
+
+test('the late-capture flag is a visible badge with an honest title', () => {
+  const container = fakeElement('div');
+  const sandbox = { el, TIER_COLORS: { Legendary: '#ffb020' } };
+  vm.runInNewContext(
+    section('function buildTrophyBadges(', 'function trophyLightboxStageCurrent(') +
+      '\nthis.api = { buildTrophyBadges };',
+    sandbox
+  );
+  sandbox.api.buildTrophyBadges({
+    rarity: 'Legendary', shiny: false, golden: false, keep: false,
+    captureClipped: false, captureFallback: 'inner-not-settled',
+  }, container);
+  const late = container.children.find((child) => child.textContent === 'Late capture');
+  assert.ok(late, 'the flag renders as a badge');
+  assert.equal(late.title, 'Saved after the settle gate timed out; the card may be mid-animation.');
+  assert.equal(late.style.color, '#f2c14e');
+  const plain = fakeElement('div');
+  sandbox.api.buildTrophyBadges({ rarity: 'Legendary' }, plain);
+  assert.ok(!plain.children.some((child) => child.textContent === 'Late capture'), 'a normal capture has no late badge');
 });

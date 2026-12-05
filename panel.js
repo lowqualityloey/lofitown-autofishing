@@ -1592,6 +1592,9 @@
       var at = typeof row.t === 'number' ? row.t : Date.now();
       var prof = String(row.profile || profileName() || 'default');
       var clipped = !!(meta && meta.clipped);
+      // A late capture that passed the plausibility gate keeps its PNG and is flagged so the UI
+      // can say the card may be mid-animation. It is not an error: captureError stays null.
+      var fallback = meta && meta.fallback ? String(meta.fallback) : null;
       var id = at + ':' + Math.random().toString(36).slice(2, 7);
       store.put({
         id: id,
@@ -1608,6 +1611,7 @@
         // lightbox use the species-art fallback, and the cleanup pass has no cut image to keep.
         blob: clipped ? null : (blob || null),
         captureClipped: clipped,
+        captureFallback: clipped ? null : fallback,
         captureClean: meta && meta.scrubbed ? {
           scrimPixels: Number(meta.scrimPixels) || 0,
           edgeSpecks: Number(meta.edgeSpecks) || 0,
@@ -1619,6 +1623,8 @@
           box: meta.box || null,
           crop: meta.crop || null,
           output: meta.output || null,
+          encoded: meta.encoded || null,
+          fallback: fallback,
           extra: Number(meta.extra) || 0,
           clipped: clipped,
         } : null,
@@ -2473,11 +2479,12 @@
   }
 
   function buildTrophyBadges(rec, container) {
-    /** @param {string} text @param {string} color */
-    function addBadge(text, color) {
+    /** @param {string} text @param {string} color @param {string} [title] */
+    function addBadge(text, color, title) {
       var b = el('span', 'trophy-badge', text);
       b.style.color = color;
       b.style.borderColor = color;
+      if (title) b.title = title;
       container.appendChild(b);
     }
     if (rec.rarity) addBadge(rec.rarity, TIER_COLORS[rec.rarity] || '#aab4bf');
@@ -2485,6 +2492,9 @@
     if (rec.golden) addBadge('Golden', '#ffd970');
     if (rec.keep) addBadge('Kept', '#5ad18b');
     if (rec.captureClipped) addBadge('Art cropped', '#f2c14e');
+    // A stored card whose settle gate missed but which is still a real frame. The PNG is shown as
+    // normal; the badge explains why the card may look mid-animation.
+    if (rec.captureFallback) addBadge('Late capture', '#f2c14e', 'Saved after the settle gate timed out; the card may be mid-animation.');
   }
 
   function trophyLightboxStageCurrent(stage, renderSeq) {
@@ -3754,7 +3764,6 @@
     '.trophy-thumb.golden{border-color:rgba(255,217,112,.55);background:radial-gradient(circle,rgba(255,217,112,.16),rgba(0,0,0,.36));box-shadow:inset 0 0 10px rgba(255,217,112,.22)}',
     '.trophy-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}',
     '.trophy-sprite{image-rendering:pixelated}',
-    '.trophy-lb-img.trophy-sprite{min-width:140px;min-height:140px}',
     '.trophy-none{opacity:.55}',
     '.trophy-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}',
     '.trophy-name{font-size:11.5px;font-weight:600;color:#e8ecef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -3766,17 +3775,24 @@
     '@keyframes trophy-lb-in{from{opacity:0}to{opacity:1}}',
     '.trophy-lightbox.lb-opening{animation:trophy-lb-in var(--af-base) var(--af-ease) both}',
     '.trophy-lightbox.lb-closing{opacity:0;pointer-events:none;transition:opacity var(--af-base) var(--af-ease)}',
-    '.trophy-lb-shell{display:flex;flex-direction:column;align-items:center;gap:16px;width:min(92vw,560px);max-height:92vh;cursor:default}',
-    '.trophy-lb-row{display:flex;align-items:center;gap:12px;width:100%}',
-    '.trophy-lb-stage{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;max-width:82vw;max-height:76vh;position:relative;z-index:0}',
-    '.trophy-lb-img{max-width:100%;max-height:74vh;width:auto;height:auto;object-fit:contain;display:block}',
-    '.trophy-lb-img.trophy-sprite{min-width:160px;min-height:160px}',
+    // The lightbox geometry is fixed: the shell has one height, the row is centred, and a hidden nav
+    // keeps its slot. Stage x/y therefore cannot move between one-record and many-record groups.
+    '.trophy-lb-shell{display:flex;flex-direction:column;align-items:center;gap:16px;width:min(94vw,660px);height:min(92vh,784px);cursor:default}',
+    '.trophy-lb-row{display:flex;align-items:center;justify-content:center;gap:12px;width:100%}',
+    // One fixed 4:5 stage for every record: a card, a padded card and a sprite all share the box,
+    // so the lightbox does not resize or jump between records. 74vh*.8 is the width whose 4:5
+    // height is exactly 74vh, so the aspect and the height cap bind together.
+    '.trophy-lb-stage{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:min(82vw,calc(74vh*.8),520px,calc(100% - 96px));aspect-ratio:4/5;max-height:74vh;position:relative;z-index:0}',
+    '.trophy-lb-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}',
+    '.trophy-lb-img.trophy-sprite{min-width:220px;min-height:220px;image-rendering:pixelated}',
     '.trophy-lb-nav{width:36px;height:36px;border-radius:99px;border:1px solid var(--af-stroke);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-text);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;opacity:1;position:relative;z-index:2;transition:opacity var(--af-base) var(--af-ease),background-color var(--af-fast) var(--af-ease),transform var(--af-fast) var(--af-ease),visibility 0s}',
     '.trophy-lb-nav:hover{background:rgba(255,255,255,.18)}',
     '.trophy-lb-nav:active{transform:scale(.94)}',
-    '.trophy-lb-nav.hide{display:none}',
+    // Reserve the 36px button + 12px gap even when a group has one card; visibility keeps layout.
+    '.trophy-lb-nav.hide{display:flex;visibility:hidden;pointer-events:none}',
     '.trophy-lb-dock{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:auto;max-width:calc(100% - 32px);min-width:0;box-sizing:border-box;padding:6px 10px;border-radius:16px;background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);border:1px solid var(--af-stroke);opacity:1;position:relative;z-index:2;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s}',
     '.trophy-lb-hint{align-self:center;font-size:11px;color:#cfd6dd;background:var(--af-glass-control);border:1px solid var(--af-stroke);border-radius:99px;padding:4px 10px;box-shadow:var(--af-highlight);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;animation:trophy-lb-in var(--af-base) var(--af-ease) both}',
+    '@media (max-height:720px){.trophy-lb-hint{display:none!important}}',
     '.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-dock{opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s linear var(--af-base)}',
     '.trophy-lightbox.chrome-idle .trophy-lb-nav{transform:scale(.92)}',
     '.trophy-lightbox.chrome-idle .trophy-lb-dock{transform:translateY(6px)}',
@@ -3792,7 +3808,7 @@
     '.trophy-lb-close{border:0;background:var(--af-glass-strong);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-muted);width:28px;height:28px;border-radius:99px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:2px;transition:var(--af-ctl)}',
     '.trophy-lb-close:active{transform:scale(.94)}',
     '.trophy-lb-close:hover{background:rgba(255,255,255,.22);color:var(--af-text)}',
-    '.trophy-lb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(76vw,300px);aspect-ratio:4/5;padding:24px;box-sizing:border-box;text-align:center;color:#cfd6dd;background:linear-gradient(160deg,rgba(34,39,47,.96),rgba(18,22,28,.96));border:2px dashed rgba(255,255,255,.18);border-radius:14px;box-shadow:var(--af-shadow)}',
+    '.trophy-lb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(76vw,300px);max-width:100%;aspect-ratio:4/5;padding:24px;box-sizing:border-box;text-align:center;color:#cfd6dd;background:linear-gradient(160deg,rgba(34,39,47,.96),rgba(18,22,28,.96));border:2px dashed rgba(255,255,255,.18);border-radius:14px;box-shadow:var(--af-shadow)}',
     '.trophy-lb-missing-label{font-size:15px;font-weight:600;color:#e8ecef;overflow-wrap:anywhere}',
     '.trophy-lb-missing-note{font-size:11.5px;color:#aab4bf}',
     '.trophy-lb-missing-why{font-size:11px;color:#8b95a0;overflow-wrap:anywhere}',
@@ -4408,7 +4424,9 @@
     var trophyLbHint = el('div', 'trophy-lb-hint hide', '← → browse · Keep saves · Esc closes');
     trophyLbRow.append(trophyLbPrev, trophyLbStage, trophyLbNext);
     trophyLbFoot.append(trophyLbMeta, trophyLbKeep, trophyLbDownload, trophyLbClose);
-    trophyLbShell.append(trophyLbRow, trophyLbHint, trophyLbFoot);
+    // The hint follows the dock, not the stage: showing it can only grow the shell downward and can
+    // never move the stage or the meta line when it appears or clears.
+    trophyLbShell.append(trophyLbRow, trophyLbFoot, trophyLbHint);
     trophyLightbox.appendChild(trophyLbShell);
 
     root.append(wrap, trophyLightbox);

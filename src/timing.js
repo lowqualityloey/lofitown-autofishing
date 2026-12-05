@@ -568,12 +568,31 @@
     const cfg = o || {};
     const minOpaque = cfg.minOpaque != null ? cfg.minOpaque : 0.20;
     const maxWhite = cfg.maxWhite != null ? cfg.maxWhite : 0.25;
-    const minDark = cfg.minDark != null ? cfg.minDark : 0.06;
-    const minCream = cfg.minCream != null ? cfg.minCream : 0.15;
+    const minDark = cfg.minDark != null ? cfg.minDark : 0.045;
+    const minCream = cfg.minCream != null ? cfg.minCream : 0.11;
     if (m.opaqueFrac < minOpaque) return false;
     if ((m.white || 0) >= maxWhite) return false;
     if ((m.dark || 0) < minDark) return false;
     if (m.cream != null && m.cream < minCream) return false;
+    return true;
+  }
+
+  /**
+   * The minimum evidence that a frame is a catch card at all rather than a transparent hole or
+   * a white pop-in flash: some opaque surface and not mostly pure white. The ink gates belong to
+   * isCardSettled; a capture that misses those can still be stored as a flagged late fallback
+   * when this passes.
+   * @param {{ w?: number, h?: number, d?: Uint8Array | Uint8ClampedArray, white?: number, opaqueFrac?: number, cream?: number }} [input]
+   * @param {{ minOpaque?: number, maxWhite?: number }} [o]
+   */
+  function isCardFramePlausible(input, o) {
+    const m = input && input.d ? cardInkMetrics(/** @type {any} */ (input)) : input;
+    if (!m || typeof m.opaqueFrac !== 'number') return false;
+    const cfg = o || {};
+    const minOpaque = cfg.minOpaque != null ? cfg.minOpaque : 0.20;
+    const maxWhite = cfg.maxWhite != null ? cfg.maxWhite : 0.25;
+    if (m.opaqueFrac < minOpaque) return false;
+    if ((m.white || 0) >= maxWhite) return false;
     return true;
   }
 
@@ -871,6 +890,29 @@
   }
 
   /**
+   * Plan the canvas for a canonical capture aspect: a narrower image gains transparent side bars
+   * and a wider one gains top/bottom bars, so every stored PNG shares one frame while the art
+   * keeps its own proportions (never cropped, never stretched).
+   * @param {number} w
+   * @param {number} h
+   * @param {number} [aspect] width / height; defaults to 4:5
+   */
+  function fitCardAspect(w, h, aspect) {
+    const iw = Math.round(Number(w) || 0);
+    const ih = Math.round(Number(h) || 0);
+    if (!(iw > 0) || !(ih > 0)) return null;
+    const a = typeof aspect === 'number' && isFinite(aspect) && aspect > 0 ? aspect : 0.8;
+    const cur = iw / ih;
+    if (Math.abs(cur - a) < 1e-9) return { w: iw, h: ih, x: 0, y: 0 };
+    if (cur < a) {
+      const ow = Math.max(iw, Math.round(ih * a));
+      return { w: ow, h: ih, x: Math.floor((ow - iw) / 2), y: 0 };
+    }
+    const oh = Math.max(ih, Math.round(iw / a));
+    return { w: iw, h: oh, x: 0, y: Math.floor((oh - ih) / 2) };
+  }
+
+  /**
    * Did opaque artwork reach a source edge? A cleaned crop includes an 8px transparent
    * pad, so its bounding box may touch the source edge even when the fish itself has a
    * visible margin. Inspect alpha on the crop edge that coincides with the source edge;
@@ -978,10 +1020,12 @@
     cardShapeOk,
     cardInkMetrics,
     isCardSettled,
+    isCardFramePlausible,
     innerCardBox,
     stripCardScrim,
     stripCardSpecks,
     padCardBox,
+    fitCardAspect,
     captureCropTouchesEdge,
     pressOutcome,
     castRecovery,
