@@ -8,6 +8,8 @@ Copy this list into the release task and tick every item before and after publis
 
 For **3.9.83**, this checklist delegates execution to the pinned [internal runbook](3.9.83-runbook.md). Do not rebuild the 3.9.83 sequence from the generic template below; the generic sections remain the default release reference and historical record.
 
+**3.9.92 status (2026-12-05) — PUBLISHED; fresh-profile install/panel PASS (automated).** Tag `v3.9.92` → `a22c4ba`; `main` CI run `47460811171` concluded `success` at the exact SHA. Source release published `2026-12-05T01:22:05Z`, mirror `01:22:22Z`; both assets **785,822 bytes** / SHA-256 `3d2cf9a608afac8cd648d2344fa93a0e0cc46b93992e4fd4c5907df3a0c6b4f8`; `releases/latest` resolves to `v3.9.92`; `node scripts/release.js --check` exits `0`. Local gates: 687/687 tests, typecheck 0, dist equals a fresh build. **Fresh-profile install and panel mount for 3.9.92 — PASS in 16.4 s**: Tampermonkey 5.5.1 installed from the anonymous stable URL with the prompt advertising 3.9.92 and the stable `@updateURL`; `__fish.version` 3.9.92, `__panel.mounted` true, `__panel.guard()` 0 tick errors, 266 × 548 px (sign-in screen). No npm publish; rollback is plan §7.
+
 **3.9.91 status (2026-12-05) — PUBLISHED; fresh-profile install/panel PASS (automated).** Tag
 `v3.9.91` → `ad736c7`; `main` CI run `47453258301` concluded `success` at the exact SHA. Source
 release published `2026-12-05T00:18:01Z`, mirror `00:18:48Z`; both assets **776,913 bytes** / SHA-256
