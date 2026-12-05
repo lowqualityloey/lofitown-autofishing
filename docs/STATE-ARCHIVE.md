@@ -382,3 +382,23 @@ Completed entries moved out of the queued-actions list; their outcomes are also 
 - **Last Updated**: 2026-12-05
 - **Engine Version**: v2.10.1 @ unknown
 - **Runtime**: Node v26.13.1 (WSL)
+
+## Archived 2026-12-05 — 3.9.93 §1 compaction
+
+## 1. Executive Summary & Current Position
+- **Project**: lofitown-autofishing (autofish 3.9.93 — readback reliability).
+- **Milestone**: M2 active; M1/M3 closed.
+- **Status**: PUBLISHED — **3.9.93 published 2026-12-05 and P6 live-verified**: tag `v3.9.93` → `41472c6`; CI `47475953691`; both assets 796,042 bytes / `3491325e…`; fresh-profile PASS 14.9 s. Prior 3.9.92 published 2026-12-05 (tag `v3.9.92` → `a22c4ba`; 785,822 bytes / `3d2cf9a6…`); earlier in `docs/STATE-ARCHIVE.md`.
+- **Branch**: `main`; 3.9.93 released (`41472c6`). **Updated**: 2026-12-05.
+- **Residuals**: 3.9.93 tick p95 6.4 ms >4 (render 94.8%) and no live forced-loss probe (unit-covered); Firefox owner-deferred/unverified; live TownKey box unverified; real late-fallback badge and 4:5 padded capture RNG-gated.
+
+
+## Archived 2026-12-05 — 3.9.93 checkpoint §1 compaction
+
+## 1. Executive Summary & Current Position
+- **Project**: lofitown-autofishing (autofish 3.9.93 — readback reliability).
+- **Milestone**: M2 active; M1/M3 closed.
+- **Status**: PUBLISHED — **3.9.93 published 2026-12-05 and P6 live-verified**: tag `v3.9.93` → `41472c6`; CI `47475953691`; both assets 796,042 bytes / `3491325e…`; fresh-profile PASS 14.9 s; earlier releases in `docs/STATE-ARCHIVE.md`.
+- **Branch**: `main`; **Updated**: 2026-12-05.
+- **Residuals**: 3.9.93 tick p95 6.4 ms >4 (render 94.8%) and no live forced-loss probe (unit-covered); Firefox owner-deferred/unverified; live TownKey box unverified; real late-fallback badge and 4:5 padded capture RNG-gated.
+

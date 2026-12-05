@@ -4,10 +4,8 @@
 ## 1. Executive Summary & Current Position
 - **Project**: lofitown-autofishing (autofish 3.9.93 — readback reliability).
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: PUBLISHED — **3.9.93 published 2026-12-05 and P6 live-verified**: tag `v3.9.93` → `41472c6`; CI `47475953691`; both assets 796,042 bytes / `3491325e…`; fresh-profile PASS 14.9 s. Prior 3.9.92 published 2026-12-05 (tag `v3.9.92` → `a22c4ba`; 785,822 bytes / `3d2cf9a6…`); earlier in `docs/STATE-ARCHIVE.md`.
-- **Branch**: `main`; 3.9.93 released (`41472c6`). **Updated**: 2026-12-05.
-- **Residuals**: 3.9.93 tick p95 6.4 ms >4 (render 94.8%) and no live forced-loss probe (unit-covered); Firefox owner-deferred/unverified; live TownKey box unverified; real late-fallback badge and 4:5 padded capture RNG-gated.
-
+- **Status**: PUBLISHED 2026-12-05 — tag `v3.9.93` → `41472c6`; fresh-profile PASS; details `docs/releases/3.9.93.md`; residuals §5.
+- **Branch**: `main`; **Updated**: 2026-12-05.
 ---
 
 ## 2. Milestone & Task Progress
@@ -115,6 +113,7 @@ Compact record of pairing sessions (rows 2026-11-29..2026-12-05 archived in `doc
 | 2026-12-05 | Lead (loey_space session) | 3.9.92 published | Tag `v3.9.92` → `a22c4ba`; CI `47460811171` success; source `2026-12-05T01:22:05Z`, mirror `01:22:22Z`; both 785,822 bytes / `3d2cf9a6…`; `release.js --check` 0; fresh-profile PASS 16.4 s (3.9.92, mounted, guard 0, 266×548); `releases/latest` v3.9.92. | `docs/releases/3.9.92-publication-plan.md`; `docs/releases/3.9.92.md`; `docs/STATE.md` |
 | 2026-12-05 | Lead (loey_space session) | 3.9.93 local build + P6 live | Readback reliability from audit P3 item 7: transient full/quarter GL failures cool down 2,000 ms and probe once (initial no-webgl and pixel mismatch stay permanent), `F.perf()` reports ui/snapshot health and draw/upload/read/compare phases, `__panel.tickPerf()` reports p50/p95 and eight phase shares, `hasInk`/`WHT` and the duplicate panel `parseClock` are removed, and settle boundaries have a matrix. `node --test` 697/697, typecheck 0, build 796,042 bytes / `3491325e…`, docs 4/4, `git diff --check` clean; P6 live 305 s/11 catches/both paths `gl`/2,943 phases/guard 0; tick p95 6.4 >4; no tag, push or publish. | `docs/specs/2026-12-05-3.9.93-readback-reliability.md`; `docs/tasks/TASK-2026-12-05-3.9.93-readback-reliability.md`; `docs/releases/3.9.93.md` |
 | 2026-12-05 | Lead (loey_space session) | 3.9.93 published | Tag `v3.9.93` → `41472c6`; CI `47475953691` success; source `2026-12-05T03:57:00Z`, mirror `03:57:39Z`; both 796,042 bytes / `3491325e…`; `release.js --check` 0; fresh-profile PASS 14.9 s; `releases/latest` v3.9.93. | `docs/releases/3.9.93-publication-plan.md`; `docs/releases/3.9.93.md`; `docs/STATE.md` |
+| 2026-12-05 | Buffy | PromptKit onboarding | Kit 2.10.1 installed; PROMPTKIT.md populated from stack/commands/policies; §1 archived; doctor 0; docs 4/4; no source edit | `PROMPTKIT.md`; `docs/STATE.md` |
 
 ---
 
@@ -129,6 +128,7 @@ Rows 2026-11-29..2026-12-02 archived in `docs/STATE-ARCHIVE.md`.
 | 2026-12-05 (3.9.92 publication) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=0 source; interventions=1 (Gate 1 approval, m02094); verification=CI `47460811171` success; both assets 785,822 bytes / `3d2cf9a6…`; `release.js --check` 0; fresh-profile PASS 16.4 s; `releases/latest` v3.9.92; outcome=published |
 | 2026-12-05 (3.9.93 readback reliability) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=0 source; interventions=1 (owner approved P1–P5/P6 in m02541); verification=`node --test` 697/697, typecheck 0, build 796,042 bytes / `3491325e…`, docs 4/4, `git diff --check` clean; P6 live 305 s/11 catches/gl/guard 0; tick p95 6.4 >4; outcome=local-build-live-verified-awaiting-publication |
 | 2026-12-05 (3.9.93 publication) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=0; interventions=1 (Gate 0 + Gate 1, m00001); verification=CI `47475953691` success; both assets 796,042 bytes / `3491325e…`; `release.js --check` 0; fresh-profile PASS 14.9 s; outcome=published |
+| 2026-12-05 (onboarding) | not tracked | host telemetry unavailable | not measured | verification=doctor 0; outcome=not tracked |
 
 - **Running total**: `not measured` on current session (host telemetry unavailable); 128k–240k heuristic context payload preserved on the 2026-11-22 historical row. Refreshed by `pk:checkpoint`; one row per real work session.
 - **Note evidence**: use `duration=<value>; repairs=<count or not tracked>; interventions=<count or not tracked>; verification=<result or not tracked>; outcome=<accepted | rejected | incomplete | blocked | not tracked>`. Never infer `0`, `passed`, or `accepted` from missing evidence.
