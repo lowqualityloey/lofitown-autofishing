@@ -276,11 +276,15 @@ test('Flow control renders static glass, no wave/gradient, and flips label + ARI
       /(^|[\s,])\.icon\.mode(?:[.:#\s]|$)/.test(r.selectorText));
     assert.ok(modeRules.length >= 4, 'the base, hover, Flow and label rules are all checked');
     modeRules.forEach((rule) => {
-      assert.ok(!/gradient/i.test(rule.style.backgroundImage || ''), rule.selectorText + ' has no gradient');
       assert.notEqual(rule.style.backgroundClip, 'text', rule.selectorText + ' is not gradient text');
       assert.equal(rule.style.animationName || '', '', rule.selectorText + ' does not animate');
       assert.ok(['', 'none'].includes(rule.style.transitionProperty || ''), rule.selectorText + ' does not transition');
     });
+    const baseMode = cssRule(h.root, '.icon.mode');
+    assert.match(cssRule(h.root, '.icon.mode').cssText, /linear-gradient/, 'the pill shares the glossy glass gradient');
+    assert.equal(baseMode.style.textTransform, 'none', 'the label is not capitalized by CSS');
+    assert.equal(baseMode.style.letterSpacing, 'normal', 'the label has no wide tracking');
+    assert.doesNotMatch(cssRule(h.root, '.icon.mode.flow-on').cssText, /126,\s*231,\s*199/, 'Flow is not mint');
     // `.icon:active` still scales the ordinary icon buttons; the Mode pill must explicitly cancel
     // that inherited press transform, not merely omit a rule of its own.
     assert.match(cssRule(h.root, '.icon:active').style.transform, /scale/, 'the base icon still presses');
@@ -297,7 +301,7 @@ test('Flow control renders static glass, no wave/gradient, and flips label + ARI
     assert.equal(mode.textContent.trim(), 'Flow');
     assert.equal(mode.getAttribute('aria-label'), 'Mode: Flow. Switch to Timed.');
     assert.equal(mode.getAttribute('aria-pressed'), 'true');
-    assert.ok(mode.classList.contains('flow-on'), 'Flow gets the mint glass treatment');
+    assert.ok(mode.classList.contains('flow-on'), 'Flow gets the brighter neutral glass treatment');
     assert.equal(mode.querySelectorAll('svg').length, 0);
 
     mode.click();
@@ -310,7 +314,7 @@ test('Flow control renders static glass, no wave/gradient, and flips label + ARI
   }
 });
 
-test('chime tier chips render in three columns with full labels and selected state', async () => {
+test('chime tier chips render in three columns with short labels and full accessible names', async () => {
   const h = await mountPanel();
   try {
     const cardRule = cssRule(h.root, '.card');
@@ -325,17 +329,19 @@ test('chime tier chips render in three columns with full labels and selected sta
     assert.ok(grid, 'the real chime grid rendered');
     assert.equal(grid.closest('[inert]'), null, 'the chime grid is visible outside the closed section');
     const chips = Array.from(grid.querySelectorAll('.chime-tier'));
-    const labels = ['Epic', 'Legendary', 'Secret', 'Golden', 'Shiny', 'Halloween', 'Christmas'];
-    assert.deepEqual(chips.map((chip) => chip.textContent), labels, 'every chip carries its full label');
+    const labels = ['EPI', 'LEG', 'SEC', 'GOL', 'SHI', 'HAL', 'CHR'];
+    const full = ['Epic', 'Legendary', 'Secret', 'Golden', 'Shiny', 'Halloween', 'Christmas'];
+    assert.deepEqual(chips.map((chip) => chip.textContent), labels, 'every chip carries its short visible label');
+    assert.deepEqual(chips.map((chip) => chip.getAttribute('aria-label')), full.map((name) => name + ' catch chime'), 'every short chip carries the full accessible name');
     assert.equal(chips.length, 7);
 
-    // Full text must be structurally visible, not merely present in textContent. There is no
+    // Short labels must be structurally visible, not merely present in textContent. There is no
     // ellipsis rule and no hidden overflow on a chip, so a narrow track wraps rather than clips.
     const chipRule = cssRule(h.root, '.chime-tier');
     assert.notEqual(chipRule.style.textOverflow, 'ellipsis', 'no chip can render an ellipsis');
     assert.notEqual(chipRule.style.overflow, 'hidden', 'no chip hides its label overflow');
-    assert.notEqual(chipRule.style.whiteSpace, 'nowrap', 'a chip can wrap a full label instead of clipping it');
-    assert.equal(chipRule.style.padding, '4px', 'the selected dot and longest label share the track without wrapping');
+    assert.notEqual(chipRule.style.whiteSpace, 'nowrap', 'a chip can wrap instead of clipping');
+    assert.equal(chipRule.style.padding, '4px', 'the short labels share the track without wrapping');
     const gridWidth = 264 - 2 - 20;
     const track = (gridWidth - 2 * 5) / 3;
     assert.ok(track > 70, 'three columns still leave a real track for each label');
@@ -490,7 +496,7 @@ test('the header update control is a drag-safe link and becomes inert without an
   }
 });
 
-test('the glass stat tiles, chime style and volume rows, and the hidden skip bar render', async () => {
+test('the glass stat tiles, chime volume row, and the hidden skip bar render', async () => {
   const h = await mountPanel();
   try {
     const tiles = h.root.querySelectorAll('.meters .m');
@@ -499,10 +505,8 @@ test('the glass stat tiles, chime style and volume rows, and the hidden skip bar
     assert.equal(tiles[0].querySelector('span').textContent, 'Timer');
     assert.equal(tiles[3].querySelector('span').textContent, 'today');
 
-    const style = h.root.querySelector('.chime-style');
-    assert.ok(style, 'the chime style selector rendered');
-    assert.equal(style.value, 'classic');
-    assert.equal(style.options.length, 2);
+    assert.equal(h.root.querySelector('.chime-style'), null, 'the chime style selector is removed, not hidden');
+    assert.ok(!h.root.textContent.includes('Chime style'), 'no style row remains in the settings text');
 
     const range = h.root.querySelector('.chime-vol-range');
     assert.ok(range, 'the volume slider rendered');

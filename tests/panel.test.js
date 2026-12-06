@@ -153,7 +153,7 @@ test('a running session that cannot bite says so: sit down, the game is seat-bas
   assert.ok(fn.length > 0, 'render() exists');
   assert.ok(fn.includes('var seatNote = seatNoteFor(status, phase, focusOn);'), 'render() uses the tested seat-note helper');
   assert.ok(fn.includes("'paused'"), 'the notice also shows while paused, not only while running');
-  assert.match(fn, /typingNote \|\| giftNote \|\| seatNote \|\| focusModeNote \|\| focusNote \|\| playerNote \|\| blindNote \|\| castNote \|\| pauseNote \|\| banner/, 'the seat notice outranks the blind notice and the log-offline banner');
+  assert.match(fn, /typingNote \|\| giftNote \|\| seatNote \|\| focusModeNote \|\| focusNote \|\| playerNote \|\| \(panelErrorVisible \? banner : ''\) \|\| blindNote \|\| castNote \|\| pauseNote \|\| banner/, 'the seat notice outranks the panel error, the blind notice and the log-offline banner');
   assert.ok(fn.includes('var typingNote = status && status.typing'), 'typing owns the banner while a field has focus');
   assert.ok(fn.includes("'typing — paused"), 'and says so in words');
   assert.ok(fn.includes("host.dataset.typing = '1'"), 'the typing state is observable outside the shadow root');
@@ -207,7 +207,7 @@ test('a focus session is announced, because a free account cannot fish in one', 
   assert.match(src, /var FOCUS_NOTE = 'focus session active/, 'the notice names the state');
   assert.ok(src.includes('needs Cozier'), 'and says why fishing will not happen');
   const fn = src.slice(src.indexOf('function render()'), src.indexOf('/* ------------------------------------------------------------ layout'));
-  assert.match(fn, /seatNote \|\| focusModeNote \|\| focusNote \|\| playerNote \|\| blindNote \|\| castNote \|\| pauseNote \|\| banner/, 'the focus notice outranks the blind notice and the log-offline banner');
+  assert.match(fn, /seatNote \|\| focusModeNote \|\| focusNote \|\| playerNote \|\| \(panelErrorVisible \? banner : ''\) \|\| blindNote \|\| castNote \|\| pauseNote \|\| banner/, 'the focus notice outranks the panel error, the blind notice and the log-offline banner');
   assert.ok(fn.includes("'banner focus'"), 'it gets its own colour, not the amber seat warning');
   assert.ok(fn.includes("host.dataset.focus = '1'"), 'the state is observable from outside the shadow root');
   assert.match(src, /\.banner\.focus\{/, 'the focus style exists');
@@ -369,7 +369,7 @@ test('the frame report is on the panel, because a browser may take no console at
   // The Zen tab takes no synthetic keystrokes, so __fish.perf() cannot be read there. The numbers
   // still have to be reachable: on the panel, and from a screenshot.
   assert.ok(src.includes('perfLine: perfLine'), 'the line is registered for render');
-  assert.ok(src.includes('perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, perfJson)'), 'the block is built in the card, with the last hold, stall, gift and travel evidence above the JSON');
+  assert.ok(src.includes('perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, diagBlind, perfJson)'), 'the block is built in the card, with the last hold, stall, gift, travel and repair evidence above the JSON');
   const fn = src.slice(src.indexOf('function renderPerf('), src.indexOf('function render()'));
   assert.ok(fn.length > 0, 'renderPerf exists');
   assert.ok(fn.includes('fish().perf()'), 'the numbers are perf()\'s, not re-derived counters');
@@ -654,7 +654,7 @@ test('panel UI polish: semantic pill, global focus-visible, Escape dialog, Troph
 
 test('panel critique final polish: toggle aria-labelledby, modal focus trap, inline trophy clear status, syntax hints, and deduped log', () => {
   assert.ok(src.includes("af-lbl-") && src.includes("'aria-labelledby'"), 'all settings toggles link to row labels via aria-labelledby');
-  assert.ok(src.includes("pop-open") && src.includes("card.append(head, bannerEl, giftBarEl, body, trophyPop)"), 'banner and its skip action sit under head and hide cleanly while pop-open modal expands');
+  assert.ok(src.includes("pop-open") && src.includes("card.append(head, bannerEl, reloadBarEl, giftBarEl, body, trophyPop)"), 'banner, its reload action and its skip action sit under head and hide cleanly while pop-open modal expands');
   assert.ok(src.includes("trophyStatus") && src.includes("'Cleared saved trophy cards.'"), 'trophy clear reports inline status inside the dialog');
   assert.ok(src.includes("e.key === 'Tab'") && src.includes("button:not(:disabled)"), 'modal traps Tab/Shift+Tab inside enabled trophy dialog controls');
   assert.ok(src.includes('invalid duration') && src.includes('invalid time') && src.includes("removeAttribute('aria-invalid')"), 'stepper and clock inputs revert invalid text, clear aria-invalid, and show syntax hint');
@@ -979,15 +979,21 @@ test('event chimes are bell-shaped and the tier chips are neutral glass with ful
   assert.equal(profiles.halloween.shimmer.freq, 1046.50, 'Halloween keeps a quiet high shimmer');
   assert.equal(profiles.christmas.bass.freq, 130.81, 'Christmas gets a low C3 support');
 
-  assert.ok(src.includes("legendary: 'Legendary', secret: 'Secret', golden: 'Golden'"), 'the chip labels are spelled out, never abbreviated');
-  assert.ok(src.includes("shiny: 'Shiny', halloween: 'Halloween', christmas: 'Christmas'"), 'the event labels are full words');
-  assert.ok(src.includes('grid-template-columns:repeat(3,minmax(0,1fr))'), 'three columns fit the full labels');
+  assert.ok(src.includes("var CHIME_TIER_SHORT = {"), 'the visible chip labels are a separate short map');
+  assert.ok(src.includes("epic: 'EPI', legendary: 'LEG', secret: 'SEC', golden: 'GOL'"), 'the four base tiers use the three-letter game shorthand');
+  assert.ok(src.includes("shiny: 'SHI', halloween: 'HAL', christmas: 'CHR'"), 'the variant and event tiers use the three-letter shorthand');
+  assert.ok(src.includes("legendary: 'Legendary', secret: 'Secret', golden: 'Golden'"), 'the full names stay available for accessibility');
+  assert.ok(src.includes("shiny: 'Shiny', halloween: 'Halloween', christmas: 'Christmas'"), 'the full event names stay available');
+  assert.match(src, /tierBtn\.setAttribute\('aria-label', CHIME_TIER_LABELS\[kind\] \+ ' catch chime'\)/, 'every short chip carries the full accessible name');
+  assert.ok(src.includes('grid-template-columns:repeat(3,minmax(0,1fr))'), 'three columns fit the short labels without wrapping');
   assert.match(src, /\.chime-tier\{[^}]*background:linear-gradient\(145deg,rgba\(255,255,255,\.075\)[^}]*var\(--af-glass-control\)/, 'every tier chip carries the glass gradient');
   assert.match(src, /\.chime-tier\{[^}]*border:1px solid var\(--af-stroke\)[^}]*box-shadow:var\(--af-highlight\)[^}]*backdrop-filter:blur\(12px\) saturate\(1\.1\)/, 'the chip uses the shared stroke, highlight and 12px blur');
   assert.ok(src.includes('.chime-tier:focus-visible{outline:2px solid rgba(90,209,139,.72)'), 'the chip has a keyboard focus ring');
   assert.ok(src.includes('.chime-tier:hover{') && src.includes('transform:translateY(-1px)'), 'hovering lifts the chip by one pixel');
-  assert.ok(src.includes('border-color:rgba(126,231,199,.46)') && src.includes('color:#b7f5d6'), 'the selected chip is mint glass');
-  assert.ok(src.includes('.chime-tier.on::before'), 'the selected chip carries a small dot');
+  assert.ok(src.includes('border-color:rgba(255,255,255,.30)') && src.includes('color:#f2f6f9'), 'the selected chip is brighter neutral glass');
+  assert.ok(!src.includes('.chime-tier.on::before'), 'the selected chip has no dot');
+  assert.match(src, /\.chime-tier\.on\{[^}]*background:linear-gradient\(145deg,rgba\(255,255,255,\.16\)/, 'the selected state keeps the glass gradient');
+  assert.ok(!src.includes('border-color:rgba(126,231,199,.46)') && !src.includes('color:#b7f5d6'), 'the mint selected state is gone');
   assert.match(src, /@supports not \(backdrop-filter: blur\(1px\)\)\{[\s\S]*?\.chime-tier\{background:rgba\(18,22,28,\.96\)\}/, 'the no-blur fallback keeps the chip opaque');
   assert.ok(!src.includes('background:rgba(90,209,139,.16)'), 'the saturated green fill is gone');
 });
@@ -1017,9 +1023,10 @@ test('the alternate voices are louder, longer and still soft, and the volume mat
   assert.match(src, /strikes\.forEach/, 'strikes are scheduled by the shared renderer');
   assert.match(src, /threshold\.setValueAtTime\(-14/, 'the compressor no longer squashes a louder voice');
   assert.match(src, /comp\.ratio\.setValueAtTime\(2\.5/);
-  assert.ok(src.includes("'Chime style'") && src.includes("'Chime volume'"), 'both rows exist');
-  assert.ok(src.includes('prefs.chimeStyle') && src.includes('chimeVolume: chimeVolumePref'), 'both choices persist');
-  assert.ok(src.includes('function auditionChime(') && src.includes("['shiny', 'epic', 'christmas']"), 'changing style auditions the new voices');
+  assert.ok(src.includes("'Chime volume'"), 'the volume row exists');
+  assert.ok(!src.includes("'Chime style'") && !src.includes('prefs.chimeStyle'), 'the style choice is removed, not hidden');
+  assert.ok(src.includes('chimeVolume: chimeVolumePref'), 'the volume persists');
+  assert.ok(src.includes('function auditionChime(') && src.includes("['shiny', 'epic', 'christmas']"), 'the permanent voice set auditions in order');
   assert.ok(src.includes('playCatchChime(kind, true)'), 'the audition bypasses the tier switch');
 
   const vStart = src.indexOf('function chimeVolumeGain(');
@@ -1380,7 +1387,11 @@ test('the chime master disables all seven tiers and restores the stored choices'
   const kinds = ['epic', 'legendary', 'secret', 'golden', 'shiny', 'halloween', 'christmas'];
   const labels = {
     epic: 'Epic', legendary: 'Legendary', secret: 'Secret', golden: 'Golden',
-    shiny: 'Shiny', halloween: 'HAL', christmas: 'CHR'
+    shiny: 'Shiny', halloween: 'Halloween', christmas: 'Christmas'
+  };
+  const short = {
+    epic: 'EPI', legendary: 'LEG', secret: 'SEC', golden: 'GOL',
+    shiny: 'SHI', halloween: 'HAL', christmas: 'CHR'
   };
   const stored = {
     epic: true, legendary: false, secret: true, golden: false,
@@ -1409,7 +1420,8 @@ test('the chime master disables all seven tiers and restores the stored choices'
     rareChimePref: false,
     rareChimeTiers: tiers,
     CHIME_TIER_KEYS: kinds,
-    CHIME_TIER_LABELS: labels
+    CHIME_TIER_LABELS: labels,
+    CHIME_TIER_SHORT: short
   };
   vm.runInNewContext(fn + '\nthis.sync = syncChimeTierButtons;', sandbox);
 
@@ -1419,7 +1431,9 @@ test('the chime master disables all seven tiers and restores the stored choices'
     assert.equal(btn.disabled, true, kind + ' is disabled while the master is off');
     assert.equal(btn.attrs['aria-disabled'], 'true', kind + ' exposes the disabled state');
     assert.equal(btn.attrs['aria-pressed'], 'false', kind + ' does not claim to be selected');
-    assert.equal(btn.hasClass('on'), false, kind + ' loses its green styling');
+    assert.equal(btn.attrs['aria-label'], labels[kind] + ' catch chime', kind + ' keeps its full accessible name');
+    assert.equal(btn.textContent, short[kind], kind + ' keeps its short visible label');
+    assert.equal(btn.hasClass('on'), false, kind + ' loses its selected styling');
     assert.equal(btn.title, 'turn on Rare catch chime first', kind + ' names the fix');
     assert.equal(tiers[kind], stored[kind], kind + ' keeps its stored choice while disabled');
   });
@@ -1432,6 +1446,8 @@ test('the chime master disables all seven tiers and restores the stored choices'
     assert.equal(btn.attrs['aria-disabled'], 'false');
     assert.equal(btn.hasClass('on'), stored[kind], kind + ' restores exactly its stored styling');
     assert.equal(btn.attrs['aria-pressed'], stored[kind] ? 'true' : 'false', kind + ' restores exactly its pressed state');
+    assert.equal(btn.attrs['aria-label'], labels[kind] + ' catch chime', kind + ' keeps the full accessible name');
+    assert.equal(btn.textContent, short[kind], kind + ' keeps the short visible label');
     assert.match(btn.title, /audition and toggle the /, kind + ' restores its action title');
   });
   assert.deepEqual(tiers, stored, 'the master cycle preserves the mixed stored map exactly');
@@ -2017,12 +2033,15 @@ test('the last-hold line names what the detectors actually saw', () => {
   assert.equal(box.text(null), '', 'no evidence is no line');
 });
 
-test('the Flow control is one static glass word, with no wave or gradient', () => {
+test('the Flow control is one static glass word, normal case and neutral', () => {
   assert.ok(src.includes('.icon.mode{display:inline-flex'), 'the static glass pill exists');
-  assert.match(src, /\.icon\.mode\{[^}]*border:1px solid rgba\(255,255,255,\.12\)/, 'the pill has a light glass edge');
-  assert.match(src, /\.icon\.mode\{[^}]*background:rgba\(255,255,255,\.05\)/, 'the pill has a light glass fill');
-  assert.ok(src.includes('.icon.mode.flow-on{color:#8fe6c0'), 'Flow uses mint text');
-  assert.match(src, /\.icon\.mode\.flow-on\{[^}]*border-color:rgba\(126,231,199,\.36\)/, 'Flow adds a mint edge, not a fill');
+  assert.match(src, /\.icon\.mode\{[^}]*border:1px solid var\(--af-stroke\)/, 'the pill shares the glass stroke');
+  assert.match(src, /\.icon\.mode\{[^}]*background:linear-gradient\(145deg,rgba\(255,255,255,\.075\)[^}]*var\(--af-glass-control\)/, 'the pill shares the glossy glass gradient');
+  assert.match(src, /\.icon\.mode\{[^}]*box-shadow:var\(--af-highlight\)[^}]*backdrop-filter:blur\(12px\) saturate\(1\.1\)/, 'the pill shares the highlight and blur');
+  assert.match(src, /\.icon\.mode\{[^}]*letter-spacing:normal[^}]*text-transform:none/, 'the label is normal case with no wide tracking');
+  assert.ok(!src.includes('.icon.mode.flow-on{color:#8fe6c0'), 'Flow no longer uses mint text');
+  assert.match(src, /\.icon\.mode\.flow-on\{[^}]*color:#e8ecef[^}]*border-color:rgba\(255,255,255,\.30\)/, 'Flow uses a brighter neutral glass');
+  assert.ok(!/\.icon\.mode\.flow-on\{[^}]*126,231,199/.test(src), 'Flow has no mint edge');
   assert.ok(!src.includes('af-flow'), 'no Flow animation or gradient remains');
   assert.ok(!src.includes('mode-wave'), 'the SVG wave is gone');
   assert.ok(!src.includes('af-wave-grad'), 'the wave gradient is gone');

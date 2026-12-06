@@ -53,7 +53,9 @@ interface Rect {
     | 'errors'
     | 'no-seat'
     | 'gift-blocked'
-    | 'core-crash';
+    | 'core-crash'
+    | 'detector-blind'
+    | 'panel-error';
 
   interface ScheduleWindow {
     on: boolean;
@@ -309,6 +311,22 @@ interface Rect {
    * spot, a profile swallowing input and a detector that cannot see the prompt. Numbers and short
    * strings only; it rides on the diagnostics export and survives the hold (and the stop).
    */
+  /** One blind/panel repair decision. `outcome` is a reload request, not proof of navigation. */
+  interface BlindReloadEvidence {
+    at: number;
+    why: 'detector-blind' | 'panel-error' | 'manual';
+    outcome: 'reloaded' | 'refused' | 'reload-failed';
+    phase: SessionPhase | null;
+    pauseReason: string | null;
+    blindMs: number | null;
+    sinceBubbleMs: number | null;
+    sinceDialMs: number | null;
+    tickErrors: number;
+    lastTickError: string | null;
+    retries: number;
+    [key: string]: unknown;
+  }
+
   interface StallEvidence {
     at: number;
     sinceBubbleMs: number | null;
@@ -388,6 +406,8 @@ interface Rect {
     mountError?: string;
     /** The last cast-stall evidence, kept after the hold clears and after a stop. */
     lastStall?: StallEvidence | null;
+    /** The last blind/panel-error repair decision; a function so external reads are live. */
+    lastBlindReload?: (() => BlindReloadEvidence | null) | BlindReloadEvidence | null;
     state?: (() => SessionState | null) | SessionState | null;
     resumeAfterReload?: boolean;
     localCapture?: boolean;

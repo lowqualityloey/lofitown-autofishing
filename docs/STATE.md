@@ -2,10 +2,10 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing (autofish 3.9.94 — return to the seat after a reload).
+- **Project**: lofitown-autofishing (autofish 3.9.95 — blind detector recovery and panel glass; publication approved).
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: PUBLISHED 2026-12-06 — 3.9.94 (829,460 / `623653d0…`; tag `v3.9.94` → `75489dd`; CI `47599230419`; source `02:42:24Z`, mirror `02:42:58Z`; fresh-profile PASS 14.2 s); live route 31.597 s, seat 470.367, water, dial 30/30; installed 20/20; doc-start test 5/5 caught; failure path and wrong-facing verified; **genuine cast-stall reload pass 2026-12-06**: four stalls / three 60 s retries, panel-written heartbeat, page reload, return 15 actions / 53.8 s, seat 470.907 water, 6 catches / 7 attempts / 1 lost, guard 0/0 (12 s banner source-confirmed, not captured); details `docs/releases/3.9.94.md`.
-- **Branch**: `freebuff/ingest-repo-and-pk-route`; **Updated**: 2026-12-06.
+- **Status**: PUBLICATION APPROVED 2026-12-06 — 3.9.95 (blind recovery + panel glass; paused and panel-error live passes; release in progress; 3.9.94 remains published). Prior: PUBLISHED 2026-12-06 — 3.9.94 (829,460 / `623653d0…`; tag `v3.9.94` → `75489dd`; CI `47599230419`; source `02:42:24Z`, mirror `02:42:58Z`; fresh-profile PASS 14.2 s); live route 31.597 s, seat 470.367, water, dial 30/30; installed 20/20; doc-start test 5/5 caught; failure path and wrong-facing verified; **genuine cast-stall reload pass 2026-12-06**: four stalls / three 60 s retries, panel-written heartbeat, page reload, return 15 actions / 53.8 s, seat 470.907 water, 6 catches / 7 attempts / 1 lost, guard 0/0 (12 s banner source-confirmed, not captured); details `docs/releases/3.9.94.md`.
+- **Branch**: `main`; **Updated**: 2026-12-06.
 ---
 
 ## 2. Milestone & Task Progress
@@ -17,7 +17,7 @@
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
 - **Active RFC / Spec**: `docs/releases/CHECKLIST.md` is the release gate; prior 3.9.78/3.9.79 specs shipped.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-05-3.9.94-return-to-spot.md` (3.9.94 local 2026-12-05; 829,460 / `623653d0…`; tests 715/715; live 31.597 s, seat 470.367, dial 30/30; installed 20/20; doc-start test 5/5 caught; genuine reload 2026-12-06: 4 stalls/3 retries, page reload, return 53.8 s, 6/7/1, guard 0/0; published 2026-12-06 (tag `v3.9.94` → `75489dd`; CI `47599230419`; both 829,460 / `623653d0…`; fresh-profile PASS 14.2 s; plan `docs/releases/3.9.94-publication-plan.md`). Prior 3.9.93 `v3.9.93` → `41472c6`; 3.9.92 `a22c4ba`; earlier in `docs/STATE-ARCHIVE.md`.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-06-3.9.95-blind-recovery-and-panel-glass.md` (3.9.95 publication approved 2026-12-06; 843,461 bytes; tests 734/734; typecheck 0; 264 px harness no overflow; Impeccable-equivalent 32/40; no commit/tag/push/deploy; 3.9.94 remains published). Prior 3.9.94 `v3.9.94` → `75489dd` (829,460 / `623653d0…`; tests 715/715; live 31.597 s, seat 470.367, dial 30/30; genuine reload 4 stalls/3 retries, return 53.8 s, 6/7/1; published 2026-12-06, CI `47599230419`; plan `docs/releases/3.9.94-publication-plan.md`). Prior 3.9.93 `v3.9.93` → `41472c6`; 3.9.92 `a22c4ba`; earlier in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files (released)**: `session.js`, `panel.js`, `types.d.ts`, `tests/panel.test.js`, `tests/session.test.js`, `tests/trophy-ui.test.js`, `tests/trophy-render.test.js`, `build-userscript.js`, `dist/autofish.user.js`, `README.md`, `AUTOFISH.md`, `install.html`, `docs/releases/3.9.79.md`, `docs/releases/CHECKLIST.md`, `docs/reviews/2026-11-29-3.9.79-impeccable-audit.md`, `docs/tasks/TASK-2026-11-29-release-3.9.79.md`, `docs/*`.
 - **Prior release file inventories (3.9.88–3.9.93)**: archived byte-for-byte in `docs/STATE-ARCHIVE.md` § Archived 2026-12-06.
 - **Verification Commands (Scoped)**: `npm run typecheck`, `node --test`, `node build-userscript.js`, `node scripts/release.js --check`; for capture/overnight work, use the fishserve smoke, overnight report and capture review documented in their files.
@@ -25,18 +25,18 @@
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-12-05-3.9.94-return-to-spot`
-- **Task Record**: `docs/tasks/TASK-2026-12-05-3.9.94-return-to-spot.md`
+- **Task ID**: `TASK-2026-12-06-3.9.95-blind-recovery-and-panel-glass`
+- **Task Record**: `docs/tasks/TASK-2026-12-06-3.9.95-blind-recovery-and-panel-glass.md`
 - **Ceremony Level**: `2`
-- **Specification**: `docs/specs/2026-12-05-3.9.94-return-to-spot.md`
-- **Execution Scope**: `src/travel.js` (new), `src/loop.js`, `autofish.js`, `panel.js`, `build-userscript.js`, `types.d.ts`, `tests/travel.test.js` (new), `tests/panel.test.js`, `tests/simulator.test.js`, package files, `dist/autofish.user.js`, docs (spec, task, release, index, `LIVE-TESTING.md`), `AUTOFISH.md`, `docs/STATE.md`
-- **Execution State**: `3.9.94 2026-12-05: 829,460 / 623653d0...; typecheck 0; 715/715; live 31.597 s, seat 470.367, water/prompt, dial 30/30; installed 20/20; doc-start test 5/5 caught; failure path verified; wrong-facing verified; genuine reload 2026-12-06: 4 stalls/3 retries, page reload, return 15 actions/53.8 s, seat 470.907 water, 6 catches/7 attempts/1 lost, guard 0/0; published 2026-12-06 (tag v3.9.94 → 75489dd; CI 47599230419; source/mirror 829,460 / 623653d0...; release.js --check 0; fresh-profile PASS 14.2 s).`
-- **Next Action**: None — 3.9.94 published 2026-12-06; the next slice needs a new spec and authorized Task Record.
-- **Mapped `pk:tasks` Status**: `Published 2026-12-06: 3.9.94 (829,460 / 623653d0...); live 31.597 s, seat 470.367, dial 30/30; genuine reload 4 stalls/3 retries, return 53.8 s, 6/7/1, guard 0/0; tag v3.9.94 → 75489dd; CI 47599230419; both assets 829,460 / 623653d0...; fresh-profile PASS 14.2 s.`
-- **Active Task Pointer**: `TASK-2026-12-05-3.9.94-return-to-spot`
+- **Specification**: `docs/specs/2026-12-06-3.9.95-blind-recovery-and-panel-glass.md`
+- **Execution Scope**: `panel.js`, `session.js`, `types.d.ts`, `tests/blind-recovery.test.js` (new), `tests/blind.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, package files, `dist/autofish.user.js`, docs (spec, task, release, critique, index), `AUTOFISH.md`, `docs/STATE.md`
+- **Execution State**: `3.9.95 2026-12-06 PUBLICATION APPROVED: 843,461 bytes; typecheck 0; 734/734; clean installed-copy paused no-catch pass (600.249 s pause, ~6.0 s reload, same run, return 38.012 s, catch); panel-error induced-failure pass (growth 0→1→7, gated reload, same run, return 37.473 s, dial 20/20, clean user row); 264 px harness no overflow; Impeccable-equivalent 32/40; no commit/tag/push/deploy; 3.9.94 remains published.`
+- **Next Action**: Gate 1 approved; release in progress.
+- **Mapped `pk:tasks` Status**: `Publication approved 2026-12-06: 3.9.95 blind recovery + panel glass; 843,461; typecheck 0; 734/734; clean paused no-catch live pass (600.249 s, ~6.0 s reload, return 38.012 s, catch); panel-error live pass (growth 0→1→7, gated reload, return 37.473 s, dial 20/20, clean user row); no commit/tag/push/deploy.`
+- **Active Task Pointer**: `TASK-2026-12-06-3.9.95-blind-recovery-and-panel-glass`
 - **Owner / Current Actor**: `Buffy`
 - **Start Time**: `2026-12-05`
-- **Current Revision**: 3.9.94 published 2026-12-06 (tag `v3.9.94` → `75489dd`; 829,460 bytes / `623653d0…`); prior published 3.9.93 (tag `v3.9.93` → `41472c6`; 796,042 bytes / `3491325e…`).
+- **Current Revision**: 3.9.95 local 2026-12-06 (843,461 bytes; uncommitted); prior published 3.9.94 (tag `v3.9.94` → `75489dd`; 829,460 bytes / `623653d0…`); prior published 3.9.93 (tag `v3.9.93` → `41472c6`; 796,042 bytes / `3491325e…`).
 
 ---
 
@@ -92,6 +92,8 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 3. Prior: 3.9.92 panel polish published 2026-12-05 (tag `v3.9.92` → `a22c4ba`; 785,822 bytes / `3d2cf9a6…`; fresh-profile PASS). Deferred readback work: dpr-1 reads, panel-render optimisation and `findBubble` are planned in `docs/specs/2026-12-05-readback-optimisation.md`. Field checks: a real gate-miss late-fallback badge and a real 4:5 padded new PNG (RNG-gated).
 4. Field watches: anywhere-prompt false positives at untested sizes, and the v3.9.74 fullscreen smoke test.
 5. Missions-bot remains signed off; live claim action is still open after the auto-grant observation, and Cozier status remains unanswered in the D1 record.
+6. 3.9.95 panel-error gate closed 2026-12-06: §2.4 induced-failure PASS (growth 0→1→7, gated `panel-error` reload, same run, return 37.473 s, dial 20/20, clean `user` row, cleanup); Gate 1 approved; release in progress.
+7. Next rebuild: fix the stale `session.js:1021` no-catch comment (core paused, not stopped), then rebuild/re-hash/test; 3.9.95 source/dist frozen.
 
 ---
 

@@ -81,6 +81,8 @@ test('a cast-stall retry pause does not hide a detector blind for four minutes',
   const paused = base({ phase: 'paused', pauseReason: 'cast-stall', sinceBubbleMs: 240_000, sinceDialMs: 240_000, now: T0 + 240_000 });
   assert.equal(S.blindWarning(paused), 240_000, 'the retry loop is exactly where the escalation is needed');
   assert.equal(S.blindWarning(base({ phase: 'paused', pauseReason: 'no-catch', sinceBubbleMs: 240_000, sinceDialMs: 240_000, now: T0 + 240_000 })), 240_000);
+  assert.equal(S.blindWarning(base({ phase: 'paused', pauseReason: 'no-catch', running: false, sinceBubbleMs: 240_000, sinceDialMs: 240_000, now: T0 + 240_000 })), 240_000, 'the core stops between no-catch retries, but the run is still blind');
+  assert.equal(S.blindWarning(base({ phase: 'paused', pauseReason: 'cast-stall', running: false, sinceBubbleMs: 240_000, sinceDialMs: 240_000, now: T0 + 240_000 })), 240_000, 'a stopped core during a cast-stall retry is still a blind run');
 });
 
 test('a user pause does not fire the blind warning on resume', () => {
@@ -230,7 +232,7 @@ test('the panel makes the warning persistent and names the reload-and-sit fix', 
   assert.ok(PANEL.includes('detector blind for '), 'the note names the blindness');
   assert.ok(PANEL.includes('reload the game tab, then sit on a chair by the water'), 'and gives both fixes');
   const chain = PANEL.slice(PANEL.indexOf('var note = stallNote'), PANEL.indexOf('ui.banner.textContent = note'));
-  assert.match(chain, /playerNote \|\| blindNote \|\| castNote/, 'it outlasts the cast-stall and log-offline lines');
+  assert.match(chain, /playerNote \|\| \(panelErrorVisible \? banner : ''\) \|\| blindNote \|\| castNote/, 'a panel error outranks it, and it still outlasts the cast-stall and log-offline lines');
   assert.ok(PANEL.includes("host.dataset.blind = '1'"), 'the state is observable outside the closed root');
   assert.match(PANEL, /\.banner\.blind\{/, 'the blind warning has its own style');
   assert.ok(PANEL.includes('runAgeMs: status ? status.runAgeMs : null'), 'the panel gives the trigger the current core run age');

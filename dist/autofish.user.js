@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.94
+// @version      3.9.95
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -4492,7 +4492,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.94" };
+  const F = { version: "3.9.95" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const {
@@ -10118,15 +10118,18 @@ const SPECIES = [
    * session and a reload starts a fresh detector; without the cap, a dial from yesterday could make
    * a fresh run look blind at once. Deliberate user/seat/focus holds, and hidden gaps reported by the
    * panel's visibility return, are subtracted; cast-stall and no-catch are detector failures and
-   * still count. Returns the raw silence age, or null; blindWarning applies the three-minute
-   * boundary. Pure, so both the boundary and the raw age are testable.
+   * still count. A no-catch retry stops the core between attempts, so a paused retry is an active
+   * run even when `running` is false. Returns the raw silence age, or null; blindWarning applies the
+   * three-minute boundary. Pure, so both the boundary and the raw age are testable.
    * @param {BlindFacts | null | undefined} s
    * @returns {number | null}
    */
   function blindSilence(s) {
-    if (!s || s.running !== true || s.stalled || s.visible === false) return null;
-    var active = s.phase === 'running' ||
-      (s.phase === 'paused' && (s.pauseReason === 'cast-stall' || s.pauseReason === 'no-catch'));
+    if (!s || s.stalled || s.visible === false) return null;
+    var retryPause = s.phase === 'paused' &&
+      (s.pauseReason === 'cast-stall' || s.pauseReason === 'no-catch');
+    if (!s.running && !retryPause) return null;
+    var active = s.phase === 'running' || retryPause;
     if (!active) return null;
     var sessionAge = typeof s.startedAt === 'number' && typeof s.now === 'number'
       ? s.now - s.startedAt : null;
@@ -10325,6 +10328,7 @@ const SPECIES = [
   var UPDATE_DOWNLOAD_URL = 'https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js';
   var UPDATE_TTL_MS = 6 * 3600 * 1000;
   var RELOAD_GUARD_KEY = 'autofish:reload-guard:v1';
+  var BLIND_RELOAD_KEY = 'autofish:blind-reload:v1';
   var RESULT_MISSING_RELOAD_GRACE_MS = 60000;   // long enough for a held run to recover on its own
   var TROPHY_DB = 'autofish:trophies:v1';
   var TROPHY_STORE = 'cards';
@@ -10358,11 +10362,15 @@ const SPECIES = [
     epic: 'Epic', legendary: 'Legendary', secret: 'Secret', golden: 'Golden',
     shiny: 'Shiny', halloween: 'Halloween', christmas: 'Christmas'
   };
+  // The chips are seven items in a 244 px card. The full name lives in aria-label/title; the
+  // visible label is the game's own three-letter tier shorthand, so no chip has to wrap.
+  var CHIME_TIER_SHORT = {
+    epic: 'EPI', legendary: 'LEG', secret: 'SEC', golden: 'GOL',
+    shiny: 'SHI', halloween: 'HAL', christmas: 'CHR'
+  };
   /** @type {Record<string, boolean>} */
   var rareChimeTiers = {};
   var rareChimeTiersStored = false;
-  /** Which voice set the owner picked: the shipped motifs, or the brighter alternates. */
-  var chimeStylePref = 'classic';
   /** 60–180 percent. The game's own music is the reason a quiet motif is not a feature. */
   var chimeVolumePref = 100;
   CHIME_TIER_KEYS.forEach(function (kind) { rareChimeTiers[kind] = false; });
@@ -10442,6 +10450,13 @@ const SPECIES = [
   var tickErrors = 0;
   var lastTickError = '';
   var zombieRevives = 0;
+  // The blind repair owns its own latch: a reload can take several timer ticks to navigate, and
+  // the same warning must not dispatch a second stop or a second reload while it is in flight.
+  var blindReloadBlocked = false;
+  /** @type {any} */
+  var lastBlindReload = null;
+  var healthTickErrors = -1;   // tickErrors seen by the previous health check
+  var panelErrorChecks = 0;    // consecutive health checks with a growing error count / dead tick
   /** @type {number[]} */
   var reviveTimes = [];       // rolling window for the crash-loop cap; an accepted Start clears it
   /** @type {StallEvidence | null} */
@@ -10522,7 +10537,6 @@ const SPECIES = [
     prefs.rareChime = !!p.rareChime;
     prefs.rareChimeTiers = chimeTierPrefs(p.rareChimeTiers, !!p.rareChime);
     prefs.rareChimeTiersStored = !!(p.rareChimeTiers && typeof p.rareChimeTiers === 'object');
-    prefs.chimeStyle = p.chimeStyle === 'new' ? 'new' : 'classic';
     var chimeVol = Number(p.chimeVolume);
     prefs.chimeVolume = isFinite(chimeVol) ? Math.min(180, Math.max(60, Math.round(chimeVol / 5) * 5)) : 100;
     prefs.autoClaim = !!p.autoClaim;
@@ -10553,7 +10567,6 @@ const SPECIES = [
       focusMode: !!focusPref,
       rareChime: !!rareChimePref,
       rareChimeTiers: Object.assign({}, rareChimeTiers),
-      chimeStyle: chimeStylePref === 'new' ? 'new' : 'classic',
       chimeVolume: chimeVolumePref,
       autoClaim: !!autoClaimPref,
       overnightBase: captureBase || '',
@@ -11462,9 +11475,9 @@ const SPECIES = [
     },
   };
 
-  /** The selected voice set, with the shipped motif as the fallback for every other tier. */
+  /** The permanent voice set: the brighter alternates where they exist, the shipped motif otherwise. */
   function chimeVoice(kind) {
-    if (chimeStylePref === 'new' && CHIME_PROFILES_ALT[kind]) return CHIME_PROFILES_ALT[kind];
+    if (CHIME_PROFILES_ALT[kind]) return CHIME_PROFILES_ALT[kind];
     return CHIME_PROFILES[kind];
   }
 
@@ -13482,6 +13495,179 @@ const SPECIES = [
     }
   }
 
+  /* ------------------------------------ blind / panel-error repair ---- */
+
+  /** One hold owns the frame: a blind or panel-error reload must not fire under it. */
+  function repairHold(status) {
+    if (status && (status.needsSeat || status.typing || status.profileOpen || status.playerBlocked)) return true;
+    if (status && status.gift && status.gift.open) return true;
+    return !!(focusOn || inFocusSession());
+  }
+
+  /** Running with a live detector, or a retryable detector pause, with no hold in the way. */
+  function blindRepairEligible(status) {
+    if (!state || !status) return false;
+    if (document.visibilityState !== 'visible') return false;
+    if (repairHold(status)) return false;
+    if (state.phase === 'running') return !!status.running && !status.stalled;
+    if (state.phase !== 'paused') return false;
+    if (state.pauseReason !== 'no-catch' && state.pauseReason !== 'cast-stall') return false;
+    // A spent cast-stall is already owned by the stall repair; a blind reload here would race it.
+    if (state.pauseReason === 'cast-stall' && state.stallExhausted) return false;
+    return true;
+  }
+
+  /** A persistent tick failure is repairable in any active phase except an explicit user hold. */
+  function panelErrorEligible(status) {
+    if (!state || !activePhase()) return false;
+    if (state.phase === 'paused' && state.pauseReason === 'user') return false;
+    if (document.visibilityState !== 'visible') return false;
+    return !(status && repairHold(status));
+  }
+
+  /** The bounded reload gate, with the one shape every repair path uses. */
+  function repairGate(now) {
+    var gateFn = window.AutoFishSession && window.AutoFishSession.reloadGate;
+    return gateFn ? gateFn(readJSON(RELOAD_GUARD_KEY, []), now) : { allow: false, times: [] };
+  }
+
+  /** The exact run travels with every repair reload, so the reloaded page can continue it. */
+  function writeRepairHeartbeat(why) {
+    writeJSON(LIVE_KEY, Object.assign(liveHeartbeat(), {
+      pauseReason: why,
+      autoReload: true,
+      autoReloadWhy: why,
+      returnSpot: RETURN_SPOT
+    }));
+  }
+
+  /** Restore the last repair so a page that reloaded can still explain the navigation. */
+  function restoreBlindReload() {
+    lastBlindReload = readJSON(BLIND_RELOAD_KEY, null);
+    if (!lastBlindReload || typeof lastBlindReload !== 'object') lastBlindReload = null;
+  }
+
+  /** A compact record of the last repair decision; never a promise that the reload navigated. */
+  function recordBlindReload(why, outcome, status, blindMs, extra) {
+    var facts = status ? blindFacts(status) : null;
+    lastBlindReload = Object.assign({
+      at: Date.now(),
+      why: why,
+      outcome: outcome,
+      phase: state ? state.phase : null,
+      pauseReason: state ? state.pauseReason : null,
+      blindMs: blindMs == null ? null : Math.round(blindMs),
+      sinceBubbleMs: facts ? facts.sinceBubbleMs : null,
+      sinceDialMs: facts ? facts.sinceDialMs : null,
+      tickErrors: tickErrors,
+      lastTickError: lastTickError || null,
+      retries: state ? (state.retries || 0) : 0
+    }, extra || {});
+    // Persist the decision before the navigation so the reloaded page can still explain why it
+    // reopened. A refused gate or a failed reload overwrites it with the honest outcome.
+    writeJSON(BLIND_RELOAD_KEY, lastBlindReload);
+  }
+
+  /**
+   * The 3-minute blind repair. This is deliberately owned by health(), not the tick loop: a tick
+   * that throws must not be able to disable the thing that repairs a blind detector. It runs
+   * through the same 2/hour gate as every other reload; a refused gate stops the run instead of
+   * leaving it blind forever.
+   */
+  function maybeAutoReloadBlind(status, now) {
+    now = now || Date.now();
+    if (!window.AutoFishSession || !state) return false;
+    /** @type {number | null} */
+    var blindMs = null;
+    try {
+      if (window.AutoFishSession.blindWarning) blindMs = window.AutoFishSession.blindWarning(blindFacts(status));
+    } catch (e) { blindMs = null; }
+    if (blindMs == null) { blindReloadBlocked = false; return false; }
+    if (!autoRecoverOn() || !blindRepairEligible(status) || blindReloadBlocked) return false;
+    if (now - autoReloadAt < 5000) return false;
+    var gate = repairGate(now);
+    if (!gate.allow) {
+      blindReloadBlocked = true;
+      recordBlindReload('detector-blind', 'refused', status, blindMs);
+      banner = 'detector blind for ' + Math.floor(blindMs / 60000) + ' min — auto-reload limit reached; reload the game tab';
+      dispatch({ type: 'stop', at: now, reason: 'detector-blind', diag: guardDiag() });
+      return true;
+    }
+    var priorGateTimes = readJSON(RELOAD_GUARD_KEY, []);
+    writeJSON(RELOAD_GUARD_KEY, gate.times);
+    recordBlindReload('detector-blind', 'reloaded', status, blindMs);
+    blindReloadBlocked = true;
+    autoReloadAt = now;
+    heartbeatAt = now;
+    writeRepairHeartbeat('detector-blind');
+    try { window.location.reload(); } catch (e) {
+      // A refused navigation did not spend a reload; put the gate back so two blocked attempts
+      // cannot exhaust the 2/hour budget without a single page load.
+      writeJSON(RELOAD_GUARD_KEY, priorGateTimes);
+      recordBlindReload('detector-blind', 'reload-failed', status, blindMs);
+      banner = 'detector blind — the page would not reload; reload the game tab';
+      dispatch({ type: 'stop', at: now, reason: 'detector-blind', diag: guardDiag() });
+    }
+    return true;
+  }
+
+  /**
+   * The panel-error safety net. Three consecutive health checks with a growing tick-error count,
+   * or a tick loop that has been dead for three guard intervals, reload and continue. A single
+   * transient throw is not enough. The H1 investigation suggested this seam; the 2026-12-06
+   * screenshot itself is explained by the no-catch retry ladder, so this is a backstop.
+   */
+  function maybeAutoReloadPanelError(status, now) {
+    now = now || Date.now();
+    if (!state || !panelErrorEligible(status)) { panelErrorChecks = 0; return false; }
+    if (!autoRecoverOn()) { panelErrorChecks = 0; return false; }
+    if (now - autoReloadAt < 5000) return false;
+    var grew = healthTickErrors >= 0 && tickErrors > healthTickErrors;
+    // Advance the baseline every check. Without this, one transient throw stays "growing" on every
+    // later check and a healthy run reloads after three intervals.
+    healthTickErrors = tickErrors;
+    var stale = !!lastTickAt && now - lastTickAt > TICK_GUARD_MS * 3;
+    if (!grew && !stale) { panelErrorChecks = 0; return false; }
+    panelErrorChecks += 1;
+    if (panelErrorChecks < 3) return false;
+    panelErrorChecks = 0;
+    var gate = repairGate(now);
+    if (!gate.allow) {
+      recordBlindReload('panel-error', 'refused', status, null);
+      banner = 'panel error persisted — auto-reload limit reached; reload the game tab';
+      dispatch({ type: 'stop', at: now, reason: 'panel-error', diag: guardDiag() });
+      return true;
+    }
+    var priorGateTimes = readJSON(RELOAD_GUARD_KEY, []);
+    writeJSON(RELOAD_GUARD_KEY, gate.times);
+    recordBlindReload('panel-error', 'reloaded', status, null);
+    autoReloadAt = now;
+    heartbeatAt = now;
+    writeRepairHeartbeat('panel-error');
+    try { window.location.reload(); } catch (e) {
+      writeJSON(RELOAD_GUARD_KEY, priorGateTimes);
+      recordBlindReload('panel-error', 'reload-failed', status, null);
+      banner = 'panel error — the page would not reload; reload the game tab';
+      dispatch({ type: 'stop', at: now, reason: 'panel-error', diag: guardDiag() });
+    }
+    return true;
+  }
+
+  /** The manual escape hatch for the blind/panel-error line. It never consumes the 2/hour gate. */
+  function manualReloadGame() {
+    if (!state || (state.phase !== 'running' && state.phase !== 'paused')) return;
+    var now = Date.now();
+    recordBlindReload('manual', 'reloaded', null, null);
+    autoReloadAt = now;
+    heartbeatAt = now;
+    writeRepairHeartbeat('manual');
+    try { window.location.reload(); } catch (e) {
+      recordBlindReload('manual', 'reload-failed', null, null);
+      banner = 'the page would not reload; reload the game tab';
+      render();
+    }
+  }
+
   /** The profile picker: every ledger or budget key that exists, plus the one in use. */
   function fillProfiles() {
     if (!ui.profile) return;
@@ -13733,7 +13919,13 @@ const SPECIES = [
       if (continued && (state.phase === 'running' || state.phase === 'waiting')) {
         var done = live.autoReloadWhy === 'cast-stall'
           ? 'game reloaded after a stuck cast · run continued'
-          : 'game reloaded after a stuck catch · run continued';
+          : live.autoReloadWhy === 'detector-blind'
+            ? 'game reloaded after a blind detector · run continued'
+            : live.autoReloadWhy === 'panel-error'
+              ? 'game reloaded after a panel error · run continued'
+              : live.autoReloadWhy === 'manual'
+                ? 'game reloaded manually · run continued'
+                : 'game reloaded after a stuck catch · run continued';
         if (spot) showTempBanner(done + ' · returning to the Vivid Swamp seat', '', 12000);
         else showTempBanner(done, 'success', 8000);
         return done;
@@ -14043,7 +14235,16 @@ const SPECIES = [
     '.banner.stall{color:#ffb3b3;background:rgba(255,90,90,.14);border-bottom-color:rgba(255,90,90,.34)}',
     '.banner.result{color:#ffd0a0;background:rgba(255,145,80,.14);border-bottom-color:rgba(255,145,80,.34)}',
     '.banner.blind{color:#ffc9a8;background:rgba(255,120,60,.14);border-bottom-color:rgba(255,120,60,.34)}',
+    '.banner.panel-error{color:#ffb3b3;background:rgba(255,90,90,.16);border-bottom-color:rgba(255,90,90,.38)}',
     '.banner.success{color:#5ad18b;background:rgba(90,209,139,.12);border-bottom-color:rgba(90,209,139,.34)}',
+    // The human escape hatch for a blind detector or a panel error. It sits below the status line,
+    // never inside it, and uses the same neutral glass as the other secondary controls.
+    '.reload-bar{display:flex;justify-content:flex-end;padding:0 10px 7px;background:rgba(255,255,255,.035);border-bottom:1px solid rgba(255,255,255,.10)}',
+    '.reload-bar.hide{display:none}',
+    '.reload-game{min-height:28px;padding:3px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.16);background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035) 45%,transparent 70%),rgba(17,23,28,.78);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:#dfe5ea;font:inherit;font-size:11px;font-weight:600;cursor:pointer;transition:var(--af-ctl)}',
+    '.reload-game:hover{background:linear-gradient(145deg,rgba(255,255,255,.18),rgba(255,255,255,.055) 45%,transparent 70%),rgba(23,29,36,.86);border-color:rgba(255,255,255,.28);color:#f2f6f9}',
+    '.reload-game:active{transform:scale(.97)}',
+    '.reload-game:focus-visible{outline:2px solid rgba(90,209,139,.72);outline-offset:2px}',
     '.inline-prompt{display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.12)}',
     '.inline-prompt.hide{display:none}',
     '.inline-prompt-msg{font-size:11px;color:#dfe5ea;line-height:1.35;white-space:pre-line}',
@@ -14105,19 +14306,20 @@ const SPECIES = [
     '.chime-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}',
     // No ellipsis or hidden overflow on a chip: a narrow frame may wrap a label, but it can never
     // turn "Legendary" into "Legend…". Three tracks leave room for the longest label un-wrapped.
-    // 4px side padding leaves enough track for the longest label plus the selected dot. The old
-    // 6px padding wrapped "Halloween" onto a second line at the live 264px panel width.
+    // 4px side padding leaves enough track for the longest short label. The old 6px padding wrapped
+    // "Halloween" onto a second line at the live 264px panel width.
     '.chime-tier{min-width:0;border:1px solid var(--af-stroke);background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 38%,transparent 62%),var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:#aab4bf;font:inherit;font-size:11px;line-height:1.15;padding:4px;min-height:30px;border-radius:8px;cursor:pointer;white-space:normal;overflow:visible;text-overflow:clip;transition:var(--af-ctl)}',
     '.chime-tier:last-child{grid-column:2}',
-    '.chime-tier:hover{background:linear-gradient(145deg,rgba(255,255,255,.11),rgba(255,255,255,.03) 38%,transparent 62%),rgba(17,23,28,.84);border-color:rgba(255,255,255,.24);color:#e8ecef;transform:translateY(-1px)}',
+    '.chime-tier:hover{background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035) 38%,transparent 62%),rgba(17,23,28,.84);border-color:rgba(255,255,255,.26);color:#e8ecef;transform:translateY(-1px)}',
     '.chime-tier:focus-visible{outline:2px solid rgba(90,209,139,.72);outline-offset:2px;border-color:rgba(90,209,139,.52)}',
     '.chime-tier:disabled{opacity:.42;cursor:default;background:linear-gradient(145deg,rgba(255,255,255,.035),transparent 55%),rgba(17,23,28,.80);border-color:rgba(255,255,255,.08);color:#7f8993}',
     '.focus-status{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
     '.focus-status.on{color:#5ad18b}',
     '.focus-status.warn{color:#f2c14e}',
     '.chime-tier:active{transform:scale(.97)}',
-    '.chime-tier.on{border-color:rgba(126,231,199,.46);background:linear-gradient(145deg,rgba(126,231,199,.20),rgba(126,231,199,.055) 42%,transparent 70%),rgba(17,23,28,.78);box-shadow:var(--af-highlight),0 0 0 1px rgba(126,231,199,.08);color:#b7f5d6}',
-    '.chime-tier.on::before{content:\'\';display:inline-block;width:5px;height:5px;border-radius:50%;background:#8fe6c0;margin-right:5px;vertical-align:1px;box-shadow:0 0 6px rgba(126,231,199,.5)}',
+    // Selected is a brighter glass, not a green fill and not a dot: the label already says on/off
+    // through aria-pressed, and the seven short labels are the only content the chip needs.
+    '.chime-tier.on{border-color:rgba(255,255,255,.30);background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.045) 42%,transparent 70%),rgba(17,23,28,.78);box-shadow:var(--af-highlight),inset 0 1px 0 rgba(255,255,255,.16);color:#f2f6f9}',
     '.chime-vol{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0}',
     '.chime-vol-range{appearance:none;-webkit-appearance:none;flex:1 1 auto;min-width:0;width:100%;height:28px;margin:0;padding:0;background:transparent;cursor:pointer;accent-color:var(--af-accent)}',
     '.chime-vol-range:focus-visible{outline:2px solid rgba(90,209,139,.55);outline-offset:3px;border-radius:99px}',
@@ -14127,13 +14329,14 @@ const SPECIES = [
     '.chime-vol-range::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#eafff4;border:2px solid var(--af-accent);box-shadow:0 1px 4px rgba(0,0,0,.35)}',
     '.chime-vol-num{flex:none;min-width:38px;text-align:right;font-variant-numeric:tabular-nums;color:#e8ecef;font-size:11px}',
     '.timedgrp{display:flex;flex-direction:column;gap:9px}',
-    // A static glass word: no wave, no gradient, no motion. Flow is mint; Timed is muted.
+    // A static glass word: normal case, no wide tracking, no motion. It shares the chime/trophy
+    // glass recipe (gradient, inner highlight, blur); Flow is a brighter neutral, never mint.
     // Base .icon owns a transform transition for the small icon buttons. Override it here: the Mode
     // pill must not inherit that transition, and it has no press transform of its own.
-    '.icon.mode{display:inline-flex;align-items:center;justify-content:center;width:auto;min-height:28px;padding:4px 11px;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;border:1px solid rgba(255,255,255,.12);border-radius:8px;color:#9aa4ae;background:rgba(255,255,255,.05);transition-property:none}',
-    '.icon.mode:hover{color:#e8ecef;border-color:rgba(255,255,255,.22);background:rgba(255,255,255,.08)}',
+    '.icon.mode{display:inline-flex;align-items:center;justify-content:center;width:auto;min-height:28px;padding:4px 11px;font-size:11px;font-weight:600;letter-spacing:normal;text-transform:none;border:1px solid var(--af-stroke);border-radius:8px;color:#aab4bf;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 38%,transparent 62%),var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);transition-property:none}',
+    '.icon.mode:hover{color:#e8ecef;border-color:rgba(255,255,255,.26);background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035) 38%,transparent 62%),rgba(17,23,28,.84)}',
     '.icon.mode:active{transform:none}',
-    '.icon.mode.flow-on{color:#8fe6c0;border-color:rgba(126,231,199,.36);background:rgba(126,231,199,.08)}',
+    '.icon.mode.flow-on{color:#e8ecef;border-color:rgba(255,255,255,.30);background:linear-gradient(145deg,rgba(255,255,255,.15),rgba(255,255,255,.045) 42%,transparent 70%),rgba(17,23,28,.78);box-shadow:var(--af-highlight),inset 0 1px 0 rgba(255,255,255,.14)}',
     '.icon.mode .mode-name{line-height:1}',
     '.perfjson{margin:4px 0 0;max-height:150px;overflow:auto;font:10px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfd6dd;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text}',
     '.sec{border-top:1px solid rgba(255,255,255,.08)}',
@@ -14161,7 +14364,7 @@ const SPECIES = [
     '.trophy-pop.closing{opacity:0;transform:translateY(4px) scale(.985);pointer-events:none}',
     '@keyframes trophy-pop-in{from{opacity:0;transform:translateY(5px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}',
     '.trophy-pop.opening{animation:trophy-pop-in var(--af-base) var(--af-ease) both}',
-    '.card.pop-open .body,.card.pop-open .banner,.card.pop-open .gift-bar{display:none!important}',
+    '.card.pop-open .body,.card.pop-open .banner,.card.pop-open .reload-bar,.card.pop-open .gift-bar{display:none!important}',
     '.card.pop-open .trophy-pop{position:relative;inset:auto}',
     '.trophy-status{font-size:11px;color:#5ad18b;padding:2px 0}',
     '.trophy-head{display:flex;align-items:center;gap:6px}',
@@ -14258,7 +14461,7 @@ const SPECIES = [
     '@keyframes trophy-star-twinkle{from{background-position:0 0}to{background-position:calc(-7 * var(--star-w)) 0}}',
 
     '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.trophy-star{animation:none!important;background-position:var(--star-rest) 0}.trophy-lb-billy{animation:none!important;background-position:0 0}}',
-    '@supports not (backdrop-filter: blur(1px)){.card,.pill,.chime-tier,.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.card{background:rgba(18,22,28,.97)}.pill{background:rgba(18,22,28,.96)}.chime-tier{background:rgba(18,22,28,.96)}.chime-tier.on{background:rgba(24,48,40,.96)}.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{background:rgba(18,22,28,.92)}}',
+    '@supports not (backdrop-filter: blur(1px)){.card,.pill,.chime-tier,.icon.mode,.reload-game,.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.card{background:rgba(18,22,28,.97)}.pill{background:rgba(18,22,28,.96)}.chime-tier{background:rgba(18,22,28,.96)}.chime-tier.on{background:rgba(30,35,42,.96)}.icon.mode{background:rgba(18,22,28,.96)}.icon.mode.flow-on{background:rgba(30,35,42,.96)}.reload-game{background:rgba(18,22,28,.92)}.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{background:rgba(18,22,28,.92)}}',
     '.trophy-lightbox.hide{display:none}',
     '.hide{display:none}',
     '.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}'
@@ -14439,9 +14642,10 @@ const SPECIES = [
     chimeTiers.setAttribute('aria-label', 'Catch chime tiers');
     ui.chimeTierButtons = {};
     CHIME_TIER_KEYS.forEach(function (kind) {
-      var tierBtn = el('button', 'chime-tier', CHIME_TIER_LABELS[kind]);
+      var tierBtn = el('button', 'chime-tier', CHIME_TIER_SHORT[kind]);
       tierBtn.type = 'button';
       tierBtn.dataset.kind = kind;
+      tierBtn.setAttribute('aria-label', CHIME_TIER_LABELS[kind] + ' catch chime');
       tierBtn.setAttribute('aria-pressed', rareChimeTiers[kind] ? 'true' : 'false');
       tierBtn.title = 'audition and toggle the ' + CHIME_TIER_LABELS[kind] + ' catch motif';
       tierBtn.addEventListener('click', function () {
@@ -14461,30 +14665,8 @@ const SPECIES = [
     setSec.body.appendChild(chimeTiersLabel);
     setSec.body.appendChild(chimeTiers);
 
-    // Style and level. Shiny used to be the quietest motif in the set, which is backwards; these
-    // two rows are the fix a owner can use without editing the source.
-    var chimeStyleRow = el('div', 'row chime-style-row');
-    var chimeStyleLabel = el('div', 'label', 'Chime style');
-    var chimeStyleSel = /** @type {HTMLSelectElement} */ (el('select', 'sel chime-style'));
-    chimeStyleSel.setAttribute('aria-label', 'Catch chime style');
-    chimeStyleSel.title = 'Classic keeps the shipped motifs; New is the glass, cinematic and sleigh-bell set';
-    [['classic', 'Classic'], ['new', 'New']].forEach(function (opt) {
-      var o = document.createElement('option');
-      o.value = opt[0];
-      o.textContent = opt[1];
-      chimeStyleSel.appendChild(o);
-    });
-    chimeStyleSel.value = chimeStylePref === 'new' ? 'new' : 'classic';
-    chimeStyleSel.addEventListener('change', function () {
-      chimeStylePref = chimeStyleSel.value === 'new' ? 'new' : 'classic';
-      syncChimeControls(false);
-      savePrefs();
-      auditionChime();
-      render();
-    });
-    chimeStyleRow.append(chimeStyleLabel, chimeStyleSel);
-    setSec.body.appendChild(chimeStyleRow);
-
+    // Level only. The brighter voices are the permanent set now; there is no style choice to
+    // explain or lose on a reload.
     var chimeVolRow = el('div', 'row');
     var chimeVolLabel = el('div', 'label', 'Chime volume');
     var chimeVolBox = el('div', 'chime-vol');
@@ -14506,7 +14688,7 @@ const SPECIES = [
     };
     var previewChimeVolume = function () {
       unlockAudio();
-      playCatchChime(chimeStylePref === 'new' ? 'shiny' : 'epic', true);
+      playCatchChime('epic', true);
     };
     // Drag and arrow keys update the visible number immediately; persistence and the audible
     // preview wait for the committed change, so a drag is one setting and one sound.
@@ -14532,7 +14714,6 @@ const SPECIES = [
     chimeVolStatus.setAttribute('aria-live', 'polite');
     chimeVolRow.append(chimeVolLabel, chimeVolBox, chimeVolStatus);
     setSec.body.appendChild(chimeVolRow);
-    ui.chimeStyleSel = chimeStyleSel;
     ui.chimeVolRange = chimeVolRange;
     ui.chimeVolNum = chimeVolNum;
     ui.chimeVolStatus = chimeVolStatus;
@@ -14706,9 +14887,10 @@ const SPECIES = [
     var diagStall = el('div', 'perf diag-stall hide', '');
     var diagGift = el('div', 'perf diag-gift hide', '');
     var diagTravel = el('div', 'perf diag-stall hide', '');
+    var diagBlind = el('div', 'perf diag-stall hide', '');
     var perfJson = el('pre', 'perfjson hide', '');
     perfBox.title = 'frame budget and fish accuracy; click or press Enter for the full calibration report';
-    perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, perfJson);
+    perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, diagBlind, perfJson);
     diagSec.body.appendChild(perfBox);
 
     // Tier 2 lives below the run view, never above it.
@@ -14717,6 +14899,17 @@ const SPECIES = [
     var bannerEl = el('div', 'banner');
     bannerEl.setAttribute('role', 'status');
     bannerEl.setAttribute('aria-live', 'polite');
+
+    // The blind/panel-error escape hatch. It is outside the status text so the sentence stays a
+    // sentence and the action is a real keyboard-reachable button. A manual reload is the owner's
+    // action, not a repair the gate can refuse.
+    var reloadBarEl = el('div', 'reload-bar hide');
+    var reloadGameBtn = /** @type {HTMLButtonElement} */ (el('button', 'reload-game', 'Reload game'));
+    reloadGameBtn.type = 'button';
+    reloadGameBtn.title = 'reload the page and continue this run';
+    reloadGameBtn.setAttribute('aria-label', 'Reload the game page and continue this run');
+    reloadGameBtn.addEventListener('click', manualReloadGame);
+    reloadBarEl.appendChild(reloadGameBtn);
 
     var trophyPop = el('div', 'trophy-pop hide');
     trophyPop.setAttribute('role', 'dialog');
@@ -14829,7 +15022,7 @@ const SPECIES = [
     });
     giftBarEl.appendChild(giftSkipBtn);
 
-    card.append(head, bannerEl, giftBarEl, body, trophyPop);
+    card.append(head, bannerEl, reloadBarEl, giftBarEl, body, trophyPop);
     card.insertBefore(inlinePrompt, body);
     var pill = el('button', 'pill hide', '🎣');
     pill.type = 'button';
@@ -14897,6 +15090,7 @@ const SPECIES = [
       captureToggle: captureToggle, captureLine: captureLine,
       profile: profSel, profileAdd: profAdd, profileReset: profReset,
       primary: primary, secondary: secondary, banner: bannerEl, pill: pill,
+      reloadBar: reloadBarEl, reloadGame: reloadGameBtn,
       giftBar: giftBarEl, giftSkip: giftSkipBtn,
       tierCells: tierCells, unknownCell: unknownCell, lastCatch: lastCatch,
       trophyRowBtn: trophyRowBtn, trophyRowCount: trophyRowCount, logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
@@ -14904,7 +15098,7 @@ const SPECIES = [
       trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
       trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbDownload: trophyLbDownload, trophyLbClose: trophyLbClose,
-      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, diagTravel: diagTravel, perfJson: perfJson
+      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, diagTravel: diagTravel, diagBlind: diagBlind, perfJson: perfJson
     });
 
     inlinePromptCancel.addEventListener('click', function () {
@@ -15922,6 +16116,37 @@ const SPECIES = [
     ui.diagTravel.title = text ? 'the reload repair walking back to the Vivid Swamp seat' : '';
   }
 
+  /** One Diagnostics line for the last blind/panel repair, including a refused gate. */
+  function renderDiagBlind() {
+    if (!ui.diagBlind) return;
+    /** @type {any} */
+    var r = lastBlindReload;
+    var text = '';
+    if (r) {
+      var age = r.blindMs == null ? '' : ' · blind ' + Math.max(1, Math.round(r.blindMs / 60000)) + ' min';
+      text = 'blind repair: ' + r.outcome + ' · ' + (r.why === 'manual' ? 'manual reload' : r.why) + age;
+      if (r.outcome === 'refused') text += ' · gate full';
+      if (r.phase) text += ' · ' + r.phase + (r.pauseReason ? '/' + r.pauseReason : '');
+      if (r.tickErrors) text += ' · tickErrors ' + r.tickErrors;
+      if (r.at) {
+        var ageMin = Math.max(0, Math.round((Date.now() - r.at) / 60000));
+        text += ' · ' + (ageMin < 1 ? 'just now' : ageMin + ' min ago');
+      }
+    }
+    if (ui.diagBlind.textContent !== text) ui.diagBlind.textContent = text;
+    ui.diagBlind.classList.toggle('hide', !text);
+    if (!text) {
+      ui.diagBlind.title = '';
+    } else {
+      var details = [];
+      if (r.sinceBubbleMs != null) details.push('bubble ' + Math.round(r.sinceBubbleMs / 1000) + ' s');
+      if (r.sinceDialMs != null) details.push('dial ' + Math.round(r.sinceDialMs / 1000) + ' s');
+      if (r.retries) details.push('retries ' + r.retries);
+      if (r.lastTickError) details.push('last tick error: ' + r.lastTickError);
+      ui.diagBlind.title = 'the last blind or panel repair decision' + (details.length ? ' · ' + details.join(' · ') : '');
+    }
+  }
+
   /** The chair warning is only for a seat problem; a gift hold or focus owns the banner. */
   function seatNoteFor(status, phase, focusOn) {
     if (status && status.typing) return '';        // focus in a text field is not a missing chair
@@ -16050,7 +16275,9 @@ const SPECIES = [
     errors: 'too many errors',
     'no-seat': 'the character never sat down',
     'gift-blocked': 'the gift box could not be cleared',
-    'core-crash': 'the fishing core kept stopping'
+    'core-crash': 'the fishing core kept stopping',
+    'detector-blind': 'the detector stayed blind and the reload limit was reached',
+    'panel-error': 'the panel kept failing and the reload limit was reached'
   });
 
   function clockTime(at) {
@@ -16083,14 +16310,12 @@ const SPECIES = [
     return (Math.round(((value - 60) / 120) * 1000) / 10) + '%';
   }
   function syncChimeControls(announce) {
-    var key = chimeStylePref + ':' + chimeVolumePref;
+    var key = String(chimeVolumePref);
     if (window.__panel) {
-      window.__panel.chimeStyle = chimeStylePref === 'new' ? 'new' : 'classic';
       window.__panel.chimeVolume = chimeVolumePref;
     }
     if (chimeUiCache !== key) {
       chimeUiCache = key;
-      if (ui.chimeStyleSel) ui.chimeStyleSel.value = chimeStylePref === 'new' ? 'new' : 'classic';
       if (ui.chimeVolRange) {
         ui.chimeVolRange.value = String(chimeVolumePref);
         ui.chimeVolRange.setAttribute('aria-valuetext', chimeVolumePref + ' percent');
@@ -16105,13 +16330,12 @@ const SPECIES = [
   /** Pending audition timers, so a second style change replaces the first instead of stacking. */
   var auditionTimers = [];
 
-  /** Preview the selected voice set: the three alternates audition in order, classic one note. */
+  /** Preview the permanent voice set: the three alternates audition in order. */
   function auditionChime() {
     try { unlockAudio(); } catch (e) {}
     auditionTimers.forEach(function (id) { clearTimeout(id); });
     auditionTimers = [];
-    var order = chimeStylePref === 'new' ? ['shiny', 'epic', 'christmas'] : ['shiny'];
-    order.forEach(function (kind, i) {
+    ['shiny', 'epic', 'christmas'].forEach(function (kind, i) {
       auditionTimers.push(setTimeout(function () { playCatchChime(kind, true); }, i * 620));
     });
   }
@@ -16123,10 +16347,12 @@ const SPECIES = [
       var btn = ui.chimeTierButtons[kind];
       if (!btn) return;
       var on = !!rareChimeTiers[kind];
-      // The master switch silences everything. Grey the tiers out too, or a green grid beside an
+      // The master switch silences everything. Grey the tiers out too, or a lit grid beside an
       // "off" master reads as a broken switch. The stored choices are untouched: turning the
       // master back on restores exactly what was selected before.
       btn.disabled = !master;
+      btn.textContent = CHIME_TIER_SHORT[kind];
+      btn.setAttribute('aria-label', CHIME_TIER_LABELS[kind] + ' catch chime');
       btn.setAttribute('aria-disabled', master ? 'false' : 'true');
       btn.classList.toggle('on', on && master);
       btn.setAttribute('aria-pressed', (on && master) ? 'true' : 'false');
@@ -16247,6 +16473,7 @@ const SPECIES = [
     renderDiagStall();
     renderDiagGift(status);
     renderDiagTravel();
+    renderDiagBlind();
 
     var resultMissing = chipMissing;
     var primary = ui.primary;
@@ -16367,8 +16594,16 @@ const SPECIES = [
       }
       if (state.chain) stopNote += ' · chaining on';
     }
-    var note = stallNote || resultNote || typingNote || giftNote || seatNote || focusModeNote || focusNote || playerNote || blindNote || castNote || pauseNote || banner || stopNote;
+    // A panel exception must not be hidden by the blind warning: the blind line says the detector
+    // is silent, while the panel-error line says why the panel cannot act on it. Keep the error
+    // above blind in both the text and the colour chain.
+    var panelErrorVisible = banner.indexOf('panel error') === 0;
+    var note = stallNote || resultNote || typingNote || giftNote || seatNote || focusModeNote || focusNote || playerNote || (panelErrorVisible ? banner : '') || blindNote || castNote || pauseNote || banner || stopNote;
     ui.banner.textContent = note;
+    if (ui.reloadBar) {
+      var reloadHatch = !!(blindNote || panelErrorVisible) && (phase === 'running' || phase === 'paused');
+      ui.reloadBar.classList.toggle('hide', !reloadHatch);
+    }
     var giftDiag = giftNote ? giftBannerDiag(status) : '';
     ui.banner.title = giftDiag ? 'gift diagnostics — ' + giftDiag : '';
     if (giftDiag) ui.banner.setAttribute('aria-label', note + '. ' + giftDiag);
@@ -16379,6 +16614,7 @@ const SPECIES = [
     else if (giftNote) ui.banner.className = 'banner gift';
     else if (seatNote) ui.banner.className = 'banner seat';
     else if (playerNote) ui.banner.className = 'banner seat';
+    else if (panelErrorVisible) ui.banner.className = 'banner panel-error';
     else if (blindNote) ui.banner.className = 'banner blind';
     else if ((focus || focusOn) && !banner) ui.banner.className = 'banner focus';
     else if ((pauseNote || stopNote) && !banner) ui.banner.className = 'banner info';
@@ -16813,7 +17049,7 @@ const SPECIES = [
     /** @type {any} */
     var travel = null;
     try { travel = fish() && fish().travelState ? fish().travelState() : null; } catch (e) { travel = null; }
-    return { guard: guardDiag(), blind: blindDiag(), stall: lastStall, gift: gift, travel: travel };
+    return { guard: guardDiag(), blind: blindDiag(), stall: lastStall, gift: gift, travel: travel, blindReload: lastBlindReload };
   }
 
   /**
@@ -16824,17 +17060,21 @@ const SPECIES = [
   function health() {
     try {
       if (!state) return;
-      // A hidden tab throttles intervals, so silence there is the browser, not a broken panel.
-      var silent = state.phase === 'running' && lastTickAt &&
-        Date.now() - lastTickAt > TICK_GUARD_MS &&
-        document.visibilityState === 'visible';
-      if (silent) {
-        noteTickError('watchdog', new Error('no tick for ' + (Date.now() - lastTickAt) + ' ms'));
-        tick();                       // re-enter it: reporting a dead loop is not enough
-      }
+      var now = Date.now();
       /** @type {FishStatus | null} */
       var status = null;
       try { status = fish() && fish().status ? fish().status() : null; } catch (e) {}
+      // Read the detector before re-entering tick(). A throwing tick must not be able to starve
+      // the blind repair; this is the whole reason the repair lives on the guard timer.
+      if (maybeAutoReloadBlind(status, now)) return;
+      // A hidden tab throttles intervals, so silence there is the browser, not a broken panel.
+      var silent = state.phase === 'running' && lastTickAt &&
+        now - lastTickAt > TICK_GUARD_MS &&
+        document.visibilityState === 'visible';
+      if (silent) {
+        noteTickError('watchdog', new Error('no tick for ' + (now - lastTickAt) + ' ms'));
+        tick();                       // re-enter it: reporting a dead loop is not enough
+      }
       if (!window.AutoFishSession) return;
       if (window.AutoFishSession.coreGuard(state, status) === 'revive') {
         // A core that keeps dying is not a liveness problem any more: after three restarts in ten
@@ -16851,6 +17091,8 @@ const SPECIES = [
         zombieRevives++;
         try { render(); } catch (e) {}
       }
+      // The panel-error arm is last: it sees the tick error count after the silent re-entry above.
+      maybeAutoReloadPanelError(status, Date.now());
     } catch (e) { /* a watchdog that can throw is not a watchdog */ }
   }
 
@@ -16988,6 +17230,9 @@ const SPECIES = [
 
     var S = /** @type {AutoFishSessionApi} */ (window.AutoFishSession);
     var prefs = loadPrefs();
+    // A successful repair navigates away before its in-memory record can be seen. Recover the last
+    // decision from storage so Diagnostics can still explain the reload that just happened.
+    restoreBlindReload();
     // Resolved here, before loadToday(): captureServer() reads this, and the day's read-back would
     // otherwise see no address on an inlined install and stay silent on the very first mount.
     captureBase = BASE || prefs.overnightBase || '';
@@ -17038,7 +17283,6 @@ const SPECIES = [
     rareChimeTiersStored = !!prefs.rareChimeTiersStored;
     CHIME_TIER_KEYS.forEach(function (kind) { rareChimeTiers[kind] = !!rareChimeTiers[kind]; });
     syncChimeTierButtons();
-    chimeStylePref = prefs.chimeStyle === 'new' ? 'new' : 'classic';
     chimeVolumePref = prefs.chimeVolume;
     syncChimeControls();
     autoClaimPref = !!prefs.autoClaim;
@@ -17074,6 +17318,7 @@ const SPECIES = [
     window.__panel.auditionChime = auditionChime;
     window.__panel.state = function () { return state; };
     window.__panel.lastStall = lastStall;
+    window.__panel.lastBlindReload = function () { return lastBlindReload; };
     window.__panel.lastTravel = function () { try { return fish().travelState ? fish().travelState() : null; } catch (e) { return null; } };
     window.__panel.dispatch = dispatch;
     window.__panel.unmount = unmount;
@@ -17099,7 +17344,7 @@ const SPECIES = [
       };
     }
     window.__panel.guard = function () {
-      return { lastTickAt: lastTickAt, tickErrors: tickErrors, lastTickError: lastTickError, zombieRevives: zombieRevives };
+      return { lastTickAt: lastTickAt, tickErrors: tickErrors, lastTickError: lastTickError, zombieRevives: zombieRevives, lastBlindReload: lastBlindReload };
     };
     tick();
     if (interruptedNotice === 'session resumed after the reload') {

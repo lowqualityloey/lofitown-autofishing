@@ -1018,15 +1018,18 @@
    * session and a reload starts a fresh detector; without the cap, a dial from yesterday could make
    * a fresh run look blind at once. Deliberate user/seat/focus holds, and hidden gaps reported by the
    * panel's visibility return, are subtracted; cast-stall and no-catch are detector failures and
-   * still count. Returns the raw silence age, or null; blindWarning applies the three-minute
-   * boundary. Pure, so both the boundary and the raw age are testable.
+   * still count. A no-catch retry stops the core between attempts, so a paused retry is an active
+   * run even when `running` is false. Returns the raw silence age, or null; blindWarning applies the
+   * three-minute boundary. Pure, so both the boundary and the raw age are testable.
    * @param {BlindFacts | null | undefined} s
    * @returns {number | null}
    */
   function blindSilence(s) {
-    if (!s || s.running !== true || s.stalled || s.visible === false) return null;
-    var active = s.phase === 'running' ||
-      (s.phase === 'paused' && (s.pauseReason === 'cast-stall' || s.pauseReason === 'no-catch'));
+    if (!s || s.stalled || s.visible === false) return null;
+    var retryPause = s.phase === 'paused' &&
+      (s.pauseReason === 'cast-stall' || s.pauseReason === 'no-catch');
+    if (!s.running && !retryPause) return null;
+    var active = s.phase === 'running' || retryPause;
     if (!active) return null;
     var sessionAge = typeof s.startedAt === 'number' && typeof s.now === 'number'
       ? s.now - s.startedAt : null;
