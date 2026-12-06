@@ -1018,8 +1018,9 @@
    * session and a reload starts a fresh detector; without the cap, a dial from yesterday could make
    * a fresh run look blind at once. Deliberate user/seat/focus holds, and hidden gaps reported by the
    * panel's visibility return, are subtracted; cast-stall and no-catch are detector failures and
-   * still count. A no-catch retry stops the core between attempts, so a paused retry is an active
-   * run even when `running` is false. Returns the raw silence age, or null; blindWarning applies the
+   * still count. A no-catch retry pauses the core between attempts (the core normally stays alive
+   * but held, and may have stopped if it crashed), so a paused retry is an active run even when
+   * `running` is false. Returns the raw silence age, or null; blindWarning applies the
    * three-minute boundary. Pure, so both the boundary and the raw age are testable.
    * @param {BlindFacts | null | undefined} s
    * @returns {number | null}

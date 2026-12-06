@@ -342,6 +342,8 @@ test('ten minutes without a catch pauses and schedules a retry', () => {
   assert.equal(r.state.pauseReason, 'no-catch');
   assert.equal(r.state.retryAt, T0 + 661_000);
   assert.equal(r.state.retries, 0);
+  assert.deepEqual(r.actions.map(a => a.type), ['pauseCore', 'persist'],
+    'the core is paused, not stopped; F.pause() leaves status.running true');
 });
 
 test('the retry resumes once, then a fourth failure stops the session', () => {

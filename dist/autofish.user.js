@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.95
+// @version      3.9.96
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -4492,7 +4492,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.95" };
+  const F = { version: "3.9.96" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const {
@@ -10118,8 +10118,9 @@ const SPECIES = [
    * session and a reload starts a fresh detector; without the cap, a dial from yesterday could make
    * a fresh run look blind at once. Deliberate user/seat/focus holds, and hidden gaps reported by the
    * panel's visibility return, are subtracted; cast-stall and no-catch are detector failures and
-   * still count. A no-catch retry stops the core between attempts, so a paused retry is an active
-   * run even when `running` is false. Returns the raw silence age, or null; blindWarning applies the
+   * still count. A no-catch retry pauses the core between attempts (the core normally stays alive
+   * but held, and may have stopped if it crashed), so a paused retry is an active run even when
+   * `running` is false. Returns the raw silence age, or null; blindWarning applies the
    * three-minute boundary. Pure, so both the boundary and the raw age are testable.
    * @param {BlindFacts | null | undefined} s
    * @returns {number | null}
@@ -13585,29 +13586,9 @@ const SPECIES = [
     if (blindMs == null) { blindReloadBlocked = false; return false; }
     if (!autoRecoverOn() || !blindRepairEligible(status) || blindReloadBlocked) return false;
     if (now - autoReloadAt < 5000) return false;
-    var gate = repairGate(now);
-    if (!gate.allow) {
+    runRepairReload('detector-blind', status, blindMs, now, function () {
       blindReloadBlocked = true;
-      recordBlindReload('detector-blind', 'refused', status, blindMs);
-      banner = 'detector blind for ' + Math.floor(blindMs / 60000) + ' min — auto-reload limit reached; reload the game tab';
-      dispatch({ type: 'stop', at: now, reason: 'detector-blind', diag: guardDiag() });
-      return true;
-    }
-    var priorGateTimes = readJSON(RELOAD_GUARD_KEY, []);
-    writeJSON(RELOAD_GUARD_KEY, gate.times);
-    recordBlindReload('detector-blind', 'reloaded', status, blindMs);
-    blindReloadBlocked = true;
-    autoReloadAt = now;
-    heartbeatAt = now;
-    writeRepairHeartbeat('detector-blind');
-    try { window.location.reload(); } catch (e) {
-      // A refused navigation did not spend a reload; put the gate back so two blocked attempts
-      // cannot exhaust the 2/hour budget without a single page load.
-      writeJSON(RELOAD_GUARD_KEY, priorGateTimes);
-      recordBlindReload('detector-blind', 'reload-failed', status, blindMs);
-      banner = 'detector blind — the page would not reload; reload the game tab';
-      dispatch({ type: 'stop', at: now, reason: 'detector-blind', diag: guardDiag() });
-    }
+    });
     return true;
   }
 
@@ -13631,26 +13612,49 @@ const SPECIES = [
     panelErrorChecks += 1;
     if (panelErrorChecks < 3) return false;
     panelErrorChecks = 0;
+    runRepairReload('panel-error', status, null, now);
+    return true;
+  }
+
+  /**
+   * One reload transaction for the blind and panel-error repairs. The caller owns eligibility and
+   * the per-arm latch/streak; this function owns the gate, continuation heartbeat, navigation and
+   * the rollback that keeps a failed navigation from spending a gate slot. The optional onLatch
+   * callback pins the blind caller's latch at the exact pre-helper points, including a throwing stop
+   * or heartbeat; the panel arm passes none.
+   */
+  function runRepairReload(why, status, blindMs, now, onLatch) {
     var gate = repairGate(now);
     if (!gate.allow) {
-      recordBlindReload('panel-error', 'refused', status, null);
-      banner = 'panel error persisted — auto-reload limit reached; reload the game tab';
-      dispatch({ type: 'stop', at: now, reason: 'panel-error', diag: guardDiag() });
-      return true;
+      if (onLatch) onLatch();
+      recordBlindReload(why, 'refused', status, blindMs);
+      banner = why === 'detector-blind'
+        ? 'detector blind for ' + Math.floor(blindMs / 60000) + ' min — auto-reload limit reached; reload the game tab'
+        : 'panel error persisted — auto-reload limit reached; reload the game tab';
+      dispatch({ type: 'stop', at: now, reason: why, diag: guardDiag() });
+      return 'refused';
     }
     var priorGateTimes = readJSON(RELOAD_GUARD_KEY, []);
     writeJSON(RELOAD_GUARD_KEY, gate.times);
-    recordBlindReload('panel-error', 'reloaded', status, null);
+    recordBlindReload(why, 'reloaded', status, blindMs);
+    if (onLatch) onLatch();
     autoReloadAt = now;
     heartbeatAt = now;
-    writeRepairHeartbeat('panel-error');
-    try { window.location.reload(); } catch (e) {
+    writeRepairHeartbeat(why);
+    try {
+      window.location.reload();
+      return 'reloaded';
+    } catch (e) {
+      // A refused navigation did not spend a reload; put the gate back so repeated attempts
+      // cannot exhaust the 2/hour budget without a single page load.
       writeJSON(RELOAD_GUARD_KEY, priorGateTimes);
-      recordBlindReload('panel-error', 'reload-failed', status, null);
-      banner = 'panel error — the page would not reload; reload the game tab';
-      dispatch({ type: 'stop', at: now, reason: 'panel-error', diag: guardDiag() });
+      recordBlindReload(why, 'reload-failed', status, blindMs);
+      banner = why === 'detector-blind'
+        ? 'detector blind — the page would not reload; reload the game tab'
+        : 'panel error — the page would not reload; reload the game tab';
+      dispatch({ type: 'stop', at: now, reason: why, diag: guardDiag() });
+      return 'reload-failed';
     }
-    return true;
   }
 
   /** The manual escape hatch for the blind/panel-error line. It never consumes the 2/hour gate. */

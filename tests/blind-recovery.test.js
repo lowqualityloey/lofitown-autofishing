@@ -26,6 +26,7 @@ function slice(startMarker, endMarker) {
 }
 
 const ELIGIBLE = slice('function repairHold(status)', '/** The bounded reload gate');
+const REPAIR = slice('function runRepairReload(', 'function manualReloadGame(');
 
 function eligibleSandbox(over) {
   const sandbox = {
@@ -101,6 +102,7 @@ test('the health timer repairs a paused no-catch run with a live or stopped core
     vm.runInNewContext(
       ELIGIBLE + '\n' + slice('function blindFacts(', 'function blindDiag(') + '\n' +
         slice('function maybeAutoReloadBlind(', 'function maybeAutoReloadPanelError(') + '\n' +
+        REPAIR + '\n' +
         slice('function health()', 'var preStatus = null') +
         '\nthis.health = health; this.facts = blindFacts;',
       sandbox
@@ -162,6 +164,7 @@ function blindHarness(over) {
   Object.assign(sandbox, over || {});
   vm.runInNewContext(
     slice('function maybeAutoReloadBlind(', 'function maybeAutoReloadPanelError(') +
+      '\n' + REPAIR +
       '\nthis.run = maybeAutoReloadBlind;',
     sandbox
   );
@@ -214,6 +217,20 @@ test('a refused gate stops with detector-blind instead of running on', () => {
   assert.equal(h.calls.stops[0].reason, 'detector-blind');
   assert.match(h.sandbox.banner, /auto-reload limit reached/);
   assert.deepEqual(h.calls.records, [{ why: 'detector-blind', outcome: 'refused', ms: 180_000 }]);
+  assert.equal(h.sandbox.blindReloadBlocked, true, 'a refused repair still latches the arm');
+
+  const stopThrow = blindHarness({
+    repairGate: function () { return { allow: false, times: [] }; },
+    dispatch: function () { throw new Error('stop failed'); }
+  });
+  assert.throws(() => stopThrow.run(), /stop failed/);
+  assert.equal(stopThrow.sandbox.blindReloadBlocked, true, 'the latch is set before a throwing stop');
+
+  const beatThrow = blindHarness({
+    writeRepairHeartbeat: function () { throw new Error('heartbeat failed'); }
+  });
+  assert.throws(() => beatThrow.run(), /heartbeat failed/);
+  assert.equal(beatThrow.sandbox.blindReloadBlocked, true, 'the latch is set before a throwing heartbeat');
 });
 
 test('auto-recover off and a hold suppress the blind repair without stopping', () => {
@@ -227,6 +244,13 @@ test('auto-recover off and a hold suppress the blind repair without stopping', (
 });
 
 const PANEL_ERROR = slice('function maybeAutoReloadPanelError(', 'function manualReloadGame(');
+
+test('both repair arms share one reload transaction', () => {
+  assert.equal((PANEL.match(/function runRepairReload\(/g) || []).length, 1, 'one shared helper');
+  assert.match(slice('function maybeAutoReloadBlind(', 'function maybeAutoReloadPanelError('), /runRepairReload\('detector-blind'/, 'the blind arm uses it');
+  assert.match(PANEL_ERROR, /runRepairReload\('panel-error'/, 'the panel-error arm uses it');
+  assert.equal((PANEL.match(/var priorGateTimes/g) || []).length, 1, 'the gate rollback lives in one place');
+});
 
 function panelHarness(over) {
   const calls = { reloads: 0, stops: [], beats: [], records: [], writes: [] };
