@@ -18,11 +18,11 @@ A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no buil
 
 ## Status
 
-**Current release:** [3.9.94](docs/releases/3.9.94.md) · **published 2026-12-06** · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.94) · tag `v3.9.94` → `75489dd` · 829,460 bytes / `623653d0…` · an auto-reload now walks the character back to the Vivid Swamp seat before the core fishes; a genuine cast-stall pass on 2026-12-06 exhausted three retries, reloaded the page through the panel's own path and returned to the seat, with 6 catches / 7 attempts / 1 lost at the last read · **full test suite passing** · `tsc --noEmit` clean · [publication plan](docs/releases/3.9.94-publication-plan.md).
+**Current release:** [3.9.95](docs/releases/3.9.95.md) · **published 2026-12-06** · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.95) · tag `v3.9.95` → `93919be` · 843,461 bytes / `b87214c5…` · the 3-minute blind warning is now a health-owned reload through the shared 2/hour gate, including paused no-catch retries, with a panel-error safety arm, a manual Reload game action, `lastBlindReload` evidence, and neutral-glass chime/Flow controls; both live passes passed on 2026-12-06 · **full test suite passing** · `tsc --noEmit` clean · [publication plan](docs/releases/3.9.95-publication-plan.md).
 
-**Previous release:** [3.9.93](docs/releases/3.9.93.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.93) · tag `v3.9.93` → `41472c6`; 796,042 bytes / `3491325e…`; anonymous stable URL serves the tagged build · **fresh-profile install/panel passed 2026-12-05**.
+**Previous release:** [3.9.94](docs/releases/3.9.94.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.94) · tag `v3.9.94` → `75489dd`; 829,460 bytes / `623653d0…`; anonymous stable URL serves the tagged build · **fresh-profile install/panel passed 2026-12-06**.
 
-**Earlier release:** [3.9.92](docs/releases/3.9.92.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.92) · tag `v3.9.92` → `a22c4ba`; 785,822 bytes / `3d2cf9a6…` · fresh-profile passed 2026-12-05.
+**Earlier release:** [3.9.93](docs/releases/3.9.93.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.93) · tag `v3.9.93` → `41472c6`; 796,042 bytes / `3491325e…` · fresh-profile passed 2026-12-05.
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
 
