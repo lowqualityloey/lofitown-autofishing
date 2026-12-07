@@ -1406,9 +1406,25 @@
     } catch (e) { return null; }
   }
 
+  /** The game's own frame rate, so a stalled page is named as such instead of as a failed walk.
+   * Phaser's TimeStep reports it from real frames; `perf()` keeps a short history for the rest.
+   * An unreadable value is null and the planner keeps its plain wording. */
+  function travelFps() {
+    try {
+      const game = castGame();
+      const fps = game && game.loop && game.loop.actualFps;
+      if (typeof fps === 'number' && isFinite(fps) && fps >= 0) return fps;
+    } catch (e) { /* fall through */ }
+    try {
+      const p = F.perf ? F.perf() : null;
+      if (p && typeof p.fps === 'number' && isFinite(p.fps)) return p.fps;
+    } catch (e) { /* fall through */ }
+    return null;
+  }
+
   /** Fresh observations for the planner. A throwing read must not end the route. */
   function travelObserve() {
-    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, cameraLeft: null, playerX: null, seated: false, prompt: false };
+    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, cameraLeft: null, playerX: null, seated: false, prompt: false, fps: null };
     const label = travelLabel(Travel.spotOf(F.travel.spot).zoneLabel);
     let seated = null;
     try { seated = F.seatState(); } catch (e) { seated = null; }
@@ -1430,6 +1446,7 @@
       playerX: playerX,
       seated: seated === true,
       prompt: prompt,
+      fps: travelFps(),
     };
   }
 
@@ -1524,7 +1541,7 @@
       L('travel done', { ms: Math.round(t - F.travel.startedAt) });
     } else if (a.kind === 'fail') {
       travelRelease();
-      L('travel failed', { reason: a.reason });
+      L('travel failed', { reason: a.reason, fps: obs.fps == null ? null : Math.round(obs.fps) });
     }
     F.travel.actions++;
     F.travel.lastAction = a.kind + (ok === false ? ':miss' : '');

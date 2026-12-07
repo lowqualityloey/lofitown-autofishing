@@ -2910,6 +2910,9 @@ const SPECIES = [
       walkUpMs: 1000,        // stands the character and steps it onto the water line
       nudgeUpMs: 600,        // a seated character needs a real hold to stand and face the water
       walkCapMs: 7000,       // the measured 3.74 s walk (337 px at 0.090 px/ms) plus a 3 s margin
+      minFps: 30,            // below this the walk cannot be trusted: holds are entered but the
+                              // game barely advances. Live 2026-12-07 an occluded window ran at
+                              // 1 fps and covered 73 px of 337 in the whole cap; 134 fps passed.
       bootCapMs: 20000,      // a reloaded tab may take a while to draw the game
       playCapMs: 15000,      // Play pressed but Main Town never appeared
       mapCapMs: 5000,        // the map dialog is quick; a miss gets one retry
@@ -2967,6 +2970,19 @@ const SPECIES = [
   }
 
   /**
+   * Why the walk gave up. A starved frame loop is its own failure: at 1 fps the character advances
+   * a few pixels per hold and the cap is reached without the seat ever being out of reach, which
+   * used to read as a walking bug (live 2026-12-07, occluded window). Only a live frame rate below
+   * the spot's `minFps` is treated as a stall; an unreadable fps keeps the plain wording.
+   * @param {any} spot @param {number | null | undefined} fps @param {number} now
+   */
+  function walkFailReason(spot, fps, now) {
+    const f = typeof fps === 'number' && isFinite(fps) && fps >= 0 ? fps : null;
+    if (f != null && f < spot.minFps) return 'the game is barely rendering (' + Math.round(f) + ' fps)';
+    return 'did not reach the van';
+  }
+
+  /**
    * A fresh route. `now` and every later clock are the same millisecond clock.
    * @param {string | null | undefined} spotId
    * @param {number} now
@@ -2992,13 +3008,14 @@ const SPECIES = [
    * One planning tick. Pure: it only reads `state` and `obs` and mutates `state`.
    *
    * Observations the adapter provides:
-   *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null), seated, prompt
+   *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null), seated, prompt,
+   *   fps (number | null — the game's own frame rate, so a stalled page is not blamed on the walk)
    *
    * Actions it can return:
    *   clickPlay | clickMap | clickZone | sit | hold {key, ms} | wait | done | fail {reason}
    *
    * @param {any} state
-   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, cameraLeft?: number | null, playerX?: number | null, seated?: boolean, prompt?: boolean}} obs
+   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, cameraLeft?: number | null, playerX?: number | null, seated?: boolean, prompt?: boolean, fps?: number | null}} obs
    * @param {number} now
    * @returns {{state: any, action: any}}
    */
@@ -3077,7 +3094,7 @@ const SPECIES = [
           return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.walkUpMs }) };
         }
         if (atTarget === false) {
-          if (s.walk.leftMs >= spot.walkCapMs) return fail(s, 'did not reach the van', now);
+          if (s.walk.leftMs >= spot.walkCapMs) return fail(s, walkFailReason(spot, o.fps, now), now);
           // Near the shoreline, hold only as long as the remaining distance: a full 400 ms step
           // from the live 474.7 position landed past the waterline and the CAST prompt stayed hidden.
           // The camera fallback uses the same scaling: its 300/288 stop was the same dry tile.
@@ -6946,9 +6963,25 @@ const SPECIES = [
     } catch (e) { return null; }
   }
 
+  /** The game's own frame rate, so a stalled page is named as such instead of as a failed walk.
+   * Phaser's TimeStep reports it from real frames; `perf()` keeps a short history for the rest.
+   * An unreadable value is null and the planner keeps its plain wording. */
+  function travelFps() {
+    try {
+      const game = castGame();
+      const fps = game && game.loop && game.loop.actualFps;
+      if (typeof fps === 'number' && isFinite(fps) && fps >= 0) return fps;
+    } catch (e) { /* fall through */ }
+    try {
+      const p = F.perf ? F.perf() : null;
+      if (p && typeof p.fps === 'number' && isFinite(p.fps)) return p.fps;
+    } catch (e) { /* fall through */ }
+    return null;
+  }
+
   /** Fresh observations for the planner. A throwing read must not end the route. */
   function travelObserve() {
-    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, cameraLeft: null, playerX: null, seated: false, prompt: false };
+    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, cameraLeft: null, playerX: null, seated: false, prompt: false, fps: null };
     const label = travelLabel(Travel.spotOf(F.travel.spot).zoneLabel);
     let seated = null;
     try { seated = F.seatState(); } catch (e) { seated = null; }
@@ -6970,6 +7003,7 @@ const SPECIES = [
       playerX: playerX,
       seated: seated === true,
       prompt: prompt,
+      fps: travelFps(),
     };
   }
 
@@ -7064,7 +7098,7 @@ const SPECIES = [
       L('travel done', { ms: Math.round(t - F.travel.startedAt) });
     } else if (a.kind === 'fail') {
       travelRelease();
-      L('travel failed', { reason: a.reason });
+      L('travel failed', { reason: a.reason, fps: obs.fps == null ? null : Math.round(obs.fps) });
     }
     F.travel.actions++;
     F.travel.lastAction = a.kind + (ok === false ? ':miss' : '');

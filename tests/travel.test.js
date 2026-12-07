@@ -188,6 +188,52 @@ test('travel: a camera that never moves fails fast instead of holding left forev
   assert.ok(guard < 25, 'bounded by walkCapMs');
 });
 
+test('travel: a starved frame loop is named a stall, not an unreachable seat', () => {
+  // Live 2026-12-07: an occluded window ran the game at 1 fps, the character covered 73 of the
+  // ~337 px, and the cap reported "did not reach the van" — a walking bug that was not one.
+  const h = toWalk(run());
+  let guard = 0;
+  let last = null;
+  while (h.s.step === 'walkLeft' && guard++ < 60) {
+    last = h.at(h.now + 600, { cameraLeft: 624, playerX: 736, fps: 1 });
+  }
+  assert.equal(last.kind, 'fail');
+  assert.equal(last.reason, 'the game is barely rendering (1 fps)');
+  assert.ok(!/van/.test(last.reason), 'a stalled page must not be reported as a walking problem');
+  assert.equal(h.s.reason, last.reason);
+});
+
+test('travel: an unreadable frame rate keeps the plain walk wording', () => {
+  const h = toWalk(run());
+  let guard = 0;
+  let last = null;
+  while (h.s.step === 'walkLeft' && guard++ < 60) {
+    last = h.at(h.now + 600, { cameraLeft: 624, playerX: 736, fps: null });
+  }
+  assert.equal(last.reason, 'did not reach the van');
+});
+
+test('travel: a low frame rate never fails a walk that reaches the target', () => {
+  const h = toWalk(run());
+  // The fps reading decides only the reason at the cap; it must not abort a walk that arrives.
+  let a = h.at(h.now + 2650, { playerX: 700, cameraLeft: 500, fps: 2 });
+  assert.equal(a.kind, 'hold');
+  assert.equal(a.key, 'ArrowLeft');
+  a = h.at(h.now + 600, { playerX: 460, cameraLeft: 300, fps: 2 });
+  assert.equal(a.key, 'ArrowUp');
+  assert.equal(h.s.step, 'walkUp');
+});
+
+test('travel: a healthy frame rate keeps the walking failure it always reported', () => {
+  const h = toWalk(run());
+  let guard = 0;
+  let last = null;
+  while (h.s.step === 'walkLeft' && guard++ < 60) {
+    last = h.at(h.now + 600, { cameraLeft: 624, playerX: 736, fps: 60 });
+  }
+  assert.equal(last.reason, 'did not reach the van');
+});
+
 test('travel: the zone never opening is named, not walked through', () => {
   const h = run();
   h.at(0, { hud: true });
