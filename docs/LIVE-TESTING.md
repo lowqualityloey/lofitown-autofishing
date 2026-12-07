@@ -131,35 +131,35 @@ header). The same account, a visible window and a 1118×839 viewport; no Tamperm
 | Off | Selected through the control itself; `autofish.prefs.returnSpot` became `""`. A heartbeat **with no `returnSpot`** then armed `lastTravel() === null` (`running:true`) and the run continued — heartbeat rewritten at `fishingMs 300109`, no walk. |
 | Failure path (incidental) | The first attempt ran in the user's already-open tab, whose window was `hidden`: the World Map button measured 0×0, every click was refused by `F.clickElement`'s visibility guard, and the route failed honestly with **`map did not open`** after the one retry, releasing its keys and leaving the run going. Environment artifact, not a code defect — the same route completed in a visible tab. |
 
-**Not verified:** a genuine page reload. The injected build cannot survive navigation (the installed
-Tampermonkey copy would re-mount at 3.9.100 instead), so the continuation was driven by re-mounting
-the panel with the repair heartbeat present. The seated `CAST!` prompt was also not observed: two
-game tabs were open and `doctor()` reported `frame-stalls`, so the seat state (`seatState`,
-`seatFacing`) is the evidence, not a followed cast. Both tabs were restored afterwards (pref back to
-the calibrated spot, heartbeat cleared, agent tab closed, the user's tab reloaded to the installed
-build).
+A panel re-mount is not a reload, so the pass above was repeated through genuine navigations on the
+same day — see **Genuine reload pass** below, which is the pass that certifies this build.
 
-### Genuine reload — attempted, not reachable without installing the candidate
+### Genuine reload pass (2026-12-07, document-start copy)
 
-Two real navigations were tried on 2026-12-07 (`performance.getEntriesByType('navigation')[0].type
-=== 'reload'` on both). Tampermonkey does re-inject on a genuine reload: 3.9.100 was present as soon
-as the document reached `readyState:'interactive'`. It also consumes the repair record first. With
-`autofish.live` staged as `autoReload:true`, `pauseReason:'result-missing'`,
-`returnSpot:'vivid-swamp-marlins-rear'` and `resumeAfterReload:false`, the installed build had
-already resumed and rewritten the record to a plain running heartbeat (`fishingMs 153365`, no
-`returnSpot`, no `autoReload`) at the first moment a script could read it — so a candidate mounted
-after load sees an ordinary heartbeat and correctly does not walk.
+Method, the same one used for the 3.9.94 `document-start` test above: a temporary Tampermonkey copy
+whose body is byte-for-byte `dist/autofish.user.js` except for its header (`@name lofi.town AutoFish
+(3.9.102 document-start test)`, `@namespace lofitown-autofishing-ds-test`, `@version 3.9.102.1`,
+`@run-at document-start`, no update URLs) plus a `window.__t102ds` marker after the install guard.
+It was served from a throwaway loopback server and installed through Tampermonkey's install page;
+the installed 3.9.100 then bails on the shared `__autofishInstalled` guard, so exactly one copy runs.
+On the reloaded document the marker read `{at:953.1, readyState:'interactive', nav:'reload'}` — the
+copy mounted before `DOMContentLoaded`, and `performance.getEntriesByType('navigation')[0].type` was
+`reload` on every reading below.
 
-Injection at document-start is not available here: the browser bridge answers
-`Page.addScriptToEvaluateOnNewDocument` with `target_scope_unsupported`, and the only document-start
-script on the page is the installed build. Mounting the candidate after load would also leave the
-installed copy's core running on the same page.
+| Check | Result |
+| :--- | :--- |
+| Vivid Swamp seat after a repair reload | `autofish.live` staged as a repair heartbeat (`autoReload:true`, `pauseReason:'result-missing'`, `returnSpot:'vivid-swamp-marlins-rear'`), then a real page reload. The panel armed the walk by itself (`play` at 11 s, 2 actions) and ran `play → mapWait → zoneWait → walkLeft → walkUp → sitWait → done` in **37.593 s / 15 actions**; `seatState() === true`, `seatFacing() === 'sit_up'`, run `running: true` afterwards. The `CAST!` prompt was read at the `sitWait` sample (34.4 s). |
+| Off | Chosen through the control itself (`autofish.prefs.returnSpot` became `""`, and the staged heartbeat deliberately carried no `returnSpot`), then a real page reload: `lastTravel() === null`, `running: true`, character left standing — no walk and no return banner. |
+| Frame rate matters | The first two reload attempts failed `did not reach the van` after 49.1 s with keys released: the window was occluded, `requestAnimationFrame` ran at **1 frame/s** and the character covered only ~73 of the ~337 px. After the window was brought to the front (`requestAnimationFrame` ≈ **134/s**) the identical route completed on the next reload. A repair walk needs a live frame loop; a covered window produces an honest failure, not a seat. |
+| Cleanup | The temporary copy was deleted in the Tampermonkey dashboard; a reload then read `__fish.version 3.9.100` with no `__t102ds`. Pref restored to `vivid-swamp-marlins-rear`, heartbeat cleared, agent tab closed. |
 
-What would prove it is the method already used for 3.9.94 on 2026-12-05 (`document-start` test
-above): a temporary Tampermonkey copy with a distinct name and `@run-at document-start`, a real
-reload, then removal. That means adding and removing a userscript in the owner's Tampermonkey, so it
-was not done as part of this review — the limitation stands until the candidate is installed or
-published.
+Earlier on the same day, before the copy existed, two reloads showed why a candidate cannot be
+proven by injection: the installed 3.9.100 mounts at document-start and consumes the repair record
+(staged with `resumeAfterReload:false`, it still resumed and rewrote `autofish.live` to a plain
+running heartbeat by `readyState:'interactive'`), and the browser bridge refuses document-start
+injection (`Page.addScriptToEvaluateOnNewDocument` → `target_scope_unsupported`). Extension pages
+are likewise unreachable from the automation layer, which is why the copy had to be installed
+through the `.user.js` install page and deleted by hand.
 
 ## Calibrating a new return spot (3.9.102)
 
