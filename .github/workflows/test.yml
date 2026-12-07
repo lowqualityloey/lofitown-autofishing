@@ -31,6 +31,10 @@ jobs:
 
       - name: Unit tests
         run: node --test
+        env:
+          # A tagless checkout would make the A4 replay skip itself; here that must fail, because a
+          # missing pinned build means the checkout lost its tags, not that the suite passed.
+          A4_REQUIRE_TAGS: "1"
 
       # The staleness guard inside the suite compares the committed build with a fresh one; this
       # repeats it from the outside, because a stale dist/ is the failure that reaches users.

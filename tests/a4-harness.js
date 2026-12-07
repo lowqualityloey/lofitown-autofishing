@@ -16,15 +16,37 @@ const ROOT = path.join(__dirname, '..');
 // version's rebuild cannot silently re-point the replay at different detector code. Pass
 // A4_CANDIDATE_SRC to replay an explicit candidate instead.
 const CANDIDATE_TAG = 'v3.9.100';
-const CANDIDATE_SRC = process.env.A4_CANDIDATE_SRC
-  ? fs.readFileSync(process.env.A4_CANDIDATE_SRC, 'utf8')
-  : execFileSync('git', ['show', CANDIDATE_TAG + ':dist/autofish.user.js'], { cwd: ROOT, encoding: 'utf8' });
-const VISION_SRC = CANDIDATE_SRC;
 const CONTROL_TAG = 'v3.9.93';
 const CONTROL_HASH = '3491325e6154adecd28d6515fa1032c75fee110294cfe38db06cf24cda1bb8d3';
-const CONTROL_SRC = process.env.A4_CONTROL_SRC
-  ? fs.readFileSync(process.env.A4_CONTROL_SRC, 'utf8')
-  : execFileSync('git', ['show', CONTROL_TAG + ':dist/autofish.user.js'], { cwd: ROOT, encoding: 'utf8' });
+
+// A shallow clone, or a clone fetched without tags, cannot read these builds: `git show v3.9.100:…`
+// answers "invalid object name" and a stack trace from module load says nothing about why. The tags
+// are therefore probed once, up front, and the caller is told which are missing. CI sets
+// A4_REQUIRE_TAGS=1 so a checkout that loses them fails loudly rather than skipping the replay.
+const MISSING_TAGS = [];
+function tagSource(tag, envName) {
+  if (process.env[envName]) return fs.readFileSync(process.env[envName], 'utf8');
+  try {
+    return execFileSync('git', ['show', tag + ':dist/autofish.user.js'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch (err) {
+    MISSING_TAGS.push(tag);
+    return null;
+  }
+}
+const CANDIDATE_SRC = tagSource(CANDIDATE_TAG, 'A4_CANDIDATE_SRC') || '';
+const VISION_SRC = CANDIDATE_SRC;
+const CONTROL_SRC = tagSource(CONTROL_TAG, 'A4_CONTROL_SRC') || '';
+const SKIP_REASON = MISSING_TAGS.length
+  ? 'the ' + MISSING_TAGS.join(' and ') + ' tag' + (MISSING_TAGS.length > 1 ? 's are' : ' is') +
+    ' not in this clone, so the frozen build' + (MISSING_TAGS.length > 1 ? 's' : '') +
+    ' cannot be read; run `git fetch --tags` (CI checks out with fetch-depth: 0)'
+  : null;
+if (SKIP_REASON && process.env.A4_REQUIRE_TAGS === '1') throw new Error('A4 replay: ' + SKIP_REASON);
 
 function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('hex'); }
 
@@ -70,8 +92,8 @@ function extract(src, control) {
   return { glyph, promptConstants, prompt, seat, bubble, findBubble, cardBoxAt, cardDetector, cardBox, cream, card, dialTables, dialPredicates, dialState, sample, control: !!control };
 }
 
-const CANDIDATE = extract(CANDIDATE_SRC, false);
-const CONTROL = extract(CONTROL_SRC, true);
+const CANDIDATE = SKIP_REASON ? null : extract(CANDIDATE_SRC, false);
+const CONTROL = SKIP_REASON ? null : extract(CONTROL_SRC, true);
 
 function crop(frame, x, y, w, h) {
   x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
@@ -219,6 +241,7 @@ function runDial(which, frame, geo) {
 }
 
 module.exports = {
-  ROOT, CANDIDATE_SRC, CONTROL_SRC, CONTROL_TAG, CONTROL_HASH, sha256,
+  ROOT, CANDIDATE_SRC, CONTROL_SRC, CANDIDATE_TAG, CONTROL_TAG, CONTROL_HASH, sha256,
+  MISSING_TAGS, SKIP_REASON,
   extract, CANDIDATE, CONTROL, crop, loadFrame, runBubble, runFindBubble, runCard, runDial, sampleApi,
 };

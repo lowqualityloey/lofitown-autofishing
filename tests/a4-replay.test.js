@@ -10,6 +10,13 @@ const png = require('./fixtures/a4/png.js');
 
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/a4/manifest.json'), 'utf8'));
 
+// A clone without the pinned tags cannot replay anything; that is a checkout problem, not a detector
+// regression, so it is reported as one skipped test carrying the reason (and how to fix it) instead
+// of a module-load stack trace. CI sets A4_REQUIRE_TAGS=1, where the same condition fails loudly.
+if (h.SKIP_REASON) {
+  test('A4 replay needs the ' + h.CANDIDATE_TAG + ' and ' + h.CONTROL_TAG + ' builds', { skip: h.SKIP_REASON }, () => {});
+} else {
+
 function plain(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value));
 }
@@ -112,3 +119,5 @@ test('dial entry point accepts a palette-derived positive fixture from both buil
   assert.equal(candidate.ring, 1);
   assert.ok(candidate.width > 0);
 });
+
+}
