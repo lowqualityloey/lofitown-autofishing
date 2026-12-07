@@ -33,6 +33,11 @@ jobs:
       - name: Release manifest and status owner agree
         run: bash scripts/validate-release-manifest.sh --root .
 
+      # The validator compares the manifest with its owner block, not with the version and build
+      # that would ship, so this checks it against package.json and the committed dist/.
+      - name: Manifest matches package.json and the committed build
+        run: node scripts/check-release-manifest.js
+
       - name: Install dev dependencies
         run: npm ci
 
