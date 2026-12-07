@@ -3,15 +3,13 @@
 /**
  * Fail when the release manifest falls behind what actually ships.
  *
- * validate-release-manifest.sh checks the manifest's shape and that every
- * RELEASE-STATUS owner block projects it. Neither notices a manifest still
- * naming 3.9.104 while package.json and dist/ moved on, nor an asset size and
- * hash taken before the last build. This compares the manifest with the two
- * things a release is: the version package.json ships, and the bytes under
- * dist/ that get uploaded. With --mirror it also downloads mirror_url and compares its size
- * and SHA-256 with the manifest: doctor records that URL but never fetches it.
+ * validate-release-manifest.sh owns the manifest schema, the lifecycle order, the tag-equals-v+version
+ * rule and every RELEASE-STATUS owner block. It cannot see the version package.json ships or the bytes
+ * under dist/, which is what gets uploaded. This compares the manifest with those two things. With
+ * --mirror it also downloads mirror_url and compares its size and SHA-256: doctor records that URL but
+ * never fetches it.
  *
- * Exit 0 consistent, 1 drift, 2 usage or input error.
+ * Every failure prints `fix=` naming the action that clears it. Exit 0 consistent, 1 drift, 2 input.
  */
 'use strict';
 const fs = require('node:fs');
@@ -24,6 +22,20 @@ const ROOT = path.resolve(__dirname, '..');
 const RELEASES = path.join(ROOT, 'docs', 'releases');
 const DIST_REL = 'dist/autofish.user.js';
 const DIST = path.join(ROOT, 'dist', 'autofish.user.js');
+
+const FIX = {
+  manifest_count: 'keep one docs/releases/*.json and move older manifests out of docs/releases (the glob is not recursive)',
+  manifest_json: 'fix the JSON syntax in the manifest',
+  package_json: 'fix the JSON syntax in package.json',
+  version: 'bump package.json and the manifest to the same version in one change',
+  asset_path: 'set asset_path to ' + DIST_REL,
+  dist_missing: 'build it with node build-userscript.js',
+  asset_size_bytes: 'rebuild with node build-userscript.js, then record the new size in the manifest',
+  asset_sha256: 'rebuild with node build-userscript.js, then record the new sha256 in the manifest',
+  mirror_url: 'point mirror_url at the published v<version> mirror asset (https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/download/v<version>/autofish.user.js)',
+  mirror_asset_size_bytes: 'publish the mirror with node scripts/release.js so it serves the manifest bytes',
+  mirror_asset_sha256: 'publish the mirror with node scripts/release.js so it serves the manifest bytes',
+};
 
 /** @type {{field: string, expected: string, found: string}[]} */
 const drift = [];
@@ -39,30 +51,45 @@ function check(field, expected, found) {
   }
 }
 
+/** Structural problems are input errors (2); drift between valid inputs is 1.
+ * @param {string} field
+ * @param {string} expected
+ * @param {string} found
+ */
+function stop(field, expected, found) {
+  drift.push({ field, expected, found });
+  summarize(2);
+}
+
+/** @param {string} file @returns {any} */
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    stop(
+      file.endsWith('package.json') ? 'package_json' : 'manifest_json',
+      'valid JSON',
+      String(err && err.message)
+    );
+  }
+}
+
 const manifests = fs.existsSync(RELEASES)
   ? fs.readdirSync(RELEASES).filter((name) => name.endsWith('.json')).sort()
   : [];
+const manifestRel =
+  manifests.length === 1 ? path.join('docs', 'releases', manifests[0]) : '(unresolved)';
 if (manifests.length !== 1) {
-  console.error(
-    'MANIFEST_DRIFT|manifest_count|expected=1|found=' + manifests.length +
-      '|keep one docs/releases/*.json current and archive older manifests'
-  );
-  process.exit(2);
+  stop('manifest_count', '1 file in docs/releases', String(manifests.length) + ' (' + manifests.join(', ') + ')');
 }
+const manifest = readJson(path.join(RELEASES, manifests[0]));
+const pkg = readJson(path.join(ROOT, 'package.json'));
 
-const manifestRel = path.join('docs', 'releases', manifests[0]);
-const manifest = JSON.parse(fs.readFileSync(path.join(RELEASES, manifests[0]), 'utf8'));
-const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-
-if (!fs.existsSync(DIST)) {
-  console.error('MANIFEST_DRIFT|asset_path|expected=' + DIST_REL + '|found=missing');
-  process.exit(2);
-}
+if (!fs.existsSync(DIST)) stop('dist_missing', DIST_REL, 'missing');
 const bytes = fs.readFileSync(DIST);
 const digest = crypto.createHash('sha256').update(bytes).digest('hex');
 
 check('version', pkg.version, manifest.version);
-check('tag', 'v' + manifest.version, manifest.tag);
 check('asset_path', DIST_REL, manifest.asset_path);
 check('asset_size_bytes', bytes.length, manifest.asset_size_bytes);
 check('asset_sha256', digest, manifest.asset_sha256);
@@ -88,15 +115,16 @@ async function verifyMirror() {
   );
 }
 
-function summarize() {
+/** @param {number} [exitCode] */
+function summarize(exitCode = 1) {
   if (drift.length) {
     for (const item of drift) {
       console.error(
-        `MANIFEST_DRIFT|${item.field}|expected=${item.expected}|found=${item.found}`
+        `MANIFEST_DRIFT|${item.field}|expected=${item.expected}|found=${item.found}|fix=${FIX[item.field] || 'see docs/releases/CHECKLIST.md'}`
       );
     }
     console.error(`FAILED|MANIFEST=${manifestRel}|ERRORS=${drift.length}`);
-    process.exit(1);
+    process.exit(exitCode);
   }
   console.log(
     `MANIFEST_CONSISTENT|MANIFEST=${manifestRel}|version=${manifest.version}` +
@@ -105,7 +133,7 @@ function summarize() {
 }
 
 if (withMirror) {
-  verifyMirror().then(summarize, (err) => {
+  verifyMirror().then(() => summarize(), (err) => {
     drift.push({
       field: 'mirror_url',
       expected: 'a readable asset',

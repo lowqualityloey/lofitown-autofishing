@@ -1,8 +1,8 @@
 name: test
 
-# The suite is the project's only guard: it asserts that the built userscript is not stale, that
-# the version is stamped in both the header and the core, and that the docs index is complete.
-# Until now nothing ran it but the author's own shell.
+# Three jobs: the suite (stale build, version stamps, docs index), the JSDoc typecheck, and a
+# push-only release gate that compares the manifest with the tag, the GitHub release, the mirror
+# bytes and doctor --release's five surfaces.
 on:
   push:
     branches: [main]
@@ -83,16 +83,6 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-
-      # npx resolves the exact version into ~/.npm; caching that stops every push re-downloading
-      # the courier, while a version bump changes the key and installs fresh.
-      - name: Cache the PromptKit courier
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.npm/_npx
-            ~/.npm/_cacache
-          key: promptkit-os-2.11.0-${{ runner.os }}
 
       - name: Install PromptKit OS 2.11.0
         run: npx --yes promptkit-os@2.11.0 --balanced .
