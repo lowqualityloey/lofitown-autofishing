@@ -18,10 +18,10 @@ jobs:
       # Full history and tags: tests/a4-replay.test.js reads its frozen candidate and control out of
       # the v3.9.100 and v3.9.93 tags, and the default shallow checkout carries neither tag nor its
       # commits, so the file would fail to load instead of replaying.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "24"
           cache: npm
@@ -58,10 +58,10 @@ jobs:
   typecheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "24"
           cache: npm
