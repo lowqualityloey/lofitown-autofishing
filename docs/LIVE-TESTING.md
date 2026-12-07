@@ -268,7 +268,7 @@ pause (`why:'re-seat exhausted'`) with no third walk; a live route may supply it
 stopped or paused core ⇒ nothing, not even the re-sit click. Full suite **877/877** on 2026-12-07,
 beside `watchdog`'s shape and 5 s loop-gate assertions.
 
-**Live pass, 3.9.105 (2026-12-07, installed from the candidate build).** The candidate was installed
+**Live pass, 3.9.105 (2026-12-07, installed from the candidate build; shipped the same day).** The candidate was installed
 into the tab (Tampermonkey update from `http://127.0.0.1:8731/autofish.user.js`), the tab reloaded and
 the character put back with the product's own route (`travel done`, 29.213 s / 16 actions, `sit_up`,
 water true at **(462, 957)**). From there the character stood with a 1.6 s `ArrowDown` hold and the
@@ -288,7 +288,9 @@ game's own `Sit in a portable seat` click seated it on dry deck: `seatState()` t
 water false; **two holds for the episode**, 5.0 s apart (the gate), each read back 1.7 s after its
 stand, never the same key twice, and no third walk. **0** `travel` lines during the pass. This is an
 unforced run: water, facing, prompt, seat state and position are all the game's own; nothing but the
-route and the two standing holds was inserted.
+route and the two standing holds was inserted. The same build was published as **3.9.105** later that
+day (tag `v3.9.105` → `de4c43c`), and a fresh-profile install from the public stable URL passed in
+**22.0 s**: `__fish.version` 3.9.105, panel mounted, guard 0 errors, 266×581 px.
 
 **3.9.104 failed this same pass, and that is why 3.9.105 exists.** In the identical setup one step
 earlier the log stopped after `face shore {dir:'ArrowUp'}` / `face shore dry {tries:1}`: `faceTries`
