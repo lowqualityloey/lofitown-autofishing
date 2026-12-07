@@ -86,23 +86,26 @@ test('a seated character facing away is turned toward the shoreline instead of c
   // Live 2026-12-05: the portable seat can be clicked while facing right. seatState() is true
   // (sit_right), but isRaycastHittingWater is false and CAST! never appears, so the 45 s
   // watchdog called it seated and the core kept pressing Space. The core now stands it with a
-  // 600 ms ArrowUp and sits again, bounded to three tries.
+  // 600 ms ArrowUp and sits again; a seat gets one attempt.
   assert.match(LOOP_SRC, /F\.faceHoldUntil/);
   assert.match(LOOP_SRC, /const face = F\.faceSeat;/);
   assert.match(LOOP_SRC, /promptGap > \(F\.opts\.faceAfterMs \|\| 5000\)/);
   assert.match(CORE, /F\.faceSeat = function/);
-  assert.match(CORE, /var faceKey = \(armed && armed\.faceKey\) \|\| 'ArrowUp';/, 'the seated spot\'s face key, with ArrowUp as the fallback');
+  const face = CORE.slice(CORE.indexOf('F.faceSeat = function'), CORE.indexOf('F.closeChat = function'));
+  assert.ok(face.length > 0, 'F.faceSeat has stable boundaries');
+  assert.match(face, /var faceKey = 'ArrowUp';/, 'the key is the shoreline\'s own ArrowUp');
+  assert.ok(!/travelSpot\(\)/.test(face), 'no spot lookup: the route-active guard above means none is armed here');
+  assert.ok(!/faceTried/.test(face), 'one attempt counter, not two overlapping guards');
+  assert.match(face, /if \(F\.faceTries\) return false;/, 'a seat gets one attempt');
   assert.match(CORE, /travelHold\(faceKey, 600\)/);
-  assert.match(CORE, /F\.faceTries = \(F\.faceTries \|\| 0\) \+ 1/);
-  assert.match(CORE, /\(F\.faceTries \|\| 0\) >= 3/, 'the recovery is bounded');
-  // Live 2026-12-07, fishing away from Vivid Swamp: the blind ArrowUp walked the character up the
-  // map three times, re-seating it dry each time. The game's raycast now decides, and the same key
-  // is never repeated; a seat outside the armed route gets one attempt.
+  assert.match(face, /F\.faceTries = 1;/, 'the one attempt is recorded as such');
+  assert.ok(!/>= 3/.test(face), 'no try cap survives behind the one-attempt return');
+  // Live 2026-12-07, fishing away from Vivid Swamp: the old blind ArrowUp loop walked the character
+  // up the map, re-seating it dry each time. The game's raycast now decides, a seat gets one attempt
+  // on the shoreline's ArrowUp, and an armed route owns the seat while it runs.
   assert.match(CORE, /function seatWater\(\)/, 'the seat decision can read the game raycast');
   assert.match(CORE, /if \(seatWater\(\) === true\) return false;/, 'a seat already on water is never stood up');
-  assert.match(CORE, /if \(F\.faceTried === faceKey\) return false;/, 'the same key is never tried twice');
-  assert.match(CORE, /if \(!armed && F\.faceTries\) return false;/, 'a seat outside the route gets one attempt');
-  assert.match(CORE, /var armed = \(F\.travelActive && F\.travelActive\(\)\) \? travelSpot\(\) : null;/, 'a finished route cannot steer the re-seat');
+  assert.match(CORE, /if \(F\.travelActive && F\.travelActive\(\)\) return false;/, 'the route owns the seat while it runs');
 });
 
 test('a stalled tick does not charge the session clock', () => {

@@ -21,7 +21,7 @@ Seven steps, in order. Screenshots 1–7 are the owner's 2026-12-05 captures (ap
 | 3 | Map | Click the **Vivid Swamp tile itself** — the right-hand island. Hover shows `Vivid Swamp` and a player count (e.g. “5 players here”). At 1118×839 its centre is ≈ `(830, 455)`. The tile's text label is a non-clickable `span`; click the art, not the word. | The Vivid Swamp zone loads (boardwalk, teal water, mushrooms). The top-right **Next Town Key** bar is context only — keys come from spawned gifts and are not needed to fish. | `images/live/walkthrough-3.webp` |
 | 4 | Vivid Swamp | Walk left to **Marlin's Kombine**: hold `ArrowLeft` (or `A`) for ~4.0 s (3.8–4.1 s; the no-position fallback is two holds, 2.4 s + 1.4 s). Measured from the zone spawn at player x 809.4 (camera 624) at ~143 fps: 0.089955 px/ms (0.090), 36.2 px per 400 ms step; the seat x 472 is crossed at 4.04 s and x 469 at 4.07 s. The camera pans from 624 to 279 at the seat, with the van at the left edge and the character at its rear, water above/left and the NPC + flower bush to the right. **Do not hold to the left edge:** the van's anchor (x 300) is reached at 5.95 s and x ≈9 at ~9.5 s, where the portable seat is dry (`water:false`) and no `CAST!` appears. | The character stands on the grass strip at the rear of the van, on the shoreline. | `images/live/walkthrough-4.webp`, `images/live/shore-spot.webp` |
 | 5 | Vivid Swamp | Hold `ArrowUp` for ~1 s. A hold both stands the character and steps it onto the water line; taps shorter than ~0.5 s are ignored. **Always face the shoreline before sitting:** a seat clicked while facing right reports `sit_right`, `seatState()===true`, `water:false` and never shows `CAST!`; holding `ArrowUp` (or `A`) ~0.6 s stands it `idle_up`, and the next seat click gives `sit_up` + the prompt. Then click the **portable-seat** button — bottom-left, chair glyph, ≈ `(328, 759)` — or click it via DOM. `__fish.seatState()` returns `true`. | The character sits at the water's edge. Movement locks while seated. | `images/live/walkthrough-5.webp`, `images/live/seat-button.webp` |
-| 6 | Vivid Swamp | Wait ~2 s. If it sat facing away (no `CAST!`), hold `ArrowUp` ~0.6 s to stand/face up and click the portable seat again; the core does this automatically after 5 s without a prompt (up to three tries). | A **`CAST!`** bubble appears above the seated character (≈ `(561, 464)` at 1118×839). Seated and fishing-ready. | `images/live/walkthrough-6.webp` |
+| 6 | Vivid Swamp | Wait ~2 s. If it sat facing away (no `CAST!`), hold `ArrowUp` ~0.6 s to stand/face up and click the portable seat again; the core does this automatically after 5 s without a prompt (one attempt, then an honest seat pause). | A **`CAST!`** bubble appears above the seated character (≈ `(561, 464)` at 1118×839). Seated and fishing-ready. | `images/live/walkthrough-6.webp` |
 | 7 | AutoFish panel | If the “flow interrupted — continue or start fresh” banner is up, click **Start fresh**, then **Start** (header `v3.9.94`, `IDLE`). | The panel leaves `IDLE`, `__fish.status().running` is `true`, and `__panel.guard().tickErrors` stays 0. This step does not establish catches; the recorded window had none. | `images/live/walkthrough-7.webp` |
 
 Movement notes: **hold, don't tap** — the game ignores very short holds, so a 200 ms tap looks like “the character won't move”. Sitting locks movement; hold `ArrowUp` to stand again. The character must end on the shoreline tile (feet at the water line): one tile short and the `CAST!` bubble does not appear.
@@ -41,7 +41,7 @@ Do not click, walk or cast once the bot is running. The bot detects the `CAST!` 
 3. click the island tile (label rect + `(0.42w, 6.1h)`);
 4. hold `ArrowLeft` until the player world x is ≤472 (a distance-scaled final hold; measured: seat x 472 crossed at 4037 ms, 0.090 px/ms, 36.2 px per 400 ms step, camera-left 279 at the seat; the two fixed holds 2.4 s + 1.4 s carry 342 px to x≈468 when no position or stage transform is readable), then hold `ArrowUp` 1.0 s (the character stops on the water line at y ≈957 and faces the shoreline);
 5. click the **portable seat** while facing the shoreline and wait for `seatState() === true` (one stand-up retry, now a 600 ms `ArrowUp` hold);
-6. wait for the `CAST!` prompt (one `ArrowUp` nudge). A `sit_right` seat is stood up with 600 ms and re-sat, up to three tries.
+6. wait for the `CAST!` prompt (one `ArrowUp` nudge). A `sit_right` seat is stood up with 600 ms and re-sat; a seat gets one attempt before the honest seat pause.
 
 The whole walk has one 75 s budget; a failure names its step in the banner and log, releases the keys, and the normal seat hold takes over. It runs only on the gated auto-reload path (`Auto-recover`, 2/hour) — manual reload and **Continue Flow** do not travel.
 
@@ -298,7 +298,8 @@ island.
 ## Calibrating a new return spot (3.9.102)
 
 The repair walk is data-driven now: a spot is one object in `SPOTS` (`src/travel.js`) and the planner
-holds its `walkKey`, `walkSign` and `faceKey` instead of ArrowLeft/ArrowUp. The numbers still have to
+holds its `walkKey`, `walkSign` and `faceKey` instead of ArrowLeft/ArrowUp (the planner's holds use them;
+`F.faceSeat` reads no spot since 3.9.103 — its re-seat is the shoreline's own `ArrowUp`, one attempt). The numbers still have to
 come from the game, so a second spot or island needs this measurement pass before it is added:
 
 1. Fresh login → Play and record the spawn `(x, y)` and the camera's world-left at the default zoom.
@@ -307,7 +308,7 @@ come from the game, so a second spot or island needs this measurement pass befor
 3. Walk one axis toward the water in 400 ms holds, recording `localPlayer.currentPos.x` (or the
    camera left) after each. Fit px/ms over 1–6 s; the measured value for Vivid Swamp is 0.09.
 4. Stop on the water band and record the seat `(x, y)`, the animation state (`sit_up`/`sit_right`)
-   and `isRaycastHittingWater(50)`. If the correct facing is a different key, that key is `faceKey`.
+   and `isRaycastHittingWater(50)`. If the correct facing is a different key, that key is the planner's `faceKey` (the re-seat path itself is `ArrowUp` only since 3.9.103).
 5. Record the seat button's exact label (it becomes `seatLabel`) and a short `label`/`menuLabel`.
 6. Add the object with its caps (`walkCapMs`, `bootCapMs`, `budgetMs`, …), then run a genuine repair
    reload on that island and confirm `travelState()` reaches `done` with water true and a prompt.
