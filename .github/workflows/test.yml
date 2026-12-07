@@ -26,6 +26,13 @@ jobs:
           node-version: "24"
           cache: npm
 
+      # The release manifest and the RELEASE-STATUS block that projects it must agree, so a bad
+      # asset hash or a stale owner block fails here instead of during the next publication. The
+      # validator is vendored in scripts/ because .promptkit/ is gitignored; refresh that copy when
+      # the kit's version changes.
+      - name: Release manifest and status owner agree
+        run: bash scripts/validate-release-manifest.sh --root .
+
       - name: Install dev dependencies
         run: npm ci
 

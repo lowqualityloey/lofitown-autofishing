@@ -144,6 +144,7 @@ guard 0 errors, panel 266 × 487 px (sign-in screen). Firefox remains unverified
 - [ ] Keep exactly one `docs/releases/*.json` for the default run (a second manifest exits 2); archive an older manifest beside its `.md` record, or always pass `--manifest`.
 - [ ] The gate covers the source release only: `mirror_url` is recorded but never fetched, so mirror byte-equivalence stays `node scripts/release.js --check`.
 - [ ] Run this after the tag and releases exist. A `candidate` manifest for an untagged version reports `STALE` by design, so it is not a PR-CI gate.
+- [ ] CI runs the vendored `scripts/validate-release-manifest.sh`, a byte-identical copy of the 2.11.0 kit script (`.promptkit/` is gitignored). After a PromptKit upgrade, `cmp` the two and re-copy; drift in the manifest or any owner block fails the build.
 
 **3.9.105 backfill (2026-12-08):** [3.9.105.json](3.9.105.json) was added after publication from the real tag (`v3.9.105` → `de4c43cd…`, tagged `2026-12-07T09:52:03Z`), source release (`09:53:39Z`), public mirror (`09:54:12Z`) and asset facts (970,895 bytes / `72a3a5f5…`). `created_at` and `approved_at` are bounded to the tag instant because Gate 1's wall clock was not recorded. Evidence: validator `VALID|MANIFEST=docs/releases/3.9.105.json|STATUS=published|OWNERS=1` exit 0; `doctor --release` `release-consistency MATCH` (all five surfaces) exit 0.
 ## Stable install (blocking)
