@@ -7,6 +7,15 @@
 - **Status**: **PUBLISHED 3.9.105, 2026-12-07** (CI `47794456061` success at `de4c43c`; source 09:53:39Z, mirror 09:54:12Z; `release.js --check` 0; fresh-profile PASS 22.0 s; `releases/latest` v3.9.105). The dry-seat re-seat reads the game's water and CAST prompt, takes the live route's `faceKey` or the next untried direction, reads every attempt back, and ends two dry reads in the named `seat` pause; a finished route no longer steers a later seat fix. No tag, push, or publish action is open.
 - **Branch**: `main`; **Updated**: 2026-12-07.
 - **Engine Version**: v2.11.0 @ unknown
+- **Release status**: projected below and machine-checked by `bash .promptkit/scripts/check-doctor.sh --release --manifest docs/releases/3.9.105.json`; the manifest is the source of truth.
+<!-- RELEASE-STATUS:START -->
+version: 3.9.105
+tag: v3.9.105
+commit: de4c43cd335fa0878b859a4bd9f859f333d5f457
+status: published
+asset_size_bytes: 970895
+asset_sha256: 72a3a5f5a463e01b168c5f02af6c0925fbbbd75310e789062dca7a12cbd56765
+<!-- RELEASE-STATUS:END -->
 ---
 
 ## 2. Milestone & Task Progress

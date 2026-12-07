@@ -6,7 +6,7 @@ The stable install URL is the only public install path:
 
 Copy this list into the release task and tick every item before and after publishing.
 
-**3.9.105 status (2026-12-07) — PUBLISHED.** Tag `v3.9.105` → `de4c43c`; CI run `47794456061` success at that SHA; source `2026-12-07T09:53:39Z`, mirror `09:54:12Z`; both assets **970,895 bytes / `72a3a5f5…`**; `release.js --check` exit 0; fresh-profile install/panel **PASS in 22.0 s** (3.9.105, mounted, guard 0, 266×581 px); `releases/latest` v3.9.105; stable URL HTTP 200, same bytes and hash. Local gates: **877/877**, typecheck 0, two byte-identical builds, docs 4/4, doctor `state-freshness OK` (129 lines / 5,779 tokens) and `docs-drift OK`. Live 2026-12-07 on an unforced dry seat: `face shore` Up, dry, Left 5 s later, dry, `needs a seat` — two holds, no third walk. Gate 0 and Gate 1 results are in [the 3.9.105 publication plan](3.9.105-publication-plan.md); rollback is its §7, and the tag must not move.
+**3.9.105 status (2026-12-07) — PUBLISHED.** Tag `v3.9.105` → `de4c43c`; CI run `47794456061` success at that SHA; source `2026-12-07T09:53:39Z`, mirror `09:54:12Z`; both assets **970,895 bytes / `72a3a5f5…`**; `release.js --check` exit 0; fresh-profile install/panel **PASS in 22.0 s** (3.9.105, mounted, guard 0, 266×581 px); `releases/latest` v3.9.105; stable URL HTTP 200, same bytes and hash. Local gates: **877/877**, typecheck 0, two byte-identical builds, docs 4/4, doctor `state-freshness OK` (129 lines / 5,779 tokens) and `docs-drift OK`. Live 2026-12-07 on an unforced dry seat: `face shore` Up, dry, Left 5 s later, dry, `needs a seat` — two holds, no third walk. Gate 0 and Gate 1 results are in [the 3.9.105 publication plan](3.9.105-publication-plan.md); rollback is its §7, and the tag must not move. PromptKit `doctor --release` **MATCH** against [the 3.9.105 manifest](3.9.105.json).
 
 **3.9.100 status (2026-12-07) — PUBLISHED — RELEASE-3.9.100 APPROVED.** Tag `v3.9.100` → `9e8b899`; CI `47736683384` success at the exact SHA. Source published `2026-12-07T02:36:37Z`, mirror `2026-12-07T02:37:02Z`; both assets **952,755 bytes / SHA-256 `9410483137581ce4797f6834b28ba18c5b693cbe6b456fa4625829849317af05`**; `releases/latest` resolves to `v3.9.100`; `release.js --check` exits 0; fresh-profile PASS 12.9 s (panel 266×581, guard 0 errors). Owner directed publication and waived the held live/perf gates (not passed). Local gates **834/834**, typecheck 0, docs 4/4, doctor 0, `git diff --check` clean. Browser/live (2026-12-07): see [the authoritative live note](../reviews/2026-12-06-3.9.97-3.9.100-live-verification.md); A1/A2/A3, receipt persistence and Species/calibration/health holds are waived, not passed. See also [the publication plan](3.9.100-publication-plan.md). `v3.9.95` is the prior published release.
 
@@ -136,6 +136,16 @@ guard 0 errors, panel 266 × 487 px (sign-in screen). Firefox remains unverified
 - [x] `node scripts/release.js` publishes the mirror and prints `latest URL ... match (anonymous)`.
 - [x] `node scripts/release.js --check` is green.
 
+### Release consistency gate (PromptKit 2.11.0 manifest)
+
+- [ ] `docs/releases/<version>.json` records the real tag, commit, CI run, asset size/SHA-256, source and mirror URLs, and names `docs/STATE.md` in `status_owners`; that file's `RELEASE-STATUS` block must project the same six values.
+- [ ] `bash .promptkit/scripts/validate-release-manifest.sh --root . --manifest docs/releases/<version>.json` exits 0 (`VALID|...|OWNERS=1`).
+- [ ] `bash .promptkit/scripts/check-doctor.sh --release --manifest docs/releases/<version>.json` exits 0 with `release-consistency MATCH` on `manifest`, `package_version`, `git_tag`, `github_release` and `asset_hash`.
+- [ ] Keep exactly one `docs/releases/*.json` for the default run (a second manifest exits 2); archive an older manifest beside its `.md` record, or always pass `--manifest`.
+- [ ] The gate covers the source release only: `mirror_url` is recorded but never fetched, so mirror byte-equivalence stays `node scripts/release.js --check`.
+- [ ] Run this after the tag and releases exist. A `candidate` manifest for an untagged version reports `STALE` by design, so it is not a PR-CI gate.
+
+**3.9.105 backfill (2026-12-08):** [3.9.105.json](3.9.105.json) was added after publication from the real tag (`v3.9.105` → `de4c43cd…`, tagged `2026-12-07T09:52:03Z`), source release (`09:53:39Z`), public mirror (`09:54:12Z`) and asset facts (970,895 bytes / `72a3a5f5…`). `created_at` and `approved_at` are bounded to the tag instant because Gate 1's wall clock was not recorded. Evidence: validator `VALID|MANIFEST=docs/releases/3.9.105.json|STATUS=published|OWNERS=1` exit 0; `doctor --release` `release-consistency MATCH` (all five surfaces) exit 0.
 ## Stable install (blocking)
 
 - [x] Run `node scripts/fresh-profile-check.js` (add `--version X --url <asset>` for an older build). It provisions Chrome for Testing + Tampermonkey 5.5.1 in a temporary profile, enables **Allow User Scripts**, installs the URL, and fails unless `__fish.version`, `__panel.mounted` and `__panel.guard()` agree; it reports the panel box. The manual bullets below remain the fallback.
