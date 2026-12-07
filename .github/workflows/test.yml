@@ -84,6 +84,16 @@ jobs:
         with:
           fetch-depth: 0
 
+      # npx resolves the exact version into ~/.npm; caching that stops every push re-downloading
+      # the courier, while a version bump changes the key and installs fresh.
+      - name: Cache the PromptKit courier
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.npm/_npx
+            ~/.npm/_cacache
+          key: promptkit-os-2.11.0-${{ runner.os }}
+
       - name: Install PromptKit OS 2.11.0
         run: npx --yes promptkit-os@2.11.0 --balanced .
 
