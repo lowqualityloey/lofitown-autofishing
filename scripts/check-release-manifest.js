@@ -5,9 +5,12 @@
  *
  * validate-release-manifest.sh owns the manifest schema, the lifecycle order, the tag-equals-v+version
  * rule and every RELEASE-STATUS owner block. It cannot see the version package.json ships or the bytes
- * under dist/, which is what gets uploaded. This compares the manifest with those two things. With
- * --mirror it also downloads mirror_url and compares its size and SHA-256: doctor records that URL but
- * never fetches it.
+ * under dist/, which is what gets uploaded. This compares the manifest with those two things.
+ *
+ * Lifecycle: a candidate or approved manifest has no asset yet — the validator requires its asset and
+ * mirror fields to stay empty — so those comparisons are deferred until tagging and only the version
+ * must already agree. A tagged or published manifest is checked in full, and with --mirror the
+ * published mirror bytes are compared too.
  *
  * Every failure prints `fix=` naming the action that clears it. Exit 0 consistent, 1 drift, 2 input.
  */
@@ -82,17 +85,27 @@ const manifestRel =
 if (manifests.length !== 1) {
   stop('manifest_count', '1 file in docs/releases', String(manifests.length) + ' (' + manifests.join(', ') + ')');
 }
+
 const manifest = readJson(path.join(RELEASES, manifests[0]));
 const pkg = readJson(path.join(ROOT, 'package.json'));
 
-if (!fs.existsSync(DIST)) stop('dist_missing', DIST_REL, 'missing');
-const bytes = fs.readFileSync(DIST);
-const digest = crypto.createHash('sha256').update(bytes).digest('hex');
+const status = String(manifest.status || '');
+/** The validator keeps asset and mirror facts empty until tagging. */
+const deferred = status === 'candidate' || status === 'approved';
 
 check('version', pkg.version, manifest.version);
-check('asset_path', DIST_REL, manifest.asset_path);
-check('asset_size_bytes', bytes.length, manifest.asset_size_bytes);
-check('asset_sha256', digest, manifest.asset_sha256);
+
+/** @type {any} */
+let bytes = null;
+let digest = '';
+if (!deferred) {
+  if (!fs.existsSync(DIST)) stop('dist_missing', DIST_REL, 'missing');
+  bytes = fs.readFileSync(DIST);
+  digest = crypto.createHash('sha256').update(bytes).digest('hex');
+  check('asset_path', DIST_REL, manifest.asset_path);
+  check('asset_size_bytes', bytes.length, manifest.asset_size_bytes);
+  check('asset_sha256', digest, manifest.asset_sha256);
+}
 
 /** Download the mirror asset and compare it with the manifest. */
 async function verifyMirror() {
@@ -126,13 +139,21 @@ function summarize(exitCode = 1) {
     console.error(`FAILED|MANIFEST=${manifestRel}|ERRORS=${drift.length}`);
     process.exit(exitCode);
   }
+  if (deferred) {
+    console.log(
+      `MANIFEST_CONSISTENT|MANIFEST=${manifestRel}|version=${manifest.version}` +
+        `|status=${status}|asset=deferred until tagged|mirror=deferred`
+    );
+    return;
+  }
+  const built = bytes;
   console.log(
     `MANIFEST_CONSISTENT|MANIFEST=${manifestRel}|version=${manifest.version}` +
-      `|size=${bytes.length}|sha256=${digest.slice(0, 8)}…|mirror=${withMirror ? 'verified' : 'not-fetched'}`
+      `|size=${built.length}|sha256=${digest.slice(0, 8)}…|mirror=${withMirror ? 'verified' : 'not-fetched'}`
   );
 }
 
-if (withMirror) {
+if (withMirror && !deferred) {
   verifyMirror().then(() => summarize(), (err) => {
     drift.push({
       field: 'mirror_url',
