@@ -213,6 +213,24 @@ test('travel: a starved frame loop bails at once instead of spending the walk ca
   assert.equal(h.s.reason, fail.reason);
 });
 
+test('travel: an arrival on a starved page still sits instead of bailing', () => {
+  // The stall bail must not undo an arrival: the walk is checked for the target first, so a page
+  // that is only managing a frame a second still finishes the seat and the cast.
+  const h = run();
+  const up = toWalkTick(h, { playerX: 460, cameraLeft: 300, fps: 1 });
+  assert.equal(up.kind, 'hold');
+  assert.equal(up.key, 'ArrowUp', 'arrival is decided before the frame-rate bail');
+  assert.equal(up.ms, 1000);
+  assert.equal(h.s.step, 'walkUp');
+  assert.equal(h.s.walk.leftMs, 0, 'an arrived walk spends no walk holds');
+
+  assert.equal(h.at(h.now + 1200, { playerX: 460, fps: 1 }).kind, 'sit');
+  assert.equal(h.at(h.now + 2600, { seated: true, prompt: true, fps: 1 }).kind, 'wait');
+  assert.equal(h.s.step, 'verify');
+  assert.equal(h.at(h.now + 400, { seated: true, prompt: true, fps: 1 }).kind, 'done');
+  assert.equal(Travel.phaseOf(h.s), 'done');
+});
+
 test('travel: one low reading is a hitch, not a stalled page', () => {
   const h = run();
   assert.equal(toWalkTick(h, { playerX: 736, cameraLeft: 624, fps: 1 }).kind, 'wait');

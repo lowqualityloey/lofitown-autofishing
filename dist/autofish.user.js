@@ -3083,6 +3083,19 @@ const SPECIES = [
           s.until = now + 400;
           return { state: s, action: action('wait') };
         }
+        // The player's world x is preferred: the camera value at the same tile depends on zoom.
+        const px = typeof o.playerX === 'number' && isFinite(o.playerX) ? o.playerX : null;
+        const cam = typeof o.cameraLeft === 'number' && isFinite(o.cameraLeft) ? o.cameraLeft : null;
+        const remaining = px != null
+          ? (spot.walkSign < 0 ? px - spot.walkTargetPlayerX : spot.walkTargetPlayerX - px)
+          : (cam != null ? (spot.walkSign < 0 ? cam - spot.walkTargetX : spot.walkTargetX - cam) : null);
+        const atTarget = remaining == null ? null : remaining <= 0;
+        // Arrival is checked before the stall bail: a walk that already reached the van on a
+        // starved page still stands, sits and fishes, and a slow frame cannot undo an arrival.
+        if (atTarget === true) {
+          go(s, 'walkUp', now, spot.walkUpMs + 150);
+          return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.walkUpMs }) };
+        }
         // A page this starved cannot cover the walk inside its cap, so say so now instead of
         // spending 7 s of holds on a character that barely moves. Two readings: a zone load can
         // drop a single frame, and the bail falls back to the existing manual seat hold.
@@ -3093,17 +3106,6 @@ const SPECIES = [
           return { state: s, action: action('wait') };
         }
         s.walk.slow = 0;
-        // The player's world x is preferred: the camera value at the same tile depends on zoom.
-        const px = typeof o.playerX === 'number' && isFinite(o.playerX) ? o.playerX : null;
-        const cam = typeof o.cameraLeft === 'number' && isFinite(o.cameraLeft) ? o.cameraLeft : null;
-        const remaining = px != null
-          ? (spot.walkSign < 0 ? px - spot.walkTargetPlayerX : spot.walkTargetPlayerX - px)
-          : (cam != null ? (spot.walkSign < 0 ? cam - spot.walkTargetX : spot.walkTargetX - cam) : null);
-        const atTarget = remaining == null ? null : remaining <= 0;
-        if (atTarget === true) {
-          go(s, 'walkUp', now, spot.walkUpMs + 150);
-          return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.walkUpMs }) };
-        }
         if (atTarget === false) {
           if (s.walk.leftMs >= spot.walkCapMs) {
             // Slow enough to fail, not yet slow enough to bail: name the rate rather than the van.
