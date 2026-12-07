@@ -91,7 +91,8 @@ test('a seated character facing away is turned toward the shoreline instead of c
   assert.match(LOOP_SRC, /const face = F\.faceSeat;/);
   assert.match(LOOP_SRC, /promptGap > \(F\.opts\.faceAfterMs \|\| 5000\)/);
   assert.match(CORE, /F\.faceSeat = function/);
-  assert.match(CORE, /travelHold\('ArrowUp', 600\)/);
+  assert.match(CORE, /var faceKey = \(armed && armed\.faceKey\) \|\| 'ArrowUp';/, 'the seated spot\'s face key, with ArrowUp as the fallback');
+  assert.match(CORE, /travelHold\(faceKey, 600\)/);
   assert.match(CORE, /F\.faceTries = \(F\.faceTries \|\| 0\) \+ 1/);
   assert.match(CORE, /\(F\.faceTries \|\| 0\) >= 3/, 'the recovery is bounded');
 });

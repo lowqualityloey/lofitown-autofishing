@@ -1433,6 +1433,12 @@
     };
   }
 
+  /** The armed spot, or null when the id is not one this build knows. */
+  function travelSpot() {
+    if (!Travel || !F.travel) return null;
+    return (Travel.trySpot && Travel.trySpot(F.travel.spot)) || null;
+  }
+
   F.travelActive = function () {
     return !!(F.travel && F.travel.state && F.travel.state.step !== 'done' && F.travel.state.step !== 'failed');
   };
@@ -1440,8 +1446,10 @@
   F.travelState = function () {
     if (!F.travel) return null;
     const st = F.travel.state;
+    const spot = travelSpot();
     return {
       spot: F.travel.spot,
+      label: spot ? spot.label : null,
       phase: st.step,
       reason: st.reason || null,
       elapsedMs: Math.round(now() - F.travel.startedAt),
@@ -1450,11 +1458,14 @@
     };
   };
 
-  /** Arm the route. Called by the panel before the continued run's startCore. */
+  /** Arm the route. Called by the panel before the continued run's startCore. An id this build
+   * does not know is refused and logged instead of defaulting to another zone. */
   F.returnToSpot = function (spotId) {
     if (!Travel) { L('travel unavailable', {}); return false; }
     travelRelease();
-    const spot = Travel.spotOf(spotId || Travel.DEFAULT_SPOT);
+    const wanted = (typeof spotId === 'string' && spotId) ? spotId : Travel.DEFAULT_SPOT;
+    const spot = Travel.trySpot ? Travel.trySpot(wanted) : null;
+    if (!spot) { L('travel unknown spot', { spot: wanted }); return false; }
     const t = now();
     F.travel = { spot: spot.id, state: Travel.start(spot.id, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
     L('travel start', { spot: spot.id });
@@ -1540,7 +1551,9 @@
       F.lastFaceAt = t;
       F.faceTries = (F.faceTries || 0) + 1;
       F.faceHoldUntil = t + 1700;
-      travelHold('ArrowUp', 600);
+      var armed = travelSpot();
+      var faceKey = (armed && armed.faceKey) || 'ArrowUp';
+      travelHold(faceKey, 600);
       faceCancel();
       faceSitTimer = setTimeout(function () {
         faceSitTimer = null;

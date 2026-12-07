@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.100
+// @version      3.9.102
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -2891,7 +2891,12 @@ const SPECIES = [
     'vivid-swamp-marlins-rear': {
       id: 'vivid-swamp-marlins-rear',
       zoneLabel: 'Vivid Swamp',
+      label: 'Vivid Swamp seat',          // banner copy: "returning to the Vivid Swamp seat"
+      menuLabel: "Vivid Swamp (Marlin's rear)",
       seatLabel: 'Sit in a portable seat',
+      walkKey: 'ArrowLeft',  // the walk key that moves this seat's character toward the water
+      walkSign: -1,          // -1 walks left (target below the player); a right-hand seat uses +1
+      faceKey: 'ArrowUp',    // the stand-and-face hold: this shoreline's water is north
       walkTargetPlayerX: 472, // aim at the right edge of the live water band (460-473): the >=120 ms
                               // final hold carries ~10 px further. Live 2026-12-05 the verified seat
                               // landed at 465.831 (water true) and the 472 target's holds reach it.
@@ -2916,9 +2921,17 @@ const SPECIES = [
   };
   const DEFAULT_SPOT = 'vivid-swamp-marlins-rear';
 
+  /** The default spot for a caller that has no id at all. Never use it to resolve a saved pref or a
+   * reload heartbeat: walking to a zone the owner did not choose is worse than not walking. */
   /** @param {string | null | undefined} id */
   function spotOf(id) {
     return (id && SPOTS[id]) || SPOTS[DEFAULT_SPOT];
+  }
+
+  /** An exact id, or null. The untrusted path (a saved pref, a reload heartbeat) resolves here. */
+  /** @param {string | null | undefined} id */
+  function trySpot(id) {
+    return (typeof id === 'string' && id && SPOTS[id]) ? SPOTS[id] : null;
   }
 
   /** @param {string} kind @param {Record<string, any>} [extra] */
@@ -3055,11 +3068,13 @@ const SPECIES = [
         // The player's world x is preferred: the camera value at the same tile depends on zoom.
         const px = typeof o.playerX === 'number' && isFinite(o.playerX) ? o.playerX : null;
         const cam = typeof o.cameraLeft === 'number' && isFinite(o.cameraLeft) ? o.cameraLeft : null;
-        const remaining = px != null ? px - spot.walkTargetPlayerX : (cam != null ? cam - spot.walkTargetX : null);
+        const remaining = px != null
+          ? (spot.walkSign < 0 ? px - spot.walkTargetPlayerX : spot.walkTargetPlayerX - px)
+          : (cam != null ? (spot.walkSign < 0 ? cam - spot.walkTargetX : spot.walkTargetX - cam) : null);
         const atTarget = remaining == null ? null : remaining <= 0;
         if (atTarget === true) {
           go(s, 'walkUp', now, spot.walkUpMs + 150);
-          return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.walkUpMs }) };
+          return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.walkUpMs }) };
         }
         if (atTarget === false) {
           if (s.walk.leftMs >= spot.walkCapMs) return fail(s, 'did not reach the van', now);
@@ -3070,21 +3085,21 @@ const SPECIES = [
           const ms = Math.max(120, Math.min(spot.walkStepMs, Math.round(rem / spot.walkPxPerMs)));
           s.walk.leftMs += ms;
           s.until = now + ms + 120;
-          return { state: s, action: action('hold', { key: 'ArrowLeft', ms: ms }) };
+          return { state: s, action: action('hold', { key: spot.walkKey, ms: ms }) };
         }
         // No readable position: the two holds that reached the van in both live passes.
         if (s.walk.fixed === 0) {
           s.walk.fixed = 1;
           s.until = now + spot.walkLeftMs + 150;
-          return { state: s, action: action('hold', { key: 'ArrowLeft', ms: spot.walkLeftMs }) };
+          return { state: s, action: action('hold', { key: spot.walkKey, ms: spot.walkLeftMs }) };
         }
         if (s.walk.fixed === 1) {
           s.walk.fixed = 2;
           s.until = now + spot.walkLeftMs2 + 150;
-          return { state: s, action: action('hold', { key: 'ArrowLeft', ms: spot.walkLeftMs2 }) };
+          return { state: s, action: action('hold', { key: spot.walkKey, ms: spot.walkLeftMs2 }) };
         }
         go(s, 'walkUp', now, spot.walkUpMs + 150);
-        return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.walkUpMs }) };
+        return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.walkUpMs }) };
       }
 
       case 'walkUp':
@@ -3098,12 +3113,12 @@ const SPECIES = [
           return { state: s, action: action('wait') };
         }
         if (s.attempts.seat === 0) {
-          // One nudge: stand, face the shoreline (up), sit again. The 600 ms hold is the
-          // shortest live tap that both stands a seated character and sets sit_up; shorter
-          // holds leave it sit_right, where the seat reads as taken but CAST! never appears.
+          // One nudge: stand, face the water, sit again. The 600 ms hold is the shortest live tap
+          // that both stands a seated character and sets sit_up; shorter holds leave it sit_right,
+          // where the seat reads as taken but CAST! never appears.
           s.attempts.seat = 1;
           go(s, 'sitRetry', now, spot.nudgeUpMs + 150);
-          return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.nudgeUpMs }) };
+          return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
         }
         return fail(s, 'seat not taken', now);
 
@@ -3123,7 +3138,7 @@ const SPECIES = [
           if (s.attempts.nudge === 0) {
             s.attempts.nudge = 1;
             go(s, 'verifyNudge', now, spot.nudgeUpMs + 150);
-            return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.nudgeUpMs }) };
+            return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
           }
           return fail(s, 'no cast prompt', now);
         }
@@ -3148,7 +3163,7 @@ const SPECIES = [
     return s.step;
   }
 
-  return { SPOTS, DEFAULT_SPOT, spotOf, start, next, phaseOf };
+  return { SPOTS, DEFAULT_SPOT, spotOf, trySpot, start, next, phaseOf };
 });
 
 // @ts-check
@@ -5573,7 +5588,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.100" };
+  const F = { version: "3.9.102" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const detectorHealthApi = /** @type {any} */ (window.AutoFishDetectorHealth) || {};
@@ -6958,6 +6973,12 @@ const SPECIES = [
     };
   }
 
+  /** The armed spot, or null when the id is not one this build knows. */
+  function travelSpot() {
+    if (!Travel || !F.travel) return null;
+    return (Travel.trySpot && Travel.trySpot(F.travel.spot)) || null;
+  }
+
   F.travelActive = function () {
     return !!(F.travel && F.travel.state && F.travel.state.step !== 'done' && F.travel.state.step !== 'failed');
   };
@@ -6965,8 +6986,10 @@ const SPECIES = [
   F.travelState = function () {
     if (!F.travel) return null;
     const st = F.travel.state;
+    const spot = travelSpot();
     return {
       spot: F.travel.spot,
+      label: spot ? spot.label : null,
       phase: st.step,
       reason: st.reason || null,
       elapsedMs: Math.round(now() - F.travel.startedAt),
@@ -6975,11 +6998,14 @@ const SPECIES = [
     };
   };
 
-  /** Arm the route. Called by the panel before the continued run's startCore. */
+  /** Arm the route. Called by the panel before the continued run's startCore. An id this build
+   * does not know is refused and logged instead of defaulting to another zone. */
   F.returnToSpot = function (spotId) {
     if (!Travel) { L('travel unavailable', {}); return false; }
     travelRelease();
-    const spot = Travel.spotOf(spotId || Travel.DEFAULT_SPOT);
+    const wanted = (typeof spotId === 'string' && spotId) ? spotId : Travel.DEFAULT_SPOT;
+    const spot = Travel.trySpot ? Travel.trySpot(wanted) : null;
+    if (!spot) { L('travel unknown spot', { spot: wanted }); return false; }
     const t = now();
     F.travel = { spot: spot.id, state: Travel.start(spot.id, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
     L('travel start', { spot: spot.id });
@@ -7065,7 +7091,9 @@ const SPECIES = [
       F.lastFaceAt = t;
       F.faceTries = (F.faceTries || 0) + 1;
       F.faceHoldUntil = t + 1700;
-      travelHold('ArrowUp', 600);
+      var armed = travelSpot();
+      var faceKey = (armed && armed.faceKey) || 'ArrowUp';
+      travelHold(faceKey, 600);
       faceCancel();
       faceSitTimer = setTimeout(function () {
         faceSitTimer = null;
@@ -11858,8 +11886,11 @@ const SPECIES = [
   var PREF_KEY = 'autofish.prefs';
   var POS_KEY = 'autofish.panel';
   var LIVE_KEY = 'autofish.live';
-  // The seat an auto-reload returns to. The routine lives in src/travel.js + autofish.js.
-  var RETURN_SPOT = 'vivid-swamp-marlins-rear';
+  // The seat an auto-reload returns to. The routine lives in src/travel.js + autofish.js. It is a
+  // validated setting, not a constant: '' means Off (no walk), and an unknown id is refused at both
+  // ends rather than silently walking to another zone.
+  var RETURN_SPOT_DEFAULT = 'vivid-swamp-marlins-rear';
+  var returnSpotPref = RETURN_SPOT_DEFAULT;
   var BUDGET_KEY = 'autofish:budget:v1';
   var BUDGET_PREFIX = BUDGET_KEY + ':';
   var UPDATE_CACHE_KEY = 'autofish:update:v1';
@@ -12079,6 +12110,21 @@ const SPECIES = [
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
   }
 
+  /** The travel registry, or {} when this page has no travel module (a bare panel fetch). */
+  function travelSpots() {
+    try {
+      var T = window.AutoFishTravel;
+      return (T && T.SPOTS) ? T.SPOTS : {};
+    } catch (e) { return {}; }
+  }
+
+  /** A known spot, or null. A saved pref or a reload heartbeat is data, not an instruction to walk
+   * somewhere else: an unknown id must fail loudly, never fall back to another zone. */
+  function resolveReturnSpot(id) {
+    var spots = travelSpots();
+    return (typeof id === 'string' && id && spots[id]) ? spots[id] : null;
+  }
+
   function loadPrefs() {
     var p = readJSON(PREF_KEY, {});
     var prefs = {};
@@ -12091,6 +12137,9 @@ const SPECIES = [
     }
     prefs.resumeAfterReload = !!p.resumeAfterReload;
     prefs.autoRecover = p.autoRecover !== false;   // on by default: a stuck catch has no other exit
+    // '' is a real choice (Off). Any other id must name a spot this build knows; an unknown value
+    // is dropped back to the default here rather than walking the character to another zone.
+    prefs.returnSpot = p.returnSpot === '' ? '' : (resolveReturnSpot(p.returnSpot) ? p.returnSpot : RETURN_SPOT_DEFAULT);
     var capOn = p.localCapture !== undefined ? !!p.localCapture : !!(p.postCatches || p.overnight);
     prefs.localCapture = capOn;
     prefs.postCatches = capOn;
@@ -12123,6 +12172,7 @@ const SPECIES = [
       window: state.window,
       resumeAfterReload: !!window.__panel.resumeAfterReload,
       autoRecover: autoRecoverOn(),
+      returnSpot: returnSpotPref,
       localCapture: capOn,
       postCatches: capOn,
       overnight: capOn,
@@ -15308,7 +15358,8 @@ const SPECIES = [
     writeJSON(LIVE_KEY, Object.assign(liveHeartbeat(), {
       pauseReason: 'result-missing',
       autoReload: true,
-      returnSpot: RETURN_SPOT,
+      // undefined is dropped by JSON.stringify, so Off writes no field at all.
+      returnSpot: returnSpotPref || undefined,
     }));
     recordReceiptReload('result-missing', 'reloaded', true, now);
     persistReceiptDraft(now);
@@ -15363,7 +15414,7 @@ const SPECIES = [
       pauseReason: why,
       autoReload: true,
       autoReloadWhy: why,
-      returnSpot: RETURN_SPOT
+      returnSpot: returnSpotPref || undefined
     }));
   }
 
@@ -15625,7 +15676,7 @@ const SPECIES = [
             pauseReason: 'cast-stall',
             autoReload: true,
             autoReloadWhy: 'cast-stall',
-            returnSpot: RETURN_SPOT
+            returnSpot: returnSpotPref || undefined
           }));
           autoReloadAt = at;
           heartbeatAt = at;
@@ -15761,8 +15812,10 @@ const SPECIES = [
       }
       // Arm the walk back before the core starts: the first frame after a reload is Main Town,
       // and a cast there is a wasted line plus a 45 s seat watchdog.
-      var spot = typeof live.returnSpot === 'string' ? live.returnSpot : null;
-      if (spot) { try { if (fish() && fish().returnToSpot) fish().returnToSpot(spot); } catch (e) {} }
+      var spotId = (typeof live.returnSpot === 'string' && live.returnSpot) ? live.returnSpot : null;
+      var spot = spotId ? resolveReturnSpot(spotId) : null;
+      var armed = false;
+      if (spot) { try { armed = !!(fish() && fish().returnToSpot && fish().returnToSpot(spot.id)); } catch (e) { armed = false; } }
       var cont = dispatch({ type: 'start', at: Date.now(), restore: { fishingMs: heldMs, catchCount: heldCatches, startedAt: startedAt } });
       var continued = (cont.actions || []).some(function (a) { return a.type === 'startCore'; });
       if (continued && (state.phase === 'running' || state.phase === 'waiting')) {
@@ -15775,11 +15828,12 @@ const SPECIES = [
               : live.autoReloadWhy === 'manual'
                 ? 'game reloaded manually · run continued'
                 : 'game reloaded after a stuck catch · run continued';
-        if (spot) showTempBanner(done + ' · returning to the Vivid Swamp seat', '', 12000);
+        if (armed && spot) showTempBanner(done + ' · returning to the ' + spot.label, '', 12000);
+        else if (spotId) showTempBanner(done + ' · unknown return seat "' + spotId + '" — not travelling; sit manually', 'warn', 12000);
         else showTempBanner(done, 'success', 8000);
         return done;
       }
-      if (!continued && spot) { try { if (fish() && fish().travelCancel) fish().travelCancel('run not continued'); } catch (e) {} }
+      if (!continued && armed) { try { if (fish() && fish().travelCancel) fish().travelCancel('run not continued'); } catch (e) {} }
     }
 
     // Flow has no duration limit, so a reload can cost a multi-hour run. Offer the same run back
@@ -16016,7 +16070,7 @@ const SPECIES = [
     '.msi.lg{width:18px;height:18px}',
     '.btn-label{min-width:0}',
     '.icon:hover{background:rgba(255,255,255,.08);color:var(--af-text)}',
-    'button:focus-visible,.pill:focus-visible,[role="button"]:focus-visible,.sel:focus-visible{outline:2px solid #5ad18b;outline-offset:2px;border-radius:6px}',
+    'button:focus-visible,.pill:focus-visible,[role="button"]:focus-visible,.sel:focus-visible,select:focus-visible{outline:2px solid #5ad18b;outline-offset:2px;border-radius:6px}',
     '.body{padding:10px;display:flex;flex-direction:column;gap:9px;max-height:calc(100vh - 70px);overflow-y:auto}',
     '.body>*{flex:none}',
     '@media (min-height:480px){.body{max-height:calc(100vh - 180px)}}',
@@ -16032,6 +16086,7 @@ const SPECIES = [
     '.row.tappable:hover .icon{background:rgba(255,255,255,.08);color:var(--af-text)}',
     '.row.tappable:active{transform:scale(.995)}',
     '.label{flex:1;color:#aab4bf}',
+    '.seat-select{flex:none;max-width:152px;min-height:28px;background:var(--af-surface);color:#cfd6dd;border:1px solid rgba(255,255,255,.12);border-radius:7px;font:inherit;font-size:11px;padding:2px 3px}',
     '.step{display:flex;align-items:center;gap:4px;background:var(--af-surface);border-radius:9px;padding:2px}',
     '.step button{border:0;background:transparent;color:#cfd6dd;width:28px;height:28px;border-radius:7px;cursor:pointer;font-size:14px;line-height:1;transition:transform var(--af-fast) var(--af-ease)}',
     '.step button:hover{background:var(--af-surface-hi)}',
@@ -16504,6 +16559,30 @@ const SPECIES = [
     recoverToggle.title = 'after 60 s with no result, or a cast that never lands, reload the game tab (<=2/h) and continue the same run; off leaves the clock held for a manual Reload game';
     recoverRow.append(recoverLabel, recoverToggle);
     setSec.body.appendChild(recoverRow);
+
+    // Where a repair reload walks back to. A native select keeps the 264 px glass panel and its
+    // keyboard behaviour; Off writes no returnSpot, so the repair reload still continues the run
+    // and the existing manual seat hold explains the missing seat.
+    var seatRow = el('div', 'row');
+    var seatRowLabel = el('div', 'label', 'Repair return spot');
+    var seatSelect = /** @type {HTMLSelectElement} */ (el('select', 'seat-select'));
+    seatSelect.setAttribute('aria-label', 'Repair return spot');
+    seatSelect.title = 'where an auto-reload walks back to before the run continues; Off skips the walk and leaves the manual seat hold';
+    var seatSpots = travelSpots();
+    Object.keys(seatSpots).forEach(function (id) {
+      var spotDef = seatSpots[id];
+      var opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = spotDef.menuLabel || spotDef.label || spotDef.zoneLabel || id;
+      seatSelect.appendChild(opt);
+    });
+    var seatOff = document.createElement('option');
+    seatOff.value = '';
+    seatOff.textContent = 'Off — stay put';
+    seatSelect.appendChild(seatOff);
+    seatSelect.value = returnSpotPref;
+    seatRow.append(seatRowLabel, seatSelect);
+    setSec.body.appendChild(seatRow);
 
     setSec.body.appendChild(el('div', 'subhead', 'Alerts & capture'));
 
@@ -17219,6 +17298,13 @@ const SPECIES = [
     });
     recoverToggle.addEventListener('click', function () {
       if (window.__panel) window.__panel.autoRecover = !autoRecoverOn();
+      savePrefs();
+      markPanelDirty();
+    });
+    seatSelect.addEventListener('change', function () {
+      var next = String(seatSelect.value || '');
+      returnSpotPref = (next && resolveReturnSpot(next)) ? next : '';
+      seatSelect.value = returnSpotPref;
       savePrefs();
       markPanelDirty();
     });
@@ -19487,8 +19573,9 @@ const SPECIES = [
       if (f0 && f0.travelStep) f0.travelStep();
       var travelAfter = f0 && f0.travelState ? f0.travelState() : null;
       if (travelAfter && travelBefore && travelAfter.phase !== travelBefore.phase) {
-        if (travelAfter.phase === 'done') showTempBanner('back at the Vivid Swamp seat · fishing', 'success', 8000);
-        else if (travelAfter.phase === 'failed') banner = 'return to the seat failed — ' + (travelAfter.reason || 'unknown') + '; sit manually';
+        var travelWhere = travelAfter.label || 'seat';
+        if (travelAfter.phase === 'done') showTempBanner('back at the ' + travelWhere + ' · fishing', 'success', 8000);
+        else if (travelAfter.phase === 'failed') banner = 'return to the ' + travelWhere + ' failed — ' + (travelAfter.reason || 'unknown') + '; sit manually';
       }
     } catch (e) { noteTickError('travel', e); }
     tickMark(tp, 'travel');
@@ -19627,6 +19714,7 @@ const SPECIES = [
     window.__panel = window.__panel || {};
     window.__panel.resumeAfterReload = !!prefs.resumeAfterReload;
     window.__panel.autoRecover = prefs.autoRecover !== false;
+    returnSpotPref = prefs.returnSpot;   // loadPrefs already validated it ('' is Off)
 
     await loadToday();
     state.todayMs = baseTodayMs;

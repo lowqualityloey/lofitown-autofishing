@@ -1591,7 +1591,20 @@ function autoReloadHarness(mode, durationMs, opts) {
     lastStall: null,
     autoReloadAt: 0,
     LIVE_KEY: 'autofish.live',
-    RETURN_SPOT: 'vivid-swamp-marlins-rear',
+    returnSpotPref: 'vivid-swamp-marlins-rear',
+    travelSpots: function () {
+      return {
+        'vivid-swamp-marlins-rear': {
+          id: 'vivid-swamp-marlins-rear',
+          zoneLabel: 'Vivid Swamp',
+          label: 'Vivid Swamp seat',
+          menuLabel: "Vivid Swamp (Marlin's rear)",
+        },
+      };
+    },
+    resolveReturnSpot: function (id) {
+      return id === 'vivid-swamp-marlins-rear' ? sandbox.travelSpots()[id] : null;
+    },
     RELOAD_GUARD_KEY: 'autofish.reloads',
     RESULT_MISSING_RELOAD_GRACE_MS: 60_000,
     FLOW_RESUME_WINDOW_MS: 15 * 60_000,
@@ -1656,6 +1669,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     reloads: reloads,
     travel: travel,
     store: store,
+    setReturnSpot: function (id) { sandbox.returnSpotPref = id; },
     // The latch stamps two clocks: resultMissingAt is the core's performance.now(), and
     // resultMissingWallAt is Date.now() at the same instant. The panel's grace may only read the
     // wall stamp, so the default fixture carries both and a test may override either.
@@ -1827,9 +1841,40 @@ test('an auto-reload repair arms the walk back to the Vivid Swamp seat', () => {
 
   run.reset();
   run.check();
-  assert.ok(run.banners.some(function (b) { return /returning to the Vivid Swamp seat/.test(b.msg); }), 'the banner says where it is going');
+  assert.ok(run.banners.some(function (b) { return /returning to the Vivid Swamp seat/.test(b.msg); }), 'the banner names the selected spot');
   assert.deepEqual(run.travel[0], { type: 'start', spot: 'vivid-swamp-marlins-rear' }, 'travel is armed before the core starts');
   assert.equal(run.state.phase, 'running', 'the run still continues');
+});
+
+test('Off writes no returnSpot and arms no walk, and the run still continues', () => {
+  const run = autoReloadHarness();
+  run.setReturnSpot('');
+  run.auto();
+  const live = JSON.parse(run.store.get('autofish.live'));
+  assert.equal('returnSpot' in live, false, 'Off keeps the field out of the heartbeat entirely');
+
+  run.reset();
+  const notice = run.check();
+  assert.equal(run.travel.length, 0, 'no walk is armed');
+  assert.equal(run.state.phase, 'running', 'the repair still continues the same run');
+  assert.equal(notice, 'game reloaded after a stuck catch · run continued');
+  assert.ok(!run.banners.some(function (b) { return /returning to the/.test(b.msg); }), 'and nothing claims a return');
+});
+
+test('an unknown return spot fails loudly instead of walking to Vivid Swamp', () => {
+  const run = autoReloadHarness();
+  run.auto();
+  const live = JSON.parse(run.store.get('autofish.live'));
+  live.returnSpot = 'nowhere-island';
+  run.store.set('autofish.live', JSON.stringify(live));
+
+  run.reset();
+  run.check();
+  assert.equal(run.travel.length, 0, 'an unknown id arms nothing');
+  assert.ok(run.banners.some(function (b) {
+    return /unknown return seat "nowhere-island"/.test(b.msg);
+  }), 'the banner names the id it refused');
+  assert.equal(run.state.phase, 'running', 'the run continues without the walk');
 });
 
 test('a stuck catch auto-reload continues a timed run instead of restarting it', () => {

@@ -498,7 +498,7 @@ test('health wiring keeps the blind check first and the panel check last', () =>
   assert.ok(tickAt > blindAt, 'the blind check runs first');
   assert.ok(health.indexOf('maybeAutoReloadPanelError') > tickAt, 'the panel-error arm sees the tick errors');
   assert.match(PANEL, /autoReloadWhy: why/, 'the repair heartbeat names its reason');
-  assert.match(PANEL, /returnSpot: RETURN_SPOT/, 'the repair heartbeat returns to the seat');
+  assert.match(PANEL, /returnSpot: returnSpotPref/, 'the repair heartbeat returns to the selected seat');
   assert.ok(PANEL.includes('autoReloadWhy === \'detector-blind\''), 'the reloaded page recognizes the blind repair');
   assert.ok(PANEL.includes('autoReloadWhy === \'panel-error\''), 'the reloaded page recognizes the panel repair');
   assert.ok(PANEL.includes('autoReloadWhy === \'manual\''), 'the reloaded page recognizes the manual reload');

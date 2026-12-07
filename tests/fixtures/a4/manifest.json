@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "roi": "A4 frozen-frame replay set. The prompt frames are 140x70 crops from live 3.9.94 screenshots; the card and dial frames are live full-viewport screenshots. The synthetic dial is explicitly derived, not a live capture.",
+  "candidate": {
+    "version": "3.9.100",
+    "file": "dist/autofish.user.js",
+    "sha256": "9410483137581ce4797f6834b28ba18c5b693cbe6b456fa4625829849317af05",
+    "bytes": 952755
+  },
+  "control": {
+    "tag": "v3.9.93",
+    "file": "dist/autofish.user.js",
+    "sha256": "3491325e6154adecd28d6515fa1032c75fee110294cfe38db06cf24cda1bb8d3",
+    "bytes": 796042
+  },
+  "frames": {
+    "prompt-pre": {
+      "file": "frames/prompt-pre-crop.png",
+      "bytes": 948,
+      "sha256": "f4c4cf523e5401e5526124294983bfbb503378e8ffeb79ffe1270d6c205ef123",
+      "w": 140,
+      "h": 70,
+      "dpr": 1,
+      "source": "docs/images/live/3.9.94-live2-final.png",
+      "sourceRect": {
+        "x": 490,
+        "y": 365,
+        "w": 140,
+        "h": 70
+      },
+      "crop": true,
+      "lastGeo": null
+    },
+    "prompt-post": {
+      "file": "frames/prompt-post-crop.png",
+      "bytes": 784,
+      "sha256": "9b61a19146280782d87b46005b20ce3534f20df82b88f4972cb9313177434e9b",
+      "w": 140,
+      "h": 70,
+      "dpr": 1,
+      "source": "docs/images/live/3.9.94-live2-cast-prompt.png",
+      "sourceRect": {
+        "x": 490,
+        "y": 365,
+        "w": 140,
+        "h": 70
+      },
+      "crop": true,
+      "lastGeo": null
+    },
+    "dial-pre": {
+      "file": "frames/dial-pre.png",
+      "bytes": 165417,
+      "sha256": "804b9c0103faf17738a679af844daaa32f80d05a8d6ff1ccb14198d54fe2ed04",
+      "w": 1118,
+      "h": 839,
+      "dpr": 1,
+      "provenanceOnly": true,
+      "source": "docs/images/live/3.9.94-live2-cast-prompt.png",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "w": 1118,
+        "h": 839
+      }
+    },
+    "dial-post": {
+      "file": "frames/dial-post.png",
+      "bytes": 157245,
+      "sha256": "da5ddb66f4b8560aada4bd15e397bd31d0a52754cea7a8049b5a839ae1393e12",
+      "w": 1118,
+      "h": 839,
+      "dpr": 1,
+      "source": "docs/images/live/3.9.94-live2-dial.png",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "w": 1118,
+        "h": 839
+      },
+      "geo": {
+        "cx": 561,
+        "cy": 460,
+        "R": 82
+      }
+    },
+    "dial-synthetic": {
+      "file": "frames/dial-synthetic.png",
+      "bytes": 657,
+      "sha256": "8d0f2972e52ddfa439e62e8cfb4dbe84bf3e1c6d7a88396ae44f5abcd75d4ace",
+      "w": 240,
+      "h": 240,
+      "dpr": 1,
+      "source": "derived from the dial palette in autofish.js; not live",
+      "synthetic": true,
+      "geo": {
+        "cx": 120,
+        "cy": 120,
+        "R": 82
+      }
+    },
+    "card-pre": {
+      "file": "frames/card-pre.png",
+      "bytes": 185188,
+      "sha256": "f86db4504c2a75354632ea30c3c82f518733e4bbb2175807dd107e61c35fcd18",
+      "w": 1330,
+      "h": 918,
+      "dpr": 1,
+      "source": ".tmp/live-3.9.91-obb.png",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "w": 1330,
+        "h": 918
+      }
+    },
+    "card-post": {
+      "file": "frames/card-post.png",
+      "bytes": 114740,
+      "sha256": "ecbc88f9199e7a79f9ef3633bf25a5d896bcd8867a440ca99765f1ee83891fac",
+      "w": 1157,
+      "h": 918,
+      "dpr": 1,
+      "source": ".tmp/live-pos-single.png",
+      "sourceRect": {
+        "x": 0,
+        "y": 0,
+        "w": 1157,
+        "h": 918
+      }
+    }
+  },
+  "pairs": {
+    "prompt": [
+      "prompt-pre",
+      "prompt-post"
+    ],
+    "dial": [
+      "dial-pre",
+      "dial-post"
+    ],
+    "card": [
+      "card-pre",
+      "card-post"
+    ]
+  }
+}

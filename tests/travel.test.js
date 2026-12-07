@@ -242,6 +242,69 @@ test('travel: the 75 s budget ends the route before it can loop', () => {
   assert.equal(a.reason, 'budget');
 });
 
+test('travel: an unknown spot id is refused instead of defaulting to another zone', () => {
+  assert.equal(Travel.trySpot('nowhere'), null);
+  assert.equal(Travel.trySpot(''), null);
+  assert.equal(Travel.trySpot(null), null);
+  assert.equal(Travel.trySpot(SPOT).id, SPOT);
+  assert.equal(Travel.trySpot(SPOT).label, 'Vivid Swamp seat');
+});
+
+test('travel: the calibrated spot walks and faces with its own keys and keeps its proven order', () => {
+  const spot = Travel.trySpot(SPOT);
+  assert.equal(spot.walkKey, 'ArrowLeft');
+  assert.equal(spot.walkSign, -1);
+  assert.equal(spot.faceKey, 'ArrowUp');
+  const h = toWalk(run());
+  h.at(h.now + 2600, { cameraLeft: null });
+  h.at(h.now + 2100, { cameraLeft: null });
+  const steps = h.acts.map((a) => (a.kind === 'hold' ? 'hold ' + a.key + ' ' + a.ms : a.kind));
+  assert.deepEqual(steps, [
+    'clickPlay', 'clickMap', 'clickZone',
+    'hold ArrowLeft 2400', 'hold ArrowLeft 1400', 'hold ArrowUp 1000'
+  ], 'the one calibrated route still plans exactly its live-verified holds');
+});
+
+test('travel: a right-hand spot walks and faces with its own keys and the sign flipped', () => {
+  const base = Travel.trySpot(SPOT);
+  Travel.SPOTS['test-right'] = Object.assign({}, base, {
+    id: 'test-right',
+    zoneLabel: 'Test Right',
+    label: 'Test Right seat',
+    walkKey: 'ArrowRight',
+    walkSign: 1,
+    faceKey: 'ArrowRight',
+    walkTargetPlayerX: 900,
+    walkTargetX: 700,
+  });
+  try {
+    const h = { now: 1000, s: Travel.start('test-right', 1000), acts: [] };
+    const at = (t, obs) => {
+      h.now = t;
+      const r = Travel.next(h.s, obs || {}, t);
+      h.s = r.state;
+      if (r.action && r.action.kind !== 'wait') h.acts.push(Object.assign({ t: t }, r.action));
+      return r.action;
+    };
+    assert.equal(at(1000, { playVisible: true }).kind, 'clickPlay');
+    assert.equal(at(2300, { hud: true }).kind, 'clickMap');
+    assert.equal(at(7300, { mapOpen: true }).kind, 'clickZone');
+    const walk = at(15300, { mapOpen: false, playerX: 500 });
+    assert.equal(walk.kind, 'hold');
+    assert.equal(walk.key, 'ArrowRight', 'the walk key is the spot\'s, not ArrowLeft');
+    const face = at(16000, { playerX: 950 });
+    assert.equal(face.key, 'ArrowRight', 'the face key is the spot\'s, not ArrowUp');
+    assert.equal(face.ms, 1000);
+    assert.equal(h.s.step, 'walkUp');
+    assert.equal(at(17200, { playerX: 950 }).kind, 'sit');
+    const nudge = at(19800, { seated: false });
+    assert.equal(nudge.key, 'ArrowRight', 'the stand-and-face retry uses the spot\'s face key');
+    assert.equal(nudge.ms, 600);
+  } finally {
+    delete Travel.SPOTS['test-right'];
+  }
+});
+
 test('travel: a finished route does not plan another action', () => {
   const h = run();
   h.s.step = 'done';

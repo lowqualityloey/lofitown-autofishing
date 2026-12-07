@@ -27,7 +27,12 @@
     'vivid-swamp-marlins-rear': {
       id: 'vivid-swamp-marlins-rear',
       zoneLabel: 'Vivid Swamp',
+      label: 'Vivid Swamp seat',          // banner copy: "returning to the Vivid Swamp seat"
+      menuLabel: "Vivid Swamp (Marlin's rear)",
       seatLabel: 'Sit in a portable seat',
+      walkKey: 'ArrowLeft',  // the walk key that moves this seat's character toward the water
+      walkSign: -1,          // -1 walks left (target below the player); a right-hand seat uses +1
+      faceKey: 'ArrowUp',    // the stand-and-face hold: this shoreline's water is north
       walkTargetPlayerX: 472, // aim at the right edge of the live water band (460-473): the >=120 ms
                               // final hold carries ~10 px further. Live 2026-12-05 the verified seat
                               // landed at 465.831 (water true) and the 472 target's holds reach it.
@@ -52,9 +57,17 @@
   };
   const DEFAULT_SPOT = 'vivid-swamp-marlins-rear';
 
+  /** The default spot for a caller that has no id at all. Never use it to resolve a saved pref or a
+   * reload heartbeat: walking to a zone the owner did not choose is worse than not walking. */
   /** @param {string | null | undefined} id */
   function spotOf(id) {
     return (id && SPOTS[id]) || SPOTS[DEFAULT_SPOT];
+  }
+
+  /** An exact id, or null. The untrusted path (a saved pref, a reload heartbeat) resolves here. */
+  /** @param {string | null | undefined} id */
+  function trySpot(id) {
+    return (typeof id === 'string' && id && SPOTS[id]) ? SPOTS[id] : null;
   }
 
   /** @param {string} kind @param {Record<string, any>} [extra] */
@@ -191,11 +204,13 @@
         // The player's world x is preferred: the camera value at the same tile depends on zoom.
         const px = typeof o.playerX === 'number' && isFinite(o.playerX) ? o.playerX : null;
         const cam = typeof o.cameraLeft === 'number' && isFinite(o.cameraLeft) ? o.cameraLeft : null;
-        const remaining = px != null ? px - spot.walkTargetPlayerX : (cam != null ? cam - spot.walkTargetX : null);
+        const remaining = px != null
+          ? (spot.walkSign < 0 ? px - spot.walkTargetPlayerX : spot.walkTargetPlayerX - px)
+          : (cam != null ? (spot.walkSign < 0 ? cam - spot.walkTargetX : spot.walkTargetX - cam) : null);
         const atTarget = remaining == null ? null : remaining <= 0;
         if (atTarget === true) {
           go(s, 'walkUp', now, spot.walkUpMs + 150);
-          return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.walkUpMs }) };
+          return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.walkUpMs }) };
         }
         if (atTarget === false) {
           if (s.walk.leftMs >= spot.walkCapMs) return fail(s, 'did not reach the van', now);
@@ -206,21 +221,21 @@
           const ms = Math.max(120, Math.min(spot.walkStepMs, Math.round(rem / spot.walkPxPerMs)));
           s.walk.leftMs += ms;
           s.until = now + ms + 120;
-          return { state: s, action: action('hold', { key: 'ArrowLeft', ms: ms }) };
+          return { state: s, action: action('hold', { key: spot.walkKey, ms: ms }) };
         }
         // No readable position: the two holds that reached the van in both live passes.
         if (s.walk.fixed === 0) {
           s.walk.fixed = 1;
           s.until = now + spot.walkLeftMs + 150;
-          return { state: s, action: action('hold', { key: 'ArrowLeft', ms: spot.walkLeftMs }) };
+          return { state: s, action: action('hold', { key: spot.walkKey, ms: spot.walkLeftMs }) };
         }
         if (s.walk.fixed === 1) {
           s.walk.fixed = 2;
           s.until = now + spot.walkLeftMs2 + 150;
-          return { state: s, action: action('hold', { key: 'ArrowLeft', ms: spot.walkLeftMs2 }) };
+          return { state: s, action: action('hold', { key: spot.walkKey, ms: spot.walkLeftMs2 }) };
         }
         go(s, 'walkUp', now, spot.walkUpMs + 150);
-        return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.walkUpMs }) };
+        return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.walkUpMs }) };
       }
 
       case 'walkUp':
@@ -234,12 +249,12 @@
           return { state: s, action: action('wait') };
         }
         if (s.attempts.seat === 0) {
-          // One nudge: stand, face the shoreline (up), sit again. The 600 ms hold is the
-          // shortest live tap that both stands a seated character and sets sit_up; shorter
-          // holds leave it sit_right, where the seat reads as taken but CAST! never appears.
+          // One nudge: stand, face the water, sit again. The 600 ms hold is the shortest live tap
+          // that both stands a seated character and sets sit_up; shorter holds leave it sit_right,
+          // where the seat reads as taken but CAST! never appears.
           s.attempts.seat = 1;
           go(s, 'sitRetry', now, spot.nudgeUpMs + 150);
-          return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.nudgeUpMs }) };
+          return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
         }
         return fail(s, 'seat not taken', now);
 
@@ -259,7 +274,7 @@
           if (s.attempts.nudge === 0) {
             s.attempts.nudge = 1;
             go(s, 'verifyNudge', now, spot.nudgeUpMs + 150);
-            return { state: s, action: action('hold', { key: 'ArrowUp', ms: spot.nudgeUpMs }) };
+            return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
           }
           return fail(s, 'no cast prompt', now);
         }
@@ -284,5 +299,5 @@
     return s.step;
   }
 
-  return { SPOTS, DEFAULT_SPOT, spotOf, start, next, phaseOf };
+  return { SPOTS, DEFAULT_SPOT, spotOf, trySpot, start, next, phaseOf };
 });

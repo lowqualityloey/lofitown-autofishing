@@ -25,8 +25,11 @@
   var PREF_KEY = 'autofish.prefs';
   var POS_KEY = 'autofish.panel';
   var LIVE_KEY = 'autofish.live';
-  // The seat an auto-reload returns to. The routine lives in src/travel.js + autofish.js.
-  var RETURN_SPOT = 'vivid-swamp-marlins-rear';
+  // The seat an auto-reload returns to. The routine lives in src/travel.js + autofish.js. It is a
+  // validated setting, not a constant: '' means Off (no walk), and an unknown id is refused at both
+  // ends rather than silently walking to another zone.
+  var RETURN_SPOT_DEFAULT = 'vivid-swamp-marlins-rear';
+  var returnSpotPref = RETURN_SPOT_DEFAULT;
   var BUDGET_KEY = 'autofish:budget:v1';
   var BUDGET_PREFIX = BUDGET_KEY + ':';
   var UPDATE_CACHE_KEY = 'autofish:update:v1';
@@ -246,6 +249,21 @@
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
   }
 
+  /** The travel registry, or {} when this page has no travel module (a bare panel fetch). */
+  function travelSpots() {
+    try {
+      var T = window.AutoFishTravel;
+      return (T && T.SPOTS) ? T.SPOTS : {};
+    } catch (e) { return {}; }
+  }
+
+  /** A known spot, or null. A saved pref or a reload heartbeat is data, not an instruction to walk
+   * somewhere else: an unknown id must fail loudly, never fall back to another zone. */
+  function resolveReturnSpot(id) {
+    var spots = travelSpots();
+    return (typeof id === 'string' && id && spots[id]) ? spots[id] : null;
+  }
+
   function loadPrefs() {
     var p = readJSON(PREF_KEY, {});
     var prefs = {};
@@ -258,6 +276,9 @@
     }
     prefs.resumeAfterReload = !!p.resumeAfterReload;
     prefs.autoRecover = p.autoRecover !== false;   // on by default: a stuck catch has no other exit
+    // '' is a real choice (Off). Any other id must name a spot this build knows; an unknown value
+    // is dropped back to the default here rather than walking the character to another zone.
+    prefs.returnSpot = p.returnSpot === '' ? '' : (resolveReturnSpot(p.returnSpot) ? p.returnSpot : RETURN_SPOT_DEFAULT);
     var capOn = p.localCapture !== undefined ? !!p.localCapture : !!(p.postCatches || p.overnight);
     prefs.localCapture = capOn;
     prefs.postCatches = capOn;
@@ -290,6 +311,7 @@
       window: state.window,
       resumeAfterReload: !!window.__panel.resumeAfterReload,
       autoRecover: autoRecoverOn(),
+      returnSpot: returnSpotPref,
       localCapture: capOn,
       postCatches: capOn,
       overnight: capOn,
@@ -3475,7 +3497,8 @@
     writeJSON(LIVE_KEY, Object.assign(liveHeartbeat(), {
       pauseReason: 'result-missing',
       autoReload: true,
-      returnSpot: RETURN_SPOT,
+      // undefined is dropped by JSON.stringify, so Off writes no field at all.
+      returnSpot: returnSpotPref || undefined,
     }));
     recordReceiptReload('result-missing', 'reloaded', true, now);
     persistReceiptDraft(now);
@@ -3530,7 +3553,7 @@
       pauseReason: why,
       autoReload: true,
       autoReloadWhy: why,
-      returnSpot: RETURN_SPOT
+      returnSpot: returnSpotPref || undefined
     }));
   }
 
@@ -3792,7 +3815,7 @@
             pauseReason: 'cast-stall',
             autoReload: true,
             autoReloadWhy: 'cast-stall',
-            returnSpot: RETURN_SPOT
+            returnSpot: returnSpotPref || undefined
           }));
           autoReloadAt = at;
           heartbeatAt = at;
@@ -3928,8 +3951,10 @@
       }
       // Arm the walk back before the core starts: the first frame after a reload is Main Town,
       // and a cast there is a wasted line plus a 45 s seat watchdog.
-      var spot = typeof live.returnSpot === 'string' ? live.returnSpot : null;
-      if (spot) { try { if (fish() && fish().returnToSpot) fish().returnToSpot(spot); } catch (e) {} }
+      var spotId = (typeof live.returnSpot === 'string' && live.returnSpot) ? live.returnSpot : null;
+      var spot = spotId ? resolveReturnSpot(spotId) : null;
+      var armed = false;
+      if (spot) { try { armed = !!(fish() && fish().returnToSpot && fish().returnToSpot(spot.id)); } catch (e) { armed = false; } }
       var cont = dispatch({ type: 'start', at: Date.now(), restore: { fishingMs: heldMs, catchCount: heldCatches, startedAt: startedAt } });
       var continued = (cont.actions || []).some(function (a) { return a.type === 'startCore'; });
       if (continued && (state.phase === 'running' || state.phase === 'waiting')) {
@@ -3942,11 +3967,12 @@
               : live.autoReloadWhy === 'manual'
                 ? 'game reloaded manually · run continued'
                 : 'game reloaded after a stuck catch · run continued';
-        if (spot) showTempBanner(done + ' · returning to the Vivid Swamp seat', '', 12000);
+        if (armed && spot) showTempBanner(done + ' · returning to the ' + spot.label, '', 12000);
+        else if (spotId) showTempBanner(done + ' · unknown return seat "' + spotId + '" — not travelling; sit manually', 'warn', 12000);
         else showTempBanner(done, 'success', 8000);
         return done;
       }
-      if (!continued && spot) { try { if (fish() && fish().travelCancel) fish().travelCancel('run not continued'); } catch (e) {} }
+      if (!continued && armed) { try { if (fish() && fish().travelCancel) fish().travelCancel('run not continued'); } catch (e) {} }
     }
 
     // Flow has no duration limit, so a reload can cost a multi-hour run. Offer the same run back
@@ -4183,7 +4209,7 @@
     '.msi.lg{width:18px;height:18px}',
     '.btn-label{min-width:0}',
     '.icon:hover{background:rgba(255,255,255,.08);color:var(--af-text)}',
-    'button:focus-visible,.pill:focus-visible,[role="button"]:focus-visible,.sel:focus-visible{outline:2px solid #5ad18b;outline-offset:2px;border-radius:6px}',
+    'button:focus-visible,.pill:focus-visible,[role="button"]:focus-visible,.sel:focus-visible,select:focus-visible{outline:2px solid #5ad18b;outline-offset:2px;border-radius:6px}',
     '.body{padding:10px;display:flex;flex-direction:column;gap:9px;max-height:calc(100vh - 70px);overflow-y:auto}',
     '.body>*{flex:none}',
     '@media (min-height:480px){.body{max-height:calc(100vh - 180px)}}',
@@ -4199,6 +4225,7 @@
     '.row.tappable:hover .icon{background:rgba(255,255,255,.08);color:var(--af-text)}',
     '.row.tappable:active{transform:scale(.995)}',
     '.label{flex:1;color:#aab4bf}',
+    '.seat-select{flex:none;max-width:152px;min-height:28px;background:var(--af-surface);color:#cfd6dd;border:1px solid rgba(255,255,255,.12);border-radius:7px;font:inherit;font-size:11px;padding:2px 3px}',
     '.step{display:flex;align-items:center;gap:4px;background:var(--af-surface);border-radius:9px;padding:2px}',
     '.step button{border:0;background:transparent;color:#cfd6dd;width:28px;height:28px;border-radius:7px;cursor:pointer;font-size:14px;line-height:1;transition:transform var(--af-fast) var(--af-ease)}',
     '.step button:hover{background:var(--af-surface-hi)}',
@@ -4671,6 +4698,30 @@
     recoverToggle.title = 'after 60 s with no result, or a cast that never lands, reload the game tab (<=2/h) and continue the same run; off leaves the clock held for a manual Reload game';
     recoverRow.append(recoverLabel, recoverToggle);
     setSec.body.appendChild(recoverRow);
+
+    // Where a repair reload walks back to. A native select keeps the 264 px glass panel and its
+    // keyboard behaviour; Off writes no returnSpot, so the repair reload still continues the run
+    // and the existing manual seat hold explains the missing seat.
+    var seatRow = el('div', 'row');
+    var seatRowLabel = el('div', 'label', 'Repair return spot');
+    var seatSelect = /** @type {HTMLSelectElement} */ (el('select', 'seat-select'));
+    seatSelect.setAttribute('aria-label', 'Repair return spot');
+    seatSelect.title = 'where an auto-reload walks back to before the run continues; Off skips the walk and leaves the manual seat hold';
+    var seatSpots = travelSpots();
+    Object.keys(seatSpots).forEach(function (id) {
+      var spotDef = seatSpots[id];
+      var opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = spotDef.menuLabel || spotDef.label || spotDef.zoneLabel || id;
+      seatSelect.appendChild(opt);
+    });
+    var seatOff = document.createElement('option');
+    seatOff.value = '';
+    seatOff.textContent = 'Off — stay put';
+    seatSelect.appendChild(seatOff);
+    seatSelect.value = returnSpotPref;
+    seatRow.append(seatRowLabel, seatSelect);
+    setSec.body.appendChild(seatRow);
 
     setSec.body.appendChild(el('div', 'subhead', 'Alerts & capture'));
 
@@ -5386,6 +5437,13 @@
     });
     recoverToggle.addEventListener('click', function () {
       if (window.__panel) window.__panel.autoRecover = !autoRecoverOn();
+      savePrefs();
+      markPanelDirty();
+    });
+    seatSelect.addEventListener('change', function () {
+      var next = String(seatSelect.value || '');
+      returnSpotPref = (next && resolveReturnSpot(next)) ? next : '';
+      seatSelect.value = returnSpotPref;
       savePrefs();
       markPanelDirty();
     });
@@ -7654,8 +7712,9 @@
       if (f0 && f0.travelStep) f0.travelStep();
       var travelAfter = f0 && f0.travelState ? f0.travelState() : null;
       if (travelAfter && travelBefore && travelAfter.phase !== travelBefore.phase) {
-        if (travelAfter.phase === 'done') showTempBanner('back at the Vivid Swamp seat · fishing', 'success', 8000);
-        else if (travelAfter.phase === 'failed') banner = 'return to the seat failed — ' + (travelAfter.reason || 'unknown') + '; sit manually';
+        var travelWhere = travelAfter.label || 'seat';
+        if (travelAfter.phase === 'done') showTempBanner('back at the ' + travelWhere + ' · fishing', 'success', 8000);
+        else if (travelAfter.phase === 'failed') banner = 'return to the ' + travelWhere + ' failed — ' + (travelAfter.reason || 'unknown') + '; sit manually';
       }
     } catch (e) { noteTickError('travel', e); }
     tickMark(tp, 'travel');
@@ -7794,6 +7853,7 @@
     window.__panel = window.__panel || {};
     window.__panel.resumeAfterReload = !!prefs.resumeAfterReload;
     window.__panel.autoRecover = prefs.autoRecover !== false;
+    returnSpotPref = prefs.returnSpot;   // loadPrefs already validated it ('' is Off)
 
     await loadToday();
     state.todayMs = baseTodayMs;

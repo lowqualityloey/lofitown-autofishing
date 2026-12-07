@@ -118,6 +118,69 @@ Per pass, record:
 | 2026-12-05 | Chromium via BrowserOS Neo, 1118×839 | 3.9.93 (installed) | Walk re-measure; seat check (no fishing) | n/a | n/a | Spawn `(810,1000)` camera 624; continuous `ArrowLeft` x 717.3/627.7/447.8/268.6/88.1/42.9 at 1/2/4/6/8/8.5 s (90 px/s); bus anchor `(300,982)`; at x 469.1 a 1 s `ArrowUp` → `(469.1,957.4)`, `water:true`, portable-up, cast UI visible; at x 42.9 the seat is dry (`water:false`). |
 | 2026-12-06 | BrowserOS Neo 1118×839 | 3.9.94 | Auto-reload pass (four stalls, three retries) | 6 catches / 7 attempts, 1 lost at last read | `tickErrors 0`, `zombieRevives 0` | Dry seat (63.513, 976.168), seated/sit_up/no prompt. Stalls 1796517189424 / 1796517340461 / 1796517492426 / 1796517643448; retries 1796517249432 / 1796517401426 / 1796517552431; final deadline 1796517703448. Auto-reload heartbeat 1796517704428 with `returnSpot:'vivid-swamp-marlins-rear'`, `stallExhausted:true`; no manual reload; timeOrigin 1796516406244.7 → 1796517704433.1; gate [1796506025061] → [1796517704428] (old entry pruned). Return done in 15 actions / 53.8 s; seat (470.907, 957.385), sit_up, water true. The 12-second banner is source-confirmed at panel.js:3446 but not visually captured. |
 
+## 3.9.102 live pass (2026-12-07)
+
+Build: local candidate **957,984 / `13f76f36…`**, served byte-identical by `fishserve` at
+`/autofish.user.js` and injected into a fresh agent-owned game tab (`build 3.9.102` in the panel
+header). The same account, a visible window and a 1118×839 viewport; no Tampermonkey change.
+
+| Check | Result |
+| :--- | :--- |
+| The setting renders | `Session & guards` → combobox **`Repair return spot`** = `Vivid Swamp (Marlin's rear)`, options `Vivid Swamp (Marlin's rear)` and `Off — stay put`. |
+| Vivid Swamp seat after a repair | Seeded `autofish.live` with a repair heartbeat (`autoReload:true`, `mode:flow`, 5 min in, `returnSpot:'vivid-swamp-marlins-rear'`) and re-mounted the panel, which runs the same `checkInterrupted` path a reload runs. Travel armed (`spot`, `label:'Vivid Swamp seat'`), routed `boot → map → zone → walk → sit`, and reached **`done` in 44.098 s / 15 actions**; `seatState() === true`, `seatFacing() === 'sit_up'`. |
+| Off | Selected through the control itself; `autofish.prefs.returnSpot` became `""`. A heartbeat **with no `returnSpot`** then armed `lastTravel() === null` (`running:true`) and the run continued — heartbeat rewritten at `fishingMs 300109`, no walk. |
+| Failure path (incidental) | The first attempt ran in the user's already-open tab, whose window was `hidden`: the World Map button measured 0×0, every click was refused by `F.clickElement`'s visibility guard, and the route failed honestly with **`map did not open`** after the one retry, releasing its keys and leaving the run going. Environment artifact, not a code defect — the same route completed in a visible tab. |
+
+**Not verified:** a genuine page reload. The injected build cannot survive navigation (the installed
+Tampermonkey copy would re-mount at 3.9.100 instead), so the continuation was driven by re-mounting
+the panel with the repair heartbeat present. The seated `CAST!` prompt was also not observed: two
+game tabs were open and `doctor()` reported `frame-stalls`, so the seat state (`seatState`,
+`seatFacing`) is the evidence, not a followed cast. Both tabs were restored afterwards (pref back to
+the calibrated spot, heartbeat cleared, agent tab closed, the user's tab reloaded to the installed
+build).
+
+### Genuine reload — attempted, not reachable without installing the candidate
+
+Two real navigations were tried on 2026-12-07 (`performance.getEntriesByType('navigation')[0].type
+=== 'reload'` on both). Tampermonkey does re-inject on a genuine reload: 3.9.100 was present as soon
+as the document reached `readyState:'interactive'`. It also consumes the repair record first. With
+`autofish.live` staged as `autoReload:true`, `pauseReason:'result-missing'`,
+`returnSpot:'vivid-swamp-marlins-rear'` and `resumeAfterReload:false`, the installed build had
+already resumed and rewritten the record to a plain running heartbeat (`fishingMs 153365`, no
+`returnSpot`, no `autoReload`) at the first moment a script could read it — so a candidate mounted
+after load sees an ordinary heartbeat and correctly does not walk.
+
+Injection at document-start is not available here: the browser bridge answers
+`Page.addScriptToEvaluateOnNewDocument` with `target_scope_unsupported`, and the only document-start
+script on the page is the installed build. Mounting the candidate after load would also leave the
+installed copy's core running on the same page.
+
+What would prove it is the method already used for 3.9.94 on 2026-12-05 (`document-start` test
+above): a temporary Tampermonkey copy with a distinct name and `@run-at document-start`, a real
+reload, then removal. That means adding and removing a userscript in the owner's Tampermonkey, so it
+was not done as part of this review — the limitation stands until the candidate is installed or
+published.
+
+## Calibrating a new return spot (3.9.102)
+
+The repair walk is data-driven now: a spot is one object in `SPOTS` (`src/travel.js`) and the planner
+holds its `walkKey`, `walkSign` and `faceKey` instead of ArrowLeft/ArrowUp. The numbers still have to
+come from the game, so a second spot or island needs this measurement pass before it is added:
+
+1. Fresh login → Play and record the spawn `(x, y)` and the camera's world-left at the default zoom.
+2. World Map → the island tile, and record the exact zone label the map draws (it is the tile's
+   accessible name and the `zoneLabel`).
+3. Walk one axis toward the water in 400 ms holds, recording `localPlayer.currentPos.x` (or the
+   camera left) after each. Fit px/ms over 1–6 s; the measured value for Vivid Swamp is 0.09.
+4. Stop on the water band and record the seat `(x, y)`, the animation state (`sit_up`/`sit_right`)
+   and `isRaycastHittingWater(50)`. If the correct facing is a different key, that key is `faceKey`.
+5. Record the seat button's exact label (it becomes `seatLabel`) and a short `label`/`menuLabel`.
+6. Add the object with its caps (`walkCapMs`, `bootCapMs`, `budgetMs`, …), then run a genuine repair
+   reload on that island and confirm `travelState()` reaches `done` with water true and a prompt.
+
+Never guess a spot's numbers from another island: the constants are the measured route, and an
+unknown or uncalibrated id is refused rather than walking somewhere approximate.
+
 ## Maintenance
 
 Update the route and screenshots when the game's login, map, seat or prompt UI changes. Keep the browser, URL and panel-version fields current; never record a pass for a step that was not observed.

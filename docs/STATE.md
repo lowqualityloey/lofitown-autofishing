@@ -2,9 +2,9 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing (autofish 3.9.100 — detector health/calibration; **published 2026-12-07**; tag `v3.9.100` → `9e8b899`; held live/perf gates waived, not passed; browser/live: see `docs/reviews/2026-12-06-3.9.97-3.9.100-live-verification.md`).
+- **Project**: lofitown-autofishing (autofish 3.9.102 — selectable repair return spot; **local candidate 2026-12-07, unpublished**). 3.9.100 remains the last published release (tag `v3.9.100` → `9e8b899`; held live/perf gates waived, not passed; browser/live: `docs/reviews/2026-12-06-3.9.97-3.9.100-live-verification.md`).
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **PUBLISHED 2026-12-07 — RELEASE-3.9.100 PUBLICATION APPROVED** — 3.9.100 detector health/calibration (pure health/palette, fixed counters, read-only APIs, doctor warm-up, one Diagnostics line; carries 3.9.96–3.9.99); tag `v3.9.100` → `9e8b899`; CI `47736683384`; both assets 952,755 / `94104831…`; fresh-profile PASS 12.9 s; held live/perf gates waived, not passed. Prior: 3.9.95 (tag `v3.9.95`; 843,461 / `b87214c5…`); prior 3.9.94 (829,460).
+- **Status**: **LOCAL CANDIDATE 3.9.102, unpublished 2026-12-07** — the auto-reload return spot is a validated setting (Vivid Swamp seat or Off), spots carry their own walk/face keys and labels, and an unknown id is refused loudly instead of walking to Vivid Swamp; the calibrated route, reload gate, 75 s budget and manual seat hold are unchanged; live pass 2026-12-07 (seat reached in 44.098 s from a repair heartbeat; Off arms no walk); no tag/push/publish. Last published: 3.9.100 (tag `v3.9.100` → `9e8b899`; both assets 952,755 / `94104831…`; held live/perf gates waived, not passed). Prior: 3.9.95 (tag `v3.9.95`; 843,461 / `b87214c5…`); prior 3.9.94 (829,460).
 - **Branch**: `main`; **Updated**: 2026-12-07.
 ---
 
@@ -16,8 +16,8 @@
 
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
-- **Active RFC / Spec**: `docs/releases/CHECKLIST.md` is the release gate; 3.9.100 published 2026-12-07 with held live/perf gates waived, not passed.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-06-3.9.100-detector-health.md` (3.9.100 published 2026-12-07; carries 3.9.96–3.9.99; held live/perf gates waived, not passed; browser/live: see the live note). 3.9.99, 3.9.98 and 3.9.97 remain local candidates with their live/browser gates held. Prior 3.9.95 published 2026-12-06 (tag `v3.9.95` → `93919be`; 843,461 / `b87214c5…`); prior 3.9.94 `v3.9.94` → `75489dd` (829,460 / `623653d0…`); earlier in `docs/STATE-ARCHIVE.md`.
+- **Active RFC / Spec**: `docs/specs/2026-12-07-3.9.102-return-spot-selection.md`; `docs/releases/CHECKLIST.md` remains the release gate; 3.9.100 is the last published release (2026-12-07, held live/perf gates waived, not passed).
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-07-3.9.102-return-spot-selection.md` (3.9.102 local candidate 2026-12-07, unpublished; no live run; no tag/push/release). 3.9.99, 3.9.98 and 3.9.97 remain local candidates with their live/browser gates held. Last published: 3.9.100 (2026-12-07; `v3.9.100` → `9e8b899`; held live/perf gates waived, not passed). Prior 3.9.95 (tag `v3.9.95` → `93919be`; 843,461 / `b87214c5…`); prior 3.9.94 `v3.9.94` → `75489dd` (829,460 / `623653d0…`); earlier in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files (working tree)**: `autofish.js`, `src/detector-health.js`, `src/diagnostics.js`, `src/vision.js`, `src/receipt.js`, `src/ledger.js`, `panel.js`, `src/loop.js`, `tests/detector-health.test.js`, `tests/detector-health-guards.test.js`, `tests/doctor.test.js`, `tests/panel-render.test.js`, `build-userscript.js`, `dist/autofish.user.js`, `docs/*`.
 - **Prior release file inventories (3.9.88–3.9.93)**: archived byte-for-byte in `docs/STATE-ARCHIVE.md` § Archived 2026-12-06.
 - **Verification Commands (Scoped)**: WSL `npm run typecheck`, `node --test`, `node build-userscript.js`; no `release.js --check` for 3.9.100 (no tag/source release).
@@ -25,18 +25,18 @@
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-12-06-3.9.100-detector-health`
-- **Task Record**: `docs/tasks/TASK-2026-12-06-3.9.100-detector-health.md`
+- **Task ID**: `TASK-2026-12-07-3.9.102-return-spot-selection`
+- **Task Record**: `docs/tasks/TASK-2026-12-07-3.9.102-return-spot-selection.md`
 - **Ceremony Level**: `2`
-- **Specification**: `docs/specs/2026-12-06-3.9.100-detector-health.md`
-- **Execution Scope**: `src/detector-health.js`, `src/diagnostics.js`, `autofish.js`, `panel.js`, `types.d.ts`, `build-userscript.js`, `tests/detector-health.test.js`, `tests/detector-health-core.test.js`, `tests/detector-health-guards.test.js`, `tests/doctor.test.js`, `tests/panel-render.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/specs/2026-12-06-3.9.100-detector-health.md`, `docs/tasks/TASK-2026-12-06-3.9.100-detector-health.md`, `docs/releases/3.9.100.md`, `docs/README.md`, `docs/STATE.md`, `AUTOFISH.md`
-- **Execution State**: `3.9.100 PUBLISHED 2026-12-07: tag v3.9.100 → 9e8b899; CI 47736683384; both assets 952,755 / 94104831…; 834/834; typecheck 0; docs 4/4; fresh-profile PASS 12.9 s; held live/perf gates waived, not passed.`
-- **Next Action**: `Post-release records: record the published facts and keep the waived live/perf holds explicit; no tag movement.`
-- **Mapped `pk:tasks` Status**: `3.9.100 PUBLISHED 2026-12-07: tag v3.9.100 → 9e8b899; CI 47736683384; both assets 952,755 / 94104831…; fresh-profile PASS; held live/perf gates waived, not passed.`
-- **Active Task Pointer**: `TASK-2026-12-06-3.9.100-detector-health`
+- **Specification**: `docs/specs/2026-12-07-3.9.102-return-spot-selection.md`
+- **Execution Scope**: `src/travel.js`, `autofish.js`, `panel.js`, `tests/travel.test.js`, `tests/panel.test.js`, `tests/blind-recovery.test.js`, `tests/watchdog.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/specs/2026-12-07-3.9.102-return-spot-selection.md`, `docs/tasks/TASK-2026-12-07-3.9.102-return-spot-selection.md`, `docs/releases/3.9.102.md`, `docs/LIVE-TESTING.md`, `docs/README.md`, `docs/STATE.md`, `AUTOFISH.md`
+- **Execution State**: `3.9.102 LOCAL CANDIDATE 2026-12-07, unpublished: validated return-spot pref (Off supported), per-spot walk/face keys, loud unknown-id refusal, spot-named banners; focused 142/142; no live run; no tag/push/publish.`
+- **Next Action**: `Run the full suite, typecheck, docs gates and a double build; report the unverified live path; no tag/push/publish unless the owner asks.`
+- **Mapped `pk:tasks` Status**: `3.9.102 LOCAL CANDIDATE 2026-12-07, unpublished; validated return-spot setting with Off; no live run; no tag/push/publish.`
+- **Active Task Pointer**: `TASK-2026-12-07-3.9.102-return-spot-selection`
 - **Owner / Current Actor**: `Buffy`
 - **Start Time**: `2026-12-06`
-- **Current Revision**: 3.9.100 published 2026-12-07 (detector health/calibration; carries 3.9.96–3.9.99; held live/perf gates waived, not passed); prior 3.9.95 (tag `v3.9.95` → `93919be`; 843,461 / `b87214c5…`); prior 3.9.94 (tag `v3.9.94` → `75489dd`; 829,460 / `623653d0…`).
+- **Current Revision**: 3.9.102 local candidate 2026-12-07 (selectable repair return spot; unpublished, no live run); last published 3.9.100 (tag `v3.9.100` → `9e8b899`; held live/perf gates waived, not passed); prior 3.9.95 (tag `v3.9.95` → `93919be`; 843,461 / `b87214c5…`); prior 3.9.94 (tag `v3.9.94` → `75489dd`; 829,460 / `623653d0…`).
 
 ---
 
@@ -94,7 +94,8 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 5. Field watches: anywhere-prompt false positives at untested sizes, and the v3.9.74 fullscreen smoke test.
 6. Missions-bot remains signed off; live claim action is still open.
 7. 3.9.95 source/dist stays frozen; the 3.9.100 tag and both releases are published and must not move.
-8. Next patch is DRAFT only: `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md` plans the R1/H1/C1/A1/A2/A3/D1 fix pass; no version bump, rebuild, tag or release.
+8. 3.9.102 is a **local candidate 2026-12-07**: the repair return spot is a validated setting (Vivid Swamp seat or Off), spots carry their own walk/face keys and labels, and an unknown id is refused loudly; no live run, no tag/push/publish (`docs/releases/3.9.102.md`).
+9. The held-gate fix pass is still DRAFT only: `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md` plans the R1/H1/C1/A1/A2/A3/D1 pass; no version bump, rebuild, tag or release.
 
 ---
 
@@ -113,6 +114,7 @@ Compact record of pairing sessions (rows 2026-11-29..2026-12-05 archived in `doc
 | 2026-12-06 | Buffy | 3.9.98 local candidate | Run receipt: pure `src/receipt.js` summarizer, transition-only pause/resume/stop/reload evidence, five bounded per-profile aggregates with `startedAt` merge, collapsed Last run row with local Copy/Download. Carries 3.9.96/3.9.97. 762/762, typecheck 0, build 903,735 / `76f766de…` twice, docs 4/4, doctor 0; browser/live exercised 2026-12-07 (partial); gate held; no tag/push/release. | `docs/specs/2026-12-06-3.9.98-run-receipt.md`; `docs/tasks/TASK-2026-12-06-3.9.98-run-receipt.md`; `docs/releases/3.9.98.md` |
 | 2026-12-06 | Buffy | 3.9.99 local candidate | Species completion: pure 232-row projection with canonical variants/aliases, cached on `F.log()`, collapsed Species row after Trophy cards with eight tier bars, variant/unknown counts, bounded missing list and receipt-scoped new species; no new key. Carries 3.9.96–3.9.98. 778/778, typecheck 0, build 918,033 / `af17463d…` twice, docs 4/4, doctor 0; browser/live exercised 2026-12-07 (partial); gate held; no tag/push/release. | `docs/specs/2026-12-06-3.9.99-species-completion.md`; `docs/tasks/TASK-2026-12-06-3.9.99-species-completion.md`; `docs/releases/3.9.99.md` |
 | 2026-12-06 | Buffy | 3.9.100 published | Detector health/calibration: pure health/palette, fixed counters, read-only APIs, doctor warm-up, compact Diagnostics line + JSON; baseline reset on Start/Stop; no detector threshold/scan/gate/capture change or new key. Carries 3.9.96–3.9.99. 834/834, typecheck 0, 952,755 / `94104831…` twice, docs 4/4. 2026-12-07 browser/live: three tick windows (A2 fail), AC-06 pass, native Copy/Download exact payload, live 3.9.95 restore; published 2026-12-07; tag v3.9.100 → 9e8b899; CI 47736683384; held gates waived, not passed. | `docs/specs/2026-12-06-3.9.100-detector-health.md`; `docs/tasks/TASK-2026-12-06-3.9.100-detector-health.md`; `docs/releases/3.9.100.md` |
+| 2026-12-07 | Buffy | 3.9.102 return-spot setting | Repair return spot is a validated pref (Vivid Swamp seat or Off, native select under Auto-recover); spots carry `walkKey`/`walkSign`/`faceKey`/`label`/`menuLabel`; `trySpot` and `F.returnToSpot` refuse unknown ids with a named banner instead of falling back; `F.faceSeat` uses the armed spot's face key with `ArrowUp` fallback; banners name the armed spot. Focused 142/142; full 839/839; typecheck 0 (WSL); final build 957,880 / `761b8a0d…`; live pass 2026-12-07 on 957,984 / `13f76f36…` (route done 44.098 s / 15 actions, `sit_up`; Off wrote "" and armed no walk); a genuine reload was attempted and is blocked by the installed 3.9.100 mounting first, so it needs the 3.9.102 install to prove; no `CAST!` observed; no tag/push/publish. | `docs/specs/2026-12-07-3.9.102-return-spot-selection.md`; `docs/tasks/TASK-2026-12-07-3.9.102-return-spot-selection.md`; `docs/releases/3.9.102.md` |
 
 ---
 
