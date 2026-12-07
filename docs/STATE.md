@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing (autofish 3.9.105, published 2026-12-07 — water-driven re-seat; 877/877 tests). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing (autofish 3.9.106 **candidate** — bump commit only, not tagged or published; 3.9.105 is still the shipped release, 970,895 / `72a3a5f5…`, 2026-12-07). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
 - **Status**: **PUBLISHED 3.9.105, 2026-12-07**; the tag, commit and asset hash are in the Release status block below, and the CI run, publish times and live evidence are in [the release note](releases/3.9.105.md). `release.js --check` 0, fresh-profile PASS 22.0 s, `releases/latest` v3.9.105. No tag, push, or publish action is open. CI enforces the release gate on every push — owner-block validator, manifest vs `package.json`/`dist/`, the mirror asset's size and SHA-256, then `doctor --release` (tag, GitHub release, asset hash) (§8).
 - **Branch**: `main`; **Updated**: 2026-12-07.
 - **Engine Version**: v2.11.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.105
-tag: v3.9.105
-commit: de4c43cd335fa0878b859a4bd9f859f333d5f457
-status: published
-asset_size_bytes: 970895
-asset_sha256: 72a3a5f5a463e01b168c5f02af6c0925fbbbd75310e789062dca7a12cbd56765
+version: 3.9.106
+tag: v3.9.106
+commit: eb2a3d07736fb106a725a0f6edfc71f6761c0f27
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 ---
 

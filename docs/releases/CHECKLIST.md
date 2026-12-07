@@ -155,12 +155,12 @@ The version bump must pass both checks while nothing is tagged or published. Pro
 
 1. Bump `package.json` `version` and the `AUTOFISH.md` `Status:` line, then run `node build-userscript.js` so `dist/` carries the new header.
 2. Move the superseded manifest out of the default glob: `mkdir -p docs/releases/archive && git mv docs/releases/3.9.105.json docs/releases/archive/`.
-3. Write `docs/releases/3.9.106.json` with `status: "candidate"`, `tag: "v3.9.106"`, the `commit_sha` of the commit you will push, and the pre-tag shape the validator requires: `approval_ref`, `ci_run_url`, `source_url`, `mirror_url`, `asset_path`, `asset_sha256`, `approved_at`, `tagged_at`, `published_at` all `""`, and `asset_size_bytes: 0`. `null` is rejected — these fields must be empty strings or zero.
+3. Write `docs/releases/3.9.106.json` with `status: "candidate"`, `tag: "v3.9.106"`, `commit_sha` set to the current `HEAD` (a commit cannot contain its own SHA; replace it with the tag commit at publication, as the 3.9.105 backfill did), and the pre-tag shape the validator requires: `approval_ref`, `ci_run_url`, `source_url`, `mirror_url`, `asset_path`, `asset_sha256`, `approved_at`, `tagged_at`, `published_at` all `""`, and `asset_size_bytes: 0`. `null` is rejected — these fields must be empty strings or zero.
 4. Project the same values into the `RELEASE-STATUS` block in `docs/STATE.md` (`status: candidate`, `asset_size_bytes: 0`, empty `asset_sha256`) and change the prose `autofish <old-version>` to the new version.
 5. Add `docs/releases/3.9.106.md` and list it in `docs/README.md`.
 6. Gates: `bash scripts/validate-release-manifest.sh --root .` prints `VALID|…|STATUS=candidate|OWNERS=1`; `node scripts/check-release-manifest.js` prints `MANIFEST_CONSISTENT|…|status=candidate|asset=deferred until tagged|mirror=deferred` and exits 0; `node --test` and `npm run typecheck` pass.
 7. Commit, tag that commit `v3.9.106`, and push branch and tag together (`git push origin main --follow-tags`) so the tag exists when the run starts.
-8. Publish the source release, then `node scripts/release.js`, then rerun any red `release` job. `doctor --release` stays red until the tag, GitHub release, asset and mirror all exist, and `--mirror` 404s until the mirror is published.
+8. After tagging, record the tag commit's SHA in the manifest and `RELEASE-STATUS` and set `created_at` to the tag instant, then commit that record — the tag itself does not move. Publish the source release, then `node scripts/release.js`, then rerun any red `release` job. `doctor --release` stays red until the tag, GitHub release, asset and mirror all exist, and `--mirror` 404s until the mirror is published.
 
 Dry-run facts: the 3.9.106 rebuild is 970,895 bytes / `d66052db…` (same size as 3.9.105 because the version digits are the same length), a candidate manifest validates and defers the asset and mirror checks, and the same file marked `published` with empty fields fails with exit 1.
 
