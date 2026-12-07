@@ -1304,6 +1304,7 @@
       travelKey(travelHeldKey, 'keyup');
       travelHeldKey = null;
     }
+    pageFrameStop();   // the route is over: no sampler left running behind it
   }
 
   /** Dispatch one key event on both targets the game listens on. */
@@ -1406,21 +1407,81 @@
     } catch (e) { return null; }
   }
 
+  /** Real frame deltas from the page itself, for the two cases the cheaper readings cannot cover: a
+   * core that is not running (no perf.gaps yet, e.g. the tick before the repair run resumes) and a
+   * game object that findGame() cannot read. One rAF callback per frame, started with the route and
+   * stopped when it ends, so an idle bot samples nothing. */
+  /** @type {{ gaps: number[], on: boolean, raf: number, last: number }} */
+  const pageFrames = { gaps: [], on: false, raf: 0, last: 0 };
+
+  /** One sampled frame. The first callback only seeds the clock, so the first rate needs two. */
+  /** @param {number} [ts] */
+  function pageFrameStep(ts) {
+    const t = (typeof ts === 'number' && isFinite(ts)) ? ts : now();
+    if (pageFrames.last) {
+      const gap = t - pageFrames.last;
+      // A restored or backgrounded tab can report one enormous gap; it is not a frame rate.
+      if (gap > 0 && gap < 60000) {
+        pageFrames.gaps.push(gap);
+        if (pageFrames.gaps.length > 60) pageFrames.gaps.shift();
+      }
+    }
+    pageFrames.last = t;
+    if (!pageFrames.on) return;
+    try { pageFrames.raf = window.requestAnimationFrame(pageFrameStep); } catch (e) { pageFrames.on = false; }
+  }
+
+  /** Start sampling if a page loop exists. A hidden tab never calls back, which reads as unknown. */
+  function pageFrameSample() {
+    if (pageFrames.on) return;
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
+    pageFrames.on = true;
+    pageFrames.last = 0;
+    try { pageFrames.raf = window.requestAnimationFrame(pageFrameStep); } catch (e) { pageFrames.on = false; }
+  }
+
+  /** Stop sampling and drop the window: a finished route leaves no timer behind. */
+  function pageFrameStop() {
+    pageFrames.on = false;
+    try {
+      if (pageFrames.raf && typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(pageFrames.raf);
+    } catch (e) { /* a cancelled frame is not a failure */ }
+    pageFrames.raf = 0;
+    pageFrames.last = 0;
+    pageFrames.gaps.length = 0;
+  }
+
+  /** Mean of a gap window, the same shape the core's clock uses: the last second at 60 fps, the
+   * last minute at 1. */
+  /** @param {number[]} gaps */
+  function meanGaps(gaps) {
+    if (!gaps.length) return null;
+    const n = Math.min(gaps.length, 60);
+    let sum = 0;
+    for (let i = gaps.length - n; i < gaps.length; i++) sum += gaps[i];
+    return sum > 0 ? 1000 / (sum / n) : null;
+  }
+
+  /** The page's own sampled rate, or null until it has a full frame. */
+  function pageFrameFps() {
+    return meanGaps(pageFrames.gaps);
+  }
+
   /** The game's own frame rate, so a stalled page is named as such instead of as a failed walk.
    * Phaser reports it directly; the core's frame clock is the same rAF, so its recent gaps are the
    * fallback for a page where the game object is not readable yet (exactly the post-reload case). */
   function travelFps() {
+    pageFrameSample();   // keeps the last resort warm while the route runs
     try {
       const game = castGame();
       const fps = game && game.loop && game.loop.actualFps;
       if (typeof fps === 'number' && isFinite(fps) && fps >= 0) return fps;
     } catch (e) { /* the game object can be mid-teardown */ }
-    const gaps = perf.gaps;
-    if (!gaps.length) return null;
-    const n = Math.min(gaps.length, 60);   // the last second at 60 fps, the last minute at 1
-    let sum = 0;
-    for (let i = gaps.length - n; i < gaps.length; i++) sum += gaps[i];
-    return sum > 0 ? 1000 / (sum / n) : null;
+    const coreFps = meanGaps(perf.gaps);
+    if (coreFps != null) return coreFps;
+    // No game object and no core clock (a stopped core after a reload): sample the page directly so a
+    // starved tab still bails early instead of spending the whole walk cap.
+    return pageFrameFps();
   }
 
   /** Fresh observations for the planner. A throwing read must not end the route. */
@@ -1486,6 +1547,7 @@
     if (!spot) { L('travel unknown spot', { spot: wanted }); return false; }
     const t = now();
     F.travel = { spot: spot.id, state: Travel.start(spot.id, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
+    pageFrameSample();   // frame history from the first tick, before the walk needs a reading
     L('travel start', { spot: spot.id });
     return true;
   };
