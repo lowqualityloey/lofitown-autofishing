@@ -149,6 +149,21 @@ guard 0 errors, panel 266 × 487 px (sign-in screen). Firefox remains unverified
 - [ ] 3.9.105 result (2026-12-07 UTC): run `47920037404` green — `release-consistency MATCH` (`manifest`, `package_version`, `git_tag`, `github_release`, `asset_hash`), `branch-freshness OK`, `version SKIP(not-a-git-install)`; `test` and `typecheck` green too. Run `47922363685`, after the mirror step landed, is green as well: `MANIFEST_CONSISTENT … size=970895|sha256=72a3a5f5…|mirror=verified`, followed by the same `release-consistency MATCH`; the earlier run predates that check, so 3.9.105's documented evidence now covers the mirror bytes.
 
 **3.9.105 backfill (2026-12-08):** [3.9.105.json](3.9.105.json) was added after publication from the real tag (`v3.9.105` → `de4c43cd…`, tagged `2026-12-07T09:52:03Z`), source release (`09:53:39Z`), public mirror (`09:54:12Z`) and asset facts (970,895 bytes / `72a3a5f5…`). `created_at` and `approved_at` are bounded to the tag instant because Gate 1's wall clock was not recorded. Evidence: validator `VALID|MANIFEST=docs/releases/3.9.105.json|STATUS=published|OWNERS=1` exit 0; `doctor --release` `release-consistency MATCH` (all five surfaces) exit 0.
+### Bump-commit runbook (proven in a scratch clone 2026-12-07)
+
+The version bump must pass both checks while nothing is tagged or published. Proven on a clone of `d882ca5` + `459e4f5`; repeat in this order:
+
+1. Bump `package.json` `version` and the `AUTOFISH.md` `Status:` line, then run `node build-userscript.js` so `dist/` carries the new header.
+2. Move the superseded manifest out of the default glob: `mkdir -p docs/releases/archive && git mv docs/releases/3.9.105.json docs/releases/archive/`.
+3. Write `docs/releases/3.9.106.json` with `status: "candidate"`, `tag: "v3.9.106"`, the `commit_sha` of the commit you will push, and the pre-tag shape the validator requires: `approval_ref`, `ci_run_url`, `source_url`, `mirror_url`, `asset_path`, `asset_sha256`, `approved_at`, `tagged_at`, `published_at` all `""`, and `asset_size_bytes: 0`. `null` is rejected — these fields must be empty strings or zero.
+4. Project the same values into the `RELEASE-STATUS` block in `docs/STATE.md` (`status: candidate`, `asset_size_bytes: 0`, empty `asset_sha256`) and change the prose `autofish <old-version>` to the new version.
+5. Add `docs/releases/3.9.106.md` and list it in `docs/README.md`.
+6. Gates: `bash scripts/validate-release-manifest.sh --root .` prints `VALID|…|STATUS=candidate|OWNERS=1`; `node scripts/check-release-manifest.js` prints `MANIFEST_CONSISTENT|…|status=candidate|asset=deferred until tagged|mirror=deferred` and exits 0; `node --test` and `npm run typecheck` pass.
+7. Commit, tag that commit `v3.9.106`, and push branch and tag together (`git push origin main --follow-tags`) so the tag exists when the run starts.
+8. Publish the source release, then `node scripts/release.js`, then rerun any red `release` job. `doctor --release` stays red until the tag, GitHub release, asset and mirror all exist, and `--mirror` 404s until the mirror is published.
+
+Dry-run facts: the 3.9.106 rebuild is 970,895 bytes / `d66052db…` (same size as 3.9.105 because the version digits are the same length), a candidate manifest validates and defers the asset and mirror checks, and the same file marked `published` with empty fields fails with exit 1.
+
 ## Stable install (blocking)
 
 - [x] Run `node scripts/fresh-profile-check.js` (add `--version X --url <asset>` for an older build). It provisions Chrome for Testing + Tampermonkey 5.5.1 in a temporary profile, enables **Allow User Scripts**, installs the URL, and fails unless `__fish.version`, `__panel.mounted` and `__panel.guard()` agree; it reports the panel box. The manual bullets below remain the fallback.

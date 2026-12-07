@@ -70,6 +70,16 @@ test('a candidate manifest defers the asset and mirror checks', (t) => {
   assert.match(mirror.out, /mirror=deferred/, 'a candidate never fetches the mirror');
 });
 
+test('an approved manifest defers the asset and mirror checks', (t) => {
+  const dir = scratch('approved');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const res = run(dir);
+  assert.equal(res.code, 0, res.err);
+  assert.match(res.out, /status=approved/);
+  assert.match(res.out, /asset=deferred until tagged/);
+});
+
 test('a published manifest with empty asset fields still fails', (t) => {
   const dir = scratch('published');
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
