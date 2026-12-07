@@ -188,19 +188,51 @@ test('travel: a camera that never moves fails fast instead of holding left forev
   assert.ok(guard < 25, 'bounded by walkCapMs');
 });
 
-test('travel: a starved frame loop is named a stall, not an unreachable seat', () => {
+/** Boot → map → zone click → the first walk tick, with the caller's observations. */
+function toWalkTick(h, obs) {
+  h.at(0, { playVisible: true });
+  h.at(1200, { playVisible: true });
+  h.at(1700, { hud: true });
+  h.at(6700, { mapOpen: true });
+  assert.equal(h.s.step, 'zoneWait');
+  return h.at(14700, Object.assign({ mapOpen: false }, obs));
+}
+
+test('travel: a starved frame loop bails at once instead of spending the walk cap', () => {
   // Live 2026-12-07: an occluded window ran the game at 1 fps, the character covered 73 of the
   // ~337 px, and the cap reported "did not reach the van" — a walking bug that was not one.
-  const h = toWalk(run());
+  const h = run();
+  const first = toWalkTick(h, { playerX: 736, cameraLeft: 624, fps: 1 });
+  assert.equal(first.kind, 'wait', 'one low reading waits for confirmation');
+  const fail = h.at(15300, { playerX: 736, cameraLeft: 624, fps: 1 });
+  assert.equal(fail.kind, 'fail');
+  assert.equal(fail.reason, 'the game is barely rendering (1 fps)');
+  assert.ok(!/van/.test(fail.reason), 'a stalled page must not be reported as a walking problem');
+  assert.equal(h.s.walk.leftMs, 0, 'no hold is spent on a page that cannot move');
+  assert.ok(h.now - 14700 <= 1000, 'the bail lands on the second reading, not the 7 s cap');
+  assert.equal(h.s.reason, fail.reason);
+});
+
+test('travel: one low reading is a hitch, not a stalled page', () => {
+  const h = run();
+  assert.equal(toWalkTick(h, { playerX: 736, cameraLeft: 624, fps: 1 }).kind, 'wait');
+  const a = h.at(15300, { playerX: 736, cameraLeft: 624, fps: 60 });
+  assert.equal(a.kind, 'hold');
+  assert.equal(a.key, 'ArrowLeft');
+  assert.equal(h.s.walk.slow, 0, 'a recovered rate clears the stall counter');
+});
+
+test('travel: a slow rate that still walks spends the cap and names the frame rate', () => {
+  const h = run();
+  toWalkTick(h, { playerX: 736, cameraLeft: 624, fps: 20 });
   let guard = 0;
   let last = null;
-  while (h.s.step === 'walkLeft' && guard++ < 60) {
-    last = h.at(h.now + 600, { cameraLeft: 624, playerX: 736, fps: 1 });
+  while (h.s.step === 'walkLeft' && guard++ < 40) {
+    last = h.at(h.now + 600, { playerX: 736, cameraLeft: 624, fps: 20 });
   }
   assert.equal(last.kind, 'fail');
-  assert.equal(last.reason, 'the game is barely rendering (1 fps)');
-  assert.ok(!/van/.test(last.reason), 'a stalled page must not be reported as a walking problem');
-  assert.equal(h.s.reason, last.reason);
+  assert.equal(last.reason, 'the game is barely rendering (20 fps)');
+  assert.ok(h.s.walk.leftMs >= Travel.SPOTS[SPOT].walkCapMs, 'this rate walks, then runs out of cap');
 });
 
 test('travel: an unreadable frame rate keeps the plain walk wording', () => {
@@ -214,12 +246,12 @@ test('travel: an unreadable frame rate keeps the plain walk wording', () => {
 });
 
 test('travel: a low frame rate never fails a walk that reaches the target', () => {
-  const h = toWalk(run());
-  // The fps reading decides only the reason at the cap; it must not abort a walk that arrives.
-  let a = h.at(h.now + 2650, { playerX: 700, cameraLeft: 500, fps: 2 });
+  const h = run();
+  // Below minFps but above stallFps: it only decides the wording if the cap is ever reached.
+  let a = toWalkTick(h, { playerX: 700, cameraLeft: 500, fps: 12 });
   assert.equal(a.kind, 'hold');
   assert.equal(a.key, 'ArrowLeft');
-  a = h.at(h.now + 600, { playerX: 460, cameraLeft: 300, fps: 2 });
+  a = h.at(h.now + 600, { playerX: 460, cameraLeft: 300, fps: 12 });
   assert.equal(a.key, 'ArrowUp');
   assert.equal(h.s.step, 'walkUp');
 });

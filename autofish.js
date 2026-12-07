@@ -1407,19 +1407,20 @@
   }
 
   /** The game's own frame rate, so a stalled page is named as such instead of as a failed walk.
-   * Phaser's TimeStep reports it from real frames; `perf()` keeps a short history for the rest.
-   * An unreadable value is null and the planner keeps its plain wording. */
+   * Phaser reports it directly; the core's frame clock is the same rAF, so its recent gaps are the
+   * fallback for a page where the game object is not readable yet (exactly the post-reload case). */
   function travelFps() {
     try {
       const game = castGame();
       const fps = game && game.loop && game.loop.actualFps;
       if (typeof fps === 'number' && isFinite(fps) && fps >= 0) return fps;
-    } catch (e) { /* fall through */ }
-    try {
-      const p = F.perf ? F.perf() : null;
-      if (p && typeof p.fps === 'number' && isFinite(p.fps)) return p.fps;
-    } catch (e) { /* fall through */ }
-    return null;
+    } catch (e) { /* the game object can be mid-teardown */ }
+    const gaps = perf.gaps;
+    if (!gaps.length) return null;
+    const n = Math.min(gaps.length, 60);   // the last second at 60 fps, the last minute at 1
+    let sum = 0;
+    for (let i = gaps.length - n; i < gaps.length; i++) sum += gaps[i];
+    return sum > 0 ? 1000 / (sum / n) : null;
   }
 
   /** Fresh observations for the planner. A throwing read must not end the route. */

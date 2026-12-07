@@ -2910,9 +2910,11 @@ const SPECIES = [
       walkUpMs: 1000,        // stands the character and steps it onto the water line
       nudgeUpMs: 600,        // a seated character needs a real hold to stand and face the water
       walkCapMs: 7000,       // the measured 3.74 s walk (337 px at 0.090 px/ms) plus a 3 s margin
-      minFps: 30,            // below this the walk cannot be trusted: holds are entered but the
-                              // game barely advances. Live 2026-12-07 an occluded window ran at
-                              // 1 fps and covered 73 px of 337 in the whole cap; 134 fps passed.
+      stallFps: 8,           // below this the walk bails after two readings: at 1 fps an occluded
+                              // window (2026-12-07) covered 73 px of 337 in the whole cap, and no
+                              // rate this low can cover 337 px inside walkCapMs.
+      minFps: 30,            // slow enough that hitting the cap is the frame rate's fault, not the
+                              // seat's; 134 fps ran the same route to `done`.
       bootCapMs: 20000,      // a reloaded tab may take a while to draw the game
       playCapMs: 15000,      // Play pressed but Main Town never appeared
       mapCapMs: 5000,        // the map dialog is quick; a miss gets one retry
@@ -2969,17 +2971,16 @@ const SPECIES = [
     return { state: s, action: action('fail', { reason: reason }) };
   }
 
-  /**
-   * Why the walk gave up. A starved frame loop is its own failure: at 1 fps the character advances
-   * a few pixels per hold and the cap is reached without the seat ever being out of reach, which
-   * used to read as a walking bug (live 2026-12-07, occluded window). Only a live frame rate below
-   * the spot's `minFps` is treated as a stall; an unreadable fps keeps the plain wording.
-   * @param {any} spot @param {number | null | undefined} fps @param {number} now
-   */
-  function walkFailReason(spot, fps, now) {
-    const f = typeof fps === 'number' && isFinite(fps) && fps >= 0 ? fps : null;
-    if (f != null && f < spot.minFps) return 'the game is barely rendering (' + Math.round(f) + ' fps)';
-    return 'did not reach the van';
+  /** A usable frame rate, or null. Untrusted readings never decide a failure. */
+  /** @param {number | null | undefined} fps */
+  function readFps(fps) {
+    return (typeof fps === 'number' && isFinite(fps) && fps >= 0) ? fps : null;
+  }
+
+  /** The wording for a starved frame loop: the seat was never out of reach (live 2026-12-07). */
+  /** @param {number} fps */
+  function stallReason(fps) {
+    return 'the game is barely rendering (' + Math.round(fps) + ' fps)';
   }
 
   /**
@@ -2998,7 +2999,7 @@ const SPECIES = [
       until: now,            // no action is due before this
       reason: null,
       attempts: { map: 0, seat: 0, nudge: 0 },
-      walk: { leftMs: 0, fixed: 0 },
+      walk: { leftMs: 0, fixed: 0, slow: 0 },
       lastAction: null,
       actions: 0,
     };
@@ -3082,6 +3083,16 @@ const SPECIES = [
           s.until = now + 400;
           return { state: s, action: action('wait') };
         }
+        // A page this starved cannot cover the walk inside its cap, so say so now instead of
+        // spending 7 s of holds on a character that barely moves. Two readings: a zone load can
+        // drop a single frame, and the bail falls back to the existing manual seat hold.
+        const fps = readFps(o.fps);
+        if (fps != null && fps < spot.stallFps) {
+          if (++s.walk.slow >= 2) return fail(s, stallReason(fps), now);
+          s.until = now + 500;
+          return { state: s, action: action('wait') };
+        }
+        s.walk.slow = 0;
         // The player's world x is preferred: the camera value at the same tile depends on zoom.
         const px = typeof o.playerX === 'number' && isFinite(o.playerX) ? o.playerX : null;
         const cam = typeof o.cameraLeft === 'number' && isFinite(o.cameraLeft) ? o.cameraLeft : null;
@@ -3094,7 +3105,10 @@ const SPECIES = [
           return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.walkUpMs }) };
         }
         if (atTarget === false) {
-          if (s.walk.leftMs >= spot.walkCapMs) return fail(s, walkFailReason(spot, o.fps, now), now);
+          if (s.walk.leftMs >= spot.walkCapMs) {
+            // Slow enough to fail, not yet slow enough to bail: name the rate rather than the van.
+            return fail(s, fps != null && fps < spot.minFps ? stallReason(fps) : 'did not reach the van', now);
+          }
           // Near the shoreline, hold only as long as the remaining distance: a full 400 ms step
           // from the live 474.7 position landed past the waterline and the CAST prompt stayed hidden.
           // The camera fallback uses the same scaling: its 300/288 stop was the same dry tile.
@@ -6964,19 +6978,20 @@ const SPECIES = [
   }
 
   /** The game's own frame rate, so a stalled page is named as such instead of as a failed walk.
-   * Phaser's TimeStep reports it from real frames; `perf()` keeps a short history for the rest.
-   * An unreadable value is null and the planner keeps its plain wording. */
+   * Phaser reports it directly; the core's frame clock is the same rAF, so its recent gaps are the
+   * fallback for a page where the game object is not readable yet (exactly the post-reload case). */
   function travelFps() {
     try {
       const game = castGame();
       const fps = game && game.loop && game.loop.actualFps;
       if (typeof fps === 'number' && isFinite(fps) && fps >= 0) return fps;
-    } catch (e) { /* fall through */ }
-    try {
-      const p = F.perf ? F.perf() : null;
-      if (p && typeof p.fps === 'number' && isFinite(p.fps)) return p.fps;
-    } catch (e) { /* fall through */ }
-    return null;
+    } catch (e) { /* the game object can be mid-teardown */ }
+    const gaps = perf.gaps;
+    if (!gaps.length) return null;
+    const n = Math.min(gaps.length, 60);   // the last second at 60 fps, the last minute at 1
+    let sum = 0;
+    for (let i = gaps.length - n; i < gaps.length; i++) sum += gaps[i];
+    return sum > 0 ? 1000 / (sum / n) : null;
   }
 
   /** Fresh observations for the planner. A throwing read must not end the route. */
