@@ -38,7 +38,17 @@ jobs:
       - name: Manifest matches package.json and the committed build
         run: node scripts/check-release-manifest.js
 
+      # setup-node's npm cache only spares the download; restoring node_modules keyed by the
+      # lockfile spares the unpack too. A lockfile change misses the key and reinstalls.
+      - name: Cache node_modules
+        id: node-modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+
       - name: Install dev dependencies
+        if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Unit tests
@@ -66,7 +76,15 @@ jobs:
           node-version: "24"
           cache: npm
 
+      - name: Cache node_modules
+        id: node-modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: node-modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
+
       - name: Install dev tooling
+        if: steps.node-modules.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: JSDoc static typecheck
