@@ -7007,7 +7007,7 @@ const SPECIES = [
   /** Start sampling if a page loop exists. A hidden tab never calls back, which reads as unknown. */
   function pageFrameSample() {
     if (pageFrames.on) return;
-    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
+    if (typeof window.requestAnimationFrame !== 'function') return;
     pageFrames.on = true;
     pageFrames.last = 0;
     try { pageFrames.raf = window.requestAnimationFrame(pageFrameStep); } catch (e) { pageFrames.on = false; }
@@ -7035,16 +7035,10 @@ const SPECIES = [
     return sum > 0 ? 1000 / (sum / n) : null;
   }
 
-  /** The page's own sampled rate, or null until it has a full frame. */
-  function pageFrameFps() {
-    return meanGaps(pageFrames.gaps);
-  }
-
   /** The game's own frame rate, so a stalled page is named as such instead of as a failed walk.
    * Phaser reports it directly; the core's frame clock is the same rAF, so its recent gaps are the
    * fallback for a page where the game object is not readable yet (exactly the post-reload case). */
   function travelFps() {
-    pageFrameSample();   // keeps the last resort warm while the route runs
     try {
       const game = castGame();
       const fps = game && game.loop && game.loop.actualFps;
@@ -7052,9 +7046,9 @@ const SPECIES = [
     } catch (e) { /* the game object can be mid-teardown */ }
     const coreFps = meanGaps(perf.gaps);
     if (coreFps != null) return coreFps;
-    // No game object and no core clock (a stopped core after a reload): sample the page directly so a
-    // starved tab still bails early instead of spending the whole walk cap.
-    return pageFrameFps();
+    // No game object and no core clock (a stopped core after a reload): the sampler armed with the
+    // route is the last reading, so a starved tab still bails early instead of spending the walk cap.
+    return meanGaps(pageFrames.gaps);
   }
 
   /** Fresh observations for the planner. A throwing read must not end the route. */

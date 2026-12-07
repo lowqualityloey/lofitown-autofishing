@@ -45,7 +45,7 @@ function sampler(options = {}) {
     isFinite: isFinite,
   };
   vm.createContext(ctx);
-  vm.runInNewContext(SRC.slice(START, END) + '\nthis.api = { travelFps, pageFrameStop, pageFrames };', ctx);
+  vm.runInNewContext(SRC.slice(START, END) + '\nthis.api = { travelFps, pageFrameSample, pageFrameStop, pageFrames };', ctx);
   return {
     api: ctx.api,
     perf: ctx.perf,
@@ -62,6 +62,7 @@ function sampler(options = {}) {
 
 test('travel fps: a stopped core on a starved page still reports the page rate', () => {
   const h = sampler();
+  h.api.pageFrameSample();
   assert.equal(h.api.travelFps(), null, 'one scheduled frame is not a rate yet');
   for (let i = 0; i < 6; i += 1) h.frame(500);
   assert.equal(Math.round(h.api.travelFps()), 2, '500 ms frames read as 2 fps without the core');
@@ -70,7 +71,7 @@ test('travel fps: a stopped core on a starved page still reports the page rate',
 test('travel fps: the sampled rate makes the planner bail instead of burning the walk cap', () => {
   // The whole point of the fallback: 1 fps on a page whose core never showed a frame gap.
   const h = sampler();
-  h.api.travelFps();
+  h.api.pageFrameSample();
   for (let i = 0; i < 12; i += 1) h.frame(1000);
   const fps = h.api.travelFps();
   assert.equal(Math.round(fps), 1, '1000 ms frames read as 1 fps');
@@ -98,7 +99,7 @@ test('travel fps: the game object wins over both clocks', () => {
   const h = sampler({
     castGame: () => ({ loop: { actualFps: 134 } }),
   });
-  h.api.travelFps();
+  h.api.pageFrameSample();
   for (let i = 0; i < 6; i += 1) h.frame(500);
   assert.equal(h.api.travelFps(), 134, 'Phaser reports the rate directly when it is readable');
 });
@@ -111,14 +112,14 @@ test('travel fps: an unreadable game object falls back to the core clock, then t
   assert.equal(h.api.travelFps(), 10, 'the core clock is preferred while it has gaps');
 
   h.perf.gaps.length = 0;
-  h.api.travelFps();
+  h.api.pageFrameSample();
   for (let i = 0; i < 6; i += 1) h.frame(250);
   assert.equal(Math.round(h.api.travelFps()), 4, 'with no history at all the page decides');
 });
 
 test('travel fps: a route that ends leaves no sampler behind', () => {
   const h = sampler();
-  h.api.travelFps();
+  h.api.pageFrameSample();
   for (let i = 0; i < 4; i += 1) h.frame(500);
   h.api.pageFrameStop();
   assert.equal(h.queued(), 0, 'no frame is pending after the stop');
@@ -127,5 +128,6 @@ test('travel fps: a route that ends leaves no sampler behind', () => {
 
 test('travel fps: a page with no rAF reports nothing instead of throwing', () => {
   const h = sampler({ raf: false });
+  h.api.pageFrameSample();
   assert.equal(h.api.travelFps(), null);
 });

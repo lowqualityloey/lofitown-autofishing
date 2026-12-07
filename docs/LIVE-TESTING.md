@@ -185,6 +185,29 @@ which is the same signal the game reports (`4.7 fps`) and the same slowdown the 
 produced on 2026-12-07 (`1 fps`). The rAF wrapper was removed afterwards; nothing was changed in the
 build for the test.
 
+### Stall bail with the core stopped (2026-12-07, build 963,465 / `5cfc5fef…`)
+
+This is the hole the earlier live pass found, closed. With the **core stopped** there are no frame gaps
+yet, and this page exposes no readable game loop, so the first two sources have nothing to give; the
+reading has to come from the page's own sampler.
+
+| Check | Result |
+| :--- | :--- |
+| Frame rate at the walk | `__fish.perf().fps` **`null`**, `frames` **0**, `castGameRef.loop` **none** — neither the game nor the core could answer |
+| Failure reason | **`the game is barely rendering (5 fps)`** |
+| Hold budget spent | `travel.state.walk.leftMs` **0**, `slow` **2** — the second low reading left the walk |
+| Core state | `status().running` **false** for the whole route |
+| Page loop | `requestAnimationFrame` throttled to a 200 ms wrapper (≈5 fps), restored afterwards |
+
+The route took **72.8 s** of wall clock to fail (4 actions): at 5 fps the boot and zone steps are slow,
+but the walk itself still spent nothing and the seat was never blamed.
+
+**Method.** The build was injected into the page from the local `fishserve` copy of
+`dist/autofish.user.js` (the shipped 3.9.100 instance unmounted first), so no userscript was installed
+and nothing was left behind; the tab was closed after the pass. The starvation is synthetic again —
+window occlusion still cannot be held from here — and the live banner was not read (closed shadow
+root, one paint); the reason string is the panel's own source for that line.
+
 ## Calibrating a new return spot (3.9.102)
 
 The repair walk is data-driven now: a spot is one object in `SPOTS` (`src/travel.js`) and the planner
