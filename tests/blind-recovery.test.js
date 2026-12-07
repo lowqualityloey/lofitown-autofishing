@@ -61,6 +61,23 @@ test('blind repair eligibility is visible, active, seated and hold-free', () => 
   assert.equal(eligibleSandbox({ inFocusSession: function () { return true; } }).blind(running), false, 'a focus session is a hold');
 });
 
+test('a page with no readable game is not a blind detector', () => {
+  // Live 2026-12-07: an instance mounted while the game was still loading read nothing for three
+  // minutes, repaired the page, and the reloaded page walked the character to the return seat. A
+  // page with no game object has nothing to read, so silence there is the page, not the detector.
+  const running = { running: true, stalled: false, needsSeat: false, typing: false, profileOpen: false, playerBlocked: false, gift: { open: false } };
+  const noGame = eligibleSandbox({
+    window: { __fish: { hasGame: function () { return false; } } },
+    activePhase: function () { return true; }
+  });
+  assert.equal(noGame.blind(running), false, 'no readable game means no blind repair');
+  assert.equal(noGame.panel(running), true, 'a panel error still owns its own repair on such a page');
+  const noCore = eligibleSandbox({ window: {} });
+  assert.equal(noCore.blind(running), true, 'an absent core is not evidence of a missing game');
+  const withGame = eligibleSandbox({ window: { __fish: { hasGame: function () { return true; } } } });
+  assert.equal(withGame.blind(running), true, 'a readable game keeps the repair eligible');
+});
+
 test('the health timer repairs a paused no-catch run with a live or stopped core', () => {
   const cases = [
     { label: 'stopped core', running: false, paused: false, runAgeMs: null, sinceBubbleMs: null, sinceDialMs: null },

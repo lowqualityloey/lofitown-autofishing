@@ -3523,6 +3523,7 @@
   /** Running with a live detector, or a retryable detector pause, with no hold in the way. */
   function blindRepairEligible(status) {
     if (!state || !status) return false;
+    if (!gameReadable()) return false;
     if (document.visibilityState !== 'visible') return false;
     if (repairHold(status)) return false;
     if (state.phase === 'running') return !!status.running && !status.stalled;
@@ -3539,6 +3540,17 @@
     if (state.phase === 'paused' && state.pauseReason === 'user') return false;
     if (document.visibilityState !== 'visible') return false;
     return !(status && repairHold(status));
+  }
+
+  /** True when the page has a readable game. A page without one (login screen, a reload still
+   * loading) has nothing to read, so silence there is not a blind detector: reloading it would only
+   * repeat the silence. Live 2026-12-07 that loop dragged a seated character to the return seat. */
+  function gameReadable() {
+    try {
+      var f = (typeof window !== 'undefined' && window.__fish) || null;
+      if (!f || !f.hasGame) return true;   // no core to ask: not a reason to block a repair
+      return f.hasGame() !== false;
+    } catch (e) { return false; }
   }
 
   /** The bounded reload gate, with the one shape every repair path uses. */
@@ -3953,8 +3965,17 @@
       // and a cast there is a wasted line plus a 45 s seat watchdog.
       var spotId = (typeof live.returnSpot === 'string' && live.returnSpot) ? live.returnSpot : null;
       var spot = spotId ? resolveReturnSpot(spotId) : null;
+      // A seated character is already fishing. A repair reload never leaves one seated, so this is
+      // the re-mounted page case: walking it across the world to the calibrated seat would stand it
+      // up out of a chair the owner chose (live 2026-12-07: the walk was mistaken for the bot
+      // fishing in the wrong zone).
+      var seated = false;
+      try {
+        var core = fish();
+        seated = !!(core && ((core.seatState && core.seatState() === true) || (core.findBubble && core.findBubble())));
+      } catch (e) { seated = false; }
       var armed = false;
-      if (spot) { try { armed = !!(fish() && fish().returnToSpot && fish().returnToSpot(spot.id)); } catch (e) { armed = false; } }
+      if (spot && !seated) { try { armed = !!(fish() && fish().returnToSpot && fish().returnToSpot(spot.id)); } catch (e) { armed = false; } }
       var cont = dispatch({ type: 'start', at: Date.now(), restore: { fishingMs: heldMs, catchCount: heldCatches, startedAt: startedAt } });
       var continued = (cont.actions || []).some(function (a) { return a.type === 'startCore'; });
       if (continued && (state.phase === 'running' || state.phase === 'waiting')) {
@@ -3968,6 +3989,7 @@
                 ? 'game reloaded manually · run continued'
                 : 'game reloaded after a stuck catch · run continued';
         if (armed && spot) showTempBanner(done + ' · returning to the ' + spot.label, '', 12000);
+        else if (spot && seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
         else if (spotId) showTempBanner(done + ' · unknown return seat "' + spotId + '" — not travelling; sit manually', 'warn', 12000);
         else showTempBanner(done, 'success', 8000);
         return done;

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.102
+// @version      3.9.103
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -5621,7 +5621,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.102" };
+  const F = { version: "3.9.103" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const detectorHealthApi = /** @type {any} */ (window.AutoFishDetectorHealth) || {};
@@ -7185,6 +7185,12 @@ const SPECIES = [
    * false and no CAST prompt; the 45 s watchdog still treats it as seated. Holding ArrowUp for
    * 600 ms stands the character and sets `sit_up`, and the seat takes the prompt again. Bounded
    * by a 5 s cooldown; the core skips blind cast retries while the re-seat is in progress.
+   *
+   * Live 2026-12-07, fishing away from Vivid Swamp: the same motion walked the character up the map
+   * three times and re-seated it facing away each time, because the key was ArrowUp by default and
+   * nothing checked the result. Two rules now bound it: the game's own raycast decides (a seat that
+   * is already on water is never stood up), and the same key is never tried twice - outside the
+   * armed route a seat gets one attempt, then the seat watchdog's honest pause owns it.
    */
   F.faceSeat = function (t) {
     try {
@@ -7192,14 +7198,22 @@ const SPECIES = [
       if (F.travelActive && F.travelActive()) return false;
       if (F.seatState() !== true) return false;
       var anim = F.seatFacing();
-      if (!anim || /^sit_up$/.test(anim) || /^idle_up$/.test(anim)) return false;
+      if (!anim || /^sit_up$/.test(anim) || /^idle_up$/.test(anim)) { F.faceTried = null; F.faceTries = 0; return false; }
+      // The game's own answer outranks the animation: a seat already sitting on water has a missing
+      // prompt for some other reason, and standing the character up only loses the chair.
+      if (seatWater() === true) return false;
       if ((F.faceTries || 0) >= 3) return false;
       if (t - (F.lastFaceAt || 0) < 5000) return false;
+      // The spot's key is only known while its route is armed; anywhere else one bounded ArrowUp is
+      // the whole attempt, and the same key is never repeated on a seat the water did not accept.
+      var armed = (F.travelActive && F.travelActive()) ? travelSpot() : null;
+      var faceKey = (armed && armed.faceKey) || 'ArrowUp';
+      if (F.faceTried === faceKey) return false;
+      if (!armed && F.faceTries) return false;
+      F.faceTried = faceKey;
       F.lastFaceAt = t;
       F.faceTries = (F.faceTries || 0) + 1;
       F.faceHoldUntil = t + 1700;
-      var armed = travelSpot();
-      var faceKey = (armed && armed.faceKey) || 'ArrowUp';
       travelHold(faceKey, 600);
       faceCancel();
       faceSitTimer = setTimeout(function () {
@@ -7281,6 +7295,24 @@ const SPECIES = [
     if (F.castGameRef && !F.castGameRef.destroyed && F.castGameRef.localPlayer) return F.castGameRef;
     F.castGameRef = findGame();
     return F.castGameRef;
+  }
+
+  /** True when a readable game object exists. A page that has none (the login screen, a reload that
+   * is still loading) cannot be "blind": there is nothing on it to read. */
+  F.hasGame = function () {
+    try { return !!castGame(); } catch (e) { return false; }
+  };
+
+  /** The game's own answer for the ground under the local player: true/false when the raycast is
+   * readable, null when it is not. The re-seat prefers it to the animation state. */
+  function seatWater() {
+    try {
+      const game = castGame();
+      const lp = game && game.localPlayer;
+      if (!lp || typeof lp.isRaycastHittingWater !== 'function') return null;
+      const w = lp.isRaycastHittingWater(50);
+      return w === true ? true : w === false ? false : null;
+    } catch (e) { return null; }
   }
 
   /**
@@ -15491,6 +15523,7 @@ const SPECIES = [
   /** Running with a live detector, or a retryable detector pause, with no hold in the way. */
   function blindRepairEligible(status) {
     if (!state || !status) return false;
+    if (!gameReadable()) return false;
     if (document.visibilityState !== 'visible') return false;
     if (repairHold(status)) return false;
     if (state.phase === 'running') return !!status.running && !status.stalled;
@@ -15507,6 +15540,17 @@ const SPECIES = [
     if (state.phase === 'paused' && state.pauseReason === 'user') return false;
     if (document.visibilityState !== 'visible') return false;
     return !(status && repairHold(status));
+  }
+
+  /** True when the page has a readable game. A page without one (login screen, a reload still
+   * loading) has nothing to read, so silence there is not a blind detector: reloading it would only
+   * repeat the silence. Live 2026-12-07 that loop dragged a seated character to the return seat. */
+  function gameReadable() {
+    try {
+      var f = (typeof window !== 'undefined' && window.__fish) || null;
+      if (!f || !f.hasGame) return true;   // no core to ask: not a reason to block a repair
+      return f.hasGame() !== false;
+    } catch (e) { return false; }
   }
 
   /** The bounded reload gate, with the one shape every repair path uses. */
@@ -15921,8 +15965,17 @@ const SPECIES = [
       // and a cast there is a wasted line plus a 45 s seat watchdog.
       var spotId = (typeof live.returnSpot === 'string' && live.returnSpot) ? live.returnSpot : null;
       var spot = spotId ? resolveReturnSpot(spotId) : null;
+      // A seated character is already fishing. A repair reload never leaves one seated, so this is
+      // the re-mounted page case: walking it across the world to the calibrated seat would stand it
+      // up out of a chair the owner chose (live 2026-12-07: the walk was mistaken for the bot
+      // fishing in the wrong zone).
+      var seated = false;
+      try {
+        var core = fish();
+        seated = !!(core && ((core.seatState && core.seatState() === true) || (core.findBubble && core.findBubble())));
+      } catch (e) { seated = false; }
       var armed = false;
-      if (spot) { try { armed = !!(fish() && fish().returnToSpot && fish().returnToSpot(spot.id)); } catch (e) { armed = false; } }
+      if (spot && !seated) { try { armed = !!(fish() && fish().returnToSpot && fish().returnToSpot(spot.id)); } catch (e) { armed = false; } }
       var cont = dispatch({ type: 'start', at: Date.now(), restore: { fishingMs: heldMs, catchCount: heldCatches, startedAt: startedAt } });
       var continued = (cont.actions || []).some(function (a) { return a.type === 'startCore'; });
       if (continued && (state.phase === 'running' || state.phase === 'waiting')) {
@@ -15936,6 +15989,7 @@ const SPECIES = [
                 ? 'game reloaded manually · run continued'
                 : 'game reloaded after a stuck catch · run continued';
         if (armed && spot) showTempBanner(done + ' · returning to the ' + spot.label, '', 12000);
+        else if (spot && seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
         else if (spotId) showTempBanner(done + ' · unknown return seat "' + spotId + '" — not travelling; sit manually', 'warn', 12000);
         else showTempBanner(done, 'success', 8000);
         return done;

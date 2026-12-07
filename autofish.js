@@ -1612,6 +1612,12 @@
    * false and no CAST prompt; the 45 s watchdog still treats it as seated. Holding ArrowUp for
    * 600 ms stands the character and sets `sit_up`, and the seat takes the prompt again. Bounded
    * by a 5 s cooldown; the core skips blind cast retries while the re-seat is in progress.
+   *
+   * Live 2026-12-07, fishing away from Vivid Swamp: the same motion walked the character up the map
+   * three times and re-seated it facing away each time, because the key was ArrowUp by default and
+   * nothing checked the result. Two rules now bound it: the game's own raycast decides (a seat that
+   * is already on water is never stood up), and the same key is never tried twice - outside the
+   * armed route a seat gets one attempt, then the seat watchdog's honest pause owns it.
    */
   F.faceSeat = function (t) {
     try {
@@ -1619,14 +1625,22 @@
       if (F.travelActive && F.travelActive()) return false;
       if (F.seatState() !== true) return false;
       var anim = F.seatFacing();
-      if (!anim || /^sit_up$/.test(anim) || /^idle_up$/.test(anim)) return false;
+      if (!anim || /^sit_up$/.test(anim) || /^idle_up$/.test(anim)) { F.faceTried = null; F.faceTries = 0; return false; }
+      // The game's own answer outranks the animation: a seat already sitting on water has a missing
+      // prompt for some other reason, and standing the character up only loses the chair.
+      if (seatWater() === true) return false;
       if ((F.faceTries || 0) >= 3) return false;
       if (t - (F.lastFaceAt || 0) < 5000) return false;
+      // The spot's key is only known while its route is armed; anywhere else one bounded ArrowUp is
+      // the whole attempt, and the same key is never repeated on a seat the water did not accept.
+      var armed = (F.travelActive && F.travelActive()) ? travelSpot() : null;
+      var faceKey = (armed && armed.faceKey) || 'ArrowUp';
+      if (F.faceTried === faceKey) return false;
+      if (!armed && F.faceTries) return false;
+      F.faceTried = faceKey;
       F.lastFaceAt = t;
       F.faceTries = (F.faceTries || 0) + 1;
       F.faceHoldUntil = t + 1700;
-      var armed = travelSpot();
-      var faceKey = (armed && armed.faceKey) || 'ArrowUp';
       travelHold(faceKey, 600);
       faceCancel();
       faceSitTimer = setTimeout(function () {
@@ -1708,6 +1722,24 @@
     if (F.castGameRef && !F.castGameRef.destroyed && F.castGameRef.localPlayer) return F.castGameRef;
     F.castGameRef = findGame();
     return F.castGameRef;
+  }
+
+  /** True when a readable game object exists. A page that has none (the login screen, a reload that
+   * is still loading) cannot be "blind": there is nothing on it to read. */
+  F.hasGame = function () {
+    try { return !!castGame(); } catch (e) { return false; }
+  };
+
+  /** The game's own answer for the ground under the local player: true/false when the raycast is
+   * readable, null when it is not. The re-seat prefers it to the animation state. */
+  function seatWater() {
+    try {
+      const game = castGame();
+      const lp = game && game.localPlayer;
+      if (!lp || typeof lp.isRaycastHittingWater !== 'function') return null;
+      const w = lp.isRaycastHittingWater(50);
+      return w === true ? true : w === false ? false : null;
+    } catch (e) { return null; }
   }
 
   /**

@@ -208,6 +208,70 @@ and nothing was left behind; the tab was closed after the pass. The starvation i
 window occlusion still cannot be held from here — and the live banner was not read (closed shadow
 root, one paint); the reason string is the panel's own source for that line.
 
+### Repair walk — 2026-12-07 regression check (3.9.103, build 966,692 / `1debb7a4…`)
+
+The incident: the owner reported the character walking upward and sitting "as if I were in Vivid
+Swamp". The tab's own records named the path — `lastBlindReload()` `{ why:'detector-blind',
+outcome:'reloaded', blindMs:182471 }`, then the reloaded page armed the route (`travel hold
+ArrowLeft`, `travel hold ArrowUp 1000 ms`, `travel done` 38.0 s) and fished from the calibrated seat.
+`F.faceSeat` never ran: no `face shore` line in the log. The live tab was still mid-walk when it was
+read, and the walk was cancelled by hand.
+
+Guard check on the same tab, 3.9.103 injected from the local `fishserve` copy:
+
+| Step | Result |
+| :--- | :--- |
+| Character before the mount | `seatState()` **true**, `seatFacing()` **`sit_up`** |
+| Staged heartbeat | `autofish.live` = `{ autoReload:true, autoReloadWhy:'manual', mode:'flow', fishingMs:600000, returnSpot:'vivid-swamp-marlins-rear', at:now }` — the exact shape a repair reload writes |
+| After the re-mount | `__fish.version` **3.9.103**, `status().running` **true**, `__panel.lastTravel()` **`null`** |
+| Heartbeat | consumed and removed (`autoReload` **null**) |
+
+The run continued in place with **no walk armed**, which is the fix: a seated character is never
+stood up for the return seat. The reverse case (not seated) is pinned by
+`tests/panel.test.js` "an auto-reload repair arms the walk back to the Vivid Swamp seat", and the
+`hasGame()` gate by `tests/blind-recovery.test.js` "a page with no readable game is not a blind
+detector".
+
+### Re-seat gate, live (same day, 3.9.103)
+
+Setup note: the game ignores synthetic `KeyboardEvent`s while the tab does not have focus
+(`document.hasFocus()` was `false`; two 1.4 s holds moved nobody). `Page.bringToFront` made the
+holds work; every move below was sent as a real `keydown`/`keyup` pair on `window` and `document`,
+the same path the bot uses.
+
+**A seat the route does not own.** From the calibrated seat the character stood and walked right to
+**(493, 957)** and the game's own `Sit in a portable seat` click seated it there: `seatState()` true,
+**`isRaycastHittingWater(50)` false**, no `CAST!` prompt — the route was never armed
+(`travelActive()` false, `lastTravel()` null).
+
+| Observation | Result |
+| :--- | :--- |
+| Wrong-facing read at that seat | `sit_left` at **(412, 957)**, water **false**, no prompt — the game produced this itself when the seat was clicked after a left walk |
+| Coerced back to `sit_up` within ~30 s | water then reads **true** at the same spot (`isRaycastHittingWater` depends on facing) |
+| Core run at the `sit_up`/water-true seat (12 s) | **0** `face shore` lines, `faceTries` **0**, position unchanged — the water-driven skip |
+| Core run with the wrong-facing read held (`__fish.seatFacing` forced to `'sit_right'`) | **exactly one** `face shore { from:'sit_right', holdMs:600 }`, `faceTries` **1**, `faceTried` **`ArrowUp`**, position unchanged at the seat |
+| Second attempt in that run | **none** — 13 s later (two 5 s cooldowns) the count was still 1 |
+| `travel` lines in any of it | **0** |
+
+The facing reading is the one thing forced: the portable seat re-seats `sit_up` every time, so a
+dry wrong-facing seat cannot be held for the 5 s gate by the game alone. Water, position and seat
+state were the game's own. Reported as such rather than claimed as an unforced pass.
+
+**Honest seat hold.** Standing the character up with `opts.seatWatchdogMs` shortened to **4 000 ms**
+for the test (same technique as the 3.9.81 live seat-watchdog check) produced `seat probe` and then
+`needs a seat { why: 'two probe windows without a prompt' }`, and the panel went
+`data-phase="paused"`, `data-pauseReason="seat"`, `data-needsSeat="1"` — the honest hold, not a
+repeat walk. The watchdog was restored to **45 000 ms** afterwards.
+
+**Recovery and hygiene.** With the character seated, `autoRecover` off for the test (restored), and
+`stats.errors` 0: the full sequence stayed at `tickErrors` **0**, and the tab finished on 3.9.103
+with the core stopped, seated `sit_up`, water true at **(464, 957)**, `lastTravel()` null and no
+`autofish.live` heartbeat left behind.
+
+Not checked live: a genuine repair reload on this build (the walk was not re-run end to end), and a
+seat in another zone — the game offers one portable seat, so "a seat the route does not own" was
+reached by moving the seat's own position and facing, not by travelling to another island.
+
 ## Calibrating a new return spot (3.9.102)
 
 The repair walk is data-driven now: a spot is one object in `SPOTS` (`src/travel.js`) and the planner

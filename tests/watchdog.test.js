@@ -95,6 +95,14 @@ test('a seated character facing away is turned toward the shoreline instead of c
   assert.match(CORE, /travelHold\(faceKey, 600\)/);
   assert.match(CORE, /F\.faceTries = \(F\.faceTries \|\| 0\) \+ 1/);
   assert.match(CORE, /\(F\.faceTries \|\| 0\) >= 3/, 'the recovery is bounded');
+  // Live 2026-12-07, fishing away from Vivid Swamp: the blind ArrowUp walked the character up the
+  // map three times, re-seating it dry each time. The game's raycast now decides, and the same key
+  // is never repeated; a seat outside the armed route gets one attempt.
+  assert.match(CORE, /function seatWater\(\)/, 'the seat decision can read the game raycast');
+  assert.match(CORE, /if \(seatWater\(\) === true\) return false;/, 'a seat already on water is never stood up');
+  assert.match(CORE, /if \(F\.faceTried === faceKey\) return false;/, 'the same key is never tried twice');
+  assert.match(CORE, /if \(!armed && F\.faceTries\) return false;/, 'a seat outside the route gets one attempt');
+  assert.match(CORE, /var armed = \(F\.travelActive && F\.travelActive\(\)\) \? travelSpot\(\) : null;/, 'a finished route cannot steer the re-seat');
 });
 
 test('a stalled tick does not charge the session clock', () => {

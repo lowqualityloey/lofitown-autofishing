@@ -1592,6 +1592,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     autoReloadAt: 0,
     LIVE_KEY: 'autofish.live',
     returnSpotPref: 'vivid-swamp-marlins-rear',
+    seated: false,
     travelSpots: function () {
       return {
         'vivid-swamp-marlins-rear': {
@@ -1612,7 +1613,9 @@ function autoReloadHarness(mode, durationMs, opts) {
       __panel: { resumeAfterReload: true, autoRecover: true },
       __fish: {
         returnToSpot: function (spot) { travel.push({ type: 'start', spot: spot }); return true; },
-        travelCancel: function (reason) { travel.push({ type: 'cancel', reason: reason }); return true; }
+        travelCancel: function (reason) { travel.push({ type: 'cancel', reason: reason }); return true; },
+        seatState: function () { return sandbox.seated ? true : null; },
+        findBubble: function () { return null; }
       },
       AutoFishSession: {
         MAX_RETRIES: 3,
@@ -1670,6 +1673,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     travel: travel,
     store: store,
     setReturnSpot: function (id) { sandbox.returnSpotPref = id; },
+    setSeated: function (on) { sandbox.seated = !!on; },
     // The latch stamps two clocks: resultMissingAt is the core's performance.now(), and
     // resultMissingWallAt is Date.now() at the same instant. The panel's grace may only read the
     // wall stamp, so the default fixture carries both and a test may override either.
@@ -1844,6 +1848,22 @@ test('an auto-reload repair arms the walk back to the Vivid Swamp seat', () => {
   assert.ok(run.banners.some(function (b) { return /returning to the Vivid Swamp seat/.test(b.msg); }), 'the banner names the selected spot');
   assert.deepEqual(run.travel[0], { type: 'start', spot: 'vivid-swamp-marlins-rear' }, 'travel is armed before the core starts');
   assert.equal(run.state.phase, 'running', 'the run still continues');
+});
+
+test('a repair that finds the character already seated does not walk it away', () => {
+  // Live 2026-12-07: a detector-blind repair reloaded the page, the continued run armed the Vivid
+  // Swamp walk while the owner was fishing at a seat of their own, and the character was stood up
+  // and walked across the map. A repaired page is never seated; a re-mounted one can be.
+  const run = autoReloadHarness();
+  run.auto();
+  run.reset();
+  run.setSeated(true);
+  const notice = run.check();
+  assert.equal(notice, 'game reloaded after a stuck catch · run continued');
+  assert.equal(run.travel.length, 0, 'a seated character is left in its chair');
+  assert.ok(run.banners.some(function (b) { return /already seated — not travelling/.test(b.msg); }),
+    'the banner says why it stayed instead of blaming the id');
+  assert.equal(run.state.phase, 'running', 'the run continues where it is');
 });
 
 test('Off writes no returnSpot and arms no walk, and the run still continues', () => {
