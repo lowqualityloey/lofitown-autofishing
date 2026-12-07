@@ -161,6 +161,30 @@ injection (`Page.addScriptToEvaluateOnNewDocument` → `target_scope_unsupported
 are likewise unreachable from the automation layer, which is why the copy had to be installed
 through the `.user.js` install page and deleted by hand.
 
+### Stall bail — live check (2026-12-07, build 960,825 / `92965757…`)
+
+Goal: see the starved-page failure name the frame rate instead of `did not reach the van`, without
+burning the 7 s hold cap. The build was the temporary `document-start` copy again (same body as
+`dist/autofish.user.js`, distinct name/namespace/version), so the repair route could be armed exactly
+as after a reload: `autofish.live` staged with `autoReload:true`, `returnSpot:'vivid-swamp-marlins-rear'`,
+then `__fish.start()` and `__fish.returnToSpot('vivid-swamp-marlins-rear')` on the live game page.
+
+| Check | Result |
+| :--- | :--- |
+| Frame rate at the walk | `__fish.perf().fps` **4.7–4.8** for the whole route |
+| Failure reason | **`the game is barely rendering (5 fps)`** — the seat was never blamed |
+| Hold budget spent | `travel.state.walk.leftMs` **0**, `slow` **2** — it left on the second low reading, at 16.5 s wall clock from arming (route boot included) |
+| Old wording | still produced when the reading is unavailable: an earlier pass on the same page with the core **stopped** reported `did not reach the van` at `fps: null`, so the reading is what decides, not the page |
+| Banner copy | **`return to the Vivid Swamp seat failed — the game is barely rendering (5 fps); sit manually`** — asserted in the panel render harness (`tests/panel-render.test.js`, "a starved repair walk names the frame rate in the banner") from the same reason string, since the live banner is one paint in a `mode:'closed'` shadow root (`panel.js:4559`) and read empty in the accessibility tree after the failure. The live banner itself was **not seen** by this pass. |
+
+**How the starvation was produced.** The real condition is an occluded window. Two attempts to
+produce it by covering the browser window both measured **136–143 fps** afterwards — the automation
+layer raises that window back to the front, so occlusion cannot be held from here. The frame loop was
+therefore starved **in-page**: `requestAnimationFrame` was replaced with a 200 ms `setTimeout` wrapper,
+which is the same signal the game reports (`4.7 fps`) and the same slowdown the occluded window
+produced on 2026-12-07 (`1 fps`). The rAF wrapper was removed afterwards; nothing was changed in the
+build for the test.
+
 ## Calibrating a new return spot (3.9.102)
 
 The repair walk is data-driven now: a spot is one object in `SPOTS` (`src/travel.js`) and the planner

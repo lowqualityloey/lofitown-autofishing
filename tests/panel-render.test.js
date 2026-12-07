@@ -887,6 +887,35 @@ test('a focus-session title change repaints the banner on the next tick', async 
   }
 });
 
+test('a starved repair walk names the frame rate in the banner, not the van', async () => {
+  const h = await mountPanel();
+  try {
+    const banner = h.root.querySelector('.banner');
+    assert.ok(banner, 'the status banner exists');
+    let phase = 'walkLeft';
+    let armed = false;
+    // The live 2026-12-07 pass reported exactly this reason at 4.7-4.8 fps.
+    h.window.__fish.travelState = () => ({
+      phase,
+      reason: phase === 'failed' ? 'the game is barely rendering (5 fps)' : null,
+      label: 'Vivid Swamp seat',
+    });
+    // The failure lands inside a step, so one tick sees walkLeft before and failed after.
+    h.window.__fish.travelStep = () => { if (armed) phase = 'failed'; };
+    // A running core keeps reporting new counters, which is what repaints the idle panel.
+    const base = h.window.__fish.status();
+    let casts = 0;
+    h.window.__fish.status = () => Object.assign({}, base, { stats: Object.assign({}, base.stats, { casts: casts++ }) });
+    await tick(1300);
+    armed = true;
+    await tick(2600);
+    assert.match(banner.textContent, /return to the Vivid Swamp seat failed — the game is barely rendering \(5 fps\); sit manually/);
+    assert.doesNotMatch(banner.textContent, /did not reach the van/, 'a starved page is not blamed on the walk');
+  } finally {
+    closePanel(h);
+  }
+});
+
 test('Species is a collapsed local-ledger row after Trophy cards and before Catch history', async () => {
   const book = bookOf([
     { species: 'Tuna', at: Date.now() - 5000 },
