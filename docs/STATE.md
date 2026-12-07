@@ -93,7 +93,8 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 4. Prior: 3.9.92 panel polish published 2026-12-05 (tag `v3.9.92` → `a22c4ba`; 785,822 / `3d2cf9a6…`).
 5. Field watches: anywhere-prompt false positives at untested sizes, and the v3.9.74 fullscreen smoke test.
 6. Missions-bot remains signed off; live claim action is still open.
-7. 3.9.95 source/dist is frozen at publication; no 3.9.100 tag, push or release.
+7. 3.9.95 source/dist stays frozen; the 3.9.100 tag and both releases are published and must not move.
+8. Next patch is DRAFT only: `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md` plans the R1/H1/C1/A1/A2/A3/D1 fix pass; no version bump, rebuild, tag or release.
 
 ---
 
