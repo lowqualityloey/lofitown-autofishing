@@ -8,7 +8,8 @@
  * naming 3.9.104 while package.json and dist/ moved on, nor an asset size and
  * hash taken before the last build. This compares the manifest with the two
  * things a release is: the version package.json ships, and the bytes under
- * dist/ that get uploaded.
+ * dist/ that get uploaded. With --mirror it also downloads mirror_url and compares its size
+ * and SHA-256 with the manifest: doctor records that URL but never fetches it.
  *
  * Exit 0 consistent, 1 drift, 2 usage or input error.
  */
@@ -16,6 +17,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('crypto');
+
+const withMirror = process.argv.slice(2).includes('--mirror');
 
 const ROOT = path.resolve(__dirname, '..');
 const RELEASES = path.join(ROOT, 'docs', 'releases');
@@ -64,17 +67,52 @@ check('asset_path', DIST_REL, manifest.asset_path);
 check('asset_size_bytes', bytes.length, manifest.asset_size_bytes);
 check('asset_sha256', digest, manifest.asset_sha256);
 
-if (drift.length) {
-  for (const item of drift) {
-    console.error(
-      `MANIFEST_DRIFT|${item.field}|expected=${item.expected}|found=${item.found}`
-    );
+/** Download the mirror asset and compare it with the manifest. */
+async function verifyMirror() {
+  const url = manifest.mirror_url;
+  if (typeof url !== 'string' || !url.startsWith('https://')) {
+    drift.push({ field: 'mirror_url', expected: 'an https asset URL', found: String(url) });
+    return;
   }
-  console.error(`FAILED|MANIFEST=${manifestRel}|ERRORS=${drift.length}`);
-  process.exit(1);
+  const res = await fetch(url, { redirect: 'follow' });
+  if (!res.ok) {
+    drift.push({ field: 'mirror_url', expected: 'HTTP 200', found: String(res.status) });
+    return;
+  }
+  const mirrorBytes = Buffer.from(await res.arrayBuffer());
+  check('mirror_asset_size_bytes', manifest.asset_size_bytes, mirrorBytes.length);
+  check(
+    'mirror_asset_sha256',
+    manifest.asset_sha256,
+    crypto.createHash('sha256').update(mirrorBytes).digest('hex')
+  );
 }
 
-console.log(
-  `MANIFEST_CONSISTENT|MANIFEST=${manifestRel}|version=${manifest.version}` +
-    `|size=${bytes.length}|sha256=${digest.slice(0, 8)}…`
-);
+function summarize() {
+  if (drift.length) {
+    for (const item of drift) {
+      console.error(
+        `MANIFEST_DRIFT|${item.field}|expected=${item.expected}|found=${item.found}`
+      );
+    }
+    console.error(`FAILED|MANIFEST=${manifestRel}|ERRORS=${drift.length}`);
+    process.exit(1);
+  }
+  console.log(
+    `MANIFEST_CONSISTENT|MANIFEST=${manifestRel}|version=${manifest.version}` +
+      `|size=${bytes.length}|sha256=${digest.slice(0, 8)}…|mirror=${withMirror ? 'verified' : 'not-fetched'}`
+  );
+}
+
+if (withMirror) {
+  verifyMirror().then(summarize, (err) => {
+    drift.push({
+      field: 'mirror_url',
+      expected: 'a readable asset',
+      found: String(err && err.message),
+    });
+    summarize();
+  });
+} else {
+  summarize();
+}
