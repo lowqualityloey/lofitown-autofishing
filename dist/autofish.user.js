@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.103
+// @version      3.9.105
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -3717,7 +3717,7 @@ const SPECIES = [
         const rung = (F.bubbleMiss = (F.bubbleMiss || 0) + 1);
         F.lastRung = rung;
         F.needsSeat = false;                                  // a prompt is up: the character is seated
-        F.faceTries = 0;                                      // the facing is right again
+        F.faceTries = 0; F.faceTried = [];                   // the facing is right again
         F.seatProbeAt = 0; F.seatProofLogged = false;         // evidence resets the probe window
         const rec = castRecovery(rung);
         var isBox = b.via !== 'anywhere';
@@ -3881,7 +3881,7 @@ const SPECIES = [
           F.attempt.pendingLoss = null;
         }
         F.needsSeat = false;                                    // a dial means the cast took
-        F.faceTries = 0;                                        // and the facing is right
+        F.faceTries = 0; F.faceTried = [];                     // and the facing is right
         F.seatProbeAt = 0; F.seatProofLogged = false;
         L('dial locked', { cx: g.cx, cy: g.cy, R: g.R, width: Math.round(g.width), arm: F.dialArm, attempt: F.attempt ? F.attempt.n : null, rung: F.lastRung || 0, cause: dcCause });
         const dialW = Number(g.width) || 0;
@@ -5621,7 +5621,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.103" };
+  const F = { version: "3.9.105" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const detectorHealthApi = /** @type {any} */ (window.AutoFishDetectorHealth) || {};
@@ -6864,10 +6864,13 @@ const SPECIES = [
   var travelHeldKey = null;
   /** @type {ReturnType<typeof setTimeout>|null} */
   var faceSitTimer = null;
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  var faceVerifyTimer = null;
 
-  /** Cancel a pending face-the-shoreline re-seat. */
+  /** Cancel a pending face-the-shoreline re-seat, including the read-back that would follow it. */
   function faceCancel() {
     if (faceSitTimer) { clearTimeout(faceSitTimer); faceSitTimer = null; }
+    if (faceVerifyTimer) { clearTimeout(faceVerifyTimer); faceVerifyTimer = null; }
   }
 
   /** Release a held travel key, if any. Safe to call at any time. */
@@ -7090,19 +7093,36 @@ const SPECIES = [
   };
 
   F.travelState = function () {
-    if (!F.travel) return null;
-    const st = F.travel.state;
-    const spot = travelSpot();
+    const rec = F.travel || F.lastTravel;
+    if (!rec) return null;
+    const st = rec.state;
+    const spot = (Travel && Travel.trySpot && Travel.trySpot(rec.spot)) || null;
     return {
-      spot: F.travel.spot,
+      spot: rec.spot,
       label: spot ? spot.label : null,
       phase: st.step,
       reason: st.reason || null,
-      elapsedMs: Math.round(now() - F.travel.startedAt),
-      actions: F.travel.actions || 0,
-      lastAction: F.travel.lastAction || null,
+      elapsedMs: Math.round((rec.endedAt || now()) - rec.startedAt),
+      actions: rec.actions || 0,
+      lastAction: rec.lastAction || null,
     };
   };
+
+  /** A finished route is kept for the panel and for nothing else. The record keeps what the panel
+   * shows (spot, phase, actions, elapsed), and `F.travel` itself is cleared, so `travelSpot()` cannot
+   * resolve a spot after the walk and a later seat fix or banner can never be steered by it. */
+  function travelFinish() {
+    F.lastTravel = {
+      spot: F.travel.spot,
+      state: F.travel.state,
+      startedAt: F.travel.startedAt,
+      endedAt: now(),
+      actions: F.travel.actions,
+      lastAction: F.travel.lastAction,
+    };
+    F.travel = null;
+    return F.lastTravel;
+  }
 
   /** Arm the route. Called by the panel before the continued run's startCore. An id this build
    * does not know is refused and logged instead of defaulting to another zone. */
@@ -7125,16 +7145,17 @@ const SPECIES = [
     F.travel.state.step = 'failed';
     F.travel.state.reason = reason || 'cancelled';
     L('travel cancelled', { reason: reason || 'cancelled' });
+    travelFinish();
     return true;
   };
 
   /** One planning tick. The panel calls this from its timer; actions are synchronous except holds. */
   F.travelStep = function () {
-    if (!F.travel || !Travel) return null;
+    if (!Travel) return null;
+    if (!F.travel) return F.travelState();   // a finished route is a record now, not a job
     const t = now();
     if (F.travel.holdUntil > t) return F.travelState();
     const st = F.travel.state;
-    if (st.step === 'done' || st.step === 'failed') return F.travelState();
     const spot = Travel.spotOf(F.travel.spot);
     let obs;
     try { obs = travelObserve(); } catch (e) { obs = {}; }
@@ -7168,10 +7189,18 @@ const SPECIES = [
       }
     } else if (a.kind === 'done') {
       travelRelease();
+      F.travel.actions++;
+      F.travel.lastAction = a.kind;
       L('travel done', { ms: Math.round(t - F.travel.startedAt) });
+      travelFinish();
+      return F.travelState();
     } else if (a.kind === 'fail') {
       travelRelease();
+      F.travel.actions++;
+      F.travel.lastAction = a.kind;
       L('travel failed', { reason: a.reason, fps: obs.fps == null ? null : Math.round(obs.fps) });
+      travelFinish();
+      return F.travelState();
     }
     F.travel.actions++;
     F.travel.lastAction = a.kind + (ok === false ? ':miss' : '');
@@ -7180,17 +7209,17 @@ const SPECIES = [
   };
 
   /**
-   * Force a wrong-facing seat back toward the shoreline. Live 2026-12-05: a seat clicked while
-   * facing right reports animationState `sit_right`, seatState() true, isRaycastHittingWater(50)
-   * false and no CAST prompt; the 45 s watchdog still treats it as seated. Holding ArrowUp for
-   * 600 ms stands the character and sets `sit_up`, and the seat takes the prompt again. Bounded
-   * by a 5 s cooldown; the core skips blind cast retries while the re-seat is in progress.
+   * Force a wrong-facing seat back toward the shoreline, water first. Live 2026-12-05: a seat clicked
+   * while facing right reports animationState `sit_right`, seatState() true, isRaycastHittingWater(50)
+   * false and no CAST prompt; the 45 s watchdog still treats it as seated. Standing the character and
+   * stepping it toward the water sets `sit_up`, and the seat takes the prompt again.
    *
-   * Live 2026-12-07, fishing away from Vivid Swamp: the old three-try loop walked the character up
-   * the map three times and re-seated it facing away each time, because the key was ArrowUp by
-   * default and nothing checked the result. Three rules now bound it: the game's own raycast decides
-   * (a seat already on water is never stood up), an armed route owns the seat while it runs, and one
-   * attempt per seat - after that the seat watchdog's honest pause owns it.
+   * Live 2026-12-07, fishing away from Vivid Swamp: the old loop held ArrowUp up to three times and
+   * re-seated the character facing away each time, because the key was hard-coded and nothing read
+   * the result. The rules now: the game's raycast and the CAST prompt decide (a seat with either is
+   * never stood up), a direction is only ever the live route's own face key or the next direction
+   * this episode has not tried, the re-seat is read back, and a second dry answer ends in the named
+   * `seat` pause instead of another walk.
    */
   F.faceSeat = function (t) {
     try {
@@ -7198,30 +7227,39 @@ const SPECIES = [
       if (F.travelActive && F.travelActive()) return false;
       if (F.seatState() !== true) return false;
       var anim = F.seatFacing();
-      if (!anim || /^sit_up$/.test(anim) || /^idle_up$/.test(anim)) { F.faceTries = 0; return false; }
-      // The game's own answer outranks the animation: a seat already sitting on water has a missing
-      // prompt for some other reason, and standing the character up only loses the chair.
+      // An unreadable facing is no evidence either way; the water read below decides. `sit_up` is NOT
+      // "already facing the water": live 2026-12-07 the ladder's first ArrowUp re-sat a dry seat
+      // `sit_up`, and the old early return here threw the episode away at that point - the second
+      // direction and the named pause never happened (`face shore`, `face shore dry`, then cast
+      // retries forever). Only the game's water/prompt answers may close an episode.
+      if (!anim) { F.faceTries = 0; F.faceTried = []; return false; }
+      // The game's own answers outrank the animation: water under the seat, or a CAST prompt already
+      // up, means the chair is fine and standing the character up only loses it.
       if (seatWater() === true) return false;
+      if (facePrompt() === true) return false;
       if (t - (F.lastFaceAt || 0) < 5000) return false;
-      // One attempt per seat, on the only key this path may use: the route-active guard above means
-      // no spot is ever armed here, so the key is the shoreline's own ArrowUp and a second identical
-      // hold is what walked the character up the map (live 2026-12-07).
-      var faceKey = 'ArrowUp';
-      if (F.faceTries) return false;
+      if ((F.faceTries || 0) >= FACE_MAX_TRIES) return false;
+      var faceKey = faceDirection();
+      if (!faceKey) return false;
       F.lastFaceAt = t;
-      F.faceTries = 1;
-      F.faceHoldUntil = t + 1700;
+      F.faceTries = (F.faceTries || 0) + 1;
+      F.faceTried = (F.faceTried || []).concat(faceKey);
+      F.faceHoldUntil = t + 2200;   // stand, sit and read the seat back before any blind cast
       travelHold(faceKey, 600);
-      faceCancel();
+      faceCancel();                 // clear the timers of an earlier attempt before arming this one
       faceSitTimer = setTimeout(function () {
         faceSitTimer = null;
         try {
-          var spot = Travel ? Travel.spotOf(F.travel && F.travel.spot) : null;
-          var seat = travelButton(spot ? spot.seatLabel : 'Sit in a portable seat');
+          if (!F.running || F.paused) return;
+          var seat = travelButton('Sit in a portable seat');
           if (seat) F.clickElement(seat);
         } catch (e) {}
       }, 800);
-      L('face shore', { from: anim, holdMs: 600 });
+      faceVerifyTimer = setTimeout(function () {
+        faceVerifyTimer = null;
+        faceVerify();
+      }, 1700);
+      L('face shore', { from: anim, dir: faceKey, holdMs: 600, try: F.faceTries });
       return true;
     } catch (e) { return false; }
   };
@@ -7299,6 +7337,57 @@ const SPECIES = [
   F.hasGame = function () {
     try { return !!castGame(); } catch (e) { return false; }
   };
+
+  // The holds the re-seat may try, cheapest first. Up leads because the one calibrated shoreline
+  // (Vivid Swamp) sits on a south bank and a character that stands and steps north takes `sit_up`,
+  // the facing that recovered the prompt on 2026-12-05. The rest are only reached after a verified
+  // miss, so a wrong quarter costs one step instead of a second identical walk up the map.
+  var FACE_DIRS = ['ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown'];
+  // Two attempts an episode: the direction this seat is given, then one different direction.
+  var FACE_MAX_TRIES = 2;
+
+  /** The CAST prompt as the detector reads it right now: true/false, or null when the frame cannot
+   * be read. The loop's absence gate is what usually brings the re-seat here; reading it directly
+   * means a seat that already has its prompt is never stood up, whatever the animation says. */
+  function facePrompt() {
+    try {
+      if (typeof F.findBubble !== 'function') return null;
+      return F.findBubble() ? true : false;
+    } catch (e) { return null; }
+  }
+
+  /** The key for this attempt. A live route's own face key is the only stored key allowed: that
+   * route just walked onto this seat, so its direction is evidence, not a guess. With no route, take
+   * the next direction this episode has not tried, which is what stops a repeated ArrowUp. */
+  function faceDirection() {
+    var live = (F.travelActive && F.travelActive()) ? travelSpot() : null;
+    if (live && live.faceKey) return live.faceKey;
+    var tried = F.faceTried || [];
+    for (var i = 0; i < FACE_DIRS.length; i++) if (tried.indexOf(FACE_DIRS[i]) < 0) return FACE_DIRS[i];
+    return null;
+  }
+
+  /** Read the seat back after the re-sit. Water or a prompt ends the episode; a dry seat with an
+   * untried direction is left to the next gated tick, and a dry seat with none hands the chair to
+   * the named `seat` pause instead of standing the character up again. */
+  function faceVerify() {
+    try {
+      if (!F.running || F.paused) return;
+      var water = seatWater();
+      var prompt = facePrompt();
+      var tried = F.faceTried || [];
+      var dir = tried.length ? tried[tried.length - 1] : null;
+      if (water === true || prompt === true) {
+        F.faceTries = 0; F.faceTried = [];
+        L('face shore ok', { dir: dir, water: water, prompt: prompt });
+        return;
+      }
+      L('face shore dry', { dir: dir, water: water, prompt: prompt, tries: F.faceTries || 0 });
+      if ((F.faceTries || 0) < FACE_MAX_TRIES && faceDirection()) return;
+      F.needsSeat = true;
+      L('needs a seat', { why: 're-seat exhausted', dir: dir, tries: F.faceTries || 0 });
+    } catch (e) {}
+  }
 
   /** The game's own answer for the ground under the local player: true/false when the raycast is
    * readable, null when it is not. The re-seat prefers it to the animation state. */
@@ -9318,7 +9407,7 @@ const SPECIES = [
     F.pressStamp = null; F.dialBlinks = 0; F.pressWait = null; F.dialAnyAt = 0;
     F.pend = null; F.outcomes = []; F.sweep = {}; F.bands = {}; F.dialLastPress = null;
     F.bubbleMiss = 0; F.stallRetry = 0; F.lastSpaceTry = 0; F.lastCastTry = 0; F.needsSeat = false;
-    F.faceTries = 0; F.faceHoldUntil = 0; F.lastFaceAt = 0; F.faceCheckAt = 0;
+    F.faceTries = 0; F.faceTried = []; F.faceHoldUntil = 0; F.lastFaceAt = 0; F.faceCheckAt = 0;
     F.typing = false; F.typingAt = 0; F.seatGraceAt = 0; F.lastChatClose = 0; F.lossCardAt = 0;
     F.seatProbeAt = 0; F.seatProofLogged = false;
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
@@ -9348,7 +9437,7 @@ const SPECIES = [
     if (F.travelActive && F.travelActive()) F.travelCancel('stopped');
     unwatchSurfaces();
     faceCancel();
-    F.faceHoldUntil = 0; F.lastFaceAt = 0; F.faceCheckAt = 0; F.faceTries = 0;
+    F.faceHoldUntil = 0; F.lastFaceAt = 0; F.faceCheckAt = 0; F.faceTries = 0; F.faceTried = [];
     F.castHold = false;      // a stopped core must not inherit a hold from the session that held it
     perf.stoppedAt = now();   // freeze the measurement window; a later perf() must not be diluted
     cancelPend();

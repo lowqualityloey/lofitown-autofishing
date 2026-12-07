@@ -516,7 +516,7 @@
         const rung = (F.bubbleMiss = (F.bubbleMiss || 0) + 1);
         F.lastRung = rung;
         F.needsSeat = false;                                  // a prompt is up: the character is seated
-        F.faceTries = 0;                                      // the facing is right again
+        F.faceTries = 0; F.faceTried = [];                   // the facing is right again
         F.seatProbeAt = 0; F.seatProofLogged = false;         // evidence resets the probe window
         const rec = castRecovery(rung);
         var isBox = b.via !== 'anywhere';
@@ -680,7 +680,7 @@
           F.attempt.pendingLoss = null;
         }
         F.needsSeat = false;                                    // a dial means the cast took
-        F.faceTries = 0;                                        // and the facing is right
+        F.faceTries = 0; F.faceTried = [];                     // and the facing is right
         F.seatProbeAt = 0; F.seatProofLogged = false;
         L('dial locked', { cx: g.cx, cy: g.cy, R: g.R, width: Math.round(g.width), arm: F.dialArm, attempt: F.attempt ? F.attempt.n : null, rung: F.lastRung || 0, cause: dcCause });
         const dialW = Number(g.width) || 0;

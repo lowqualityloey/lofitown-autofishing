@@ -2,27 +2,27 @@
 
 # lofi.town AutoFish
 
-**A single-file AutoFish userscript for [lofi.town](https://app.lofi.town/): it casts, reels, presses the dial, and keeps a local catch ledger.**
+**Stop clicking the reel dial: one userscript runs the [lofi.town](https://app.lofi.town/) fishing loop with no server and no build step.**
 
 [![Latest release](https://img.shields.io/github/v/release/lowqualityloey/lofitown-autofishing-dist?label=release&style=flat-square&color=5ad18b)](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest)
 [![Single-file userscript](https://img.shields.io/badge/userscript-single--file-5ad18b?style=flat-square)](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js)
 [![Desktop only](https://img.shields.io/badge/platform-desktop%20Chrome%20%7C%20Edge%20%7C%20Firefox-9aa4ae?style=flat-square)](#limits-and-requirements)
 
-[Why AutoFish](#why-autofish) · [Install](#install-and-first-catch) · [Troubleshooting](#nothing-happened) · [How it works](#how-it-works) · [Limits](#limits-and-requirements) · [Local capture](#optional-local-capture) · [Development](#development) · [Documentation](#documentation)
+[Why AutoFish](#why-autofish) · [Install](#install-and-first-catch) · [Status](#status) · [Troubleshooting](#nothing-happened) · [How it works](#how-it-works) · [Limits](#limits-and-requirements) · [Local capture](#optional-local-capture) · [Development](#development) · [Documentation](#documentation)
 
-<img src="docs/images/in-game-3.9.77.jpg" alt="AutoFish 3.9.77 running in lofi.town with the Trophy cards drawer open" width="100%" />
+<img src="docs/images/autofish-3.9.103-hero.jpg" alt="AutoFish 3.9.103 running in lofi.town: the panel reads RUNNING with 3 catches and 28 presses, above the catch ledger, Species 94/232 and the session guards, over the game's pier and water" width="100%" />
 
 </div>
 
-A one-file AutoFish for [lofi.town](https://app.lofi.town/) - no server, no build step, and no console paste to install. Install it in Tampermonkey and press **Start**.
+One userscript holds the bot, the panel, the session clock and the catch ledger. Install it in Tampermonkey, reload the game, sit by the water and press **Start**.
 
-## Status
+**Install the stable build:**
 
-**Current release:** [3.9.95](docs/releases/3.9.95.md) · **published 2026-12-06** · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.95) · tag `v3.9.95` → `93919be` · 843,461 bytes / `b87214c5…` · the 3-minute blind warning is now a health-owned reload through the shared 2/hour gate, including paused no-catch retries, with a panel-error safety arm, a manual Reload game action, `lastBlindReload` evidence, and neutral-glass chime/Flow controls; both live passes passed on 2026-12-06 · **full test suite passing** · `tsc --noEmit` clean · [publication plan](docs/releases/3.9.95-publication-plan.md).
+```text
+https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
+```
 
-**Previous release:** [3.9.94](docs/releases/3.9.94.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.94) · tag `v3.9.94` → `75489dd`; 829,460 bytes / `623653d0…`; anonymous stable URL serves the tagged build · **fresh-profile install/panel passed 2026-12-06**.
-
-**Earlier release:** [3.9.93](docs/releases/3.9.93.md) · [public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.93) · tag `v3.9.93` → `41472c6`; 796,042 bytes / `3491325e…` · fresh-profile passed 2026-12-05.
+**Current release:** 3.9.103 · published 2026-12-07 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
 
@@ -54,11 +54,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.85` or newer) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.103`) or this browser-console command:
 
 ```js
 __fish.version
-// 3.9.85 or newer
+// "3.9.103"
 ```
 
 ### Nothing happened?
@@ -75,6 +75,14 @@ __fish.version
 | Banner: *detector blind for 3 min — reload the game tab, then sit on a chair by the water* | No CAST!/REEL! prompt or dial has been seen for three minutes on a visible page. Reload the game tab once, then sit by the water; the next prompt or dial clears the warning. |
 | Badge says RUNNING but the timer is not moving | The watchdog revives a stopped core on its own. If it keeps happening, reload the game tab. After three revives in ten minutes the run stops instead of looping, and the session row records the guard diagnostics. |
 
+## Status
+
+**Shipped: 3.9.103, published 2026-12-07.** [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.103) · tag `v3.9.103` → `950d99e` · **966,473 bytes** / `fc9e2e14…` on the source release, the mirror release and the anonymous stable URL · CI: the tag's own run `47776909489` failed on a tagless checkout and was fixed the same day (`b4979bb`; runs `47777445512` and `47777729871` green) · **864/864** at the tag, `tsc --noEmit` clean. This is the build the install URL above serves: a repair never walks a character that is already seated, a page with no readable game cannot spend the reload gate, and a wrong-facing seat gets one re-seat attempt.
+
+**Working tree: 3.9.105, not released.** The checkout builds `@version 3.9.105` — **970,895 bytes** / `72a3a5f5…`, **877/877** tests, `tsc --noEmit` clean — and is deliberately not the installable build: the re-seat reads the game's water raycast and the CAST prompt before it moves, takes the live route's `faceKey` or the next untried direction instead of a hard-coded key, reads every attempt back, ends two dry reads in the named seat pause, and a finished repair route no longer steers a later seat fix. It also no longer treats a re-sit `sit_up` as "already at the water" — 3.9.104's guard stalled the second direction on a dry seat, which the live pass caught. Live 2026-12-07 on a dry seat away from the shoreline: `face shore ArrowUp` → `face shore dry` → `face shore ArrowLeft` → `face shore dry` → `needs a seat {why:'re-seat exhausted'}`, two holds, no third walk. Until it is tagged, 3.9.103 remains what ships; the [release history](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases) is the authority.
+
+**Actively maintained, desktop only.** [AUTOFISH.md](AUTOFISH.md) carries the measurements each version was accepted on.
+
 ## How it works
 
 The bot reads the game's rendered frames to find the **CAST!** and **REEL!** prompts, then presses the spinning reel dial at the moment the wedge crosses the pin. It uses a predicted crossing, re-arms after a proven new triangle, and falls back to a full-surface search if its remembered dial is wrong. Detection runs inside a wrapper around the renderer, because the prompts are painted into the game's canvas.
@@ -89,12 +97,12 @@ The panel has four surfaces:
 The panel header turns green when an update is available (click to update in Tampermonkey). Console power users can still toggle `fastFirstPress` via `__fish.tune({ fastFirstPress: true })`. The main actions use a small inline Lucide static-path set; the icons ship inside the userscript, so there is no icon font, runtime package, or CDN request. The trophy lightbox keeps its card visible while the arrows and the glass dock (metadata plus Keep, Download, Close) fade after three idle seconds; moving the pointer, focusing the dock, or pressing a key brings them back, and the card itself never fades. Download saves the stored PNG only; a clipped or missing capture disables it. A flat dark scrim keeps the game sharp behind the card, and a card whose art reaches the screen edge shows species art with an honest clipped-capture note instead of a silently cut PNG.
 
 <p align="center">
-  <img src="docs/images/panel-3.9.77.jpg" alt="The full AutoFish 3.9.77 main panel showing the live timer, catch history, Flow mode, session guards and diagnostics" width="290" />
+  <img src="docs/images/autofish-3.9.103-panel.jpg" alt="The AutoFish 3.9.103 panel at full height: RUNNING badge, 4 min flow timer, 3 catches, 58 presses, the catch ledger with COM UNC RAR EPI LEG SEC HAL CHR counts, Species 94/232, and the Session and guards controls" width="290" />
   <br />
-  <sub>The full 3.9.77 main panel: timer, catch history, Flow mode, guards and diagnostics.</sub>
+  <sub>The 3.9.103 panel: timer, catches and presses, the catch ledger, species completion and the session guards.</sub>
 </p>
 
-The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for 3.9.85. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).
+The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for 3.9.103. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).
 
 ## Limits and requirements
 
@@ -144,7 +152,7 @@ node --test                 # full suite; never "node --test tests/"
 node build-userscript.js    # assemble src/ modules + core/panel/session/layout into dist/
 npm run serve               # start optional local capture server (node fishserve.js)
 node scripts/release.js --check
-node scripts/fresh-profile-check.js   # Chrome for Testing + Tampermonkey + install URL, 3.9.85
+node scripts/fresh-profile-check.js   # Chrome for Testing + Tampermonkey + install URL, 3.9.103
 ```
 
 The fresh-profile check provisions Chrome for Testing and Tampermonkey 5.5.1 in a throwaway profile, enables Chrome's **Allow User Scripts**, installs from the stable URL, and exits non-zero unless `__fish.version`, `__panel.mounted` and `__panel.guard()` agree; it reports the panel box. `--version X --url <asset>` checks an older build; `--keep` keeps the temporary profile.

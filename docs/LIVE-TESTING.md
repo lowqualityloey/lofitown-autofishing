@@ -257,14 +257,53 @@ The facing reading is the one thing forced: the portable seat re-seats `sit_up` 
 dry wrong-facing seat cannot be held for the 5 s gate by the game alone. Water, position and seat
 state were the game's own. Reported as such rather than claimed as an unforced pass.
 
-**The same decisions, automated.** `tests/face-seat.test.js` extracts the real `F.faceSeat` body
-from `autofish.js` and runs it in a VM against a stubbed seat, so the rules are executed rather than
-spelled: water true ⇒ no movement; dry ⇒ exactly one 600 ms `ArrowUp` and one 800 ms re-sit click;
-still dry ⇒ no second identical attempt (the seat watchdog's `needs a seat` owns it, covered in the
-simulator); an armed route ⇒ the seat is untouched; a `done`/`failed` `F.travel` ⇒ the shoreline
-`ArrowUp`, never the spot's key; upright/unseated ⇒ left alone; a stopped or paused core ⇒ no touch.
-It runs in the full suite (**864/864** on 2026-12-07) beside `watchdog`'s shape and 5 s loop-gate
-assertions.
+**The same decisions, automated.** `tests/face-seat.test.js` runs the real `F.faceSeat` and its
+helpers from `autofish.js` in a VM against a stubbed seat (`tests/face-seat-harness.js`), and
+`tests/watchdog.test.js` drives the same four rules, so the behaviour is executed rather than
+spelled: water true **or a CAST prompt on screen** ⇒ no movement; dry ⇒ exactly one 600 ms step, one
+800 ms re-sit click and a **read-back 900 ms later**; a seat still dry is tried **once more in a
+different direction** (never the same key) and, if that is dry too, ends in the named `needs a seat`
+pause (`why:'re-seat exhausted'`) with no third walk; a live route may supply its own `faceKey`; a
+`done`/`failed` `F.travel` supplies neither a key nor a seat label; upright/unseated ⇒ left alone; a
+stopped or paused core ⇒ nothing, not even the re-sit click. Full suite **877/877** on 2026-12-07,
+beside `watchdog`'s shape and 5 s loop-gate assertions.
+
+**Live pass, 3.9.105 (2026-12-07, installed from the candidate build).** The candidate was installed
+into the tab (Tampermonkey update from `http://127.0.0.1:8731/autofish.user.js`), the tab reloaded and
+the character put back with the product's own route (`travel done`, 29.213 s / 16 actions, `sit_up`,
+water true at **(462, 957)**). From there the character stood with a 1.6 s `ArrowDown` hold and the
+game's own `Sit in a portable seat` click seated it on dry deck: `seatState()` true, **`sit_down` at
+(462, 1048)**, `isRaycastHittingWater(50)` **false**, no CAST prompt, `travelActive()` false,
+`lastTravel()` null. Start, and the log read (page ms):
+
+| t | line | dir | water | prompt | tries |
+| ---: | :--- | :--- | :--- | :--- | ---: |
+| 94 156 | `face shore` | `ArrowUp` | — | — | 1 |
+| 95 870 | `face shore dry` | `ArrowUp` | false | false | 1 |
+| 100 366 | `face shore` | `ArrowLeft` | — | — | 2 |
+| 102 082 | `face shore dry` | `ArrowLeft` | false | false | 2 |
+| 102 082 | `needs a seat` | `ArrowLeft` | — | — | 2 |
+
+`why:'re-seat exhausted'`; `needsSeat` true; the character ended re-seated **`sit_left` at (425, 1010)**,
+water false; **two holds for the episode**, 5.0 s apart (the gate), each read back 1.7 s after its
+stand, never the same key twice, and no third walk. **0** `travel` lines during the pass. This is an
+unforced run: water, facing, prompt, seat state and position are all the game's own; nothing but the
+route and the two standing holds was inserted.
+
+**3.9.104 failed this same pass, and that is why 3.9.105 exists.** In the identical setup one step
+earlier the log stopped after `face shore {dir:'ArrowUp'}` / `face shore dry {tries:1}`: `faceTries`
+was back to **0** a few seconds later and only `cast retry` followed. Cause: the ladder starts at
+`ArrowUp`, the re-sit comes back **`sit_up`**, and `F.faceSeat`'s old guard treated that animation as
+"already facing the water" — it reset the episode and returned, so the second direction and the
+`needs a seat` pause were unreachable in the one case they were written for. Fixed by letting only
+the game's water/prompt reads close an episode (an unreadable facing still resets); the regression is
+pinned by `tests/face-seat.test.js` — *a dry seat that re-sits sit_up still gets its second direction
+(live 2026-12-07)* — and the harness now answers `seatFacing()` from a list, as a real re-sit does.
+
+**Seat restored after the pass.** Stop; a 700 ms `ArrowUp` hold and one more seat click put the
+character back on water — `sit_up` at **(425, 965)**, `isRaycastHittingWater(50)` **true**, core
+stopped. `needsSeat` stays set from the test until the next Start resets it, as the panel's seat hold
+records.
 
 **Seat restored after the install reload (2026-12-07).** The reload that installed the current
 bundle logged the character out, so the page was put back with the product's own route —
@@ -317,8 +356,9 @@ island.
 
 The repair walk is data-driven now: a spot is one object in `SPOTS` (`src/travel.js`) and the planner
 holds its `walkKey`, `walkSign` and `faceKey` instead of ArrowLeft/ArrowUp (the planner's holds use them;
-`F.faceSeat` reads no spot since 3.9.103 — its re-seat is the shoreline's own `ArrowUp`, one attempt). The numbers still have to
-come from the game, so a second spot or island needs this measurement pass before it is added:
+`F.faceSeat` may borrow that `faceKey` **only while the route is live**, otherwise it walks a direction
+ladder and verifies each attempt — see the re-seat section above). The numbers still have to come from
+the game, so a second spot or island needs this measurement pass before it is added:
 
 1. Fresh login → Play and record the spawn `(x, y)` and the camera's world-left at the default zoom.
 2. World Map → the island tile, and record the exact zone label the map draws (it is the tile's
@@ -326,7 +366,7 @@ come from the game, so a second spot or island needs this measurement pass befor
 3. Walk one axis toward the water in 400 ms holds, recording `localPlayer.currentPos.x` (or the
    camera left) after each. Fit px/ms over 1–6 s; the measured value for Vivid Swamp is 0.09.
 4. Stop on the water band and record the seat `(x, y)`, the animation state (`sit_up`/`sit_right`)
-   and `isRaycastHittingWater(50)`. If the correct facing is a different key, that key is the planner's `faceKey` (the re-seat path itself is `ArrowUp` only since 3.9.103).
+   and `isRaycastHittingWater(50)`. If the correct facing is a different key, that key is the planner's `faceKey`, which the re-seat uses only while that route is running.
 5. Record the seat button's exact label (it becomes `seatLabel`) and a short `label`/`menuLabel`.
 6. Add the object with its caps (`walkCapMs`, `bootCapMs`, `budgetMs`, …), then run a genuine repair
    reload on that island and confirm `travelState()` reaches `done` with water true and a prompt.

@@ -9,6 +9,8 @@ const path = require('node:path');
 // running: true, and the session charged 10.7 minutes of budget for frames that never happened.
 // Nothing inside a dead loop can notice that, so a one-second interval watches the tick clock.
 
+const { seatSandbox, SPOT } = require('./face-seat-harness');
+
 const CORE = fs.readFileSync(path.join(__dirname, '..', 'autofish.js'), 'utf8');
 const LOOP_SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'loop.js'), 'utf8');
 const PANEL = fs.readFileSync(path.join(__dirname, '..', 'panel.js'), 'utf8');
@@ -90,22 +92,70 @@ test('a seated character facing away is turned toward the shoreline instead of c
   assert.match(LOOP_SRC, /F\.faceHoldUntil/);
   assert.match(LOOP_SRC, /const face = F\.faceSeat;/);
   assert.match(LOOP_SRC, /promptGap > \(F\.opts\.faceAfterMs \|\| 5000\)/);
+  assert.match(LOOP_SRC, /F\.faceTries = 0; F\.faceTried = \[\];/, 'a prompt resets the count and the tried directions');
   assert.match(CORE, /F\.faceSeat = function/);
   const face = CORE.slice(CORE.indexOf('F.faceSeat = function'), CORE.indexOf('F.closeChat = function'));
   assert.ok(face.length > 0, 'F.faceSeat has stable boundaries');
-  assert.match(face, /var faceKey = 'ArrowUp';/, 'the key is the shoreline\'s own ArrowUp');
-  assert.ok(!/travelSpot\(\)/.test(face), 'no spot lookup: the route-active guard above means none is armed here');
-  assert.ok(!/faceTried/.test(face), 'one attempt counter, not two overlapping guards');
-  assert.match(face, /if \(F\.faceTries\) return false;/, 'a seat gets one attempt');
-  assert.match(CORE, /travelHold\(faceKey, 600\)/);
-  assert.match(face, /F\.faceTries = 1;/, 'the one attempt is recorded as such');
-  assert.ok(!/>= 3/.test(face), 'no try cap survives behind the one-attempt return');
-  // Live 2026-12-07, fishing away from Vivid Swamp: the old blind ArrowUp loop walked the character
-  // up the map, re-seating it dry each time. The game's raycast now decides, a seat gets one attempt
-  // on the shoreline's ArrowUp, and an armed route owns the seat while it runs.
+  // Live 2026-12-07, fishing away from Vivid Swamp: the blind ArrowUp walked the character up the
+  // map and re-seated it dry each time. The raycast and the prompt now decide, the key is chosen
+  // from the route or a direction ladder, and the re-seat is read back before anything repeats.
   assert.match(CORE, /function seatWater\(\)/, 'the seat decision can read the game raycast');
-  assert.match(CORE, /if \(seatWater\(\) === true\) return false;/, 'a seat already on water is never stood up');
-  assert.match(CORE, /if \(F\.travelActive && F\.travelActive\(\)\) return false;/, 'the route owns the seat while it runs');
+  assert.match(face, /if \(seatWater\(\) === true\) return false;/, 'a seat already on water is never stood up');
+  assert.match(face, /if \(facePrompt\(\) === true\) return false;/, 'a CAST prompt on screen is a working seat');
+  assert.match(face, /if \(F\.travelActive && F\.travelActive\(\)\) return false;/, 'the route owns the seat while it runs');
+  assert.match(face, /var faceKey = faceDirection\(\);/, 'the key is chosen, not hard-coded');
+  assert.ok(!/var faceKey = 'ArrowUp'/.test(face), 'no blind ArrowUp survives');
+  assert.match(face, /F\.faceTried = \(F\.faceTried \|\| \[\]\)\.concat\(faceKey\);/, 'the direction is recorded so it cannot repeat');
+  assert.ok(!/>= 3/.test(face), 'no try cap survives behind the attempt budget');
+  assert.match(CORE, /function faceVerify\(\)/, 'the re-seat is read back');
+  assert.match(CORE, /L\('needs a seat', \{ why: 're-seat exhausted'/, 'a dry pair ends in the named seat pause');
+});
+
+// The four rules the 2026-12-07 misfire added, driven through the real function rather than matched
+// in its source: water or a prompt means no movement, one attempt is verified, a dry seat never
+// repeats a direction, and a finished route steers nothing.
+test('re-seat rule: water under the seat means no movement at all', () => {
+  const s = seatSandbox({ water: true, facing: 'sit_right' });
+  assert.equal(s.faceSeat(10000), false);
+  assert.equal(s.holds.length, 0, 'nothing is held and the character is not stood up');
+  assert.equal(s.timers.length, 0, 'nothing is scheduled');
+});
+
+test('re-seat rule: a dry seat gets exactly one directional attempt, then a read-back', () => {
+  const s = seatSandbox({ water: [false, true], facing: 'sit_right' });
+  assert.equal(s.faceSeat(10000), true);
+  assert.equal(s.holds.length, 1, 'one direction per attempt');
+  assert.equal(s.holds[0].ms, 600);
+  s.advance(800);
+  assert.equal(s.clicks.length, 1, 'the seat is re-clicked');
+  s.advance(900);
+  assert.ok(s.logs.some((l) => l.msg === 'face shore ok'), 'the same frame is read back');
+  assert.equal(s.F.faceTries, 0, 'a recovered seat resets the budget');
+});
+
+test('re-seat rule: still dry never repeats the key and ends in the named seat pause', () => {
+  const s = seatSandbox({ water: [false, false, false, false], facing: 'sit_right' });
+  s.faceSeat(10000);
+  s.advance(800); s.advance(900);
+  s.faceSeat(20000);
+  assert.notEqual(s.holds[1].key, s.holds[0].key, 'the second attempt is a different direction');
+  s.advance(800); s.advance(900);
+  assert.equal(s.F.needsSeat, true, 'the chair is handed to the seat pause');
+  assert.ok(s.logs.some((l) => l.msg === 'needs a seat' && l.extra.why === 're-seat exhausted'));
+  assert.equal(s.faceSeat(600000), false, 'no third walk, ever');
+  assert.equal(s.holds.length, 2);
+});
+
+test('re-seat rule: a finished route supplies no face key and no seat label', () => {
+  const s = seatSandbox({
+    water: [false, true], facing: 'sit_right',
+    travel: { spot: SPOT.id, state: { step: 'done' } },
+    spotOf: () => Object.assign({}, SPOT, { faceKey: 'ArrowRight', seatLabel: 'Stale seat' }),
+  });
+  assert.equal(s.faceSeat(10000), true);
+  assert.deepEqual(s.holds, [{ key: 'ArrowUp', ms: 600 }], 'the ladder decides, not the finished spot');
+  s.advance(800);
+  assert.equal(s.clicks[0].label, 'Sit in a portable seat', 'the seat is named by the page, not the finished route');
 });
 
 test('a stalled tick does not charge the session clock', () => {
