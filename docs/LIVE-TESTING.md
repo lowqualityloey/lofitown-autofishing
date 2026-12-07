@@ -249,13 +249,31 @@ the same path the bot uses.
 | Wrong-facing read at that seat | `sit_left` at **(412, 957)**, water **false**, no prompt — the game produced this itself when the seat was clicked after a left walk |
 | Coerced back to `sit_up` within ~30 s | water then reads **true** at the same spot (`isRaycastHittingWater` depends on facing) |
 | Core run at the `sit_up`/water-true seat (12 s) | **0** `face shore` lines, `faceTries` **0**, position unchanged — the water-driven skip |
-| Core run with the wrong-facing read held (`__fish.seatFacing` forced to `'sit_right'`) | **exactly one** `face shore { from:'sit_right', holdMs:600 }`, `faceTries` **1**, `faceTried` **`ArrowUp`**, position unchanged at the seat |
+| Core run with the wrong-facing read held (`__fish.seatFacing` forced to `'sit_right'`) | **exactly one** `face shore { from:'sit_right', holdMs:600 }`, `faceTries` **1** (the old second counter is gone), position unchanged at the seat |
 | Second attempt in that run | **none** — 13 s later (two 5 s cooldowns) the count was still 1 |
 | `travel` lines in any of it | **0** |
 
 The facing reading is the one thing forced: the portable seat re-seats `sit_up` every time, so a
 dry wrong-facing seat cannot be held for the 5 s gate by the game alone. Water, position and seat
 state were the game's own. Reported as such rather than claimed as an unforced pass.
+
+**The same decisions, automated.** `tests/face-seat.test.js` extracts the real `F.faceSeat` body
+from `autofish.js` and runs it in a VM against a stubbed seat, so the rules are executed rather than
+spelled: water true ⇒ no movement; dry ⇒ exactly one 600 ms `ArrowUp` and one 800 ms re-sit click;
+still dry ⇒ no second identical attempt (the seat watchdog's `needs a seat` owns it, covered in the
+simulator); an armed route ⇒ the seat is untouched; a `done`/`failed` `F.travel` ⇒ the shoreline
+`ArrowUp`, never the spot's key; upright/unseated ⇒ left alone; a stopped or paused core ⇒ no touch.
+It runs in the full suite (**864/864** on 2026-12-07) beside `watchdog`'s shape and 5 s loop-gate
+assertions.
+
+**Seat restored after the install reload (2026-12-07).** The reload that installed the current
+bundle logged the character out, so the page was put back with the product's own route —
+`__fish.returnToSpot('vivid-swamp-marlins-rear')` driven by `__fish.travelStep()` — rather than
+hand-held keys: `boot → mapWait → zoneWait → walkLeft → walkUp → sitWait → verify → done` in
+**25.005 s / 14 actions**, ending `seatState()` **true**, `sit_up`, water **true** at **(471, 957)**,
+**0** `face shore` lines, no `autofish.live` heartbeat, `guard().tickErrors` 0, core stopped and the
+panel `idle`. (A later read of the same route reports `elapsedMs` 30.088 s because the clock keeps
+counting after `done`; it was one run, not two.)
 
 **Honest seat hold.** Standing the character up with `opts.seatWatchdogMs` shortened to **4 000 ms**
 for the test (same technique as the 3.9.81 live seat-watchdog check) produced `seat probe` and then
