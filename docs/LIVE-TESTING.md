@@ -268,9 +268,32 @@ repeat walk. The watchdog was restored to **45 000 ms** afterwards.
 with the core stopped, seated `sit_up`, water true at **(464, 957)**, `lastTravel()` null and no
 `autofish.live` heartbeat left behind.
 
-Not checked live: a genuine repair reload on this build (the walk was not re-run end to end), and a
-seat in another zone — the game offers one portable seat, so "a seat the route does not own" was
-reached by moving the seat's own position and facing, not by travelling to another island.
+### Genuine repair reload, end to end (3.9.103, installed copy)
+
+The installed Tampermonkey copy is now **3.9.103** (a fresh tab read `build 3.9.103` from the
+header), so a real navigation keeps the build: this pass ran the panel's own repair transaction
+rather than an injected script.
+
+Setup: the panel was in `running`, `autoRecover` on. The 2/hour reload gate was spent by the earlier
+repairs in this session, so `autofish:reload-guard:v1` was **cleared for the test** (the only state
+edited). A fault was injected through the page (`__fish.travelStep` throws; the tick keeps reading
+`status()`), which grew `tickErrors` until `maybeAutoReloadPanelError` fired.
+
+| Step | Result |
+| :--- | :--- |
+| Repair decision | `runRepairReload('panel-error')` → `writeRepairHeartbeat('panel-error')` with `returnSpot:'vivid-swamp-marlins-rear'`, then `location.reload()` |
+| Navigation | `performance.timeOrigin` **1796628047970 → 1796628373893** (a real reload) |
+| Reloaded page | installed **3.9.103** mounted (`__autofishInstalled: true`); `checkInterrupted()` armed the walk — character at the login screen, not seated, so the seated guard correctly allowed it (`lastTravel()` `phase:'boot'`, `actions:0` within 0.8 s of the mount) |
+| Route | `boot → zoneWait → walkLeft (9 actions) → walkUp (14) → done` in **39.316 s / 16 actions** |
+| Seat | `seatState()` **true**, `seatFacing()` **`sit_up`** |
+| `face shore` during the pass | **0** — no wrong-facing detour bolted onto the return |
+
+So the returned walk is not blocked by the 3.9.103 seated guard (the guard only sees a character that
+is *already* seated), and the walk still lands the character seated.
+
+Not checked live: a seat in another zone — the game offers one portable seat, so "a seat the route
+does not own" was reached by moving the seat's own position and facing, not by travelling to another
+island.
 
 ## Calibrating a new return spot (3.9.102)
 
