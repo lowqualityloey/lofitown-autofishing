@@ -1,0 +1,276 @@
+{
+  "source": "3.9.100-page-state-dpr2.json",
+  "capturedAt": "2026-12-06T23:32:46.920Z",
+  "version": "3.9.95",
+  "viewport": {
+    "bodyH": 821,
+    "bodyW": 1179,
+    "devicePixelRatio": 2,
+    "innerHeight": 821,
+    "innerWidth": 1179
+  },
+  "status": {
+    "ok": true,
+    "value": {
+      "accuracy": {
+        "attempts": 0,
+        "byWidth": [],
+        "caught": 0,
+        "firstPressForced": 0,
+        "firstPressHeld": 0,
+        "firstPressHeldForced": 0,
+        "lost": 0,
+        "openAttempt": null,
+        "pressAcceptRate": null,
+        "pressAcceptRateObserved": null,
+        "pressAccepted": 0,
+        "pressRejected": 0,
+        "pressVerdicts": {
+          "assumed": {
+            "accepted": 0,
+            "rate": null,
+            "rejected": 0,
+            "total": 0
+          },
+          "observed": {
+            "accepted": 0,
+            "rate": null,
+            "rejected": 0,
+            "total": 0
+          },
+          "timing": {
+            "accepted": 0,
+            "rate": null,
+            "rejected": 0,
+            "total": 0
+          }
+        },
+        "presses": 0,
+        "shapeHits": 0
+      },
+      "catchCount": 0,
+      "geo": null,
+      "gift": null,
+      "giftBlocked": false,
+      "giftEscaped": false,
+      "giftOpen": false,
+      "hidden": false,
+      "lastAttemptLoss": null,
+      "lastBubbleCause": null,
+      "lastDialCause": null,
+      "lastResultMissing": null,
+      "lastTickAgoMs": null,
+      "ledger": {
+        "shiny": 1,
+        "species": 95,
+        "total": 2136
+      },
+      "logTail": [],
+      "needsSeat": false,
+      "paused": false,
+      "pendingMs": null,
+      "playerBlocked": false,
+      "postRender": false,
+      "profileOpen": false,
+      "pxScale": null,
+      "resultMissing": false,
+      "resultMissingAt": null,
+      "resultMissingAttempt": null,
+      "resultMissingWallAt": null,
+      "runAgeMs": null,
+      "running": false,
+      "sinceBubbleMs": null,
+      "sinceDialMs": null,
+      "stalled": false,
+      "stats": {},
+      "travel": null,
+      "traveling": false,
+      "typing": false
+    }
+  },
+  "perf": {
+    "ok": true,
+    "value": {
+      "fps": null,
+      "frames": 0,
+      "lockPhases": {
+        "grab": {
+          "ms": 0,
+          "msPerCall": null,
+          "pct": null
+        },
+        "mask": {
+          "ms": 0,
+          "msPerCall": null,
+          "pct": null
+        },
+        "memo": {
+          "cold": 0,
+          "hits": 0,
+          "ms": 0,
+          "msPerCall": null,
+          "pct": null,
+          "skipped": 0
+        },
+        "memoTries": 0,
+        "refine": {
+          "ms": 0,
+          "msPerCall": null,
+          "pct": null
+        },
+        "scan": {
+          "ms": 0,
+          "msPerCall": null,
+          "pct": null
+        }
+      },
+      "longtasks": {
+        "inLast10s": 0,
+        "max10sMs": 0,
+        "maxMs": 0,
+        "total": 0
+      },
+      "p50": null,
+      "p95": null,
+      "rates": {
+        "findBubble": {
+          "callsPerSec": null,
+          "msPerCall": null,
+          "msPerSec": null,
+          "share": null
+        },
+        "findCatch": {
+          "callsPerSec": null,
+          "msPerCall": null,
+          "msPerSec": null,
+          "share": null
+        },
+        "lockDial": {
+          "callsPerSec": null,
+          "msPerCall": null,
+          "msPerSec": null,
+          "share": null
+        },
+        "sample": {
+          "callsPerSec": null,
+          "msPerCall": null,
+          "msPerSec": null,
+          "share": null
+        },
+        "snapshot": {
+          "callsPerSec": null,
+          "msPerCall": null,
+          "msPerSec": null,
+          "share": null
+        }
+      },
+      "readback": {
+        "allocMB": 0,
+        "allocMBPerSec": null,
+        "bufferMB": 0,
+        "calls": 0,
+        "canvas2d": 0,
+        "gl": 0,
+        "health": {
+          "snapshot": {
+            "fails": 0,
+            "path": "none",
+            "permanent": false,
+            "reason": null,
+            "recoveries": 0,
+            "retryInMs": null
+          },
+          "ui": {
+            "fails": 0,
+            "path": "none",
+            "permanent": false,
+            "reason": null,
+            "recoveries": 0,
+            "retryInMs": null
+          }
+        },
+        "mb": 0
+      },
+      "scanCompileError": null,
+      "scanCompiled": true,
+      "snapshot": {
+        "canvas2d": 0,
+        "gl": 0
+      },
+      "snapshotPhases": {
+        "compare": {
+          "ms": 0,
+          "msPerCall": null
+        },
+        "draw": {
+          "ms": 0,
+          "msPerCall": null
+        },
+        "read": {
+          "ms": 0,
+          "msPerCall": null
+        },
+        "samples": 0,
+        "upload": {
+          "ms": 0,
+          "msPerCall": null
+        }
+      },
+      "uptimeMs": 0,
+      "worst": null
+    }
+  },
+  "doctor": {
+    "ok": true,
+    "value": {
+      "action": "press Start",
+      "evidence": {},
+      "severity": "ok",
+      "verdict": "idle"
+    }
+  },
+  "exportDiag": {
+    "ok": true,
+    "value": {
+      "blind": {
+        "now": 1796599966921,
+        "pauseMs": 0,
+        "pauseReason": null,
+        "phase": "idle",
+        "runAgeMs": null,
+        "running": false,
+        "silenceMs": null,
+        "sinceBubbleMs": null,
+        "sinceDialMs": null,
+        "stalled": false,
+        "startedAt": null,
+        "visible": true,
+        "warning": false
+      },
+      "blindReload": {
+        "at": 1796592581595,
+        "blindMs": 180903,
+        "lastTickError": null,
+        "outcome": "reloaded",
+        "pauseReason": null,
+        "phase": "running",
+        "retries": 1,
+        "sinceBubbleMs": 180903,
+        "sinceDialMs": 188145,
+        "tickErrors": 0,
+        "why": "detector-blind"
+      },
+      "gift": null,
+      "guard": {
+        "doctor": "idle",
+        "lastTickError": "",
+        "revives": 0,
+        "tickAgoMs": 681,
+        "tickErrors": 0,
+        "windowRevives": 0
+      },
+      "stall": null,
+      "travel": null
+    }
+  }
+}

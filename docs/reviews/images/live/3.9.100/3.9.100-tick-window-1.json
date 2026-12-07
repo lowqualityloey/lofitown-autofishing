@@ -1,0 +1,149 @@
+{
+  "window": 1,
+  "capturedAt": "2026-12-07T00:08:15.043Z",
+  "pageClock": 1796602095043,
+  "candidate": {
+    "url": "http://127.0.0.1:8732/candidate.user.js",
+    "bytes": 952755,
+    "sha256": "9410483137581ce4797f6834b28ba18c5b693cbe6b456fa4625829849317af05"
+  },
+  "version": "3.9.100",
+  "phase": "running",
+  "viewport": {
+    "innerWidth": 1179,
+    "innerHeight": 821,
+    "devicePixelRatio": 2,
+    "canvases": [
+      { "w": 1179, "h": 821, "cssW": 1179, "cssH": 821 },
+      { "w": 1179, "h": 821, "cssW": 1179, "cssH": 821 }
+    ]
+  },
+  "tickPerf": {
+    "calls": 20,
+    "p50": 5.5,
+    "p95": 22,
+    "worst": 22,
+    "last": 5.9,
+    "paints": 19,
+    "skips": 0,
+    "phases": {
+      "focus": { "totalMs": 0.5, "avgMs": 0.025, "share": 0.004 },
+      "heal": { "totalMs": 0.3, "avgMs": 0.015, "share": 0.002 },
+      "status": { "totalMs": 10, "avgMs": 0.5, "share": 0.072 },
+      "dispatch": { "totalMs": 2.2, "avgMs": 0.11, "share": 0.016 },
+      "stall": { "totalMs": 0.4, "avgMs": 0.02, "share": 0.003 },
+      "diag": { "totalMs": 0, "avgMs": 0, "share": 0 },
+      "heartbeat": { "totalMs": 0.1, "avgMs": 0.005, "share": 0.001 },
+      "render": { "totalMs": 118.8, "avgMs": 5.94, "share": 0.86 }
+    }
+  },
+  "guard": {
+    "lastTickAt": 1796602095009,
+    "tickErrors": 0,
+    "lastTickError": "",
+    "zombieRevives": 0,
+    "lastBlindReload": {
+      "at": 1796592581595,
+      "blindMs": 180903,
+      "lastTickError": null,
+      "outcome": "reloaded",
+      "pauseReason": null,
+      "phase": "running",
+      "retries": 1,
+      "sinceBubbleMs": 180903,
+      "sinceDialMs": 188145,
+      "tickErrors": 0,
+      "why": "detector-blind"
+    }
+  },
+  "health": {
+    "active": true,
+    "phase": "running",
+    "runAgeMs": 18943,
+    "silenceMs": 18943,
+    "state": "degraded",
+    "severity": "medium",
+    "reason": "dial-recovery-failed",
+    "action": "the dial was not found; sit at the water and try again",
+    "held": false,
+    "hold": null,
+    "pauseMs": 0,
+    "calibration": null,
+    "findings": [
+      {
+        "channel": "dial",
+        "code": "dial-recovery-failed",
+        "severity": "medium",
+        "evidence": { "fails": 4, "tries": 4 },
+        "action": "the dial was not found; sit at the water and try again"
+      }
+    ],
+    "channels": {
+      "prompt": {
+        "state": "unknown",
+        "ageMs": null,
+        "hits": 0,
+        "confirmed": 0,
+        "refused": 0,
+        "glyphRefused": 0,
+        "tagBlocked": 0,
+        "lastPath": null,
+        "reason": null
+      },
+      "dial": {
+        "state": "degraded",
+        "ageMs": null,
+        "attempts": 20,
+        "hits": 0,
+        "memoHits": 0,
+        "samples": 0,
+        "invalid": 0,
+        "lastInvalid": null,
+        "anywhereTries": 4,
+        "anywhereFails": 4,
+        "reason": "dial-recovery-failed"
+      },
+      "card": {
+        "state": "unknown",
+        "pending": false,
+        "resultMissing": false,
+        "checks": 0,
+        "gateHits": 0,
+        "boxHits": 0,
+        "shapeHits": 0,
+        "textFallbacks": 0,
+        "parseFails": 0,
+        "parseFailStreak": 0,
+        "lastParseWhy": null,
+        "reason": null
+      },
+      "readback": {
+        "state": "ok",
+        "calls": 56,
+        "gl": 56,
+        "canvas2d": 0,
+        "fallbacks": 0,
+        "reason": null,
+        "snapshotGl": 61,
+        "snapshotCanvas2d": 0,
+        "snapshotFallbacks": 0,
+        "snapshot": {
+          "path": "gl",
+          "fails": 0,
+          "permanent": false,
+          "reason": null,
+          "recoveries": 0,
+          "retryInMs": null
+        },
+        "ui": {
+          "path": "gl",
+          "fails": 0,
+          "permanent": false,
+          "reason": null,
+          "recoveries": 0,
+          "retryInMs": null
+        }
+      }
+    }
+  }
+}

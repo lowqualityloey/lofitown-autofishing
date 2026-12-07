@@ -1,0 +1,49 @@
+{
+  "source": "3.9.100-page-state-dpr2.json",
+  "capturedAt": "2026-12-06T23:32:46.920Z",
+  "guard": {
+    "doctor": "idle",
+    "lastTickError": "",
+    "revives": 0,
+    "tickAgoMs": 681,
+    "tickErrors": 0,
+    "windowRevives": 0
+  },
+  "blindReload": {
+    "at": 1796592581595,
+    "blindMs": 180903,
+    "lastTickError": null,
+    "outcome": "reloaded",
+    "pauseReason": null,
+    "phase": "running",
+    "retries": 1,
+    "sinceBubbleMs": 180903,
+    "sinceDialMs": 188145,
+    "tickErrors": 0,
+    "why": "detector-blind"
+  },
+  "receiptGuard": {
+    "revives": 0,
+    "windowRevives": 0,
+    "tickErrors": 0,
+    "lastTickError": "",
+    "doctor": "idle",
+    "tickAgoMs": 539
+  },
+  "receiptBlind": {
+    "phase": "idle",
+    "pauseReason": null,
+    "running": false,
+    "stalled": false,
+    "visible": true,
+    "sinceBubbleMs": 62337,
+    "sinceDialMs": 77558,
+    "startedAt": 1796597077407,
+    "runAgeMs": null,
+    "pauseMs": 8274,
+    "now": 1796597181613,
+    "silenceMs": null,
+    "warning": false
+  },
+  "reloadGuardRaw": "[1796591934420,1796592581594]"
+}

@@ -1,0 +1,44 @@
+{
+  "check": "3.9.100 Last run native Copy and Download JSON",
+  "captured": "2026-12-07",
+  "source": "page 24 native Last run controls and BrowserOS download action; hand-authored summary",
+  "page": 24,
+  "candidate": {
+    "bytes": 952755,
+    "sha256": "9410483137581ce4797f6834b28ba18c5b693cbe6b456fa4625829849317af05"
+  },
+  "copy": {
+    "action": "native Copy button activated by keyboard (DOM.focus + Enter) on the expanded Last run row; clipboard paste read-back verified",
+    "payloadCaptured": true,
+    "payloadFile": "3.9.100-receipt-copy.json",
+    "payloadLength": 1218,
+    "payloadSha256": "551d297f2316047aae315df63bfdb7d5b7492dca23c12cb25eeaf44950ce0edc",
+    "clipboardPasteReadBack": true,
+    "clipboardWriteIntercepted": false,
+    "limitation": "Native Copy was verified end to end: the clipboard paste produced the same 1,218 bytes and SHA-256 as the payload file. The earlier compact-prefix observation was not reproduced and is withdrawn."
+  },
+  "download": {
+    "action": "native Download JSON (snapshot ref e23) through the BrowserOS download action",
+    "browserProfile": "EA610F6B2E648C96DAB6FC810B972F53",
+    "browser": "Chromium 155.0.0.0, BrowserOS Neo",
+    "setting": {
+      "name": "Ask where to save each file before downloading",
+      "before": true,
+      "duringDownload": false,
+      "restoredAfter": true,
+      "evidence": "3.9.100-download-settings.json"
+    },
+    "downloadPath": "C:\\Users\\jonel\\Downloads\\autofish-receipt-default-2026-12-07 (4).json",
+    "downloadFilename": "autofish-receipt-default-2026-12-07 (4).json",
+    "downloadPayloadFile": "3.9.100-receipt-download.json",
+    "bytes": 1218,
+    "sha256": "551d297f2316047aae315df63bfdb7d5b7492dca23c12cb25eeaf44950ce0edc",
+    "matchesCopyPayload": true,
+    "fileSaved": true,
+    "toolOutputRetained": false,
+    "toolOutputError": "Tool output root must be an absolute, non-root directory; the file path and size were still returned and the file exists.",
+    "earlierAttempt": "The first native Download attempt timed out after 60 s with no file path while the same profile had 'Ask where to save each file before downloading' enabled. The Save As dialog was the blocker.",
+    "limitation": "The download was completed with that Chrome setting temporarily off; it was restored to on immediately afterwards. This does not claim a download with the original setting."
+  },
+  "result": "PASS for native Copy and native Download: both buttons produced the same exact 1,218-byte payload / 551d297f...; the downloaded file was saved and hashed, and the Copy clipboard read-back matched."
+}

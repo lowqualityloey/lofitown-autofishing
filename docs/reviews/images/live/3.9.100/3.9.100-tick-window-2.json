@@ -1,0 +1,59 @@
+{
+  "window": 2,
+  "capturedAt": "2026-12-07T00:11:24.871Z",
+  "pageClock": 1796602284871,
+  "candidate": {
+    "url": "http://127.0.0.1:8732/candidate.user.js",
+    "bytes": 952755,
+    "sha256": "9410483137581ce4797f6834b28ba18c5b693cbe6b456fa4625829849317af05"
+  },
+  "version": "3.9.100",
+  "phase": "running",
+  "viewport": {
+    "innerWidth": 1179,
+    "innerHeight": 821,
+    "devicePixelRatio": 2,
+    "canvases": [
+      { "w": 1179, "h": 821, "cssW": 1179, "cssH": 821 },
+      { "w": 1179, "h": 821, "cssW": 1179, "cssH": 821 }
+    ]
+  },
+  "tickPerf": {
+    "calls": 20,
+    "p50": 4.6,
+    "p95": 6.5,
+    "worst": 6.5,
+    "last": 4.1,
+    "paints": 19,
+    "skips": 0,
+    "phases": {
+      "focus": { "totalMs": 0, "avgMs": 0, "share": 0 },
+      "heal": { "totalMs": 0.1, "avgMs": 0.005, "share": 0.001 },
+      "status": { "totalMs": 2.5, "avgMs": 0.125, "share": 0.027 },
+      "dispatch": { "totalMs": 1.3, "avgMs": 0.065, "share": 0.014 },
+      "stall": { "totalMs": 0.2, "avgMs": 0.01, "share": 0.002 },
+      "diag": { "totalMs": 0.1, "avgMs": 0.005, "share": 0.001 },
+      "heartbeat": { "totalMs": 0.2, "avgMs": 0.01, "share": 0.002 },
+      "render": { "totalMs": 85.2, "avgMs": 4.26, "share": 0.926 }
+    }
+  },
+  "guard": {
+    "lastTickAt": 1796602284850,
+    "tickErrors": 0,
+    "lastTickError": "",
+    "zombieRevives": 0,
+    "lastBlindReload": {
+      "at": 1796592581595,
+      "blindMs": 180903,
+      "lastTickError": null,
+      "outcome": "reloaded",
+      "pauseReason": null,
+      "phase": "running",
+      "retries": 1,
+      "sinceBubbleMs": 180903,
+      "sinceDialMs": 188145,
+      "tickErrors": 0,
+      "why": "detector-blind"
+    }
+  }
+}

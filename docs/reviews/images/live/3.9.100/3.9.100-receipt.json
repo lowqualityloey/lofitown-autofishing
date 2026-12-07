@@ -1,0 +1,90 @@
+[
+  {
+    "v": 1,
+    "version": "3.9.100",
+    "profile": "default",
+    "startedAt": 1796597077407,
+    "endedAt": 1796597181605,
+    "durationMs": 104198,
+    "fishingMs": 95926,
+    "mode": "flow",
+    "stopReason": "user",
+    "catches": 250,
+    "attempts": 250,
+    "losses": 0,
+    "catchRate": 1,
+    "bestCatch": {
+      "species": "White Sucker",
+      "rarity": "Common",
+      "weightKg": 1.95,
+      "weight": "1.95kg",
+      "at": 1796597116679
+    },
+    "pauseMs": 8274,
+    "pauses": [
+      {
+        "reason": "user",
+        "ms": 8274
+      }
+    ],
+    "reloads": [],
+    "reloadCount": 0,
+    "events": [
+      {
+        "at": 1796597169743,
+        "type": "pause",
+        "reason": "user",
+        "ms": 8274
+      },
+      {
+        "at": 1796597178017,
+        "type": "resume",
+        "reason": null
+      },
+      {
+        "at": 1796597181605,
+        "type": "stop",
+        "reason": "user"
+      }
+    ],
+    "guard": {
+      "revives": 0,
+      "windowRevives": 0,
+      "tickErrors": 0,
+      "lastTickError": "",
+      "doctor": "idle",
+      "tickAgoMs": 539
+    },
+    "blind": {
+      "phase": "idle",
+      "pauseReason": null,
+      "running": false,
+      "stalled": false,
+      "visible": true,
+      "sinceBubbleMs": 62337,
+      "sinceDialMs": 77558,
+      "startedAt": 1796597077407,
+      "runAgeMs": null,
+      "pauseMs": 8274,
+      "now": 1796597181613,
+      "silenceMs": null,
+      "warning": false
+    },
+    "lastBlindReload": {
+      "at": 1796592581595,
+      "why": "detector-blind",
+      "outcome": "reloaded",
+      "phase": "running",
+      "pauseReason": null,
+      "blindMs": 180903,
+      "sinceBubbleMs": 180903,
+      "sinceDialMs": 188145,
+      "tickErrors": 0,
+      "lastTickError": null,
+      "retries": 1
+    },
+    "lastStall": null,
+    "lastResultMissing": null,
+    "open": false
+  }
+]

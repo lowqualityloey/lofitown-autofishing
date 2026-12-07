@@ -1,0 +1,86 @@
+{
+  "check": "Restored installed 3.9.95 panel on a live game canvas",
+  "captured": "2026-12-07T01:28:16Z",
+  "supersedes": "3.9.95-restored.json (disconnected mount) and 3.9.95-restored-disconnected.png",
+  "supersededImage": {
+    "file": "3.9.95-restored-disconnected.png",
+    "status": "historical pre-Play disconnected/loading capture; not the live state"
+  },
+  "liveVisualEvidence": "This JSON and the live DOM state are the evidence; no new screenshot was taken for the live restore.",
+  "page": 30,
+  "browser": "Chromium 155.0.0.0, BrowserOS Neo",
+  "url": "https://app.lofi.town/",
+  "title": "lofi.town",
+  "version": "3.9.95",
+  "installed": true,
+  "panel": {
+    "mounted": true
+  },
+  "viewport": {
+    "width": 1118,
+    "height": 839,
+    "dpr": 1
+  },
+  "visibility": "visible",
+  "hasFocus": true,
+  "canvasCount": 2,
+  "canvases": [
+    {
+      "width": 1118,
+      "height": 839,
+      "cssWidth": 1118,
+      "cssHeight": 839
+    },
+    {
+      "width": 1118,
+      "height": 839,
+      "cssWidth": 1118,
+      "cssHeight": 839
+    }
+  ],
+  "game": {
+    "text": "Upgrade to Cozy Camera Recenter ZOOM 3× Pan mode Drag to move the camera 524,923 375 504 Open focus menu Rainy Streets Purrple Cat",
+    "entry": "The loading carousel exposed a Play button; clicking it entered town and produced two 1118×839 canvases.",
+    "entryMethod": "DOM button.click()"
+  },
+  "guard": {
+    "lastBlindReload": {
+      "at": 1796602877118,
+      "blindMs": 180298,
+      "lastTickError": null,
+      "outcome": "reloaded",
+      "pauseReason": null,
+      "phase": "running",
+      "retries": 0,
+      "sinceBubbleMs": null,
+      "sinceDialMs": null,
+      "tickErrors": 0,
+      "why": "detector-blind"
+    },
+    "lastTickAt": 1796606887971,
+    "lastTickError": "",
+    "tickErrors": 0,
+    "zombieRevives": 0
+  },
+  "guardObserved": {
+    "revives": 0,
+    "windowRevives": 0,
+    "source": "live panel guard text at restore; not a native field of this capture",
+    "rawPair": "3.9.95-restored.json is the superseded disconnected capture that natively records the pair"
+  },
+  "status": {
+    "running": false,
+    "paused": false,
+    "catchCount": 0,
+    "ledger": {
+      "species": 95,
+      "shiny": 1,
+      "total": 2136
+    }
+  },
+  "restore": {
+    "candidate": "3.9.100",
+    "method": "Unmounted the candidate, removed #autofish-panel and __autofishInstalled/__fish/__panel, cleared the device-metrics override, reloaded, and used the game's Play button.",
+    "limitation": "The Play button was required to leave the loading carousel; the page did not enter town automatically. Guard remained 0/0."
+  }
+}

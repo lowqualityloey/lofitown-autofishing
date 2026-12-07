@@ -1,0 +1,25 @@
+{
+  "source": "3.9.100-candidate-dpr2.json",
+  "capturedAt": "2026-12-06T23:36:17.610Z",
+  "guard": {
+    "doctor": "idle",
+    "lastTickError": "",
+    "revives": 0,
+    "tickAgoMs": 526,
+    "tickErrors": 0,
+    "windowRevives": 0
+  },
+  "blindReload": {
+    "at": 1796592581595,
+    "blindMs": 180903,
+    "lastTickError": null,
+    "outcome": "reloaded",
+    "pauseReason": null,
+    "phase": "running",
+    "retries": 1,
+    "sinceBubbleMs": 180903,
+    "sinceDialMs": 188145,
+    "tickErrors": 0,
+    "why": "detector-blind"
+  }
+}

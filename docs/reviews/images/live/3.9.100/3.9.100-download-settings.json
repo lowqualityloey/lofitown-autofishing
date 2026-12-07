@@ -1,0 +1,15 @@
+{
+  "check": "Chrome Ask where to save each file before downloading preference",
+  "captured": "2026-12-07T01:29:17Z",
+  "url": "chrome://settings/downloads",
+  "setting": "Ask where to save each file before downloading",
+  "ariaChecked": true,
+  "checked": true,
+  "state": "enabled",
+  "history": {
+    "beforeRetry": "enabled",
+    "duringNativeDownload": "temporarily disabled",
+    "afterRestore": "enabled"
+  },
+  "note": "The setting was read while chrome://settings/downloads was open after the native Download; the final re-check was made after reopening the settings tab. It was left enabled."
+}

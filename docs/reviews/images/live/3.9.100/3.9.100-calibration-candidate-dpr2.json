@@ -1,0 +1,24 @@
+{
+  "source": "3.9.100-candidate-dpr2.json",
+  "capturedAt": "2026-12-06T23:36:17.610Z",
+  "calibration": {
+    "ok": true,
+    "value": {
+      "byBand": [],
+      "byRarity": [],
+      "byWidth": [],
+      "detector": {
+        "lastCalibration": null
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything",
+      "opts": {
+        "fastFirstPress": false
+      },
+      "press": {
+        "accepted": 0,
+        "rate": null,
+        "rejected": 0
+      }
+    }
+  }
+}

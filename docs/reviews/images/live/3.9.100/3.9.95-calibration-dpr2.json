@@ -1,0 +1,21 @@
+{
+  "source": "3.9.100-page-state-dpr2.json",
+  "capturedAt": "2026-12-06T23:32:46.920Z",
+  "calibration": {
+    "ok": true,
+    "value": {
+      "byBand": [],
+      "byRarity": [],
+      "byWidth": [],
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything",
+      "opts": {
+        "fastFirstPress": false
+      },
+      "press": {
+        "accepted": 0,
+        "rate": null,
+        "rejected": 0
+      }
+    }
+  }
+}

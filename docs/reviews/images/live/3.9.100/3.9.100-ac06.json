@@ -1,0 +1,50 @@
+{
+  "check": "AC-06 trophy drawer focus/selection/scroll preservation across a panel paint, then close/reopen state",
+  "captured": "2026-12-07",
+  "source": "page 24 panel DOM and CDP queries; hand-authored summary from the observed run",
+  "page": 24,
+  "candidate": {
+    "url": "http://127.0.0.1:8732/candidate.user.js",
+    "bytes": 952755,
+    "sha256": "9410483137581ce4797f6834b28ba18c5b693cbe6b456fa4625829849317af05"
+  },
+  "version": "3.9.100",
+  "viewport": {
+    "innerWidth": 1179,
+    "innerHeight": 821,
+    "devicePixelRatio": 2
+  },
+  "beforeRepaint": {
+    "drawer": "open",
+    "search": "fish",
+    "searchSelection": [4, 4],
+    "filteredItems": 7,
+    "activeElement": ".trophy-item",
+    "activeCard": "Mushroom Jellyfish",
+    "listScrollTop": 80,
+    "diagnosticsExpanded": true,
+    "tickPerfPaints": 4
+  },
+  "paintTrigger": "document.dispatchEvent(new Event('visibilitychange'))",
+  "afterRepaint": {
+    "activeElement": ".trophy-item",
+    "activeCard": "Mushroom Jellyfish",
+    "search": "fish",
+    "searchSelection": [4, 4],
+    "filteredItems": 7,
+    "listScrollTop": 80,
+    "diagnosticsExpanded": true,
+    "tickPerfPaints": 5
+  },
+  "closeReopen": {
+    "closedObserved": true,
+    "closedVia": "Escape (native key) after the close-button attempt",
+    "reopenedVia": ".trophy-bar",
+    "search": "fish",
+    "filteredItems": 7,
+    "listScrollTop": 80,
+    "activeTab": "All 40",
+    "popClass": "trophy-pop opening"
+  },
+  "result": "PASS: focus, search selection, list scroll and Diagnostics aria-expanded survived the paint; the close/reopen kept the fish query, 7 filtered items, 80 px scroll and All filter."
+}

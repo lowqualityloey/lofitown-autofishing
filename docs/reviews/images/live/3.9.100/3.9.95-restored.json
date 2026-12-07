@@ -1,0 +1,42 @@
+{
+  "blindReload": {
+    "at": 1796592581595,
+    "blindMs": 180903,
+    "lastTickError": null,
+    "outcome": "reloaded",
+    "pauseReason": null,
+    "phase": "running",
+    "retries": 1,
+    "sinceBubbleMs": 180903,
+    "sinceDialMs": 188145,
+    "tickErrors": 0,
+    "why": "detector-blind"
+  },
+  "canvases": [],
+  "capturedAt": "2026-12-06T23:39:48.341Z",
+  "guard": {
+    "doctor": "idle",
+    "lastTickError": "",
+    "revives": 0,
+    "tickAgoMs": 218,
+    "tickErrors": 0,
+    "windowRevives": 0
+  },
+  "hasFocus": true,
+  "installed": true,
+  "panel": {
+    "host": true,
+    "html": "<div id=\"autofish-panel\" data-phase=\"idle\" data-catches=\"0\" data-capture=\"armed\" style=\"position: fixed; left: 12px; top: 12px; z-index: 2147483647;\"></div>",
+    "mounted": true,
+    "root": false,
+    "state": {}
+  },
+  "text": "Curating chill vibes..\nLog Out",
+  "version": "3.9.95",
+  "viewport": {
+    "dpr": 1,
+    "innerHeight": 839,
+    "innerWidth": 1118
+  },
+  "visibility": "visible"
+}
