@@ -82,6 +82,12 @@
     if (st.sinceDialMs != null && st.sinceDialMs <= 45000) {
       return o('waiting-bite', 'ok', 'none', { sinceDialMs: st.sinceDialMs });
     }
+    // A fresh run has not had a chance to see a prompt or a dial. Keep the 45 s boundary: once the
+    // run is old enough, the same silence below is still detector-blind.
+    if (st.runAgeMs != null && st.runAgeMs >= 0 && st.runAgeMs < 45000 &&
+        st.sincePromptMs == null && st.sinceDialMs == null) {
+      return o('warming', 'ok', 'wait for the first prompt or dial', { runAgeMs: st.runAgeMs });
+    }
     return o('detector-blind', 'high',
       'no prompt and no dial for 45 s: run __fish.calibrate() and compare the colours',
       { sincePromptMs: st.sincePromptMs, sinceDialMs: st.sinceDialMs });

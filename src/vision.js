@@ -58,6 +58,32 @@
   function glRowY(bh, y, h) { return bh - (y + h); }
 
   /**
+   * The detector stack is calibrated in CSS pixels. `canvasDpr()` already clamps the live ratio to
+   * the 0.5..4 range; this is the one place that turns it into a buffer scale. Keeping it pure makes
+   * parity testable without a canvas: at dpr 1 the scale is exactly 1, and at dpr 2 a 360x210 box
+   * still produces a 360x210 buffer instead of a 720x420 one.
+   * @param {number | null | undefined} dpr
+   */
+  function readScaleFor(dpr) {
+    const n = Number(dpr);
+    const d = isFinite(n) && n > 0 ? Math.max(0.5, Math.min(4, n)) : 1;
+    return 1 / d;
+  }
+
+  /**
+   * Size a detector read in CSS space. `scale` is the detector buffer's source-to-buffer ratio;
+   * the buffer width/height are CSS pixels, never device pixels.
+   * @param {number} cssW
+   * @param {number} cssH
+   * @param {number | null | undefined} dpr
+   */
+  function detectorRead(cssW, cssH, dpr) {
+    const w = Math.max(1, Math.round(Number(cssW) || 1));
+    const h = Math.max(1, Math.round(Number(cssH) || 1));
+    return { w, h, scale: readScaleFor(dpr) };
+  }
+
+  /**
    * The CAST!/REEL! box was measured on a 1620x1031 surface. Read as a fixed rectangle it only
    * fits that size: the bubble floats above the play area and moves with the viewport, so in a
    * smaller window the boxed scan misses and every prompt pays a whole-surface pass. The box is
@@ -379,6 +405,8 @@
     cssPoint,
     flipRows,
     glRowY,
+    readScaleFor,
+    detectorRead,
     READBACK_RETRY_MS,
     createReadbackState,
     readbackBegin,

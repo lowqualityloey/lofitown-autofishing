@@ -35,6 +35,30 @@
   var UPDATE_TTL_MS = 6 * 3600 * 1000;
   var RELOAD_GUARD_KEY = 'autofish:reload-guard:v1';
   var BLIND_RELOAD_KEY = 'autofish:blind-reload:v1';
+  // The Last run row is an aggregate store, not a second attempt log. Five receipts per profile,
+  // written on pause/resume/stop/auto-reload transitions only. Same startedAt is one run across
+  // any number of repairs, so a reload can never create a duplicate row.
+  var RECEIPT_KEY_PREFIX = 'autofish:receipt:v1:';
+  var RECEIPT_LIMIT = 5;
+  // Keep the live transition buffer as bounded as the persisted copy; a long retry-heavy run must
+  // not grow panel memory until it ends.
+  var RECEIPT_EVENT_CAP = 80;
+  /** @type {any[]} */
+  var receiptRows = [];
+  /** @type {any | null} */
+  var receiptLatest = null;
+  var receiptProfile = '';
+  /** @type {any[]} */
+  var receiptEvents = [];
+  /** @type {any | null} */
+  var receiptBest = null;
+  /** @type {number | null} */
+  var receiptRunStartedAt = null;
+  /** @type {any | null} */
+  var receiptOpenPause = null;
+  var receiptBoxOpen = false;
+  var speciesBoxOpen = false;
+  var receiptStoreError = '';
   var RESULT_MISSING_RELOAD_GRACE_MS = 60000;   // long enough for a held run to recover on its own
   var TROPHY_DB = 'autofish:trophies:v1';
   var TROPHY_STORE = 'cards';
@@ -294,6 +318,265 @@
       return (f && f.logProfile) ? f.logProfile() : 'default';
     } catch (e) { return 'default'; }
   }
+
+  /* ------------------------------------------------------------ receipts --- */
+
+  /** The pure summarizer. A missing module degrades to no row, never to a page error. */
+  function receiptApi() {
+    return window.AutoFishReceipt || null;
+  }
+
+  function receiptKey(profile) {
+    var api = receiptApi();
+    if (api && api.keyFor) return api.keyFor(profile || profileName());
+    return RECEIPT_KEY_PREFIX + (profile || profileName() || 'default');
+  }
+
+  /** Last completed receipt; an open draft is not a last run until it closes. */
+  function setReceiptLatestFromRows() {
+    receiptLatest = null;
+    for (var i = 0; i < receiptRows.length; i++) {
+      if (!receiptRows[i].open) { receiptLatest = receiptRows[i]; break; }
+    }
+  }
+
+  /** Absent, malformed and oversized storage all read as an empty/short list. */
+  function loadReceipts(profile) {
+    receiptProfile = profile || profileName();
+    receiptStoreError = '';
+    /** @type {string | null} */
+    var raw = null;
+    try { raw = localStorage.getItem(receiptKey(receiptProfile)); } catch (e) { receiptStoreError = String((e && e.message) || e); }
+    var api = receiptApi();
+    receiptRows = api && api.normalizeList ? api.normalizeList(raw, RECEIPT_LIMIT) : [];
+    setReceiptLatestFromRows();
+  }
+
+  /** Storage may be blocked or full; the panel keeps the in-memory list and says so once in Diagnostics. */
+  function saveReceipts() {
+    try {
+      localStorage.setItem(receiptKey(receiptProfile), JSON.stringify(receiptRows));
+      receiptStoreError = '';
+      return true;
+    } catch (e) {
+      receiptStoreError = String((e && e.message) || e);
+      return false;
+    }
+  }
+
+  /** A fish only belongs to this run when it landed after the run's own start. */
+  function updateReceiptBest(row) {
+    if (!row || !state || !state.startedAt) return;
+    var at = typeof row.t === 'number' ? row.t : Date.now();
+    if (at < state.startedAt) return;
+    var kg = typeof row.weightKg === 'number' && isFinite(row.weightKg) ? row.weightKg : null;
+    if (kg == null && window.AutoFishLedger && window.AutoFishLedger.parseWeightKg) {
+      try { kg = window.AutoFishLedger.parseWeightKg(row.weight); } catch (e) { kg = null; }
+    }
+    var api = receiptApi();
+    if (!api) return;
+    var candidate = {
+      species: row.species || 'Unknown', rarity: row.rarity || null,
+      weightKg: kg, weight: row.weight || null, at: at
+    };
+    receiptBest = api.merge(
+      { startedAt: state.startedAt, endedAt: at, bestCatch: receiptBest, events: [], reloads: [] },
+      { startedAt: state.startedAt, endedAt: at, bestCatch: candidate, events: [], reloads: [] }
+    ).bestCatch;
+  }
+
+  function receiptExport() {
+    try {
+      var raw = fish() && fish().exportRun ? fish().exportRun() : null;
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
+  /** One shape for drafts and finals; the caller decides open/endedAt and the exact fishing time. */
+  function buildReceipt(open, endedAt, session) {
+    var api = receiptApi();
+    if (!api || !api.summarize) return null;
+    var exp = receiptExport();
+    /** @type {FishStatus | null} */
+    var status = null;
+    try { status = fish() && fish().status ? fish().status() : null; } catch (e) { status = null; }
+    var startedAt = (session && session.startedAt) || receiptRunStartedAt ||
+      (exp && exp.startedAt ? Date.parse(exp.startedAt) : null);
+    if (!startedAt) return null;
+    var r = api.summarize({
+      version: (fish() && fish().version) || (exp && exp.version) || null,
+      profile: receiptProfile || profileName(),
+      export: exp,
+      session: {
+        startedAt: startedAt,
+        fishingMs: session && session.fishingMs != null ? session.fishingMs : 0,
+        mode: (session && session.mode) || (state && state.mode),
+        stopReason: (session && session.stopReason) || (state && state.stopReason),
+      },
+      endedAt: endedAt,
+      events: receiptEvents.slice(),
+      reloads: receiptEvents.filter(function (e) { return e.type === 'reload'; }),
+      bestCatch: receiptBest,
+      guard: guardDiag(),
+      blind: blindDiag(),
+      lastBlindReload: lastBlindReload,
+      lastStall: lastStall,
+      lastResultMissing: status ? (status.resultMissingAttempt || status.lastResultMissing) : null,
+      open: !!open,
+    });
+    if (r) r.profile = receiptProfile || profileName();
+    return r;
+  }
+
+  function receiptFishingMs(session) {
+    var s = session || state;
+    if (!s) return 0;
+    var ms = typeof s.fishingMs === 'number' ? s.fishingMs : 0;
+    if (s.phase === 'running' && s.lastTickAt != null) ms += Math.max(0, Date.now() - s.lastTickAt);
+    return Math.max(0, ms);
+  }
+
+  function receiptNowSession() {
+    return state ? {
+      startedAt: state.startedAt, fishingMs: receiptFishingMs(state),
+      mode: state.mode, stopReason: state.stopReason
+    } : null;
+  }
+
+  /** Close the open pause bucket at a transition, never on a tick. */
+  function closeReceiptPause(at) {
+    if (!receiptOpenPause) return;
+    receiptOpenPause.ms = Math.max(0, at - receiptOpenPause.at);
+    receiptOpenPause = null;
+  }
+
+  function pushReceiptEvent(e) {
+    receiptEvents.push(e);
+    if (receiptEvents.length > RECEIPT_EVENT_CAP) {
+      receiptEvents.splice(0, receiptEvents.length - RECEIPT_EVENT_CAP);
+    }
+  }
+
+  function recordReceiptPause(at, reason) {
+    closeReceiptPause(at);
+    receiptOpenPause = { at: at, type: 'pause', reason: reason || 'other' };
+    pushReceiptEvent(receiptOpenPause);
+  }
+
+  function recordReceiptResume(at) {
+    closeReceiptPause(at);
+    pushReceiptEvent({ at: at, type: 'resume', reason: null });
+  }
+
+  function recordReceiptReload(reason, outcome, continued, at) {
+    closeReceiptPause(at);
+    pushReceiptEvent({
+      at: at || Date.now(), type: 'reload', reason: reason || 'unknown',
+      outcome: outcome || 'reloaded', continued: continued !== false
+    });
+  }
+
+  /** A navigation that throws must not leave the receipt claiming it reloaded. */
+  function amendReceiptReload(outcome, continued, at) {
+    for (var i = receiptEvents.length - 1; i >= 0; i--) {
+      if (receiptEvents[i] && receiptEvents[i].type === 'reload') {
+        receiptEvents[i].outcome = outcome;
+        receiptEvents[i].continued = continued !== false;
+        if (at) receiptEvents[i].at = at;
+        break;
+      }
+    }
+  }
+
+  function persistReceiptDraft(at) {
+    var api = receiptApi();
+    if (!receiptRunStartedAt || !api) return;
+    var r = buildReceipt(true, at || Date.now(), receiptNowSession());
+    if (!r) return;
+    receiptRows = api.upsert(receiptRows, r, RECEIPT_LIMIT);
+    setReceiptLatestFromRows();
+    saveReceipts();
+  }
+
+  function beginReceiptRun(startedAt, at) {
+    if (!startedAt || receiptRunStartedAt === startedAt) return;
+    /** @type {any} */
+    var prior = null;
+    for (var i = 0; i < receiptRows.length; i++) if (receiptRows[i].startedAt === startedAt) { prior = receiptRows[i]; break; }
+    receiptEvents = prior && Array.isArray(prior.events) ? prior.events.slice() : [];
+    receiptBest = prior ? prior.bestCatch : null;
+    receiptRunStartedAt = startedAt;
+    receiptOpenPause = null;
+    // A run that was never resumed is still one stopped run. Close its draft when a new run begins,
+    // rather than letting an invisible open row accumulate forever.
+    var changed = false;
+    for (var j = 0; j < receiptRows.length; j++) {
+      if (receiptRows[j].open && receiptRows[j].startedAt !== startedAt) {
+        receiptRows[j].open = false;
+        receiptRows[j].stopReason = receiptRows[j].stopReason || 'reload';
+        // A reload was recorded optimistically before navigation. If the next run has a different
+        // start, the restored run did not continue: its last reload must say so, not "same run".
+        var priorReloads = receiptRows[j].reloads || [];
+        if (priorReloads.length) priorReloads[priorReloads.length - 1].continued = false;
+        var priorEvents = receiptRows[j].events || [];
+        for (var k = priorEvents.length - 1; k >= 0; k--) {
+          if (priorEvents[k] && priorEvents[k].type === 'reload') {
+            priorEvents[k].continued = false;
+            break;
+          }
+        }
+        changed = true;
+      }
+    }
+    if (changed) saveReceipts();
+  }
+
+  /** The reducer says a run ended; the receipt finalizes once, with the exact pre-stop fishing time. */
+  function finalizeReceipt(before, after, at) {
+    if (!before || !before.startedAt) return;
+    if (receiptRunStartedAt !== before.startedAt) beginReceiptRun(before.startedAt, at);
+    closeReceiptPause(at);
+    pushReceiptEvent({ at: at, type: 'stop', reason: (after && after.stopReason) || before.stopReason || 'user' });
+    var fishingMs = receiptFishingMs(before);
+    var api = receiptApi();
+    if (!api) return;
+    var r = buildReceipt(false, at, {
+      startedAt: before.startedAt, fishingMs: fishingMs, mode: before.mode,
+      stopReason: (after && after.stopReason) || before.stopReason || null
+    });
+    if (!r) return;
+    receiptRows = api.upsert(receiptRows, r, RECEIPT_LIMIT);
+    setReceiptLatestFromRows();
+    saveReceipts();
+    receiptRunStartedAt = null;
+    receiptEvents = [];
+    receiptBest = null;
+    receiptOpenPause = null;
+    markPanelDirty();
+  }
+
+  /** Observe only real phase changes; this is the one place transitions become receipt work. */
+  function observeReceiptTransition(before, after, fact) {
+    if (!before || !after) return;
+    var at = Number(fact && fact.at) || Date.now();
+    var wasActive = before.phase === 'running' || before.phase === 'paused' || before.phase === 'waiting';
+    var isActive = after.phase === 'running' || after.phase === 'paused' || after.phase === 'waiting';
+    if (after.startedAt && isActive && receiptRunStartedAt !== after.startedAt) {
+      beginReceiptRun(after.startedAt, at);
+      persistReceiptDraft(at);
+    }
+    if (wasActive && !isActive) { finalizeReceipt(before, after, at); return; }
+    if (before.phase !== 'paused' && after.phase === 'paused') {
+      recordReceiptPause(at, after.pauseReason);
+      persistReceiptDraft(at);
+    } else if (before.phase === 'paused' && after.phase === 'running') {
+      recordReceiptResume(at);
+      persistReceiptDraft(at);
+    } else if (before.phase === 'paused' && after.phase === 'paused' && before.pauseReason !== after.pauseReason) {
+      recordReceiptPause(at, after.pauseReason);
+      persistReceiptDraft(at);
+    }
+  }
   function budgetKey() {
     var p = profileName();
     return p === 'default' ? BUDGET_KEY : BUDGET_PREFIX + p;
@@ -525,7 +808,7 @@
       if (state.pauseReason === 'focus') dispatch({ type: 'resume', at: Date.now() });
     }
     renderFocusToggle();
-    render();
+    markPanelDirty();
   }
 
   /**
@@ -773,7 +1056,7 @@
       syncCaptureUrl();
       savePrefs();
       armOvernight();
-      render();
+      markPanelDirty();
     });
   }
 
@@ -920,10 +1203,10 @@
       }).then(function (r) {
         if (!r.ok) {
           banner = 'session log rejected the row';
-          render();
+          markPanelDirty();
         } else if (banner === 'session log offline — the session still works' || banner === 'session log rejected the row') {
           clearBannerState();
-          render();
+          markPanelDirty();
         }
       }).catch(function () { banner = 'session log offline — the session still works'; });
     } catch (e) { banner = 'session log offline — the session still works'; }
@@ -1358,13 +1641,13 @@
     clearBannerState();
     banner = msg || '';
     bannerTone = tone || '';
-    render();
+    markPanelDirty();
     if (ttlMs && ttlMs > 0) {
       bannerTimer = setTimeout(function () {
         bannerTimer = null;
         if (banner === msg) {
           clearBannerState();
-          render();
+          markPanelDirty();
         }
       }, ttlMs);
     }
@@ -3194,9 +3477,13 @@
       autoReload: true,
       returnSpot: RETURN_SPOT,
     }));
+    recordReceiptReload('result-missing', 'reloaded', true, now);
+    persistReceiptDraft(now);
     autoReloadAt = now;
     heartbeatAt = now;
     try { window.location.reload(); } catch (e) {
+      amendReceiptReload('reload-failed', false, now);
+      persistReceiptDraft(now);
       banner = 'reload the game tab to clear the stuck catch';
     }
   }
@@ -3336,6 +3623,7 @@
       banner = why === 'detector-blind'
         ? 'detector blind for ' + Math.floor(blindMs / 60000) + ' min — auto-reload limit reached; reload the game tab'
         : 'panel error persisted — auto-reload limit reached; reload the game tab';
+      recordReceiptReload(why, 'refused', false, now);
       dispatch({ type: 'stop', at: now, reason: why, diag: guardDiag() });
       return 'refused';
     }
@@ -3346,6 +3634,8 @@
     autoReloadAt = now;
     heartbeatAt = now;
     writeRepairHeartbeat(why);
+    recordReceiptReload(why, 'reloaded', true, now);
+    persistReceiptDraft(now);
     try {
       window.location.reload();
       return 'reloaded';
@@ -3354,6 +3644,8 @@
       // cannot exhaust the 2/hour budget without a single page load.
       writeJSON(RELOAD_GUARD_KEY, priorGateTimes);
       recordBlindReload(why, 'reload-failed', status, blindMs);
+      amendReceiptReload('reload-failed', false, now);
+      persistReceiptDraft(now);
       banner = why === 'detector-blind'
         ? 'detector blind — the page would not reload; reload the game tab'
         : 'panel error — the page would not reload; reload the game tab';
@@ -3366,14 +3658,20 @@
   function manualReloadGame() {
     if (!state || (state.phase !== 'running' && state.phase !== 'paused')) return;
     var now = Date.now();
-    recordBlindReload('manual', 'reloaded', null, null);
+        recordBlindReload('manual', 'reloaded', null, null);
     autoReloadAt = now;
     heartbeatAt = now;
     writeRepairHeartbeat('manual');
-    try { window.location.reload(); } catch (e) {
+    recordReceiptReload('manual', 'reloaded', true, now);
+    persistReceiptDraft(now);
+    try {
+      window.location.reload();
+    } catch (e) {
       recordBlindReload('manual', 'reload-failed', null, null);
+      amendReceiptReload('reload-failed', false, now);
+      persistReceiptDraft(now);
       banner = 'the page would not reload; reload the game tab';
-      render();
+      markPanelDirty();
     }
   }
 
@@ -3421,7 +3719,7 @@
     if (!f || !f.logProfile) return false;
     if (activePhase()) {
       banner = 'stop the session before switching profiles';
-      render();
+      markPanelDirty();
       return false;
     }
     f.logProfile(name);
@@ -3441,11 +3739,12 @@
     state.lastTickAt = null;
     banner = '';
     syncBudget();
+    loadReceipts(profileName());
     fillProfiles();
     refreshTrophyCounts();
     if (trophyPopOpen) renderTrophyPop();
     renderLog();
-    render();
+    markPanelDirty();
     return true;
   }
 
@@ -3497,7 +3796,13 @@
           }));
           autoReloadAt = at;
           heartbeatAt = at;
-          try { window.location.reload(); return; } catch (e) { /* a refused reload ends the run below */ }
+          recordReceiptReload('cast-stall', 'reloaded', true, at);
+          persistReceiptDraft(at);
+          try { window.location.reload(); return; } catch (e) {
+            amendReceiptReload('reload-failed', false, at);
+            persistReceiptDraft(at);
+            /* a refused reload ends the run below */
+          }
         }
       }
       // The stop has to carry its own fact: the banner outranks the worded last-stop line, and
@@ -3525,7 +3830,7 @@
       var run = RUNNERS[a.type];
       if (run) { try { run(a); } catch (e) { banner = 'action ' + a.type + ' failed: ' + e.message; } }
     });
-    render();
+    markPanelDirty();
   }
 
   function dispatch(fact) {
@@ -3539,8 +3844,10 @@
     var clearsBanner = (fact.type === 'stop' && fact.reason === 'user') ||
       (out.actions || []).some(function (a) { return a.type === 'startCore' || a.type === 'resumeCore'; });
     if (clearsBanner) clearBannerState();
+    var receiptBefore = state;
     state = out.state;
     apply(out.actions);
+    observeReceiptTransition(receiptBefore, state, fact);
     return out;
   }
 
@@ -4002,6 +4309,38 @@
     '.perfbox{display:flex;flex-direction:column;gap:2px;padding:6px 7px;margin-top:2px;border:1px solid rgba(255,255,255,.07);cursor:pointer;border-radius:8px;transition:transform var(--af-fast) var(--af-ease)}',
     '.perfbox:hover{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.14)}',
     '.perfbox:active{transform:scale(.995)}',
+    '.speciesbox{display:flex;flex-direction:column;padding:0 7px;margin-top:2px;border:1px solid rgba(255,255,255,.07);border-radius:8px}',
+    '.species-head{display:flex;align-items:center;gap:5px;width:100%;min-height:28px;padding:4px 0;border:0;background:transparent;color:var(--af-muted);font:inherit;font-size:11px;text-align:left;cursor:pointer;border-radius:6px}',
+    '.species-head:hover{color:var(--af-text);background:rgba(255,255,255,.05)}',
+    '.species-head:focus-visible{outline:2px solid rgba(90,209,139,.55);outline-offset:2px}',
+    '.species-title{font-weight:600;letter-spacing:.2px;white-space:nowrap}',
+    '.species-summary{color:var(--af-muted);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.species-head .chev{width:12px;height:12px;flex:none;transition:transform var(--af-fast) var(--af-ease)}',
+    '.speciesbox.open .species-head .chev{transform:rotate(90deg)}',
+    '.species-body{display:none;flex-direction:column;gap:4px;padding:0 0 6px}',
+    '.speciesbox.open .species-body{display:flex}',
+    '.species-line{font-size:11px;line-height:1.35;color:var(--af-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}',
+    '.species-tiers{display:flex;flex-direction:column;gap:3px}',
+    '.species-tier{display:grid;grid-template-columns:58px 38px minmax(0,1fr);align-items:center;gap:5px;font-size:11px;line-height:1.2}',
+    '.species-tier-name{color:var(--af-muted);white-space:nowrap}',
+    '.species-tier-count{color:var(--af-muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}',
+    '.species-tier-track{height:4px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}',
+    '.species-tier-fill{height:100%;border-radius:99px;min-width:0}',
+    '.species-missing{max-height:132px;overflow:auto;padding-right:2px;font-size:11px;line-height:1.4;color:var(--af-muted);overflow-wrap:anywhere}',
+    '.species-missing:focus-visible{outline:2px solid rgba(90,209,139,.55);outline-offset:2px}',
+    '.receiptbox{display:flex;flex-direction:column;padding:6px 7px;margin-top:4px;border:1px solid rgba(255,255,255,.07);border-radius:8px}',
+    '.receipt-head{display:flex;align-items:center;gap:5px;width:100%;min-height:28px;padding:0;border:0;background:transparent;color:var(--af-muted);font:inherit;font-size:11px;text-align:left;cursor:pointer;border-radius:6px}',
+    '.receipt-head:hover{color:var(--af-text);background:rgba(255,255,255,.05)}',
+    '.receipt-head:focus-visible{outline:2px solid rgba(90,209,139,.55);outline-offset:2px}',
+    '.receipt-title{font-weight:600;letter-spacing:.2px;white-space:nowrap}',
+    '.receipt-summary{color:var(--af-muted);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.receipt-head .chev{width:12px;height:12px;flex:none;transition:transform var(--af-fast) var(--af-ease)}',
+    '.receiptbox.open .receipt-head .chev{transform:rotate(90deg)}',
+    '.receipt-body{display:none;flex-direction:column;gap:3px;padding-top:4px}',
+    '.receiptbox.open .receipt-body{display:flex}',
+    '.receipt-line{font-size:11px;line-height:1.35;color:var(--af-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}',
+    '.receipt-actions{display:flex;gap:5px;padding-top:2px}',
+    '.receipt-btn{font-size:11px;padding:4px 7px;min-height:28px;flex:1 1 0}',
     '.perf{font-size:11px;color:var(--af-muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.capture{font-size:11px;color:var(--af-muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px;transition:var(--af-ctl)}',
     '.capture[role="button"]{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;display:inline-block}',
@@ -4533,6 +4872,53 @@
     trophyRowBtn.setAttribute('aria-label', 'View 24-hour trophy cards (0 saved)');
     body.appendChild(trophyRowBtn);
 
+    // Species completion is a projection of the local ledger, not another collection: one row,
+    // collapsed by default, with no storage and no network. It sits beside Trophy cards because
+    // both answer "what have I collected?" without opening a drawer first.
+    var speciesBox = el('div', 'speciesbox hide');
+    var speciesHead = el('button', 'species-head');
+    speciesHead.type = 'button';
+    speciesHead.setAttribute('aria-expanded', 'false');
+    var speciesChev = uiIcon('chevron_right', 'chev');
+    var speciesTitle = el('span', 'species-title', 'Species');
+    var speciesSummary = el('span', 'species-summary', '0/232 · 0%');
+    speciesHead.append(speciesChev, speciesTitle, speciesSummary);
+    var speciesBody = el('div', 'species-body');
+    speciesBody.setAttribute('aria-hidden', 'true');
+    var speciesTiers = el('div', 'species-tiers');
+    var speciesTierRows = TIER_NAMES.map(function (name) {
+      var row = el('div', 'species-tier');
+      var label = el('span', 'species-tier-name', name);
+      label.style.color = TIER_COLORS[name] || '';
+      var count = el('span', 'species-tier-count', '0/0');
+      var track = el('div', 'species-tier-track');
+      var fill = el('div', 'species-tier-fill');
+      fill.style.background = TIER_COLORS[name] || '#9aa4ae';
+      fill.style.width = '0%';
+      track.appendChild(fill);
+      row.append(label, count, track);
+      speciesTiers.appendChild(row);
+      return { name: name, row: row, count: count, fill: fill };
+    });
+    var speciesVariants = el('div', 'species-line', 'Shiny 0 · Golden 0 · Unknown 0');
+    var speciesNew = el('div', 'species-line species-new hide', '');
+    var speciesNote = el('div', 'species-line species-note', 'local ledger · not a game-wide dex');
+    var speciesMissing = el('div', 'species-missing', '');
+    speciesMissing.tabIndex = 0;
+    speciesMissing.setAttribute('role', 'region');
+    speciesMissing.setAttribute('aria-label', 'Missing species, scrollable list');
+    speciesBody.append(speciesTiers, speciesVariants, speciesNew, speciesNote, speciesMissing);
+    speciesBox.append(speciesHead, speciesBody);
+    body.appendChild(speciesBox);
+    speciesHead.addEventListener('click', function () {
+      speciesBoxOpen = !speciesBoxOpen;
+      speciesBox.classList.toggle('open', speciesBoxOpen);
+      speciesHead.setAttribute('aria-expanded', speciesBoxOpen ? 'true' : 'false');
+      speciesBody.setAttribute('aria-hidden', speciesBoxOpen ? 'false' : 'true');
+      // No place() here: the row is read-only, and place() can persist a collapsed position when
+      // the frame is too narrow. Expanding an inline body must not write localStorage.
+    });
+
     // Catch history. The core writes it on every parsed catch; the panel only reads it, so a
     // reload of the game still shows yesterday's ledger.
     var logBox = el('div', 'logbox');
@@ -4592,15 +4978,68 @@
     // in the 244 px card once the shares were three digits wide, and a second line cannot be
     // outgrown by a digit the way a single one can.
     var perfRate = el('div', 'perf', '');
+    // One category-only line: state and channel verdicts, never ticking ages. The detailed ages
+    // and counts live in the expanded JSON, so a dirty/rAF paint does not become a 1 Hz ticker.
+    var detectorLine = el('div', 'perf detector hide', '');
     var diagHold = el('div', 'perf diag-hold hide', '');
     var diagStall = el('div', 'perf diag-stall hide', '');
     var diagGift = el('div', 'perf diag-gift hide', '');
     var diagTravel = el('div', 'perf diag-stall hide', '');
     var diagBlind = el('div', 'perf diag-stall hide', '');
     var perfJson = el('pre', 'perfjson hide', '');
-    perfBox.title = 'frame budget and fish accuracy; click or press Enter for the full calibration report';
+    perfBox.title = 'frame budget, detector health and fish accuracy; click or press Enter for the full health/calibration report';
     perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, diagBlind, perfJson);
+    // Keep the detector category directly after the per-detector shares and above the hold evidence.
+    perfBox.insertBefore(detectorLine, diagHold);
     diagSec.body.appendChild(perfBox);
+
+    // Last run is a collapsed read-only row inside Diagnostics. It never appears until a run has
+    // actually stopped, and it is not the overnight report: Copy/Download only serialize this page's
+    // aggregate receipt. No fetch, no server.
+    var receiptBox = el('div', 'receiptbox hide');
+    var receiptHead = el('button', 'receipt-head');
+    receiptHead.type = 'button';
+    receiptHead.setAttribute('aria-expanded', 'false');
+    var receiptChev = uiIcon('chevron_right', 'chev');
+    var receiptTitle = el('span', 'receipt-title', 'Last run');
+    var receiptSummary = el('span', 'receipt-summary', '');
+    receiptHead.append(receiptChev, receiptTitle, receiptSummary);
+    var receiptBody = el('div', 'receipt-body');
+    receiptBody.setAttribute('aria-hidden', 'true');
+    var receiptStats = el('div', 'receipt-line', '');
+    var receiptNew = el('div', 'receipt-line hide', '');
+    var receiptPause = el('div', 'receipt-line', '');
+    var receiptReloads = el('div', 'receipt-line', '');
+    var receiptHealth = el('div', 'receipt-line', '');
+    var receiptActions = el('div', 'receipt-actions');
+    var receiptCopyBtn = el('button', 'secondary receipt-btn', 'Copy');
+    receiptCopyBtn.type = 'button';
+    receiptCopyBtn.title = 'copy the last receipt as JSON (local only)';
+    var receiptDownloadBtn = el('button', 'secondary receipt-btn', 'Download JSON');
+    receiptDownloadBtn.type = 'button';
+    receiptDownloadBtn.title = 'save the last receipt as JSON (local only)';
+    receiptActions.append(receiptCopyBtn, receiptDownloadBtn);
+    receiptBody.append(receiptStats, receiptNew, receiptPause, receiptReloads, receiptHealth, receiptActions);
+    receiptBox.append(receiptHead, receiptBody);
+    diagSec.body.appendChild(receiptBox);
+    ui.receiptBox = receiptBox;
+    ui.receiptHead = receiptHead;
+    ui.receiptSummary = receiptSummary;
+    ui.receiptBody = receiptBody;
+    ui.receiptStats = receiptStats;
+    ui.receiptNew = receiptNew;
+    ui.receiptPause = receiptPause;
+    ui.receiptReloads = receiptReloads;
+    ui.receiptHealth = receiptHealth;
+    receiptHead.addEventListener('click', function () {
+      receiptBoxOpen = !receiptBoxOpen;
+      receiptBox.classList.toggle('open', receiptBoxOpen);
+      receiptHead.setAttribute('aria-expanded', receiptBoxOpen ? 'true' : 'false');
+      receiptBody.setAttribute('aria-hidden', receiptBoxOpen ? 'false' : 'true');
+      place();
+    });
+    receiptCopyBtn.addEventListener('click', copyReceipt);
+    receiptDownloadBtn.addEventListener('click', downloadReceipt);
 
     // Tier 2 lives below the run view, never above it.
     body.append(setSec.el, diagSec.el, missionsSec.el);
@@ -4727,7 +5166,7 @@
       } catch (e) {}
       banner = ''; bannerTone = '';
       if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
-      render();
+      markPanelDirty();
     });
     giftBarEl.appendChild(giftSkipBtn);
 
@@ -4802,12 +5241,15 @@
       reloadBar: reloadBarEl, reloadGame: reloadGameBtn,
       giftBar: giftBarEl, giftSkip: giftSkipBtn,
       tierCells: tierCells, unknownCell: unknownCell, lastCatch: lastCatch,
-      trophyRowBtn: trophyRowBtn, trophyRowCount: trophyRowCount, logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
+      trophyRowBtn: trophyRowBtn, trophyRowCount: trophyRowCount,
+      speciesBox: speciesBox, speciesHead: speciesHead, speciesSummary: speciesSummary, speciesBody: speciesBody,
+      speciesTierRows: speciesTierRows, speciesVariants: speciesVariants, speciesNew: speciesNew, speciesNote: speciesNote, speciesMissing: speciesMissing,
+      logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
       trophyPop: trophyPop, trophyTitle: trophyTitle, trophyStatus: trophyStatus, trophyTabs: trophyTabs, trophyList: trophyList, trophyHint: trophyHint,
       trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
       trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbDownload: trophyLbDownload, trophyLbClose: trophyLbClose,
-      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, diagTravel: diagTravel, diagBlind: diagBlind, perfJson: perfJson
+      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, detectorLine: detectorLine, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, diagTravel: diagTravel, diagBlind: diagBlind, perfJson: perfJson
     });
 
     inlinePromptCancel.addEventListener('click', function () {
@@ -4857,6 +5299,7 @@
             perf: f.perf(),
             accuracy: f.accuracy ? f.accuracy() : null,
             calibration: f.calibration ? f.calibration() : null,
+            detectorHealth: detectorHealthNow(),
           };
           perfJson.textContent = JSON.stringify(rep, null, 1);
         } catch (e) { perfJson.textContent = String((e && e.message) || e); }
@@ -4871,9 +5314,13 @@
         // The only recovery from a missing game result is a page reload. Do not offer a Resume
         // that the reducer has to refuse: make the action the button names.
         if (resultMissingNow()) {
+          recordReceiptReload('result-missing', 'reloaded', true, at);
+          persistReceiptDraft(at);
           try { window.location.reload(); } catch (e) {
+            amendReceiptReload('reload-failed', false, at);
+            persistReceiptDraft(at);
             banner = 'reload the game tab to clear the stuck catch';
-            render();
+            markPanelDirty();
           }
           return;
         }
@@ -4907,7 +5354,7 @@
         }
       } catch (e) {}
       savePrefs();
-      render();
+      markPanelDirty();
     });
     winToggle.addEventListener('click', function () {
       dispatch({ type: 'config', at: Date.now(), patch: { window: { on: !state.window.on } } });
@@ -4935,12 +5382,12 @@
     reloadToggle.addEventListener('click', function () {
       if (window.__panel) window.__panel.resumeAfterReload = !window.__panel.resumeAfterReload;
       savePrefs();
-      render();
+      markPanelDirty();
     });
     recoverToggle.addEventListener('click', function () {
       if (window.__panel) window.__panel.autoRecover = !autoRecoverOn();
       savePrefs();
-      render();
+      markPanelDirty();
     });
     chimeToggle.addEventListener('click', function () {
       rareChimePref = !rareChimePref;
@@ -4959,7 +5406,7 @@
         playCatchChime('legendary', true);
       }
       savePrefs();
-      render();
+      markPanelDirty();
     });
     captureRow.addEventListener('click', function () {
       if (!overnightPref && !captureServer()) {
@@ -4969,7 +5416,7 @@
           syncCaptureUrl();
           savePrefs();
           armOvernight();
-          render();
+          markPanelDirty();
         });
         return;
       }
@@ -4979,7 +5426,7 @@
       syncCaptureUrl();
       savePrefs();
       if (next) armOvernight(); else disarmOvernight();
-      render();
+      markPanelDirty();
     });
     // An amber line is the one place that knows the address is the problem; clicking it asks for a
     // corrected origin without needing to turn the capture off first (or hand-edit the stored pref).
@@ -5001,11 +5448,11 @@
     profSel.addEventListener('change', function () {
       if (!switchProfile(profSel.value)) {
         profSel.value = profileName();
-        render();
+        markPanelDirty();
       }
     });
     profAdd.addEventListener('click', function () {
-      if (activePhase()) { banner = 'stop the session before switching profiles'; render(); return; }
+      if (activePhase()) { banner = 'stop the session before switching profiles'; markPanelDirty(); return; }
       showInlinePrompt({
         msg: 'New profile name (its own catch history and daily budget):',
         input: true,
@@ -5031,7 +5478,7 @@
           if (f.logReset) f.logReset();
           banner = 'catch history cleared for ' + name;
           renderLog();
-          render();
+          markPanelDirty();
         }
       });
     });
@@ -5256,7 +5703,7 @@
     fillProfiles();
 
     restorePosition();
-    render();
+    markPanelDirty();
   }
 
   /**
@@ -5472,7 +5919,7 @@
         savePrefs();
       }
       input.value = stepperText(key, next);
-      render();
+      markPanelDirty();
     }
     input.addEventListener('focus', function () { input.select(); });
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
@@ -5580,6 +6027,66 @@
       rest + ' of ' + w.names + ' historical names are resolved, fragments or non-fish';
   }
 
+  /** The already-cached F.log() summary; never scan localStorage from this file. */
+  function currentLog() {
+    try { return (fish() && fish().log) ? fish().log() : null; } catch (e) { return null; }
+  }
+
+  /** One receipt boundary, one ledger projection. Absent or malformed means "do not claim". */
+  function receiptNewSpecies(r, c) {
+    var api = /** @type {any} */ (window.AutoFishLedger);
+    if (!r || !c || typeof r.endedAt !== 'number' || !isFinite(r.endedAt) || !api || !api.speciesNewSince) return null;
+    try { return api.speciesNewSince(c, r.startedAt, r.endedAt); } catch (e) { return null; }
+  }
+
+  /**
+   * Species is a read-only completion row. Its head is always 0/232 rather than absent when the
+   * ledger is empty; if an older core has no completion projection there is nothing honest to
+   * show, so the row stays hidden until the matching core provides one.
+   */
+  function renderSpecies(book) {
+    if (!ui.speciesBox) return;
+    var c = (book && book.completion) || null;
+    ui.speciesBox.classList.toggle('hide', !c);
+    if (!c) return;
+    // Never claim 100% while even one catalogue species is missing: 231/232 rounds to 99.6 and
+    // would otherwise print/announce 100% beside a one-name missing list.
+    var pct = c.caught >= c.total ? 100 : Math.min(99, Math.round(c.pct || 0));
+    ui.speciesSummary.textContent = c.caught + '/' + c.total + ' · ' + pct + '%';
+    ui.speciesHead.setAttribute('aria-label', 'Species completion: ' + c.caught + ' of ' + c.total + ' catalogue species, ' + pct + ' percent');
+    ui.speciesHead.title = c.caught + ' of ' + c.total + ' catalogue species in this browser profile\'s local ledger; not a game-wide dex';
+    ui.speciesNote.textContent = profileName() + ' · local ledger · not a game-wide dex';
+    var tiers = c.byRarity || [];
+    ui.speciesTierRows.forEach(function (row) {
+      /** @type {SpeciesTierCompletion | null} */
+      var tier = null;
+      for (var i = 0; i < tiers.length; i++) if (tiers[i].rarity === row.name) { tier = tiers[i]; break; }
+      var caught = tier ? tier.caught : 0, total = tier ? tier.total : 0;
+      row.count.textContent = caught + '/' + total;
+      row.fill.style.width = (tier ? tier.pct : 0) + '%';
+      row.count.title = row.name + ': ' + caught + ' of ' + total + ' caught';
+      row.row.setAttribute('role', 'group');
+      row.row.setAttribute('aria-label', row.name + ': ' + caught + ' of ' + total + ' caught');
+    });
+    var v = c.variants || { shiny: 0, golden: 0 };
+    ui.speciesVariants.textContent = 'Shiny ' + (v.shiny || 0) + ' · Golden ' + (v.golden || 0) + ' · Unknown ' + (c.unknown || 0);
+    var n = receiptNewSpecies(receiptLatest, c);
+    ui.speciesNew.classList.toggle('hide', n == null);
+    ui.speciesNew.textContent = n == null ? '' : 'Last run +' + n + ' new species';
+    if (!c.caught) {
+      // A fresh profile has no names to list yet: keep the missing set empty in the UI while the
+      // head still says how many catalogue species remain to find.
+      ui.speciesMissing.textContent = 'No species caught yet · ' + c.total + ' to find';
+      ui.speciesMissing.title = 'the local ledger has no species yet; the catalogue has ' + c.total + ' species';
+    } else if (c.missing && c.missing.length) {
+      ui.speciesMissing.textContent = 'Missing ' + c.missing.length + ': ' + c.missing.join(' · ');
+      ui.speciesMissing.title = 'missing catalogue species in catalogue order (Common to Christmas)';
+    } else {
+      ui.speciesMissing.textContent = 'All ' + c.total + ' species caught';
+      ui.speciesMissing.title = 'every catalogue species is in this profile\'s local ledger';
+    }
+  }
+
   /**
    * The ledger is the panel's only real history: fill the rarity strip and the last-catch line.
    * Everything here is a read - a broken ledger must never make the panel throw.
@@ -5589,6 +6096,7 @@
     /** @type {any} */
     var book = null;
     try { book = (fish() && fish().log) ? fish().log() : null; } catch (e) { book = null; }
+    renderSpecies(book);
     var today = (book && book.today) || { n: 0, shiny: 0, golden: 0, byRarity: [] };
     var rows = (logScope === 'today' ? today.byRarity : (book && book.byRarity)) || [];
     /** @type {Record<string, number>} */
@@ -5653,6 +6161,62 @@
     ui.lastCatch.title = last.rarity === 'Unknown'
       ? 'caught and logged, but the card printed no rarity and the species is not in the built-in catalogue'
       : 'last catch' + (last.derived ? ' — rarity from the built-in catalogue, the card printed none' : '');
+  }
+
+  /** Read-only health projection, null-safe when a console-only/older core has no API. */
+  function detectorHealthNow() {
+    try {
+      var f = fish();
+      if (!f || typeof f.detectorHealth !== 'function') return null;
+      return f.detectorHealth({
+        phase: state && state.phase,
+        pauseReason: state && state.pauseReason,
+        pauseMs: state && state.blindPauseMs,
+      });
+    } catch (e) { return null; }
+  }
+
+  /** Category-only channel label; the evidence stays in the expanded JSON/title. */
+  function detectorChannelLabel(c) {
+    if (!c || !c.state) return '–';
+    if (c.state === 'degraded') return 'weak';
+    if (c.state === 'permanent' || c.state === 'unavailable') return 'failed';
+    if (c.state === 'ok') return 'ok';
+    if (c.state === 'held') return 'held';
+    return '–';
+  }
+
+  /**
+   * One compact Diagnostics line. It intentionally carries no ages or counters: those change on
+   * nearly every scan and would turn the 3.9.97 dirty/rAF paint back into a ticker. The expanded
+   * JSON has the full health/calibration report.
+   */
+  function renderDetectorHealth() {
+    if (!ui.detectorLine) return;
+    var h = detectorHealthNow();
+    var text = '';
+    if (h && h.state && !h.held && h.state !== 'held' && h.state !== 'unavailable' && h.channels) {
+      var ch = h.channels || {};
+      var prompt = detectorChannelLabel(ch.prompt);
+      var dial = detectorChannelLabel(ch.dial);
+      var card = detectorChannelLabel(ch.card);
+      var rb = ch.readback || {};
+      var uiPath = rb.ui && rb.ui.path ? rb.ui.path : '–';
+      var snapPath = rb.snapshot && rb.snapshot.path ? rb.snapshot.path : '–';
+      text = 'Detector: ' + h.state + ' · prompt ' + prompt + ' · dial ' + dial;
+      if (card !== 'ok' && card !== '–') text += ' · card ' + card;
+      text += ' · ' + uiPath + '/' + snapPath;
+    }
+    if (ui.detectorLine.textContent !== text) ui.detectorLine.textContent = text;
+    ui.detectorLine.classList.toggle('hide', !text);
+    var bits = [];
+    if (h && h.action) bits.push(h.action);
+    if (h && h.findings && h.findings.length) {
+      bits.push(h.findings.map(function (x) { return x.code + (x.evidence && x.evidence.lastReason ? '=' + x.evidence.lastReason : ''); }).join(', '));
+    }
+    if (h && h.silenceMs != null) bits.push('silence ' + Math.round(h.silenceMs / 1000) + ' s');
+    if (h && h.calibration && h.calibration.advice) bits.push('calibration ' + h.calibration.status + ': ' + h.calibration.advice);
+    ui.detectorLine.title = bits.join(' · ');
   }
 
   /**
@@ -5733,6 +6297,119 @@
     if (ui.diagGift.textContent !== text) ui.diagGift.textContent = text;
     ui.diagGift.classList.toggle('hide', !text);
     ui.diagGift.title = text ? 'what the gift classifier read from the blocking dialog' : '';
+  }
+
+  /* ------------------------------------------------------- last receipt --- */
+
+  var RECEIPT_RELOAD_WHY = {
+    'result-missing': 'stuck catch',
+    'detector-blind': 'blind detector',
+    'panel-error': 'panel error',
+    'cast-stall': 'stuck cast',
+    manual: 'manual',
+    reload: 'page reload'
+  };
+
+  function receiptStopText(reason) {
+    return reason ? (STOP_WHY[reason] || reason) : 'stopped';
+  }
+
+  function receiptPauseText(r) {
+    if (!r || !r.pauses || !r.pauses.length) return 'Pause: none';
+    return 'Pause: ' + r.pauses.map(function (p) {
+      return (PAUSE_WHY[p.reason] || p.reason) + ' ' + minutesText(p.ms);
+    }).join(' · ');
+  }
+
+  function receiptReloadText(r) {
+    if (!r || !r.reloads || !r.reloads.length) return 'Reloads: none';
+    return 'Reloads: ' + r.reloads.map(function (x) {
+      var why = RECEIPT_RELOAD_WHY[x.reason] || x.reason;
+      if (x.outcome === 'refused') return why + ' refused';
+      if (x.outcome === 'reload-failed') return why + ' failed';
+      return why + (x.continued === false ? ' stopped run' : ' same run');
+    }).join(' · ');
+  }
+
+  function renderReceipt() {
+    if (!ui.receiptBox) return;
+    var r = receiptLatest;
+    ui.receiptBox.classList.toggle('hide', !r);
+    if (!r) { ui.receiptSummary.textContent = ''; if (ui.receiptNew) ui.receiptNew.classList.add('hide'); return; }
+    var rate = r.catchRate == null ? '–' : Math.round(r.catchRate * 100) + '%';
+    var best = r.bestCatch
+      ? ' · best ' + r.bestCatch.species + (r.bestCatch.weightKg != null ? ' ' + r.bestCatch.weightKg + ' kg' : (r.bestCatch.rarity ? ' (' + r.bestCatch.rarity + ')' : ''))
+      : '';
+    var stop = r.stopReason ? receiptStopText(r.stopReason) : '';
+    ui.receiptSummary.textContent = minutesText(r.durationMs) + ' · ' +
+      r.catches + '/' + r.attempts + ' caught' + (stop ? ' · ' + stop : '');
+    ui.receiptStats.textContent = 'Duration ' + minutesText(r.durationMs) + ' · fished ' + minutesText(r.fishingMs) +
+      ' · ' + r.catches + ' caught · ' + r.attempts + ' attempts · ' + r.losses + ' lost · ' + rate + best;
+    var newSpecies = receiptNewSpecies(r, (currentLog() || {}).completion);
+    if (ui.receiptNew) {
+      ui.receiptNew.classList.toggle('hide', newSpecies == null);
+      ui.receiptNew.textContent = newSpecies == null ? '' : 'new species +' + newSpecies;
+      ui.receiptNew.title = 'base species whose first ledger catch is inside this run\'s start and end; variants do not double-count';
+    }
+    ui.receiptPause.textContent = receiptPauseText(r);
+    ui.receiptReloads.textContent = receiptReloadText(r);
+    var guard = r.guard || {};
+    var blind = r.blind || {};
+    ui.receiptHealth.textContent = 'Guard ticks ' + (guard.tickErrors == null ? '–' : guard.tickErrors) +
+      ' · revives ' + (guard.revives == null ? '–' : guard.revives) +
+      ' · blind ' + (blind.warning ? 'warning' : 'ok') +
+      ' · v' + (r.version || '?') + (receiptStoreError ? ' · storage ' + receiptStoreError : '');
+    ui.receiptStats.title = 'counts come from this run\'s __fish.exportRun() attempts; duration includes pauses, fished does not';
+  }
+
+  function receiptJSON() {
+    var api = receiptApi();
+    return api && receiptLatest ? api.toJSON(receiptLatest) : '';
+  }
+
+  function copyReceipt() {
+    var text = receiptJSON();
+    if (!text) { banner = 'no finished run to copy yet'; markPanelDirty(); return; }
+    function copied() { showTempBanner('last run copied as JSON', 'success', 3000); }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      var ok = false;
+      try { ta.select(); ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      try { ta.remove(); } catch (e) {}
+      if (ok) copied();
+      else { banner = 'could not copy — use Download JSON'; markPanelDirty(); }
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(copied, fallback);
+      } else fallback();
+    } catch (e) { fallback(); }
+  }
+
+  function downloadReceipt() {
+    var text = receiptJSON();
+    if (!text) { banner = 'no finished run to download yet'; markPanelDirty(); return; }
+    try {
+      var stamp = new Date(receiptLatest.startedAt).toISOString().slice(0, 10);
+      var name = 'autofish-receipt-' + String(receiptProfile || 'default').replace(/[^A-Za-z0-9_-]+/g, '-') + '-' + stamp + '.json';
+      var blob = new Blob([text], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { try { a.remove(); } catch (e) {} try { URL.revokeObjectURL(url); } catch (e) {} }, 0);
+      showTempBanner('last run JSON downloaded', 'success', 3000);
+    } catch (e) {
+      banner = 'could not download the receipt';
+      markPanelDirty();
+    }
   }
 
   /**
@@ -6178,11 +6855,14 @@
       : minutesText((state.todayMs || 0) + todaySessionMs()) + ' / ' + minutesText(state.dailyCapMs);
     renderLog();
     renderPerf();
+    renderDetectorHealth();
     renderDiagHold(status);
     renderDiagStall();
     renderDiagGift(status);
-    renderDiagTravel();
+        renderDiagTravel();
     renderDiagBlind();
+    renderReceipt();
+
 
     var resultMissing = chipMissing;
     var primary = ui.primary;
@@ -6465,7 +7145,7 @@
   /** @type {number[]} */
   var tickPerfRing = [];
   var tickPerf = {
-    calls: 0, totalMs: 0, last: 0, worst: 0, ring: tickPerfRing,
+    calls: 0, totalMs: 0, last: 0, worst: 0, ring: tickPerfRing, pendingPaintMs: 0,
     phases: { focus: 0, heal: 0, status: 0, dispatch: 0, stall: 0, diag: 0, heartbeat: 0, render: 0 }
   };
 
@@ -6478,11 +7158,16 @@
   }
 
   function recordTick(ms, phases) {
+    // Paint runs in rAF after the tick, so its cost is carried into the next sample. The published
+    // p50/p95/worst are therefore per-loop-frame budgets, not tick-only numbers that can hide a
+    // multi-millisecond paint; phases.render still gets its own attribution.
+    var frameMs = ms + tickPerf.pendingPaintMs;
+    tickPerf.pendingPaintMs = 0;
     tickPerf.calls++;
-    tickPerf.last = ms;
-    tickPerf.totalMs += ms;
-    if (ms > tickPerf.worst) tickPerf.worst = ms;
-    tickPerf.ring.push(ms);
+    tickPerf.last = frameMs;
+    tickPerf.totalMs += frameMs;
+    if (frameMs > tickPerf.worst) tickPerf.worst = frameMs;
+    tickPerf.ring.push(frameMs);
     if (tickPerf.ring.length > 240) tickPerf.ring.shift();
     for (var i = 0; i < TICK_PHASES.length; i++) {
       var k = TICK_PHASES[i];
@@ -6491,6 +7176,109 @@
   }
 
   /** Read-only tick attribution for __panel.tickPerf(). */
+  var panelDirty = false, panelRaf = 0, pendingStatus = null;
+  /** @type {string | null} */
+  var lastPanelSig = null;
+  var panelPaints = 0, panelSkips = 0;
+
+  /** Queue at most one paint per animation frame. The tick no longer renders inline. */
+  function schedulePanelPaint() {
+    if (panelRaf) return;
+    if (typeof requestAnimationFrame !== 'function') { paintPanel(); return; }
+    panelRaf = requestAnimationFrame(function () {
+      panelRaf = 0;
+      paintPanel();
+    });
+  }
+
+  function markPanelDirty(status) {
+    panelDirty = true;
+    if (status) pendingStatus = status;
+    schedulePanelPaint();
+  }
+
+  /** Paint only when dirty, and only while visible. Timing is real paint time, not queue time. */
+  function paintPanel() {
+    if (!panelDirty) { panelSkips++; return; }
+    if (document.visibilityState !== 'visible') { panelDirty = false; panelSkips++; return; }
+    panelDirty = false;
+    var s = pendingStatus;
+    pendingStatus = null;
+    preStatus = s || null;
+    var started = performance.now();
+    try { render(); } catch (e) {
+      // A paint failure is a panel failure, but re-marking here would make rAF retry every frame.
+      // Record it and let the next 1 Hz tick's changed banner schedule the retry.
+      tickErrors++;
+      lastTickError = 'paint: ' + ((e && e.message) || e);
+      if (banner.indexOf('panel error') === -1) banner = 'panel error — ' + lastTickError;
+    } finally {
+      preStatus = null;
+      var paintMs = Math.max(0, performance.now() - started);
+      tickPerf.phases.render = (tickPerf.phases.render || 0) + paintMs;
+      tickPerf.pendingPaintMs += paintMs;
+      panelPaints++;
+    }
+  }
+
+  /** A cheap signature of what the paint actually displays. An unchanged idle tick is skipped. */
+  function panelSignature(status) {
+    var st = status && status.stats ? status.stats : {};
+    return [
+      state.phase, state.pauseReason, state.mode, state.fishingMs, state.todayMs, state.catchCount,
+      state.durationMs, state.cooldownUntil, state.window.on, state.stopReason, state.retries,
+      status && status.running, status && status.stalled, status && status.needsSeat,
+      status && status.giftOpen, status && status.resultMissing, status && status.playerBlocked,
+      status && status.profileOpen, status && status.typing, status && status.catchCount,
+      st.presses, st.errors, st.bubbles, st.dials,
+      // The status line rounds these to minutes; a raw millisecond counter would repaint every tick
+      // while the visible text never changed.
+      status && status.sinceBubbleMs != null ? Math.floor(status.sinceBubbleMs / 60000) : null,
+      status && status.sinceDialMs != null ? Math.floor(status.sinceDialMs / 60000) : null,
+      status && status.resultMissing ? Math.floor((Date.now() - (status.resultMissingWallAt || state.resultSince || Date.now())) / 1000) : null,
+      state.chain, inFocusSession(),
+      status && status.gift ? status.gift.stage : null,
+      status && status.gift ? status.gift.blocked : null,
+      // Diagnostics are displayed too. Include their rendered evidence, not only the summary flags:
+      // a blocked gift can keep stage/blocked while its reason, age or dialog changes.
+      giftDiagText(status),
+      holdEvidenceText(status && (status.resultMissingAttempt || status.lastResultMissing)),
+      stallEvidenceText(lastStall),
+      lastBlindReload ? [lastBlindReload.outcome, lastBlindReload.why, lastBlindReload.blindMs,
+        lastBlindReload.phase, lastBlindReload.pauseReason, lastBlindReload.tickErrors,
+        lastBlindReload.at ? Math.floor((Date.now() - lastBlindReload.at) / 60000) : null].join('~') : '',
+      (function () {
+        try {
+          var t = fish() && fish().travelState ? fish().travelState() : null;
+          return t ? [t.phase, t.reason, t.elapsedMs != null ? Math.floor(t.elapsedMs / 1000) : null, t.lastAction].join('~') : '';
+        } catch (e) { return ''; }
+      })(),
+            (function () {
+        try {
+          return window.AutoFishMissions ? missionSignature(window.AutoFishMissions.readQuests(document)) : '';
+        } catch (e) { return ''; }
+      })(),
+      profileName(),
+      (function () {
+        var log = currentLog();
+        var c = log && log.completion;
+        return c ? [c.caught, c.total, c.missing.length, c.variants.shiny, c.variants.golden, c.unknown,
+          (log && (log.updatedAt || log.since)) || null].join('~') : '';
+      })(),
+      receiptLatest ? [receiptLatest.startedAt, receiptLatest.endedAt, receiptLatest.catches,
+        receiptLatest.attempts, receiptLatest.losses, receiptLatest.pauseMs, receiptLatest.reloadCount,
+        receiptLatest.version, receiptStoreError].join('~') : '',
+      banner, banner.indexOf('panel error') === 0, focusOn, rareChimePref, window.__panel && window.__panel.resumeAfterReload,
+    ].join('|');
+  }
+
+  function markPanelDirtyIfChanged(status) {
+    var sig = panelSignature(status);
+    if (sig === lastPanelSig && !panelDirty) { panelSkips++; return; }
+    lastPanelSig = sig;
+    markPanelDirty(status);
+  }
+
   function tickPerfReport() {
     var ring = tickPerf.ring.slice().sort(function (a, b) { return a - b; });
     function pct(p) {
@@ -6512,6 +7300,8 @@
       p50: pct(0.5), p95: pct(0.95),
       worst: +tickPerf.worst.toFixed(2),
       last: +tickPerf.last.toFixed(2),
+      paints: panelPaints,
+      skips: panelSkips,
       phases: phases
     };
   }
@@ -6535,7 +7325,7 @@
     tickErrors++;
     lastTickError = where + ': ' + ((e && e.message) || e);
     if (banner.indexOf('panel error') === -1) banner = 'panel error — ' + lastTickError;
-    try { render(); } catch (ignored) {}
+    try { markPanelDirty(); } catch (ignored) {}
   }
 
   /** What the row should carry when the guard gives up: enough to diagnose the night without the tab. */
@@ -6606,6 +7396,7 @@
 
   /** Last Quests reads per scope, so the fold keeps both tabs' last known state. */
   var missionsCache = { daily: null, weekly: null };
+  var missionsSig = '';
 
   /**
    * Read-only Quests display (D1). The source of truth is the game's own DOM, read through
@@ -6613,6 +7404,15 @@
    * never activated (HARD-1/HARD-2). A closed or reshaped game UI reads as "no quests", never
    * as an error, so a game update cannot break the session loop from here.
    */
+  function missionSignature(read) {
+    if (!read) return '';
+    var list = Array.isArray(read.missions) ? read.missions : [];
+    return [read.scope, read.countdown, list.map(function (q) {
+      q = q || {};
+      return [q.objective, q.progress, q.complete, q.reward].join('~');
+    }).join(';')].join('|');
+  }
+
   function renderMissions() {
     var rowsBox = ui.missionsRows;
     if (!rowsBox) return;
@@ -6622,6 +7422,10 @@
       if (window.AutoFishMissions) read = window.AutoFishMissions.readQuests(document);
     } catch (e) { read = null; }
     if (read && (read.scope === 'daily' || read.scope === 'weekly')) missionsCache[read.scope] = read;
+    var sig = missionSignature(read);
+    if (sig === missionsSig && rowsBox.firstChild) return;
+    missionsSig = sig;
+    var keepTop = rowsBox.scrollTop;
     var scopes = ['daily', 'weekly'];
     var blocks = [];
     for (var i = 0; i < scopes.length; i++) {
@@ -6630,9 +7434,11 @@
     rowsBox.innerHTML = '';
     if (!blocks.length) {
       rowsBox.append(el('div', 'missions-empty', "open the game's Missions panel (app menu) — quests are read-only"));
+      rowsBox.scrollTop = keepTop;
       return;
     }
     for (var j = 0; j < blocks.length; j++) rowsBox.append(blocks[j]);
+    rowsBox.scrollTop = keepTop;
   }
 
   /** One scope block: a countdown head plus its mission rows. */
@@ -6762,6 +7568,29 @@
   }
 
   /**
+   * Health-state paints are deliberately outside the tick loop: a five-second read can notice a
+   * category transition without turning a dirty/rAF panel back into a 1 Hz ticker. The counters and
+   * the comparison are read-only.
+   */
+  var detectorPaintKey = '';
+  var detectorPaintAt = 0;
+  function refreshDetectorHealth() {
+    if (!state || (state.phase !== 'running' && state.phase !== 'paused')) return;
+    var now = Date.now();
+    if (now - detectorPaintAt < 5000) return;
+    detectorPaintAt = now;
+    var h = detectorHealthNow();
+    var ch = (h && h.channels) || {};
+    var key = h ? [h.state,
+      ch.prompt && ch.prompt.state, ch.dial && ch.dial.state, ch.card && ch.card.state,
+      ch.readback && ch.readback.state, h.calibration && h.calibration.status].join('|') : '';
+    if (key !== detectorPaintKey) {
+      detectorPaintKey = key;
+      try { markPanelDirty(); } catch (e) {}
+    }
+  }
+
+  /**
    * Runs on a timer that is not the tick loop. Two facts are enough: the phase says running while
    * the core reports stopped (revive it), or no tick has been entered for a full guard interval
    * (record it). The predicate lives in session.js so the zombie case has a unit test.
@@ -6776,6 +7605,9 @@
       // Read the detector before re-entering tick(). A throwing tick must not be able to starve
       // the blind repair; this is the whole reason the repair lives on the guard timer.
       if (maybeAutoReloadBlind(status, now)) return;
+      // Keep the health read non-essential: an older/console-only extraction or a throwing health
+      // projection must not stop the blind repair or the silent-tick re-entry below.
+      try { refreshDetectorHealth(); } catch (e) {}
       // A hidden tab throttles intervals, so silence there is the browser, not a broken panel.
       var silent = state.phase === 'running' && lastTickAt &&
         now - lastTickAt > TICK_GUARD_MS &&
@@ -6798,7 +7630,7 @@
         banner = 'the fishing core had stopped — restarted';
         RUNNERS.startCore({ maxMinutes: state.mode === 'flow' ? 0 : Math.ceil(state.durationMs / 60000) + 2 });
         zombieRevives++;
-        try { render(); } catch (e) {}
+        try { markPanelDirty(); } catch (e) {}
       }
       // The panel-error arm is last: it sees the tick error count after the silent re-entry above.
       maybeAutoReloadPanelError(status, Date.now());
@@ -6807,10 +7639,9 @@
 
   /** @type {FishStatus | null} */
   var preStatus = null;
-  /** Reuse a status snapshot read by tickOnce() so render() skips a duplicate poll. */
+  /** Reuse a status snapshot read by tickOnce() so the paint skips a duplicate poll. */
   function renderWithStatus(s) {
-    preStatus = s || null;
-    try { render(); } finally { preStatus = null; }
+    markPanelDirtyIfChanged(s || null);
   }
 
   /** @param {{ at: number, phases: Record<string, number> }} tp */
@@ -6856,9 +7687,7 @@
         tickMark(tp, 'dispatch', cdDispatchAt);
         banner = '';
       } else {
-        var idleRenderAt = performance.now();
         renderWithStatus(status);
-        tickMark(tp, 'render', idleRenderAt);
       }
       return;
     }
@@ -6912,9 +7741,7 @@
     if (banner && state.phase === 'running' && banner.indexOf('offline') === -1) { /* keep guard text visible */ }
 
     maybeAutoReloadResultMissing(status);
-    var renderAt = performance.now();
     renderWithStatus(status);
-    tickMark(tp, 'render', renderAt);
   }
 
   /* ------------------------------------------------------------- mount ---- */
@@ -6978,6 +7805,7 @@
     try { before = fish().status ? fish().status() : null; } catch (e) {}
     if (before && before.running) { try { fish().stop(); } catch (e) {} banner = 'stopped a session that was already running'; }
 
+    loadReceipts(profileName());
     build();
     if (prefs.hideUpsell) setUpsellHidden(true); // cosmetic: see setUpsellHidden()
     // The setting is adopted; the hold is not. Engaging it here paused a page that has no focus
@@ -7026,8 +7854,13 @@
     window.__panel.rareChimeTiers = Object.assign({}, rareChimeTiers);
     window.__panel.auditionChime = auditionChime;
     window.__panel.state = function () { return state; };
-    window.__panel.lastStall = lastStall;
+        window.__panel.lastStall = lastStall;
     window.__panel.lastBlindReload = function () { return lastBlindReload; };
+    window.__panel.receipts = function () { return receiptRows.slice(); };
+    window.__panel.lastReceipt = function () { return receiptLatest; };
+    window.__panel.species = function () { return (currentLog() || {}).completion || null; };
+    window.__panel.copyReceipt = copyReceipt;
+    window.__panel.downloadReceipt = downloadReceipt;
     window.__panel.lastTravel = function () { try { return fish().travelState ? fish().travelState() : null; } catch (e) { return null; } };
     window.__panel.dispatch = dispatch;
     window.__panel.unmount = unmount;
@@ -7047,6 +7880,7 @@
       fish().onCatch = function (row) {
         var kind = chimeKindFor(row);
         if (kind) playCatchChime(kind);
+        updateReceiptBest(row);
       };
       fish().onTrophy = function (row, blob, reason, meta) {
         saveTrophyCard(row, blob, reason, meta);
@@ -7072,6 +7906,7 @@
         catch (e) { noteTickError('hidden-return', e); }
       }
       if (state && (state.phase === 'running' || state.phase === 'waiting')) acquireWakeLock();
+      markPanelDirty();
     } else {
       hiddenAt = Date.now();
       if (state) {

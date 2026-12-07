@@ -195,7 +195,7 @@ test('off-center seats anchor a prompt box from the locked dial and update F.hin
   const lockTail = LOOP_SRC.slice(lockAt - 300, lockAt + 250);
   assert.match(lockTail, /F\.hint = \{ x: g\.cx, y: g\.cy \}/, 'dial lock must update F.hint for off-center seats');
 
-  const anywhereAt = SRC.indexOf('function bubbleAnywhere()');
-  const anywhereFn = SRC.slice(anywhereAt, SRC.indexOf('\n  }', anywhereAt) + 4);
-  assert.match(anywhereFn, /glyphMetrics\(/, 'bubbleAnywhere must verify prompt glyphs');
+  const bandAt = SRC.indexOf('function scanBand(');
+  const bandFn = SRC.slice(bandAt, SRC.indexOf('\n  }', bandAt) + 4);
+  assert.match(bandFn, /glyphMetrics\(/, 'the band scan must verify prompt glyphs');
 });

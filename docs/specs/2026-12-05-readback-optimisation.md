@@ -1,10 +1,10 @@
 # SPEC-2026-12-05 — Readback optimisation (dpr-1 reads, panel render, findBubble)
 
-- **Status**: **PLANNED — NOT AUTHORIZED, NOT IMPLEMENTED.** This document records a design and an acceptance contract; no source change exists and no version is assigned.
+- **Status**: **IMPLEMENTED LOCALLY AS 3.9.97 — LOCAL CANDIDATE, NOT PUBLISHED (2026-12-06).** Source, tests and a versioned dist exist. Browser/live outcome: see [the authoritative 2026-12-07 note](../reviews/2026-12-06-3.9.97-3.9.100-live-verification.md). No tag, push or release.
 - **Ceremony**: Level 2 (Controlled); runtime change across `autofish.js`, `panel.js` and `src/vision.js`, with a diagnostic contract.
 - **Basis**: `docs/reviews/2026-12-05-3.9.88-audit.md` P3 item 7 (plan ranked 2 and 4), `docs/reviews/2026-12-01-3.9.87-performance-audit.md` (findBubble profile), and `docs/specs/2026-12-05-3.9.93-readback-reliability.md` §3, which named these three items as explicit non-goals.
 - **Task Record**: `docs/tasks/TASK-2026-12-05-readback-optimisation.md`
-- **Release target**: none. A version, release note and publication plan are separate decisions (Level 3) after implementation is verified.
+- **Release target**: 3.9.97 local build (`docs/releases/3.9.97.md`); publication remains a separate Level 3 decision.
 
 ## 1. Problem
 
@@ -81,7 +81,7 @@ None of these is a correctness bug. They are the honest speed work the 3.9.88 au
 | P4 — findBubble | `autofish.js`, `tests/blind.test.js`, `tests/promptmask.test.js`, `tests/gift.test.js` | band-first + rotated fallback, ≥40% lower ms/call, parity |
 | P5 — build/docs/live | `package.json`, `docs/releases/<version>.md`, `AUTOFISH.md`, `dist/autofish.user.js` | full gates, versioned build, live pass, no remote action |
 
-P0 is complete when this plan is indexed. P1–P5 require explicit owner authorization.
+P0–P4 are implemented in the 3.9.97 local candidate; P5's build and docs gates passed. Browser/live outcome: see [the authoritative 2026-12-07 note](../reviews/2026-12-06-3.9.97-3.9.100-live-verification.md).
 
 ## 6. Verification
 
@@ -99,9 +99,9 @@ P0 is complete when this plan is indexed. P1–P5 require explicit owner authori
 | Capture loses resolution if a read helper is reused. | Capture keeps device-space rectangles and its own path; a byte-identical card PNG assertion guards it. |
 | Dirty-flag painting misses a UI update. | Every `render()` site becomes a mark; tests assert clock, banner, counters and drawer updates after a state change; an idle-second zero must not hide a changed second. |
 | Band-first scanning misses a prompt outside the band. | Rotated fallback reaches every band within N scans (≤120 ms at 40 ms throttle); parity and blind-rate checks gate the change. |
-| Perf noise overstates the win. | Same-machine before/after windows, medians of three, the instrumentation above, and an explicit "not measured" for anything not run. |
+| Perf noise overstates the win. | Same-machine before/after windows, medians of three, the instrumentation above, and an explicit HOLD for anything unmeasured. |
 | Worst-case tick tails are game-owned. | Attribute only panel render; do not claim game-caused worsts as improvements. |
 
 ## 8. Approval and outcome
 
-**No approval exists.** This is a Level 2 plan prepared on 2026-12-05 at the owner's request ("plan the deferred readback slice … don't implement it yet"). No source file, test, build or dist was touched. Implementation requires explicit owner authorization; a version, release note and publication plan follow only after the work is verified, under the repository's human-only release policy.
+**Approved and implemented locally as 3.9.97 (2026-12-06).** The owner authorized the four-slice sequence and its first build. The local candidate is verified by the full suite, typecheck, two byte-identical builds and the docs/doctor gates. Browser/live outcome is owned by [the 2026-12-07 note](../reviews/2026-12-06-3.9.97-3.9.100-live-verification.md): A1 is a structural HOLD, A2 is a measured p95 fail, A3 is short of target and AC-06 passes; no speed pass is claimed. No tag, push, release, mirror or npm publication occurred, and `v3.9.95` remains published.

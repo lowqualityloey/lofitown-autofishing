@@ -3,10 +3,10 @@
 - **Task ID**: TASK-2026-12-05-readback-optimisation
 - **Ceremony Level**: 2 (Controlled)
 - **Owner / Current Actor**: Lead (loey_space session); implementation requires explicit owner authorization.
-- **Status**: **PLANNED — NOT AUTHORIZED, NOT IMPLEMENTED.** Planning artifacts only; no source, test or build change.
+- **Status**: **IMPLEMENTED LOCALLY AS 3.9.97 — LOCAL CANDIDATE, NOT PUBLISHED (2026-12-06).** Full suite, typecheck, two builds and docs gates passed. The 2026-12-07 browser/live pass ran: A1 is a structural HOLD, A2 is a measured p95 fail, A3 is short of target and AC-06 passes. No tag, push or release.
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-05-readback-optimisation.md`
-- **Release Notes**: none (no version assigned)
+- **Release Notes**: `docs/releases/3.9.97.md` (local candidate)
 - **Publication Plan**: none (Level 3, separate decision)
 
 **TDD Route**: mode off; decision skipped; authority `PROMPTKIT.md`; posture tests-after/regression; reason no explicit TDD request.
@@ -65,17 +65,21 @@ Docs/version (only when a version is assigned): a release note, `AUTOFISH.md`, `
 
 | AC | Command / evidence | Result |
 | :--- | :--- | :--- |
-| AC-01–AC-09 | implementation and perf windows | **pending** — not implemented, not authorized |
-| AC-10 (planning) | `node --test tests/docs.test.js`; `bash .promptkit/scripts/check-doctor.sh` | **pass** 2026-12-05 after indexing this spec and record (see the planning turn); no code gate claimed |
+| AC-01, AC-05, AC-09 | full/focused suites, source assertions and capture handoff tests | **pass** 2026-12-06 — full suite green; panel/panel-render 99/99; detector helper and idle-zero contracts covered |
+| AC-06 | focus-change repaint, mission digest/scroll preservation, panel suite | **partial** — the focus signature and mission scroll are covered; no cross-paint focus/selection test exists for the trophy drawer |
+| AC-02 | trophy capture fixture and device-space handoff | **partial** — the crop consumes the device-space rectangle, but no stored historical PNG hash exists to prove byte-identity against 3.9.93 |
+| AC-04 | full suite plus detector fixtures | **partial** — full suite passes; the new `scanBand` path has source-level coverage, not a stored-frame parity fixture |
+| AC-03, AC-07, AC-08 | `scripts/perf-window.js` windows and live game pass | **A1 HOLD / A2 fail / A3 short** — 2026-12-07 live pass; `readScale:1`, p95 22/6.5/9.3 ms, findBubble 10.8% lower; no speed claim |
+| AC-10 | `node --test`, WSL typecheck, two builds, docs, `git diff --check`, doctor | **pass** except live/perf; dist 864,572 / `83b64ddd…` |
 | Baselines | 3.9.93 P6 and the 3.9.87 / 3.9.88 reviews | historical, not re-measured this turn |
 
 ## Implementation Plan (when authorized)
 
-1. **P1 — pure read geometry.** Add and unit-test the detector size/scale helpers in `src/vision.js`; no wiring yet.
-2. **P2 — read wiring.** Size `readUIgl` and `downscale()` buffers in CSS space; remove the dpr scaling from the card bounds and dial memory while `cardBox()` stays device-space for capture; prove stored-frame parity and capture byte-identity.
-3. **P3 — panel paint.** Introduce `markPanelDirty` + rAF-coalesced paint; convert call sites; assert idle-second zero render and every UI update path.
-4. **P4 — findBubble.** Band-first scan, snapshot reuse, rotated fallback and counters; prove parity and the cost delta.
-5. **P5 — gates and live.** Full suite, typecheck, versioned build, docs, doctor, then a ≥5-minute live pass at dpr 1 and dpr 2 if available. No remote action.
+1. **P1 — pure read geometry (done).** `readScaleFor`/`detectorRead` exported and unit-tested.
+2. **P2 — read wiring (done).** CSS detector buffers, one conversion, device capture retained.
+3. **P3 — panel paint (done).** Dirty/rAF paint, converted call sites, idle-zero test.
+4. **P4 — findBubble (done).** Band-first, snapshot reuse, rotated fallback and counters.
+5. **P5 — gates and live (build/docs done; live held).** Full suite, typecheck, versioned build, docs and doctor passed; the 2026-12-07 live pass ran the game/perf windows, but A1/A2/A3 remain holds. No remote action.
 
 ## Risks and Dependencies
 
@@ -86,4 +90,4 @@ Docs/version (only when a version is assigned): a release note, `AUTOFISH.md`, `
 
 ## Approval
 
-**None.** This Task Record is planning evidence only. Implementation of P1–P5, any version bump, and any release action require explicit owner authorization; release actions remain Level 3 and human-only.
+**Approved and implemented locally as 3.9.97 (2026-12-06).** The owner authorized P1–P5 and its local build; the live/perf residuals are recorded in the task evidence table. Any tag, push, release or mirror action remains a separate Level 3, human-only decision.

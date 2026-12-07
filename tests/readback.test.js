@@ -74,3 +74,12 @@ test('a permanent failure never retries and reports no cooldown', () => {
   assert.equal(V.readbackBegin(s, 999999), false);
   assert.deepEqual(V.readbackStatus(s, 500, 'gl'), { path: 'canvas2d', reason: 'pixel-mismatch', retryInMs: null, fails: 0, recoveries: 0, permanent: true });
 });
+
+test('detectorRead sizes a CSS box and clamps the dpr scale', () => {
+  assert.deepEqual(V.detectorRead(360, 210, 2), { w: 360, h: 210, scale: 0.5 });
+  assert.deepEqual(V.detectorRead(360, 210, 1), { w: 360, h: 210, scale: 1 });
+  assert.deepEqual(V.detectorRead(360, 210, 8), { w: 360, h: 210, scale: 0.25 }, 'dpr clamps at 4');
+  assert.deepEqual(V.detectorRead(360, 210, 0.25), { w: 360, h: 210, scale: 2 }, 'dpr clamps at 0.5');
+  assert.equal(V.readScaleFor(0), 1, 'a missing ratio is the dpr-1 path');
+  assert.equal(V.readScaleFor(2), 0.5);
+});

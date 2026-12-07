@@ -33,11 +33,17 @@ test('the bubble scan is throttled to ~25 Hz idle and ~11 Hz with a dial locked'
   assert.ok(Number(m[2]) >= 40, 'the idle scan must not read the layer more than ~25 Hz');
 });
 
-test('the full-surface prompt scan is throttled to a few Hz', () => {
+test('the fallback prompt scan rotates one band per call and never reads the whole layer', () => {
   const fn = fnBody('function bubbleAnywhere()');
   const m = fn.match(/promptAt < (\d+)/);
   assert.ok(m, 'the prompt scan throttle is missing');
-  assert.ok(Number(m[1]) >= 300, 'the whole-surface readback must not run more than ~3 Hz');
+  assert.ok(Number(m[1]) >= 40, 'the band rotation may run no faster than findBubble');
+  assert.match(fn, /scanBand\(0, y0, sw, y1\)/, 'one horizontal band is scanned per call');
+  assert.match(fn, /F\.bubbleRot = \(i \+ 1\) % N/, 'the bands rotate');
+  assert.match(fn, /perf\.bubbleRotations\+\+/, 'rotations are counted');
+  const band = fnBody('function scanBand(');
+  assert.match(band, /glyphMetrics\(/, 'a refined candidate still gets the glyph check');
+  assert.match(band, /readUI\(/, 'only a candidate buys a full-resolution read');
 });
 
 test('the bubble box scan reads channels by index instead of allocating per pixel', () => {
@@ -211,8 +217,9 @@ test('the card box follows the live canvas centered across viewports and only ru
   assert.match(CORE, /W \* 0\.48 - w \/ 2/, 'cardBox anchors horizontally around actual modal center across viewports');
   for (const start of ['function cardGate()', 'function cardInBox()']) {
     const fn = fnBody(start);
-    assert.match(fn, /cardBox\(uiCanvas && uiCanvas\.width, uiCanvas && uiCanvas\.height\)/, start + ' must size from the live canvas');
+    assert.match(fn, /detectorCardBox\(\)/, start + ' must size from the CSS detector space');
   }
+  assert.match(fnBody('function cardInBox()'), /capture: cardBox\(uiCanvas && uiCanvas\.width, uiCanvas && uiCanvas\.height\)/, 'the capture box stays device-space');
   const step = LOOP_SRC.slice(LOOP_SRC.indexOf('const awaitingCard'), LOOP_SRC.indexOf('// 0b.'));
   assert.match(step, /F\.pendingWin && t - \(F\.pendingWin\.closedAt \|\| t\) < 30000/, 'a stale win must not trigger a card scan');
   assert.match(step, /t - \(F\.lastCard \|\| 0\) > 1500 && awaitingCard/, 'the card scan needs a pending catch');
@@ -468,7 +475,7 @@ test('both prompt scans size their box from the live canvas, not a literal', () 
   assert.doesNotMatch(CORE, /BOX_BUBBLE\b/);
   for (const start of ['function bubbleInBox()', 'function bubbleGate()']) {
     const fn = fnBody(start);
-    assert.match(fn, /promptBox\(uiCanvas && uiCanvas\.width, uiCanvas && uiCanvas\.height\)/, start + ' must size its box from the canvas');
+    assert.match(fn, /promptBox\(c && c\.w, c && c\.h\)/, start + ' must size its box from the CSS surface');
     assert.match(fn, /readUI\(box\.x|box\.x \/ SDOWN/, start + ' must use the computed box');
   }
 });
@@ -541,15 +548,26 @@ test('a WebGL read is flipped top-down and a failure falls back to the 2D path',
   const ctx = slice('function webglFor(', 'function readUI2d(');
   assert.match(ctx, /readbackBegin\(glHealth, now\(\)\)/, 'the GL path must probe through the cooldown state');
   assert.match(ctx, /readbackFail\(glHealth, now\(\), glHealth\.ever \? 'no-context' : 'no-webgl'/, 'a missing context must use the transient or permanent reason');
-  const read = slice('function readUI(', 'const PX =');
-  assert.match(read, /const gl = webglFor\(uiCanvas\)/, 'readUI must ask the surface for a context');
+  const read = slice('function readUIDevice(', 'const PX =');
+  assert.match(read, /const gl = webglFor\(uiCanvas\)/, 'the device read must ask the surface for a context');
   assert.match(read, /readbackOk\(glHealth\)/, 'a successful GL read must mark the path healthy');
   assert.match(read, /readbackFail\(glHealth, now\(\), lost \? 'context-lost' : 'gl-read'\)/, 'a failed read must feed the transient state');
   assert.match(read, /if \(glHealth\.off\) \{/, 'only a cooled path may retire the context');
   assert.doesNotMatch(read, /glFails/, 'the permanent three-failure disable must be gone');
   assert.match(read, /return readUI2d\(x, y, w, h\);/, 'the 2D path must remain the fallback');
-  const two = slice('function readUI2d(', 'function readUIgl(');
+  const cssRead = CORE.slice(CORE.indexOf('function readUI('), CORE.indexOf('const PX ='));
+  assert.match(cssRead, /return readUIDevice\(x, y, w, h\)/, 'dpr 1 keeps the exact old read path');
+  assert.match(cssRead, /return readUIDetector2d\(x, y, w, h, c\.sx, c\.sy\)/, 'dpr > 1 reads at CSS size');
+  assert.match(cssRead, /readbackOk\(scaledHealth\)/, 'a successful scaled read marks the scaled path healthy');
+  assert.match(cssRead, /readbackFail\(scaledHealth, now\(\), 'gl-scaled'\)/, 'a failed scaled read is visible to health');
+  assert.match(cssRead, /readbackFail\(scaledHealth, now\(\), 'no-blit', \{ permanent: true \}\)/, 'a WebGL1 fallback reports canvas2d, not gl');
+  const blit = slice('function blitFboFor(', 'function readUIScaledGl(');
+  assert.match(blit, /READ_FRAMEBUFFER_BINDING/, 'the blit must save the read binding');
+  assert.match(blit, /DRAW_FRAMEBUFFER_BINDING/, 'the blit must save the draw binding');
+  assert.match(blit, /bindFramebuffer\(gl\.READ_FRAMEBUFFER, prevRead\)/, 'the read binding is restored');
+  const two = slice('function readUICopy(', 'function readUI2d(');
   assert.match(two, /uctx\.getImageData\(/, 'the fallback is the old 2D read');
+  assert.match(cssRead, /readUIDetector2d\(x, y, w, h, c\.sx, c\.sy\)/, 'the CSS 2D fallback keeps the scale');
 });
 
 test('the perf report exposes the readback path and its allocation rate', () => {
@@ -558,7 +576,7 @@ test('the perf report exposes the readback path and its allocation rate', () => 
   assert.match(report, /allocMBPerSec:/, 'the garbage rate is the number the fix targets');
   assert.match(report, /bufferMB:/, 'the reused buffer size must be visible');
   assert.match(report, /health: \{/, 'the report must expose the cooldown health state');
-  assert.match(report, /readbackStatus\(glHealth, healthAt,/, 'the UI path health must be reported');
+  assert.match(report, /readbackStatus\(c && \(c\.sx !== 1 \|\| c\.sy !== 1\) \? scaledHealth : glHealth,/, 'the UI path health must report the path that actually serves the scale');
   assert.match(report, /readbackStatus\(sglHealth, healthAt,/, 'the snapshot path health must be reported');
   assert.match(report, /snapshotPhases: \{/, 'the snapshot phase timings must be visible');
   assert.match(report, /samples: perf\.snapPhaseN/, 'the phase samples must be the timed refreshes');
@@ -573,5 +591,18 @@ test('the unreferenced ink helpers are gone and the white detector stays', () =>
   assert.ok(!CORE.includes('function hasInk('), 'hasInk had no callers');
   assert.ok(!/\bconst WHT = /.test(CORE), 'WHT had no callers');
   assert.match(CORE, /const WHT_S = \(d, i\) =>/, 'WHT_S is used by the white-mask detector');
-  assert.match(CORE, /blobs\(WHT_S, 30\)/, 'WHT_S still has its caller');
+  assert.match(CORE, /WHT_S\(sdata, i\)/, 'WHT_S still has its caller');
+  assert.match(CORE, /function scanBand\(/, 'the band scan is the white detector');
+});
+
+test('findBubble tries the measured prompt band before the rotated fallback', () => {
+  const fn = fnBody('F.findBubble = function ()');
+  const band = fn.indexOf('bubbleBandFirst()');
+  const fallback = fn.indexOf('bubbleAnywhere()');
+  assert.ok(band > 0 && fallback > band, 'the cheap band scan runs before the rotating whole-layer fallback');
+  const first = fnBody('function bubbleBandFirst()');
+  assert.match(first, /promptBandBox\(\)/, 'the band comes from the measured prompt geometry');
+  assert.match(first, /scanBand\(/, 'only the band is scanned');
+  assert.match(first, /perf\.bubbleBandHits\+\+/, 'band hits are counted');
+  assert.match(first, /perf\.bubbleBandMisses\+\+/, 'band misses are counted');
 });

@@ -413,11 +413,13 @@
           if (late) {
             F.attempt.pendingLoss = null;
             F.cardUntil = t + 2200;
-            F.lastCardRect = (late.x != null && late.y != null && late.w && late.h)
-              ? { x: late.x, y: late.y, w: late.w, h: late.h }
-              : (late.w && late.h
-                ? { x: late.cx - late.w / 2, y: late.cy - late.h / 2, w: late.w, h: late.h }
-                : { x: late.cx - 183, y: late.cy - 203, w: 366, h: 406 });
+            F.lastCardRect = (late.capture && late.capture.w && late.capture.h)
+              ? { x: late.capture.x, y: late.capture.y, w: late.capture.w, h: late.capture.h }
+              : (late.x != null && late.y != null && late.w && late.h)
+                ? { x: late.x, y: late.y, w: late.w, h: late.h }
+                : (late.w && late.h
+                  ? { x: late.cx - late.w / 2, y: late.cy - late.h / 2, w: late.w, h: late.h }
+                  : { x: late.cx - 183, y: late.cy - 203, w: 366, h: 406 });
             L('late catch card', { frac: late.frac, heldMs: heldMs });
           }
         }
@@ -433,11 +435,13 @@
       if (card) {
         clearResultMissing('catch card');
         markShapeHit(t);
-        F.lastCardRect = (card.x != null && card.y != null && card.w && card.h)
-          ? { x: card.x, y: card.y, w: card.w, h: card.h }
-          : (card.w && card.h
-            ? { x: card.cx - card.w / 2, y: card.cy - card.h / 2, w: card.w, h: card.h }
-            : { x: card.cx - 183, y: card.cy - 203, w: 366, h: 406 });
+        F.lastCardRect = (card.capture && card.capture.w && card.capture.h)
+          ? { x: card.capture.x, y: card.capture.y, w: card.capture.w, h: card.capture.h }
+          : (card.x != null && card.y != null && card.w && card.h)
+            ? { x: card.x, y: card.y, w: card.w, h: card.h }
+            : (card.w && card.h
+              ? { x: card.cx - card.w / 2, y: card.cy - card.h / 2, w: card.w, h: card.h }
+              : { x: card.cx - 183, y: card.cy - 203, w: 366, h: 406 });
         const r = o.recordCatch ? o.recordCatch(card) : (F.recordCatch ? F.recordCatch(card) : 'empty');
         if (r === 'trophy-wait') { F.stats.cardWaits = (F.stats.cardWaits || 0) + 1; return; }
         if (r !== 'logged') {
@@ -465,11 +469,13 @@
         clearResultMissing('catch card');
         markShapeHit(t);
         F.cardUntil = t + 2200;
-        F.lastCardRect = (c.x != null && c.y != null && c.w && c.h)
-          ? { x: c.x, y: c.y, w: c.w, h: c.h }
-          : (c.w && c.h
-            ? { x: c.cx - c.w / 2, y: c.cy - c.h / 2, w: c.w, h: c.h }
-            : { x: c.cx - 183, y: c.cy - 203, w: 366, h: 406 });
+        F.lastCardRect = (c.capture && c.capture.w && c.capture.h)
+          ? { x: c.capture.x, y: c.capture.y, w: c.capture.w, h: c.capture.h }
+          : (c.x != null && c.y != null && c.w && c.h)
+            ? { x: c.x, y: c.y, w: c.w, h: c.h }
+            : (c.w && c.h
+              ? { x: c.cx - c.w / 2, y: c.cy - c.h / 2, w: c.w, h: c.h }
+              : { x: c.cx - 183, y: c.cy - 203, w: 366, h: 406 });
         L('catch card over dial', { frac: c.frac, cx: c.cx, cy: c.cy, dial: !!F.geo });
       }
     }

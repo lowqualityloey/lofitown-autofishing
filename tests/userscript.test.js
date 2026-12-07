@@ -18,6 +18,7 @@ test('it installs itself on the game page only, with no grants', () => {
 
 test('__fish.log() carries the unknown worklist, not just the cumulative map', () => {
   assert.ok(src.includes('summary.worklist = unknownWorklist(book)'), 'log() attaches the read-time worklist');
+  assert.ok(src.includes('summary.completion = speciesCompletion(book)'), 'log() attaches the cached species completion projection');
 });
 
 test('the userscript version matches package.json, so a bump cannot half-happen', () => {

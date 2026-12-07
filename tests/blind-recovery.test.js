@@ -17,6 +17,11 @@ const vm = require('node:vm');
 const PANEL = fs.readFileSync(path.join(__dirname, '..', 'panel.js'), 'utf8');
 const SESSION = require('../session.js');
 const T = 1_800_000_000_000;
+const receiptHooks = {
+  recordReceiptReload: function () {},
+  amendReceiptReload: function () {},
+  persistReceiptDraft: function () {},
+};
 
 function slice(startMarker, endMarker) {
   const start = PANEL.indexOf(startMarker);
@@ -30,6 +35,7 @@ const REPAIR = slice('function runRepairReload(', 'function manualReloadGame(');
 
 function eligibleSandbox(over) {
   const sandbox = {
+      ...receiptHooks,
     document: { visibilityState: 'visible' },
     state: { phase: 'running', pauseReason: null, stallExhausted: false },
     focusOn: false,
@@ -68,6 +74,7 @@ test('the health timer repairs a paused no-catch run with a live or stopped core
       runAgeMs: c.runAgeMs
     };
     const sandbox = {
+      ...receiptHooks,
       window: {
         AutoFishSession: SESSION,
         location: { reload: function () { calls.reloads += 1; } }
@@ -134,6 +141,7 @@ test('a retryable no-catch or cast-stall pause stays eligible, a user pause does
 function blindHarness(over) {
   const calls = { reloads: 0, stops: [], beats: [], records: [], writes: [] };
   const sandbox = {
+      ...receiptHooks,
     window: {
       AutoFishSession: {
         blindWarning: function () { return 180_000; },
@@ -255,6 +263,7 @@ test('both repair arms share one reload transaction', () => {
 function panelHarness(over) {
   const calls = { reloads: 0, stops: [], beats: [], records: [], writes: [] };
   const sandbox = {
+      ...receiptHooks,
     window: {
       AutoFishSession: { reloadGate: function () { return { allow: true, times: [T] }; } },
       location: { reload: function () { calls.reloads += 1; } }
@@ -363,6 +372,7 @@ const MANUAL = slice('function manualReloadGame()', 'function fillProfiles(');
 test('manual Reload game writes a continuation heartbeat and never consumes the gate', () => {
   const calls = { reloads: 0, beats: [], records: [], writes: [] };
   const sandbox = {
+      ...receiptHooks,
     window: { location: { reload: function () { calls.reloads += 1; } } },
     state: { phase: 'running', pauseReason: null, retries: 0 },
     autoReloadAt: 0,
@@ -373,7 +383,8 @@ test('manual Reload game writes a continuation heartbeat and never consumes the 
     writeRepairHeartbeat: function (why) { calls.beats.push(why); },
     writeJSON: function (key, value) { calls.writes.push({ key: key, value: value }); },
     Date: { now: function () { return T; } },
-    render: function () {}
+    render: function () {},
+    markPanelDirty: function () {}
   };
   vm.runInNewContext(MANUAL + '\nthis.run = manualReloadGame;', sandbox);
   sandbox.run();
@@ -386,6 +397,7 @@ test('manual Reload game writes a continuation heartbeat and never consumes the 
 test('manual Reload game records a failed navigation honestly', () => {
   const calls = { records: [] };
   const sandbox = {
+      ...receiptHooks,
     window: { location: { reload: function () { throw new Error('blocked'); } } },
     state: { phase: 'running', pauseReason: null, retries: 0 },
     autoReloadAt: 0,
@@ -393,7 +405,8 @@ test('manual Reload game records a failed navigation honestly', () => {
     recordBlindReload: function (why, outcome) { calls.records.push({ why: why, outcome: outcome }); },
     writeRepairHeartbeat: function () {},
     Date: { now: function () { return T; } },
-    render: function () {}
+    render: function () {},
+    markPanelDirty: function () {}
   };
   vm.runInNewContext(MANUAL + '\nthis.run = manualReloadGame;', sandbox);
   sandbox.run();
@@ -418,6 +431,7 @@ test('restoreBlindReload recovers a saved decision and rejects junk', () => {
 test('recordBlindReload persists the last decision for the reloaded page', () => {
   const writes = [];
   const sandbox = {
+      ...receiptHooks,
     lastBlindReload: null,
     state: { phase: 'running', pauseReason: null, retries: 2 },
     tickErrors: 3,
@@ -440,6 +454,7 @@ test('recordBlindReload persists the last decision for the reloaded page', () =>
 test('health runs the blind repair before a tick that would throw', () => {
   const calls = { blind: 0, tick: 0, errors: 0 };
   const sandbox = {
+      ...receiptHooks,
     state: { phase: 'running' },
     Date: { now: function () { return T; } },
     fish: function () { return { status: function () { return {}; } }; },

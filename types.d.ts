@@ -354,6 +354,108 @@ interface Rect {
     [key: string]: unknown;
   }
 
+  interface SpeciesTierCompletion {
+    rarity: string;
+    total: number;
+    caught: number;
+    pct: number;
+  }
+
+  interface SpeciesCaught {
+    name: string;
+    rarity: string;
+    first: number | null;
+    last: number | null;
+    n: number;
+    variants: number;
+  }
+
+  /** The in-memory projection cached on F.log(); never persisted and never a receipt field. */
+  interface SpeciesCompletion {
+    caught: number;
+    total: number;
+    pct: number;
+    byRarity: SpeciesTierCompletion[];
+    missing: string[];
+    caughtSpecies: SpeciesCaught[];
+    variants: { shiny: number; golden: number };
+    unknown: number;
+  }
+
+  interface LogSummary {
+    entries?: unknown[];
+    unknown?: unknown[];
+    profile?: string;
+    worklist?: unknown;
+    completion?: SpeciesCompletion;
+    [key: string]: unknown;
+  }
+
+  interface DetectorPaletteChannel {
+    n: number;
+    share: number;
+    rgb: number[] | null;
+  }
+
+  interface DetectorPaletteReport {
+    status: string;
+    advice: string;
+    baseline: boolean;
+    samples: number;
+    classified?: number;
+    unclassified?: number;
+    palette: Record<string, DetectorPaletteChannel> | null;
+    drift: { wedge: number | null; base: number | null; rim: number | null; pin: number | null } | null;
+    [key: string]: any;
+  }
+
+  interface DetectorChannelHealth {
+    state: string;
+    reason: string | null;
+    calls?: number;
+    gl?: number;
+    canvas2d?: number;
+    fallbacks?: number;
+    snapshotGl?: number;
+    snapshotCanvas2d?: number;
+    snapshotFallbacks?: number;
+    pending?: boolean;
+    resultMissing?: boolean;
+    checks?: number;
+    textFallbacks?: number;
+    ui?: { path: string | null; fails: number; recoveries?: number; retryInMs?: number | null; permanent: boolean; reason: string | null };
+    snapshot?: { path: string | null; fails: number; recoveries?: number; retryInMs?: number | null; permanent: boolean; reason: string | null };
+    [key: string]: any;
+  }
+
+  interface DetectorHealthReport {
+    state: string;
+    reason: string;
+    severity: string;
+    action: string;
+    active?: boolean;
+    held?: boolean;
+    hold?: string | null;
+    runAgeMs?: number | null;
+    silenceMs?: number | null;
+    pauseMs?: number;
+    phase?: string | null;
+    findings: Array<{ channel: string; severity: string; code: string; action: string; evidence: any }>;
+    channels: Record<string, DetectorChannelHealth>;
+    calibration?: DetectorPaletteReport | null;
+    [key: string]: any;
+  }
+
+  interface AutoFishDetectorHealthApi {
+    BLIND_MS: number;
+    BLIND_REPAIR_MS: number;
+    WARMUP_MS: number;
+    PALETTE: Record<string, number[]>;
+    classify(rgb: number[]): string | null;
+    paletteReport(samples: any, previous?: any): DetectorPaletteReport;
+    health(facts: any): DetectorHealthReport;
+  }
+
   interface FishApi {
     version: string;
     start(opts?: FishStartOpts): unknown;
@@ -362,15 +464,16 @@ interface Rect {
     resume(): unknown;
     holdCasts(on?: boolean): boolean;
     status(): FishStatus;
-    doctor(): { verdict?: string; ok?: boolean; severity?: string; issue?: string; fix?: string; action?: string; [key: string]: unknown };
+    doctor(perfReport?: Record<string, any>): { verdict?: string; ok?: boolean; severity?: string; issue?: string; fix?: string; action?: string; [key: string]: unknown };
     accuracy(): Record<string, unknown>;
     perf(): Record<string, any>;
-    log(n?: number): { entries?: unknown[]; unknown?: unknown[]; profile?: string; [key: string]: unknown };
+    detectorHealth?(opts?: { phase?: string | null; pauseReason?: string | null; pauseMs?: number | null }): DetectorHealthReport;
+    log(n?: number): LogSummary;
     logCsv?(): string;
     logProfile(name?: string): string;
     logProfiles?(): string[];
     logReset?(): void;
-    calibration?(): unknown;
+    calibration?(): Record<string, any>;
     zones?(): { bubble?: Rect | null; dial?: Rect | null; card?: Rect | null; hintZone?: Rect | null; [key: string]: unknown };
     captureUI?(): void;
     _shot?: string | null;
@@ -419,6 +522,8 @@ interface Rect {
     previewChime?(kind?: string): void;
     fastFirstPress?: boolean;
     overnight?: boolean;
+    /** The active profile's cached species completion; a read of F.log(), never a new scan. */
+    species?(): SpeciesCompletion | null;
     dispatch?(fact: SessionFact): ReduceResult;
     unmount?(): void;
     focus?(on?: boolean): unknown;
@@ -433,6 +538,8 @@ interface Rect {
       p95: number | null;
       worst: number;
       last: number;
+      paints: number;
+      skips: number;
       phases: Record<string, { totalMs: number; avgMs: number | null; share: number }>;
     };
     [key: string]: unknown;
@@ -554,6 +661,11 @@ interface Rect {
     readN: number;
     readGL: number;
     read2d: number;
+    bubbleFinds: number;
+    bubbleSnapCalls: number;
+    bubbleBandHits: number;
+    bubbleBandMisses: number;
+    bubbleRotations: number;
     readMB: number;
     allocMB: number;
     snapGL: number;
@@ -626,6 +738,7 @@ interface Rect {
   }
 
   interface Window {
+    AutoFishDetectorHealth?: AutoFishDetectorHealthApi;
     AutoFishLayout?: AutoFishLayoutApi;
     AutoFishSession?: AutoFishSessionApi;
     AutoFishTiming?: Record<string, any>;
@@ -636,6 +749,7 @@ interface Rect {
     AutoFishGift?: Record<string, any>;
     AutoFishTrophyStar?: Record<string, any>;
     AutoFishDiagnostics?: Record<string, any>;
+    AutoFishReceipt?: Record<string, any>;
     AutoFishLoop?: AutoFishLoopApi;
     __fish?: FishApi | FishCore | null;
     __panel?: PanelApi | null;

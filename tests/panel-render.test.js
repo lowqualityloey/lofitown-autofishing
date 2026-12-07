@@ -22,6 +22,7 @@ const Layout = require('../layout.js');
 const Ledger = require('../src/ledger.js');
 const Missions = require('../src/missions.js');
 const Timing = require('../src/timing.js');
+const Receipt = require('../src/receipt.js');
 
 const TROPHY_DB = 'autofish:trophies:v1';
 const THUMB_W = 46;
@@ -147,7 +148,17 @@ async function mountPanel(options = {}) {
   window.AutoFishLedger = Ledger;
   window.AutoFishMissions = Missions;
   window.AutoFishTiming = Timing;
+  window.AutoFishReceipt = Receipt;
   window.__fish = makeFish();
+  if (options.log) window.__fish.log = options.log;
+  if (options.logProfile) window.__fish.logProfile = options.logProfile;
+  if (options.detectorHealth) window.__fish.detectorHealth = options.detectorHealth;
+  if (options.receipts) {
+    window.localStorage.setItem(Receipt.keyFor('default'), JSON.stringify(options.receipts));
+  }
+  if (options.receiptRaw != null) {
+    window.localStorage.setItem(Receipt.keyFor('default'), String(options.receiptRaw));
+  }
 
   // The production root is closed.  jsdom's shadow roots are only reachable through the host
   // when open, so this one test-only override opens it; panel code receives the same object.
@@ -166,6 +177,22 @@ async function mountPanel(options = {}) {
   assert.ok(root, 'the harness can inspect the shadow root');
   await tick(20);
   return { dom, window, panel, host, root };
+}
+
+function summaryOf(book) {
+  const now = Date.now();
+  return Object.assign(Ledger.logSummary(book, now), {
+    worklist: Ledger.unknownWorklist(book),
+    completion: Ledger.speciesCompletion(book),
+  });
+}
+
+function bookOf(entries) {
+  const book = Ledger.emptyLog(Date.now());
+  for (const e of entries) {
+    Ledger.addToLog(book, Ledger.describeCatch({ species: e.species, rarity: e.rarity || '', weight: e.weight || '', value: '' }), e.at);
+  }
+  return book;
 }
 
 function closePanel(h) {
@@ -298,6 +325,7 @@ test('Flow control renders static glass, no wave/gradient, and flips label + ARI
     assert.equal(staticMode.style.transitionProperty, 'none', 'the Mode pill overrides the inherited icon transition');
 
     mode.click();
+    await waitFor(() => mode.textContent.trim() === 'Flow', 'the coalesced Flow paint');
     assert.equal(mode.textContent.trim(), 'Flow');
     assert.equal(mode.getAttribute('aria-label'), 'Mode: Flow. Switch to Timed.');
     assert.equal(mode.getAttribute('aria-pressed'), 'true');
@@ -305,6 +333,7 @@ test('Flow control renders static glass, no wave/gradient, and flips label + ARI
     assert.equal(mode.querySelectorAll('svg').length, 0);
 
     mode.click();
+    await waitFor(() => mode.textContent.trim() === 'Timed', 'the coalesced Timed paint');
     assert.equal(mode.textContent.trim(), 'Timed');
     assert.equal(mode.getAttribute('aria-label'), 'Mode: Timed. Switch to Flow.');
     assert.equal(mode.getAttribute('aria-pressed'), 'false');
@@ -559,6 +588,69 @@ test('the glass stat tiles, chime volume row, and the hidden skip bar render', a
   }
 });
 
+test('the Detector line is category-only and the expanded report carries health', async () => {
+  const health = {
+    state: 'degraded', reason: 'dial-invalid', severity: 'medium', action: 'center the dial',
+    channels: {
+      prompt: { state: 'ok' },
+      dial: { state: 'degraded' },
+      card: { state: 'unknown' },
+      readback: { state: 'ok', ui: { path: 'gl' }, snapshot: { path: 'gl' } },
+    },
+    findings: [{ channel: 'dial', code: 'dial-invalid', action: 'center the dial', evidence: { lastReason: 'jump' } }],
+    silenceMs: 12000,
+  };
+  const h = await mountPanel({ detectorHealth: () => health });
+  try {
+    openSection(h, 'Diagnostics');
+    const line = h.root.querySelector('.detector');
+    assert.ok(line, 'the Detector line exists');
+    assert.equal(line.textContent, 'Detector: degraded · prompt ok · dial weak · gl/gl');
+    assert.ok(!/\b(age|ms|seconds)\b/.test(line.textContent), 'the line has no ticking ages or counters');
+    h.root.querySelector('.perfbox').click();
+    const rep = JSON.parse(h.root.querySelector('.perfjson').textContent);
+    assert.equal(rep.detectorHealth.state, 'degraded');
+    assert.equal(rep.detectorHealth.channels.dial.state, 'degraded');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a held health report never paints the Detector line', async () => {
+  const h = await mountPanel({
+    detectorHealth: () => ({
+      state: 'miscalibrated', held: true, hold: 'user', action: 'wait',
+      channels: {
+        prompt: { state: 'held' }, dial: { state: 'held' }, card: { state: 'held' },
+        readback: { state: 'ok', ui: { path: 'gl' }, snapshot: { path: 'gl' } },
+      },
+    }),
+  });
+  try {
+    openSection(h, 'Diagnostics');
+    const line = h.root.querySelector('.detector');
+    assert.ok(line.classList.contains('hide'), 'a deliberate hold hides the line');
+    assert.equal(line.textContent, '');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a core without detectorHealth leaves the line hidden without throwing', async () => {
+  const h = await mountPanel();
+  try {
+    openSection(h, 'Diagnostics');
+    const line = h.root.querySelector('.detector');
+    assert.ok(line, 'the line exists for a future core');
+    assert.ok(line.classList.contains('hide'), 'it stays hidden without an API');
+    h.root.querySelector('.perfbox').click();
+    const rep = JSON.parse(h.root.querySelector('.perfjson').textContent);
+    assert.equal(rep.detectorHealth, null);
+  } finally {
+    closePanel(h);
+  }
+});
+
 test('tickPerf attributes every tick phase with bounded samples', async () => {
   const h = await mountPanel();
   try {
@@ -571,6 +663,389 @@ test('tickPerf attributes every tick phase with bounded samples', async () => {
       assert.ok(phase.avgMs == null || phase.avgMs >= 0, name + ' has a per-call average');
       assert.ok(phase.share >= 0, name + ' has a share');
     }
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('an idle visible second performs no render work', async () => {
+  const h = await mountPanel();
+  try {
+    await tick(1200);
+    const before = h.panel.tickPerf();
+    assert.ok(before.paints > 0, 'the initial dirty paint happened before the idle window');
+    const renderBefore = before.phases.render.totalMs;
+    await tick(1200);
+    const after = h.panel.tickPerf();
+    assert.ok(after.calls > before.calls, 'the tick kept running while idle');
+    assert.equal(after.paints, before.paints, 'an unchanged idle second paints nothing');
+    assert.equal(after.phases.render.totalMs, renderBefore, 'zero render time is attributed to that second');
+    assert.ok(after.skips > before.skips, 'the skipped paint is counted: ' + JSON.stringify({ before: before.skips, after: after.skips, paints: [before.paints, after.paints], calls: [before.calls, after.calls] }));
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('an idle panel has no Last run row, and a stopped run creates one', async () => {
+  const h = await mountPanel();
+  try {
+    openSection(h, 'Diagnostics');
+    const box = h.root.querySelector('.receiptbox');
+    assert.ok(box, 'the Last run container exists for a future run');
+    assert.ok(box.classList.contains('hide'), 'idle shows no receipt');
+
+    const at = Date.now();
+    h.panel.dispatch({ type: 'start', at: at });
+    h.panel.dispatch({ type: 'stop', at: at + 60_000, reason: 'user' });
+    await tick(40);
+    assert.equal(box.classList.contains('hide'), false, 'the stopped run shows a receipt');
+    assert.ok(h.panel.lastReceipt(), 'the panel API carries the completed aggregate');
+    assert.equal(h.panel.receipts().length, 1, 'one run is one receipt');
+    assert.ok(h.window.localStorage.getItem(Receipt.keyFor('default')), 'the receipt is persisted under the profile key');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a malformed receipt key is ignored, and a full store still keeps the in-memory receipt', async () => {
+  const h = await mountPanel({ receiptRaw: '{not json' });
+  try {
+    openSection(h, 'Diagnostics');
+    const box = h.root.querySelector('.receiptbox');
+    assert.ok(box.classList.contains('hide'), 'malformed storage reads as no receipt');
+
+    Object.getPrototypeOf(h.window.localStorage).setItem = function () {
+      throw new Error('quota exceeded');
+    };
+    const at = Date.now();
+    h.panel.dispatch({ type: 'start', at: at });
+    h.panel.dispatch({ type: 'stop', at: at + 30_000, reason: 'user' });
+    await tick(40);
+    assert.equal(box.classList.contains('hide'), false, 'the stopped run still renders without storage');
+    assert.ok(h.panel.lastReceipt(), 'the in-memory aggregate survives a full store');
+    assert.match(box.textContent, /storage quota exceeded/, 'the storage failure is visible in the row');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('receipt counts agree with the current run, not stale exportRun history', async () => {
+  const h = await mountPanel();
+  try {
+    const at = Date.now();
+    h.window.__fish.exportRun = () => JSON.stringify({
+      version: '3.9.98', profile: 'default',
+      run: { attempts: 5, caught: 3, lost: 2, catchRate: 3 / 5 },
+      attempts: [
+        { verdict: 'caught', species: 'Old Fish', rarity: 'Legendary', startAt: at - 20_000 },
+        { verdict: 'lost', startAt: at - 19_000 },
+        { verdict: 'caught', species: 'Tuna', rarity: 'Rare', startAt: at + 1_000 },
+        { verdict: 'caught', species: 'Cod', rarity: 'Common', startAt: at + 2_000 },
+        { verdict: 'lost', startAt: at + 3_000 },
+      ],
+    });
+    h.panel.dispatch({ type: 'start', at: at });
+    h.panel.dispatch({ type: 'stop', at: at + 60_000, reason: 'user' });
+    await tick(30);
+    const r = h.panel.lastReceipt();
+    assert.ok(r);
+    assert.equal(r.attempts, 3, 'only this run\'s attempts');
+    assert.equal(r.catches, 2);
+    assert.equal(r.losses, 1);
+    assert.ok(Math.abs(r.catchRate - 2 / 3) < 1e-4);
+    assert.equal(r.bestCatch.species, 'Tuna');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('pause and resume transitions are recorded once with their reason and duration', async () => {
+  const h = await mountPanel();
+  try {
+    const at = Date.now();
+    h.panel.dispatch({ type: 'start', at: at });
+    h.panel.dispatch({ type: 'pause', at: at + 10_000, reason: 'focus' });
+    h.panel.dispatch({ type: 'resume', at: at + 40_000 });
+    h.panel.dispatch({ type: 'stop', at: at + 60_000, reason: 'user' });
+    await tick(30);
+    const r = h.panel.lastReceipt();
+    assert.ok(r);
+    assert.equal(r.pauseMs, 30_000);
+    assert.deepEqual(r.pauses, [{ reason: 'focus', ms: 30_000 }]);
+    assert.equal(r.events.filter((e) => e.type === 'pause').length, 1);
+    assert.equal(r.events.filter((e) => e.type === 'resume').length, 1);
+    assert.equal(r.events.filter((e) => e.type === 'stop').length, 1);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a reload that did not continue the run is amended when the next run starts', async () => {
+  const oldAt = Date.now() - 120_000;
+  const draft = Receipt.summarize({
+    session: { startedAt: oldAt, fishingMs: 60_000, mode: 'timed', stopReason: null },
+    endedAt: oldAt + 60_000,
+    run: { attempts: 1, caught: 1, lost: 0 },
+    reloads: [{ at: oldAt + 30_000, reason: 'detector-blind', outcome: 'reloaded', continued: true }],
+    open: true,
+  });
+  const h = await mountPanel({ receipts: [draft] });
+  try {
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    await tick(30);
+    const old = h.panel.receipts().find((r) => r.startedAt === oldAt);
+    assert.ok(old);
+    assert.equal(old.open, false, 'a new start closes the abandoned draft');
+    assert.equal(old.reloads[0].continued, false, 'the restored run did not continue');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('the Last run row is collapsed by default, then Copy and Download emit local JSON', async () => {
+  const at = Date.now() - 120_000;
+  const receipt = Receipt.summarize({
+    version: '3.9.98', profile: 'default',
+    session: { startedAt: at, fishingMs: 90_000, mode: 'timed', stopReason: 'duration' },
+    endedAt: at + 120_000,
+    run: { attempts: 2, caught: 1, lost: 1, catchRate: 0.5 },
+    attempts: [
+      { verdict: 'caught', species: 'Tuna', rarity: 'Rare', startAt: at + 1000 },
+      { verdict: 'lost', startAt: at + 2000 },
+    ],
+    bestCatch: { species: 'Tuna', rarity: 'Rare', weightKg: 9.5, at: at + 1000 },
+    events: [{ at: at + 5000, type: 'pause', reason: 'focus', ms: 30_000 }],
+    reloads: [{ at: at + 60_000, reason: 'result-missing', outcome: 'reloaded', continued: true }],
+    guard: { revives: 0, tickErrors: 0, doctor: 'ok' },
+    blind: { warning: false },
+  });
+  const h = await mountPanel({ receipts: [receipt] });
+  try {
+    openSection(h, 'Diagnostics');
+    const box = h.root.querySelector('.receiptbox');
+    const head = box.querySelector('.receipt-head');
+    const body = box.querySelector('.receipt-body');
+    assert.equal(box.classList.contains('hide'), false, 'the stored stopped run is visible in the section');
+    assert.equal(head.getAttribute('aria-expanded'), 'false', 'the row starts collapsed');
+    assert.equal(body.getAttribute('aria-hidden'), 'true');
+    assert.match(head.textContent, /Last run/);
+    assert.match(head.textContent, /1\/2 caught/);
+
+    head.click();
+    assert.equal(head.getAttribute('aria-expanded'), 'true', 'the row opens');
+    assert.equal(body.getAttribute('aria-hidden'), 'false');
+    assert.match(body.textContent, /Tuna 9.5 kg/, 'best catch is shown');
+    assert.match(body.textContent, /a focus session is running 1 min/, 'pause time is grouped by reason');
+    assert.match(body.textContent, /stuck catch same run/, 'reload reason and continuation are shown');
+    assert.match(body.textContent, /v3\.9\.98/, 'the build version is shown');
+
+    let copied = '';
+    Object.defineProperty(h.window.navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (text) => { copied = text; } },
+    });
+    const fetches = [];
+    h.window.fetch = async (url) => { fetches.push(String(url)); return { ok: false, json: async () => ({}), text: async () => '' }; };
+    const buttons = box.querySelectorAll('.receipt-btn');
+    buttons[0].click();
+    await tick(10);
+    const parsed = JSON.parse(copied);
+    assert.equal(parsed.startedAt, at);
+    assert.equal(parsed.catches, 1);
+    assert.equal(parsed.bestCatch.species, 'Tuna');
+    assert.equal(fetches.length, 0, 'Copy is local only');
+
+    let downloaded = null;
+    h.window.HTMLAnchorElement.prototype.click = function () {
+      downloaded = { href: this.href, download: this.download };
+    };
+    buttons[1].click();
+    assert.ok(downloaded, 'Download creates and clicks an anchor');
+    assert.match(downloaded.download, /^autofish-receipt-default-\d{4}-\d{2}-\d{2}\.json$/);
+    assert.equal(fetches.length, 0, 'Download is local only');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a focus-session title change repaints the banner on the next tick', async () => {
+  const h = await mountPanel();
+  const doc = h.window.document;
+  const oldTitle = doc.title;
+  try {
+    doc.title = 'FOCUS | lofi.town';
+    await tick(1200);
+    const banner = h.root.querySelector('.banner');
+    assert.ok(banner, 'the status banner exists');
+    assert.match(banner.textContent, /focus session active/, 'the focus note appeared without another state change');
+    doc.title = oldTitle;
+    await tick(1200);
+    assert.doesNotMatch(banner.textContent, /focus session active/, 'the focus note cleared on the title change');
+  } finally {
+    doc.title = oldTitle;
+    closePanel(h);
+  }
+});
+
+test('Species is a collapsed local-ledger row after Trophy cards and before Catch history', async () => {
+  const book = bookOf([
+    { species: 'Tuna', at: Date.now() - 5000 },
+    { species: 'Shiny Tuna', at: Date.now() - 4000 },
+    { species: 'Blobfish', at: Date.now() - 3000 },
+  ]);
+  const h = await mountPanel({ log: () => summaryOf(book) });
+  try {
+    const trophy = h.root.querySelector('.trophy-bar');
+    const box = h.root.querySelector('.speciesbox');
+    const logbox = h.root.querySelector('.logbox');
+    assert.ok(trophy && box && logbox, 'the collection rows rendered');
+    assert.equal(trophy.nextElementSibling, box, 'Species is directly after Trophy cards');
+    assert.equal(box.nextElementSibling, logbox, 'Species is directly before Catch history');
+
+    const head = box.querySelector('.species-head');
+    const body = box.querySelector('.species-body');
+    assert.equal(box.classList.contains('hide'), false, 'the empty/populated row is never hidden by the tracker');
+    assert.equal(head.getAttribute('aria-expanded'), 'false', 'the row starts collapsed');
+    assert.equal(body.getAttribute('aria-hidden'), 'true');
+    assert.match(head.textContent, /Species\s*2\/232 · 1%/, 'the head shows canonical completion, not ledger keys');
+    const headCss = cssRule(h.root, '.species-head');
+    assert.equal(headCss.style.getPropertyValue('min-height'), '28px', 'the collapsed head has a 28 px target');
+    assert.equal(headCss.style.getPropertyValue('font-size'), '11px', 'the row uses the 11 px panel chrome');
+    assert.equal(cssRule(h.root, '.species-missing').style.getPropertyValue('max-height'), '132px', 'the missing list is bounded');
+    assert.equal(cssRule(h.root, '.species-missing').style.getPropertyValue('overflow'), 'auto', 'the missing list scrolls');
+
+    head.click();
+    assert.equal(head.getAttribute('aria-expanded'), 'true', 'click expands the row');
+    assert.equal(body.getAttribute('aria-hidden'), 'false');
+    assert.equal(box.classList.contains('open'), true);
+    assert.equal(box.querySelectorAll('.species-tier').length, 8, 'all eight catalogue tiers render');
+    assert.match(box.querySelector('.species-tier').textContent, /Common\s*0\/43/);
+    assert.match(box.textContent, /Shiny 1 · Golden 0 · Unknown 0/);
+    const missingEl = box.querySelector('.species-missing');
+    assert.match(missingEl.textContent, /^Missing 230: /);
+    assert.equal(missingEl.tabIndex, 0, 'the bounded list is keyboard-focusable');
+    assert.equal(missingEl.getAttribute('role'), 'region');
+    assert.equal(missingEl.getAttribute('aria-label'), 'Missing species, scrollable list');
+    assert.equal(box.querySelector('.species-tier').getAttribute('aria-label'), 'Common: 0 of 43 caught');
+    assert.match(box.textContent, /local ledger · not a game-wide dex/);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('an empty ledger renders 0/232 and opening Species writes no local key or fetch', async () => {
+  const h = await mountPanel({ log: () => summaryOf(Ledger.emptyLog(Date.now())) });
+  try {
+    const box = h.root.querySelector('.speciesbox');
+    const head = box.querySelector('.species-head');
+    assert.match(head.textContent, /Species\s*0\/232 · 0%/);
+    assert.equal(box.querySelector('.species-new').classList.contains('hide'), true, 'no receipt means no new-species claim');
+    head.click();
+    assert.match(box.querySelector('.species-missing').textContent, /No species caught yet · 232 to find/);
+    assert.match(box.querySelector('.species-tier').textContent, /Common\s*0\/43/);
+
+    const before = Object.keys(h.window.localStorage).sort().join('|');
+    const fetches = [];
+    h.window.fetch = async (url) => { fetches.push(String(url)); return { ok: false, json: async () => ({}), text: async () => '' }; };
+    head.click();
+    assert.equal(Object.keys(h.window.localStorage).sort().join('|'), before, 'opening/readback writes no localStorage key');
+    assert.deepEqual(fetches, [], 'opening Species issues no fetch');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('231/232 never displays or announces 100%', async () => {
+  const book = bookOf(Ledger.SPECIES.slice(0, 231).map((row, i) => ({
+    species: row[0], at: Date.now() - 5000 + i,
+  })));
+  const summary = summaryOf(book);
+  assert.equal(summary.completion.caught, 231, 'the real helper produced the almost-complete ledger');
+  assert.equal(summary.completion.pct, 99.6);
+  const h = await mountPanel({ log: () => summary });
+  try {
+    const box = h.root.querySelector('.speciesbox');
+    const head = box.querySelector('.species-head');
+    assert.match(head.textContent, /Species\s*231\/232 · 99%/);
+    assert.match(head.getAttribute('aria-label'), /99 percent/);
+    assert.equal(h.panel.species().caught, 231, 'the panel exposes the same read-only completion');
+    assert.match(box.querySelector('.species-missing').textContent, /^Missing 1: /);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a complete 232/232 ledger shows 100% and the all-caught body', async () => {
+  const book = bookOf(Ledger.SPECIES.map((row, i) => ({ species: row[0], at: Date.now() - 5000 + i })));
+  const summary = summaryOf(book);
+  const h = await mountPanel({ log: () => summary });
+  try {
+    const box = h.root.querySelector('.speciesbox');
+    const head = box.querySelector('.species-head');
+    assert.match(head.textContent, /Species\s*232\/232 · 100%/);
+    assert.match(head.getAttribute('aria-label'), /100 percent/);
+    assert.match(box.querySelector('.species-missing').textContent, /All 232 species caught/);
+    assert.equal(h.panel.species().missing.length, 0);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a closed receipt supplies one boundary for Species and Last run without being written into the receipt', async () => {
+  const at = Date.now() - 120_000;
+  const book = bookOf([
+    { species: 'Blobfish', at: at - 10_000 },
+    { species: 'Tuna', at: at + 1000 },
+    { species: 'Marlin', at: at + 130_000 },
+  ]);
+  const receipt = Receipt.summarize({
+    version: '3.9.99', profile: 'default',
+    session: { startedAt: at, fishingMs: 90_000, mode: 'timed', stopReason: 'duration' },
+    endedAt: at + 120_000,
+    run: { attempts: 2, caught: 2, lost: 0 },
+  });
+  const h = await mountPanel({ log: () => summaryOf(book), receipts: [receipt] });
+  try {
+    const box = h.root.querySelector('.speciesbox');
+    assert.match(box.querySelector('.species-new').textContent, /Last run \+1 new species/);
+    assert.equal(box.querySelector('.species-new').classList.contains('hide'), false);
+
+    openSection(h, 'Diagnostics');
+    const last = h.root.querySelector('.receiptbox');
+    const lastHead = last.querySelector('.receipt-head');
+    assert.match(last.querySelector('.receipt-body').textContent, /new species \+1/);
+    lastHead.click();
+    assert.match(last.querySelector('.receipt-body').textContent, /new species \+1/);
+    const r = h.panel.lastReceipt();
+    assert.ok(r);
+    assert.equal('newSpecies' in r, false, 'the receipt schema stays aggregate-only');
+    assert.equal('species' in r, false, 'no species list is added to the receipt');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a profile switch repaints Species from that profile, never the previous ledger', async () => {
+  let active = 'default';
+  const first = bookOf([{ species: 'Tuna', at: Date.now() - 5000 }]);
+  const second = bookOf([
+    { species: 'Blobfish', at: Date.now() - 4000 },
+    { species: 'Golden Canny', at: Date.now() - 3000 },
+  ]);
+  const h = await mountPanel({
+    logProfile: () => active,
+    log: () => summaryOf(active === 'default' ? first : second),
+  });
+  try {
+    const box = h.root.querySelector('.speciesbox');
+    assert.match(box.querySelector('.species-head').textContent, /Species\s*1\/232 · 0%/);
+    active = 'alt';
+    await tick(1200);
+    assert.match(box.querySelector('.species-head').textContent, /Species\s*2\/232 · 1%/);
+    assert.match(box.querySelector('.species-note').textContent, /alt · local ledger/);
+    const missing = box.querySelector('.species-missing').textContent;
+    assert.match(missing, /Tuna/, 'the first profile\'s Tuna is missing for the alt profile');
+    assert.doesNotMatch(missing, /Pink Canny/, 'the alt profile\'s alias catch is completed');
   } finally {
     closePanel(h);
   }

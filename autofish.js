@@ -51,13 +51,15 @@
   const F = { version: 'dev' };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
+  const detectorHealthApi = /** @type {any} */ (window.AutoFishDetectorHealth) || {};
   const {
     SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, tidyName, normTier, parseWeightKg, splitVariant,
     speciesInfo, describeCatch, logDay, emptyLog, addToLog, trimLog, logSummary, unknownWorklist,
-    csvCell, logCsv, DIAL_KEY, DIAL_R_MIN, DIAL_R_MAX, dialGeoFit, sameDial, createDialMemory, createLedger,
+    speciesCompletion, csvCell, logCsv, DIAL_KEY, DIAL_R_MIN, DIAL_R_MAX,
+    dialGeoFit, sameDial, createDialMemory, createLedger,
   } = /** @type {any} */ (window.AutoFishLedger);
   const {
-    cssPoint, flipRows, glRowY, promptBox, seatPromptBox, floodComponents, glyphMetrics,
+    cssPoint, flipRows, glRowY, readScaleFor, detectorRead, promptBox, seatPromptBox, floodComponents, glyphMetrics,
     textSince, parseCard, READBACK_RETRY_MS, createReadbackState, readbackBegin, readbackOk,
     readbackFail, readbackStatus,
   } = /** @type {any} */ (window.AutoFishVision);
@@ -74,7 +76,10 @@
   const {
     classifyPrompt: classifyGiftPrompt, classifyBoxArt, giftArtBands, clampBand, isGiftShaped, sameCandidate, readGiftDialog, planGiftClear,
   } = AutoFishGift;
-  const { loadDialMemory, saveDialMemory } = createDialMemory(window, () => uiCanvas);
+  const { loadDialMemory, saveDialMemory } = createDialMemory(window, () => {
+    const c = uiCssSize();
+    return c ? { width: c.w, height: c.h } : uiCanvas;
+  });
   const ledgerStore = createLedger(window);
   const { loadLedger, saveLedger, logProfiles, logKey } = ledgerStore;
   let logProfile = 'default';
@@ -88,7 +93,7 @@
    * average cost of each detector, so a change can be justified by numbers rather than a guess.
    */
   /** @type {FishPerf} */
-  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
+  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
   /* lockDial is one timer around five different kinds of work - a remembered circle, a GPU readback,
    * a rim mask, a 4,950-circle scan and the 40-sample refinement - and the sum of the parts that had
    * been measured separately (readback 7-9 ms, mask 0.38 ms, coarse scan 0.75 ms) did not reach the
@@ -131,12 +136,46 @@
   function resetPerf() {
     perf.gaps.length = 0; perf.n = 0; perf.last = 0; perf.startedAt = now(); perf.stoppedAt = 0;
     perf.snap = 0; perf.snapN = 0; perf.bubble = 0; perf.bubbleN = 0;
+    perf.bubbleFinds = 0; perf.bubbleSnapCalls = 0; perf.bubbleBandHits = 0; perf.bubbleBandMisses = 0; perf.bubbleRotations = 0;
     perf.lock = 0; perf.lockN = 0; perf.sample = 0; perf.sampleN = 0;
     perf.card = 0; perf.cardN = 0;
     perf.readN = 0; perf.readGL = 0; perf.read2d = 0; perf.readMB = 0; perf.allocMB = 0;
     perf.snapGL = 0; perf.snap2d = 0;
     perf.ltN = 0; perf.ltMax = 0; perf.ltRing.length = 0;
     perf.lockMemo = 0; perf.lockMemoN = 0; perf.lockMemoSkipped = 0; perf.lockMemoCold = 0; perf.lockGrab = 0; perf.lockMask = 0; perf.lockScan = 0; perf.lockRefine = 0;
+  }
+
+  /* ---- detector health counters ---------------------------------------
+   * Fixed scalars, never per-frame arrays. They explain a detector failure after it happens and
+   * are read only by F.detectorHealth()/the panel; none of them feeds a detector predicate.
+   */
+  function emptyDetectorStats() {
+    return {
+      prompt: { hits: 0, confirmed: 0, refused: 0, glyphRefused: 0, tagBlocked: 0, lastPath: null },
+      dial: { attempts: 0, hits: 0, memoHits: 0, samples: 0, invalid: 0, lastInvalid: null, anywhereTries: 0, anywhereFails: 0 },
+      card: { checks: 0, gateHits: 0, boxHits: 0, shapeHits: 0, parseFails: 0, parseFailStreak: 0, lastParseWhy: null, textFallbacks: 0 },
+    };
+  }
+  let detectorStats = emptyDetectorStats();
+  /** @type {any} */
+  let lastCalibration = null;
+  /** @type {any} */
+  let calibrationBaseline = null;
+  function resetDetectorStats() {
+    detectorStats = emptyDetectorStats();
+    lastCalibration = null;
+    calibrationBaseline = null;
+  }
+  function notePromptSighting(b) {
+    if (!b) return;
+    const s = detectorStats.prompt;
+    s.hits++;
+    s.lastPath = b.alt ? 'alt' : (b.via || 'box');
+  }
+  function noteDialInvalid(reason) {
+    const s = detectorStats.dial;
+    s.invalid++;
+    s.lastInvalid = reason || 'invalid';
   }
 
   /* ---- timing core -----------------------------------------------------
@@ -160,18 +199,19 @@
    */
 
   /* ---- coordinate frame ------------------------------------------------
-   * Everything the detectors see is in the UI canvas's backing-store pixels. Everything the DOM
-   * does - elementFromPoint, PointerEvent, the panel's exclusion rect - is in CSS pixels. Those
-   * are the same only while the canvas is 1:1 with its CSS box, which is true at the dpr the game
-   * was measured at and is not something to keep assuming silently.
+   * Detector geometry is CSS pixels with dpr-1 semantics since 3.9.97: one scale conversion
+   * happens at the read boundary, so every box the detectors compute is CSS. Capture rectangles
+   * and trophy crops are the exception and stay in backing-store pixels; cssPoint maps those at
+   * the DOM boundary. Everything the DOM itself does - elementFromPoint, PointerEvent, the panel's
+   * exclusion rect - is CSS.
    */
   /* cssPoint lives in src/vision.js (AutoFishVision). */
 
   /* ---- dial memory ------------------------------------------------------
    * The reel widget sits in one place for a whole session, so its circle is worth remembering: a
    * fresh start has no prompt to learn it from, and the old seed was a literal point measured at
-   * one viewport. It is stored with the canvas size it was measured at, because the widget's place
-   * in the UI layer scales with the canvas, not with the window's CSS size.
+   * one viewport. It is stored with the CSS surface size it was measured at; the detector reads
+   * are CSS-space, so a dpr change does not invalidate the memory.
    */
 
   /* ---- catch log --------------------------------------------------------
@@ -283,6 +323,7 @@
     try { if (snapshot() && bubbleGate()) found = bubbleInBox(); } catch (e) { found = null; }
     uiCanvas = cur; snapAt = 0;
     if (!found) { F.altHit = null; return null; }
+    found.alt = true;
     // Two hits at the same spot before believing it. One white blob on the wrong surface is not a
     // prompt, and flipping on a single hit made the surface flap every few seconds (measured live
     // 2026-11-02: 11 'ui layer moved' in a 219-event buffer).
@@ -335,8 +376,9 @@
     F.cardCheckAt = 0; F.cardScan = 0; F.lastCard = 0; F.cardWait = null; F.trophyWaitAt = 0; F.trophySettledAt = 0;
     if (F.gift) { F.gift.lastDomAt = 0; F.gift.lastDialog = null; }
     F.geo = null; F.bad = 0; F.pressesThisDial = 0; F.lastLockAt = 0;
-    const cw = (uiCanvas && uiCanvas.width) || window.innerWidth;
-    const ch = (uiCanvas && uiCanvas.height) || window.innerHeight;
+    const css = uiCssSize();
+    const cw = (css && css.w) || window.innerWidth;
+    const ch = (css && css.h) || window.innerHeight;
     F.hint = { x: Math.round(cw / 2), y: Math.round(ch * 0.42) };
     L('surface resized', { w: cw, h: ch });
   }
@@ -368,6 +410,23 @@
     return { left: r.left, top: r.top, w: r.width, h: r.height, cw: uiCanvas.width, ch: uiCanvas.height };
   }
 
+  /**
+   * The one detector coordinate space: CSS pixels, with the live backing-store ratio carried only so
+   * a read can map its source rectangle. Every detector box is computed against this size; capture
+   * keeps using `uiCanvas.width/height` and `cardBox()` in device space.
+   */
+  function uiCssSize() {
+    const f = uiFrame();
+    const dpr = canvasDpr();
+    if (f && f.w > 0 && f.h > 0 && f.cw > 0 && f.ch > 0) {
+      const size = detectorRead(f.w, f.h, dpr);
+      return { w: size.w, h: size.h, sx: f.cw / f.w, sy: f.ch / f.h };
+    }
+    if (!uiCanvas || !uiCanvas.width || !uiCanvas.height) return null;
+    const size = detectorRead(uiCanvas.width / dpr, uiCanvas.height / dpr, dpr);
+    return { w: size.w, h: size.h, sx: dpr, sy: dpr };
+  }
+
   /* --------------------------------------------------------- readback ----- */
   /* flipRows and glRowY live in src/vision.js (AutoFishVision). */
 
@@ -381,6 +440,8 @@
   let glRow = null;
   /** One health state for the full-resolution surface; reset when the canvas changes. */
   let glHealth = createReadbackState();
+  /** The CSS-scale blit has its own health: a WebGL1 surface has no blit but still reads full-size. */
+  let scaledHealth = createReadbackState();
 
   /**
    * The WebGL context that owns this canvas, or null for a 2D layer. Cached per canvas: a 2D
@@ -389,7 +450,7 @@
    */
   function webglFor(c) {
     if (c !== glCanvasRef) {
-      glCanvasRef = c; glCtx = null; glHealth = createReadbackState();
+      glCanvasRef = c; glCtx = null; glHealth = createReadbackState(); scaledHealth = createReadbackState();
     }
     if (!c) return null;
     if (glCtx) return glCtx;
@@ -415,8 +476,12 @@
   let ubuf = null;
   /** @type {CanvasRenderingContext2D | null} */
   let uctx = null;
-  /** The allocating 2D read: the only reader for a plain 2D surface and the GL path's fallback. */
-  function readUI2d(x, y, w, h) {
+  /**
+   * The allocating 2D read: copy one source rectangle into the reusable buffer at the target size.
+   * The device read passes sx=sy=1; the CSS detector read passes the backing-store ratio. Keeping
+   * allocation, clearing, copy and accounting here stops those two paths from drifting apart.
+   */
+  function readUICopy(x, y, w, h, sx, sy) {
     if (!ubuf) {
       ubuf = document.createElement('canvas');
       ubuf.width = 520; ubuf.height = 520;
@@ -428,12 +493,116 @@
       ubuf.height = Math.max(ubuf.height, h);
     }
     uctx.clearRect(0, 0, w, h);
-    try { uctx.drawImage(uiCanvas, x, y, w, h, 0, 0, w, h); } catch (e) { return null; }
+    try { uctx.drawImage(uiCanvas, x * sx, y * sy, w * sx, h * sy, 0, 0, w, h); } catch (e) { return null; }
     perf.readN++; perf.read2d++;
     perf.readMB += (w * h * 4) / 1048576;
     perf.allocMB += (w * h * 4) / 1048576;
     return { d: uctx.getImageData(0, 0, w, h).data, w, h, x, y };
   }
+
+  /** Device-space 2D read: capture and the dpr-1 fallback. */
+  function readUI2d(x, y, w, h) { return readUICopy(x, y, w, h, 1, 1); }
+
+  /** One reusable GPU target for a CSS-size blit. 1024 covers every detector box. */
+  /** @type {any} */
+  let blitGl = null, blitTex = null, blitFbo = null;
+  let blitOff = false;
+  const BLIT_MAX = 1024;
+  function blitFboFor(gl) {
+    if (blitGl === gl && blitFbo) return blitFbo;
+    blitGl = gl; blitTex = null; blitFbo = null; blitOff = false;
+    let prevTex = null, prevRead = null, prevDraw = null;
+    try {
+      prevTex = gl.getParameter(gl.TEXTURE_BINDING_2D);
+      prevRead = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+      prevDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+      blitTex = gl.createTexture();
+      blitFbo = gl.createFramebuffer();
+      gl.bindTexture(gl.TEXTURE_2D, blitTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, BLIT_MAX, BLIT_MAX, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, blitFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, blitTex, 0);
+      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (!ok) { blitOff = true; return null; }
+      return blitFbo;
+    } catch (e) {
+      blitOff = true;
+      return null;
+    } finally {
+      // The game owns this context: put back both bindings a caller could rely on.
+      try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prevRead); } catch (e) {}
+      try { gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, prevDraw); } catch (e) {}
+      try { gl.bindTexture(gl.TEXTURE_2D, prevTex); } catch (e) {}
+    }
+  }
+
+  /**
+   * A dpr>1 read downscaled on the GPU by blitFramebuffer, then read at CSS size. WebGL1 has no
+   * blit; that path falls through to the 2D copy. The FBO is allocated once and reused, so a steady
+   * session allocates no pixel buffer per read beyond the existing `glBuf` growth.
+   */
+  function readUIScaledGl(gl, x, y, w, h, sx, sy) {
+    if (!gl || blitOff || typeof gl.blitFramebuffer !== 'function' || !gl.READ_FRAMEBUFFER) return null;
+    if (!readbackBegin(scaledHealth, now())) return null;
+    if (w > BLIT_MAX || h > BLIT_MAX) return null;
+    if (!blitFboFor(gl)) return null;
+    const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight;
+    const sx0 = Math.round(x * sx), sy0 = Math.round(y * sy);
+    const sw = Math.round(w * sx), sh = Math.round(h * sy);
+    if (sx0 < 0 || sy0 < 0 || sw <= 0 || sh <= 0 || sx0 + sw > bw || sy0 + sh > bh) return null;
+    const n = w * h * 4;
+    if (!glBuf || glBuf.length < n) { glBuf = new Uint8Array(n); perf.allocMB += n / 1048576; }
+    if (!glRow || glRow.length < w * 4) glRow = new Uint8Array(w * 4);
+    const d = glBuf;
+    let prevRead = null, prevDraw = null, ok = false;
+    let scissorWas = false, scissorBox = null;
+    try {
+      prevRead = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+      prevDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+      // A game can leave a scissor enabled; a blit would then copy only that clip. Save and clear it
+      // for the copy, then restore the game's exact box.
+      scissorWas = !!gl.isEnabled(gl.SCISSOR_TEST);
+      if (scissorWas) {
+        scissorBox = gl.getParameter(gl.SCISSOR_BOX);
+        gl.disable(gl.SCISSOR_TEST);
+      }
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, blitFbo);
+      gl.blitFramebuffer(sx0, bh - (sy0 + sh), sx0 + sw, bh - sy0, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, blitFbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      d.fill(0, 0, n);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
+      ok = gl.getError() === gl.NO_ERROR;
+    } catch (e) { ok = false; }
+    finally {
+      if (scissorWas) {
+        try {
+          if (scissorBox) gl.scissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]);
+          gl.enable(gl.SCISSOR_TEST);
+        } catch (e) {}
+      }
+      try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prevRead); } catch (e) {}
+      try { gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, prevDraw); } catch (e) {}
+    }
+    if (!ok) return null;
+    flipRows(d, w, h, glRow);
+    perf.readN++; perf.readGL++;
+    perf.readMB += n / 1048576;
+    return { d, w, h, x, y };
+  }
+
+  /**
+   * A CSS-space read for dpr>1. The source rectangle is mapped once from CSS to the backing store
+   * and the copy is made at CSS size, so the detector buffer has exactly the dpr-1 semantics its
+   * thresholds were calibrated against. At dpr 1 this function is never used: the direct GL read
+   * (or its existing 2D fallback) is byte-for-byte the old path.
+   */
+  function readUIDetector2d(x, y, w, h, sx, sy) { return readUICopy(x, y, w, h, sx, sy); }
 
   /**
    * The allocation-free read. Measured live 2026-11-02 in BrowserOS neo: 121 getImageData calls
@@ -470,12 +639,8 @@
     return { d, w, h, x, y };
   }
 
-  /** Read the UI layer. Must be called from inside the render hook (or rAF without Pixi). */
-  function readUI(x, y, w, h) {
-    if (!uiCanvas || !uiCanvas.width || !uiCanvas.isConnected) surfaces();
-    // The SPA can drop its canvases for a moment (route change, soft reload). Reporting "nothing
-    // drawn" is correct there; touching a missing canvas would throw on every frame and the
-    // panel would read a burst of errors as a broken session and stop it.
+  /** Device-space read used only by capture paths (trophy crop, settle gate, text backstop). */
+  function readUIDevice(x, y, w, h) {
     if (!uiCanvas || !uiCanvas.width) return null;
     x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
     w = Math.min(uiCanvas.width - x, Math.round(w));
@@ -495,6 +660,34 @@
       }
     }
     return readUI2d(x, y, w, h);
+  }
+
+  /** Read the UI layer for a detector. The rectangle is CSS space; the buffer is CSS size. */
+  function readUI(x, y, w, h) {
+    if (!uiCanvas || !uiCanvas.width || !uiCanvas.isConnected) surfaces();
+    // The SPA can drop its canvases for a moment (route change, soft reload). Reporting "nothing
+    // drawn" is correct there; touching a missing canvas would throw on every frame and the
+    // panel would read a burst of errors as a broken session and stop it.
+    if (!uiCanvas || !uiCanvas.width) return null;
+    const c = uiCssSize();
+    if (!c) return null;
+    x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
+    w = Math.min(c.w - x, Math.round(w));
+    h = Math.min(c.h - y, Math.round(h));
+    if (w <= 0 || h <= 0) return null;
+    if (c.sx === 1 && c.sy === 1) return readUIDevice(x, y, w, h);
+    const gl = webglFor(uiCanvas);
+    if (gl) {
+      const r = readUIScaledGl(gl, x, y, w, h, c.sx, c.sy);
+      if (r) { readbackOk(scaledHealth); return r; }
+      if (typeof gl.blitFramebuffer !== 'function') {
+        // WebGL1 has no blit: the 2D copy serves, and health must say so instead of claiming GL.
+        if (!scaledHealth.permanent) readbackFail(scaledHealth, now(), 'no-blit', { permanent: true });
+      } else if (!scaledHealth.off) {
+        readbackFail(scaledHealth, now(), 'gl-scaled');
+      }
+    }
+    return readUIDetector2d(x, y, w, h, c.sx, c.sy);
   }
 
   const PX = (r, x, y) => {
@@ -575,11 +768,12 @@
       }
       return best;
     };
-    const box = promptBox(uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const c = uiCssSize();
+    const box = promptBox(c && c.w, c && c.h);
     const r = readUI(box.x, box.y, box.w, box.h);
     const best = scanRect(r);
     if (best) return best;
-    const sbox = seatPromptBox(F.lastGeo, uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const sbox = seatPromptBox(F.lastGeo, c && c.w, c && c.h);
     if (!sbox || (sbox.x === box.x && sbox.y === box.y && sbox.w === box.w && sbox.h === box.h)) return null;
     return scanRect(readUI(sbox.x, sbox.y, sbox.w, sbox.h));
   }
@@ -606,9 +800,10 @@
       }
       return false;
     };
-    const box = promptBox(uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const c = uiCssSize();
+    const box = promptBox(c && c.w, c && c.h);
     if (hasWhite(box)) return true;
-    const sbox = seatPromptBox(F.lastGeo, uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const sbox = seatPromptBox(F.lastGeo, c && c.w, c && c.h);
     return !!(sbox && hasWhite(sbox));
   }
 
@@ -768,8 +963,10 @@
   function downscale() {
     if (!uiCanvas || !uiCanvas.isConnected) surfaces();
     if (!uiCanvas || !uiCanvas.width) return false;
-    const w = Math.max(1, Math.floor(uiCanvas.width / SDOWN));
-    const h = Math.max(1, Math.floor(uiCanvas.height / SDOWN));
+    const css = uiCssSize();
+    if (!css) return false;
+    const w = Math.max(1, Math.floor(css.w / SDOWN));
+    const h = Math.max(1, Math.floor(css.h / SDOWN));
     if (!sbuf) {
       sbuf = document.createElement('canvas');
       sctx = sbuf.getContext('2d', { willReadFrequently: true });
@@ -778,7 +975,7 @@
     if (!sctx) return false;
     const tDraw = now();
     sctx.clearRect(0, 0, w, h);
-    try { sctx.drawImage(uiCanvas, 0, 0, w * SDOWN, h * SDOWN, 0, 0, w, h); } catch (e) {
+    try { sctx.drawImage(uiCanvas, 0, 0, w * SDOWN * css.sx, h * SDOWN * css.sy, 0, 0, w, h); } catch (e) {
       perf.snapDraw += now() - tDraw;
       perf.snapPhaseN++;
       return false;
@@ -856,34 +1053,118 @@
   }
 
   let promptAt = 0;
-  function bubbleAnywhere() {
-    const t = now();
-    if (t - promptAt < 350) return null;          // full-surface readback: 3 Hz is plenty for a prompt
-    promptAt = t;
-    if (F.geo) return null;                       // a dial on screen means the prompt is already gone
-    if (!snapshot()) return null;                 // shared quarter read, no second copy of the layer
+  /** Reused column counts: a band scan runs ~25 Hz and must not allocate per row. */
+  /** @type {Int32Array | null} */
+  let bandCols = null;
+
+  /**
+   * Find one prompt-shaped column run inside a rectangle of the shared quarter-scale snapshot.
+   * The old fallback flood-filled the whole layer, then refined every component; this scans only the
+   * requested band and spends a full-resolution read only on a run that already has the measured
+   * width, height, aspect and fill. The thresholds are the ones bubbleAnywhere has used since the
+   * prompt box was introduced; nothing is loosened to make a band hit.
+   */
+  function scanBand(x0, y0, x1, y1) {
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+    x1 = Math.min(sw, Math.ceil(x1)); y1 = Math.min(sh, Math.ceil(y1));
+    if (x1 - x0 < 2 || y1 - y0 < 2 || !sdata) return null;
+    const bw = x1 - x0;
+    if (!bandCols || bandCols.length < bw) bandCols = new Int32Array(bw);
+    const cols = bandCols;
+    cols.fill(0, 0, bw);
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0, i = (y * sw + x0) * 4; x < x1; x++, i += 4) {
+        if (WHT_S(sdata, i)) cols[x - x0]++;
+      }
+    }
     /** @type {any} */
     let best = null;
-    const comps = blobs(WHT_S, 30);
-    for (let i = 0; i < comps.length; i++) {
-      const b = comps[i];
-      const W = (b.x1 - b.x0 + 1) * SDOWN, H = (b.y1 - b.y0 + 1) * SDOWN;
+    let run = -1;
+    for (let x = 0; x <= bw; x++) {
+      const on = x < bw && cols[x] >= 2;
+      if (on && run < 0) run = x;
+      if (on || run < 0) continue;
+      const start = run, end = x;
+      run = -1;
+      let y0b = y1, y1b = y0, n = 0;
+      for (let yy = y0; yy < y1; yy++) {
+        for (let xx = x0 + start, i = (yy * sw + xx) * 4; xx < x0 + end; xx++, i += 4) {
+          if (!WHT_S(sdata, i)) continue;
+          n++; if (yy < y0b) y0b = yy; if (yy > y1b) y1b = yy;
+        }
+      }
+      if (n < 30) continue;
+      const W = (end - start) * SDOWN, H = (y1b - y0b + 1) * SDOWN;
       if (W < 45 || W > 190 || H < 24 || H > 110) continue;
       const ar = W / H;
       if (ar < 1.05 || ar > 4.6) continue;
-      if ((b.count * SDOWN * SDOWN) / (W * H) < 0.42) continue;
-      const x = b.x0 * SDOWN, y = b.y0 * SDOWN;
-      const r = readUI(x, y, W, H);
+      if ((n * SDOWN * SDOWN) / (W * H) < 0.42) continue;
+      const xCss = (x0 + start) * SDOWN, yCss = y0b * SDOWN;
+      const r = readUI(xCss, yCss, W, H);
       if (!r) continue;
       const ink = inkMix(r);
       if (ink.white < 0.45 || ink.dark < 0.02 || ink.dark > 0.5) continue;
-      const cand = { cx: Math.round(x + W / 2), cy: Math.round(y + H / 2), w: W, h: H, n: b.count * SDOWN * SDOWN, via: 'anywhere' };
+      const cand = {
+        cx: Math.round(xCss + W / 2), cy: Math.round(yCss + H / 2), w: W, h: H,
+        n: n * SDOWN * SDOWN, via: 'anywhere'
+      };
       const gm = glyphMetrics(r.d, r.w, 0, r.w, 0, r.h);
       cand.glyph = gm.ok; cand.gdark = +gm.dark.toFixed(3); cand.gsoft = +gm.soft.toFixed(3);
       cand.colored = +gm.colored.toFixed(3);
       if (!best || cand.n > best.n) best = cand;
     }
-    if (best) L('bubble anywhere', { cx: best.cx, cy: best.cy, w: best.w, h: best.h });
+    return best;
+  }
+
+  /** The measured prompt sits near (50%, 35%) of the surface; the last accepted bubble refines it. */
+  function promptBandBox() {
+    const css = uiCssSize();
+    if (!css) return null;
+    const b = F.lastBubble;
+    const bx = b && isFinite(b.cx) ? b.cx : css.w * 0.5;
+    const by = b && isFinite(b.cy) ? b.cy : css.h * 0.347;
+    const bw = b && b.w > 0 ? b.w : 108;
+    const bh = b && b.h > 0 ? b.h : 50;
+    const W = Math.min(css.w, Math.max(360, bw * 5));
+    const H = Math.min(css.h, Math.max(160, bh * 4));
+    return {
+      x: Math.max(0, Math.min(css.w - W, Math.round(bx - W / 2))),
+      y: Math.max(0, Math.min(css.h - H, Math.round(by - H / 2))),
+      w: W, h: H,
+    };
+  }
+
+  /** Band-first pass: one cheap look where the prompt is expected before rotating the layer. */
+  function bubbleBandFirst() {
+    if (F.geo) return null;
+    if (!snapshot()) return null;
+    const band = promptBandBox();
+    if (!band) return null;
+    const c = scanBand(band.x / SDOWN, band.y / SDOWN, (band.x + band.w) / SDOWN, (band.y + band.h) / SDOWN);
+    if (c) { perf.bubbleBandHits++; c.via = c.via || 'band'; return c; }
+    perf.bubbleBandMisses++;
+    return null;
+  }
+
+  /**
+   * Bounded fallback: one horizontal third of the layer per call. Three calls cover every band, so
+   * at the 40 ms findBubble throttle a prompt outside the measured band is still reached in ≤120 ms,
+   * while each call reads only a third of the snapshot and never a whole-layer readback. The shared
+   * snapshot is refreshed by findBubble; this function does not trigger a second downscale tick.
+   */
+  function bubbleAnywhere() {
+    const t = now();
+    if (t - promptAt < 40) return null;
+    promptAt = t;
+    if (F.geo) return null;                       // a dial on screen means the prompt is already gone
+    if (!snapshot()) return null;                 // the same frame findBubble already asked for
+    const N = 3;
+    const i = (F.bubbleRot || 0) % N;
+    F.bubbleRot = (i + 1) % N;
+    const y0 = Math.floor(sh * i / N), y1 = Math.floor(sh * (i + 1) / N);
+    perf.bubbleRotations++;
+    const best = scanBand(0, y0, sw, y1);
+    if (best) L('bubble anywhere', { cx: best.cx, cy: best.cy, w: best.w, h: best.h, band: i });
     return best;
   }
 
@@ -1314,6 +1595,7 @@
 
   function bubbleConfirmed(b, t) {
     if (!b || b.via === 'anywhere') return false;
+    if (b.glyph === false) { detectorStats.prompt.refused++; detectorStats.prompt.glyphRefused++; }
     if (b.glyph === false) return false;   // fail closed: a blob carrying opaque tag text never taps
     var p = F.bubblePrev;
     var same = !!p && Math.abs(p.x - b.cx) <= BUBBLE_CONFIRM_PX &&
@@ -1323,13 +1605,14 @@
       blockedUntil: same ? (p.blockedUntil || 0) : 0 };
     var q = F.bubblePrev;
     if (q.blockedUntil && t < q.blockedUntil) return false;
+    if (q.n === 2) detectorStats.prompt.confirmed++;
     return q.n >= 2;
   }
   function noteBubbleTap(t) {
     var q = F.bubblePrev;
     if (!q) return;
     q.taps += 1;
-    if (q.taps >= PLAYER_TAPS) q.blockedUntil = t + PLAYER_BLOCK_MS;
+    if (q.taps >= PLAYER_TAPS) { q.blockedUntil = t + PLAYER_BLOCK_MS; detectorStats.prompt.tagBlocked++; }
   }
 
   /** The game object behind the canvas, cached for the page. The fiber walk is too expensive to
@@ -1392,15 +1675,21 @@
     const t = now();
     if (t - (F.bubbleScanAt || 0) < (F.geo ? 90 : 40)) return null;
     F.bubbleScanAt = t;
+    perf.bubbleFinds++;
     // The cast prompt is an exact game UI node, not a canvas readback: checking it first lets a
     // hidden prompt fall through to the pixel path without paying for a snapshot it does not need.
     const cast = castPromptBubble();
     if (cast) return cast;
     if (!snapshot()) return null;
+    perf.bubbleSnapCalls++;
     if (bubbleGate()) {
       const b = bubbleInBox();
       if (b) return b;
     }
+    // The measured band is cheaper than a whole-layer pass and catches the camera drift that the
+    // fixed box misses. It reuses the snapshot findBubble just refreshed.
+    const band = bubbleBandFirst();
+    if (band) return band;
     // This surface missed. Ask the other canvas before concluding there is no prompt; a miss costs
     // one boxed readback and it is throttled, while a wrong surface costs the whole session.
     if (t - (F.altAt || 0) > 300) {
@@ -1432,8 +1721,9 @@
     if (!bands) return null;
     // The bands only clamp at 0; a prompt near an edge asks for pixels past the frame and the read
     // fails, which looks identical to "no box". Clamp to the real UI canvas before reading.
-    var cw = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.width : 0;
-    var ch = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.height : 0;
+    var cssSize = typeof uiCssSize === 'function' ? uiCssSize() : null;
+    var cw = cssSize ? cssSize.w : (typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.width : 0);
+    var ch = cssSize ? cssSize.h : (typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.height : 0);
     var aboveBand = typeof clampBand === 'function' ? clampBand(bands.above, cw, ch) : bands.above;
     var belowBand = typeof clampBand === 'function' ? clampBand(bands.below, cw, ch) : bands.below;
     var above = aboveBand ? readUI(aboveBand.x, aboveBand.y, aboveBand.w, aboveBand.h) : null;
@@ -1456,6 +1746,7 @@
    */
   function tagBubble(b) {
     if (!b) return b;
+    notePromptSighting(b);
     if (typeof classifyGiftPrompt !== 'function') { b.kind = 'unknown'; return b; }
     var near = typeof isGiftShaped === 'function' ? isGiftShaped(b) : false;
     var kind = classifyGiftPrompt(b);
@@ -1502,8 +1793,7 @@
    * size (measured live at both 1086x952 -> (498,406) and 1668x1028 -> (800,446)). Sizing from
    * canvas center + DPR keeps box detection centered across compact windows, fullscreen, and HiDPI.
    */
-  function cardBox(cw, ch) {
-    const dpr = canvasDpr();
+  function cardBoxAt(cw, ch, dpr) {
     const W = Math.max(1, Math.round(cw || 1179 * dpr));
     const H = Math.max(1, Math.round(ch || 821 * dpr));
     const s = Math.max(0.85, Math.min(1.15, H / (950 * dpr)));
@@ -1514,6 +1804,15 @@
     return { x, y, w, h };
   }
 
+  /** Device-space box: the trophy crop and lastCardRect must stay full resolution. */
+  function cardBox(cw, ch) { return cardBoxAt(cw, ch, canvasDpr()); }
+
+  /** CSS-space box: the card detector sees the same geometry at every dpr. */
+  function detectorCardBox() {
+    const c = uiCssSize();
+    return cardBoxAt(c && c.w, c && c.h, 1);
+  }
+
   /**
    * Cheap "might a card be up?" test on the shared snapshot: a card is a big parchment panel, so a
    * sparse cream count over its box answers without a readback, and the full-resolution card read
@@ -1521,7 +1820,7 @@
    * below still runs on every card tick.
    */
   function cardGate() {
-    const box = cardBox(uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const box = detectorCardBox();
     const x0 = Math.max(0, Math.floor(box.x / SDOWN));
     const y0 = Math.max(0, Math.floor(box.y / SDOWN));
     const x1 = Math.min(sw, Math.ceil((box.x + box.w) / SDOWN));
@@ -1550,7 +1849,7 @@
   }
 
   function cardInBox() {
-    const box = cardBox(uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const box = detectorCardBox();
     const r = readUI(box.x, box.y, box.w, box.h);
     if (!r) return null;
     const frac = creamFraction(r);
@@ -1559,7 +1858,8 @@
     return {
       x: box.x, y: box.y, w: box.w, h: box.h,
       cx: Math.round(r.x + r.w / 2), cy: Math.round(r.y + r.h / 2),
-      frac: +frac.toFixed(2), via: 'box'
+      frac: +frac.toFixed(2), via: 'box',
+      capture: cardBox(uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height),
     };
   }
 
@@ -1597,9 +1897,8 @@
       }
     }
     const sum = (x0, y0, x1, y1) => I[y1 * stride + x1] - I[y0 * stride + x1] - I[y1 * stride + x0] + I[y0 * stride + x0];
-    const dpr = canvasDpr();
-    const minW = CARD_MIN_W * dpr, minH = CARD_MIN_H * dpr;
-    const maxW = CARD_MAX_W * dpr, maxH = CARD_MAX_H * dpr;
+    const minW = CARD_MIN_W, minH = CARD_MIN_H;
+    const maxW = CARD_MAX_W, maxH = CARD_MAX_H;
     const CW = Math.ceil(minW / SDOWN), CH = Math.ceil(minH / SDOWN);
     if (sw < CW || sh < CH) return null;
     /** @type {{ x: number, y: number, n: number } | null} */
@@ -1625,11 +1924,12 @@
     }
     const W = (x1 - x0) * SDOWN, H = (y1 - y0) * SDOWN;
     if (W < minW || W > maxW || H < minH || H > maxH) return null;
-    if (!uiCanvas || W * H > uiCanvas.width * uiCanvas.height * 0.7) return null;    // the layer itself is opaque, not a card
+    const css = uiCssSize();
+    if (!css || W * H > css.w * css.h * 0.7) return null;    // the layer itself is opaque, not a card
     const r = readUI(x0 * SDOWN, y0 * SDOWN, W, H);
     if (!r) return null;
     const ink = inkMix(r);
-    const shape = cardShapeOk({ w: W, h: H, ink: ink.dark }, { minW: Math.round(250 * dpr), maxInk: 0.46 });
+    const shape = cardShapeOk({ w: W, h: H, ink: ink.dark }, { minW: 250, maxInk: 0.46 });
     F.shapeWhy = shape.card ? null : shape.why;                        // the latch's evidence
     if (!shape.card) {                                                 // reel UI, not a card
       L('shape rejected', { why: shape.why, w: W, h: H, ink: +ink.dark.toFixed(3) });
@@ -1641,7 +1941,11 @@
       y: y0 * SDOWN,
       cx: Math.round(seed.x * SDOWN + (CW * SDOWN) / 2),
       cy: Math.round(seed.y * SDOWN + (CH * SDOWN) / 2),
-      w: W, h: H, frac: +fill.toFixed(2), via: 'shape'
+      w: W, h: H, frac: +fill.toFixed(2), via: 'shape',
+      capture: {
+        x: Math.round(x0 * SDOWN * css.sx), y: Math.round(y0 * SDOWN * css.sy),
+        w: Math.round(W * css.sx), h: Math.round(H * css.sy),
+      },
     };
     L('card by shape', { cx: cand.cx, cy: cand.cy, w: cand.w, h: cand.h, fill: cand.frac, ink: +ink.dark.toFixed(3) });
     return cand;
@@ -1661,12 +1965,16 @@
     if (t - (F.cardCheckAt || 0) < (F.opts.cardCheckMs || 100)) return null;
     F.cardCheckAt = t;
     F.cardLookAt = t;                       // the latch's evidence: how long ago a card was looked for
+    detectorStats.card.checks++;
     if (!snapshot()) return null;
     if (cardGate()) {
+      detectorStats.card.gateHits++;
       const c = cardInBox();
-      if (c) return c;
+      if (c) { detectorStats.card.boxHits++; return c; }
     }
-    return cardByShape();
+    const shape = cardByShape();
+    if (shape) detectorStats.card.shapeHits++;
+    return shape;
   };
 
   /**
@@ -1680,15 +1988,16 @@
     if (!F.textCardAt) F.textCardAt = t;
     if (t - F.textCardAt < 250) return null;
     const ref = uiCanvas || gameCanvas;
-    const box = cardBox(ref && ref.width, ref && ref.height);
+    const box = detectorCardBox();
     F.stats.cardTextFallbacks = (F.stats.cardTextFallbacks || 0) + 1;
+    detectorStats.card.textFallbacks++;
     const card = {
+      x: box.x, y: box.y, w: box.w, h: box.h,
       cx: Math.round(box.x + box.w / 2),
       cy: Math.round(box.y + box.h / 2),
-      w: box.w,
-      h: box.h,
       frac: 1,
       via: 'text',
+      capture: ref ? cardBox(ref.width, ref.height) : null,
     };
     L('catch card by text', { species: rec.species, rarity: rec.rarity || null, cx: card.cx, cy: card.cy, w: card.w, h: card.h });
     return card;
@@ -1728,6 +2037,14 @@
       return speciesInfo(name).known;
     });
     F.parseWhy = out.why;
+    if (out.rec) {
+      // A readable card clears the streak; the total stays as evidence for the run.
+      detectorStats.card.parseFailStreak = 0;
+    } else if (out.why && out.why !== 'empty') {
+      detectorStats.card.parseFails++;
+      detectorStats.card.parseFailStreak++;
+      detectorStats.card.lastParseWhy = out.why;
+    }
     return out.rec || null;
   };
 
@@ -1746,7 +2063,7 @@
    */
   function readCanvasPixels(c, x, y, w, h) {
     if (!c || !c.width || !c.height) return null;
-    if (c === uiCanvas) return readUI(x, y, w, h);
+    if (c === uiCanvas) return readUIDevice(x, y, w, h);
     x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
     w = Math.min(c.width - x, Math.round(w));
     h = Math.min(c.height - y, Math.round(h));
@@ -1792,7 +2109,7 @@
     const inner = innerCardBox(box, 0.6);
     if (!inner) return null;
     if (uiCanvas) {
-      const uiRaw = readUI(inner.x, inner.y, inner.w, inner.h);
+      const uiRaw = readUIDevice(inner.x, inner.y, inner.w, inner.h);
       return isCardSettled(uiRaw, settle) ? uiCanvas : null;
     }
     const gameRaw = gameCanvas ? readCanvasPixels(gameCanvas, inner.x, inner.y, inner.w, inner.h) : null;
@@ -2213,6 +2530,7 @@
   }
 
   F.lockDial = function (hintX, hintY, span) {
+    detectorStats.dial.attempts++;
     const S = 240, hw = S / 2;
     // The span is how much the caller already distrusts its hint: +/-22 normally, wider after the
     // whole-surface recovery hands over a blob centre, and 2 px steps when the target is close.
@@ -2236,7 +2554,9 @@
       if (s && s.valid && s.ring >= 0.8) {
         g.width = s.width;
         if (!ghostBlocked(g, g.width, tNow, F.ghostGeo, F.opts)) {
-          perf.lockMemoN++; F.lastLockAt = tNow; return g;
+          perf.lockMemoN++; F.lastLockAt = tNow;
+          detectorStats.dial.memoHits++; detectorStats.dial.hits++;
+          return g;
         }
       }
     } else if (F.lastGeo) {
@@ -2262,6 +2582,7 @@
     perf.lockRefine += now() - tRefine;
     if (locked && ghostBlocked(locked, locked.width, tNow, F.ghostGeo, F.opts)) return null;
     if (locked) F.lastLockAt = tNow;                // a dial is up: the memo is worth a read again
+    if (locked) detectorStats.dial.hits++;
     return locked;
   };
 
@@ -2306,9 +2627,11 @@
     // recovery still works whenever a dial really is somewhere off the hint.
     if (t - (F.dialAnyAt || 0) < dialFallbackWait(F.dialAnyFail, F.opts)) return null;
     F.dialAnyAt = t;
+    detectorStats.dial.anywhereTries++;
     const greens = greenBlobs();
     if (!greens.length) {
       F.dialAnyFail = (F.dialAnyFail || 0) + 1;
+      detectorStats.dial.anywhereFails++;
       return null;
     }
     const S = 420, hw = S / 2;
@@ -2348,6 +2671,7 @@
       }
     }
     F.dialAnyFail = (F.dialAnyFail || 0) + 1;
+    detectorStats.dial.anywhereFails++;
     return null;
   }
 
@@ -2501,6 +2825,17 @@
     };
   };
 
+  // Count samples without touching their meaning. A miss and an invalid frame are different facts:
+  // the first is a read failure, the second says the circle/palette was present but unreadable.
+  const sampleRaw = F.sample;
+  F.sample = function (geo) {
+    const out = sampleRaw.apply(this, arguments);
+    detectorStats.dial.samples++;
+    if (!out) noteDialInvalid('read');
+    else if (!out.valid) noteDialInvalid(out.pin === false ? 'no-pin' : (out.greenN < 3 ? 'no-green' : (out.jump != null ? 'jump' : 'no-wedge')));
+    return out;
+  };
+
   /* ------------------------------------------------------- pressing ----- */
   /* Dial/press state transitions and stepFrame live in src/loop.js (AutoFishLoop). */
   function cancelPend() {
@@ -2538,8 +2873,11 @@
 
   /* ----------------------------------------------------------- input ----- */
   function tap(x, y) {
-    // Detectors work in canvas pixels; elementFromPoint and PointerEvent want CSS pixels.
-    const p = cssPoint(x, y, uiFrame());
+    // Detectors and dial geometry now work in CSS pixels. cssPoint() still owns the canvas offset
+    // and the backing-store mapping, so hand it the device-space equivalent of this CSS point.
+    const c = uiCssSize();
+    const sx = c ? c.sx : 1, sy = c ? c.sy : 1;
+    const p = cssPoint(x * sx, y * sy, uiFrame());
     let el = document.elementFromPoint(p.x, p.y) || gameCanvas;
     // The panel sits above the game; if it covers the press point, aim at the canvas instead.
     if (el && el.closest && el.closest('#autofish-panel')) el = gameCanvas;
@@ -2941,8 +3279,9 @@
     if ((F.gift.tries || 0) >= 1 && !(F.gift.boxTries || 0) && b.via !== 'anywhere') {
       var bx = Math.round(b.cx);
       var by = Math.round(b.cy + (b.h || 0) * 1.6);
-      var cw = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.width : 0;
-      var ch = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.height : 0;
+      var cssSize = typeof uiCssSize === 'function' ? uiCssSize() : null;
+      var cw = cssSize ? cssSize.w : (typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.width : 0);
+      var ch = cssSize ? cssSize.h : (typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.height : 0);
       if (cw > 0) bx = Math.max(0, Math.min(cw - 1, bx));
       if (ch > 0) by = Math.max(0, Math.min(ch - 1, by));
       var boxOk = tap(bx, by);
@@ -3253,6 +3592,7 @@
     F._postAt = now();
     installPostRender();     // detection has to run after the game's draw, not before it
     resetPerf();
+    resetDetectorStats();
     watchLongTasks();
     F.stats = {
       bubbles: 0, dials: 0, presses: 0, dialsClosed: 0,
@@ -3275,13 +3615,15 @@
     // (scaled if the canvas was a different size), else the middle of the play area. Never a
     // literal point measured at one viewport - dialAnywhere() is the backstop when this is wrong.
     if (!F.lastGeo) {
-      const mem = dialGeoFit(loadDialMemory(), uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height, canvasDpr());
+      const css = uiCssSize();
+      const mem = dialGeoFit(loadDialMemory(), css && css.w, css && css.h);
       if (mem) { F.lastGeo = mem; L('dial remembered', { cx: mem.cx, cy: mem.cy, R: mem.R }); }
     }
+    const hintCss = uiCssSize();
     F.hint = F.lastGeo
       ? { x: F.lastGeo.cx, y: F.lastGeo.cy }
-      : { x: Math.round(((uiCanvas && uiCanvas.width) || window.innerWidth) / 2),
-          y: Math.round(((uiCanvas && uiCanvas.height) || window.innerHeight) * 0.42) };
+      : { x: Math.round(((hintCss && hintCss.w) || window.innerWidth) / 2),
+          y: Math.round(((hintCss && hintCss.h) || window.innerHeight) * 0.42) };
     F.txtAt = now(); F.cardWait = null; F.trophyWaitAt = 0; F.trophySettledAt = 0; F.textCardAt = 0;       // only text drawn from here on counts
     F.armed = true; F.lastPress = 0; F.lastDialCheck = 0; F.bad = 0; F.dialRejected = 0;
     F.pressStamp = null; F.dialBlinks = 0; F.pressWait = null; F.dialAnyAt = 0;
@@ -3330,6 +3672,7 @@
     if (F._stallTimer) { clearInterval(F._stallTimer); F._stallTimer = null; }
     F.stalled = false;
     clearResultMissing('stop');
+    resetDetectorStats();
     L('stop', { stats: F.stats });
     return F.status();
   };
@@ -3400,17 +3743,20 @@
   F.zones = function () {
     const f = uiFrame();
     const kx = f && f.cw ? f.w / f.cw : 1, ky = f && f.ch ? f.h / f.ch : 1;
-    const box = (x, y, w, h) => {
+    // Detector geometry is already CSS since 3.9.97. Only the capture rectangle (lastCardRect) is
+    // still device-space, so only it converts; applying cssPoint to the others halved their size.
+    const cssBox = (x, y, w, h) => ({ x: x, y: y, w: w, h: h });
+    const deviceBox = (x, y, w, h) => {
       const p = cssPoint(x, y, f);
       return { x: p.x, y: p.y, w: w * kx, h: h * ky };
     };
     const bubble = F.lastBubble
-      ? box(F.lastBubble.cx - F.lastBubble.w / 2, F.lastBubble.cy - F.lastBubble.h / 2, F.lastBubble.w, F.lastBubble.h)
+      ? cssBox(F.lastBubble.cx - F.lastBubble.w / 2, F.lastBubble.cy - F.lastBubble.h / 2, F.lastBubble.w, F.lastBubble.h)
       : null;
-    const dial = F.geo ? box(F.geo.cx - F.geo.R, F.geo.cy - F.geo.R, F.geo.R * 2, F.geo.R * 2) : null;
-    const hintZone = (!bubble && !dial && F.hint) ? box(F.hint.x - 90, F.hint.y - 90, 180, 180) : null;
+    const dial = F.geo ? cssBox(F.geo.cx - F.geo.R, F.geo.cy - F.geo.R, F.geo.R * 2, F.geo.R * 2) : null;
+    const hintZone = (!bubble && !dial && F.hint) ? cssBox(F.hint.x - 90, F.hint.y - 90, 180, 180) : null;
     const card = F.lastCardRect
-      ? box(F.lastCardRect.x, F.lastCardRect.y, F.lastCardRect.w, F.lastCardRect.h)
+      ? deviceBox(F.lastCardRect.x, F.lastCardRect.y, F.lastCardRect.w, F.lastCardRect.h)
       : null;
     return { bubble, dial, card, hintZone };
   };
@@ -3564,10 +3910,13 @@
     const bh = gl.drawingBufferHeight || canvas.height;
     const sx = bw / (canvas.width || bw);
     const sy = bh / (canvas.height || bh);
-    const w = Math.max(1, Math.round(r.w * sx));
-    const h = Math.max(1, Math.round(r.h * sy));
-    const x = Math.round(r.x * sx);
-    const y = Math.round(bh - (r.y + r.h) * sy);   // GL's origin is bottom-left
+    // uiRects now reports CSS-space sprites; the clear itself is in backing-store pixels. A dpr-1
+    // surface has _rectScale 1, and a test-extracted copy without it keeps the old direct mapping.
+    const cssScale = F && typeof F._rectScale === 'number' && F._rectScale > 0 ? F._rectScale : 1;
+    const w = Math.max(1, Math.round(r.w * sx * cssScale));
+    const h = Math.max(1, Math.round(r.h * sy * cssScale));
+    const x = Math.round(r.x * sx * cssScale);
+    const y = Math.round(bh - (r.y + r.h) * sy * cssScale);   // GL's origin is bottom-left
     if (x < 0 || y < 0 || x + w > bw || y + h > bh) { F.maskStats.skips++; return false; }
     const hadScissor = gl.isEnabled(gl.SCISSOR_TEST);
     const box = hadScissor ? gl.getParameter(gl.SCISSOR_BOX) : null;
@@ -3621,6 +3970,10 @@
         if (rects && rects.length) {
           m.rects = rects;
           m.empty = 0;
+          if (typeof uiCssSize === 'function') {
+            const css = uiCssSize();
+            F._rectScale = css && css.w ? canvas.width / css.w : 1;
+          }
           F.maskStats.rects = rects.length;
           F.maskStats.resolved++;
         } else if (rects) {
@@ -3686,7 +4039,9 @@
       const qw = (b.x1 - b.x0 + 1) * SDOWN, qh = (b.y1 - b.y0 + 1) * SDOWN;
       const pad = SDOWN * 3;
       const wx = Math.max(0, qx - pad), wy = Math.max(0, qy - pad);
-      const wr = readUI(wx, wy, Math.min(uiCanvas.width, qx + qw + pad) - wx, Math.min(uiCanvas.height, qy + qh + pad) - wy);
+      const css = typeof uiCssSize === 'function' ? uiCssSize() : null;
+      const cw = css ? css.w : uiCanvas.width, ch = css ? css.h : uiCanvas.height;
+      const wr = readUI(wx, wy, Math.min(cw, qx + qw + pad) - wx, Math.min(ch, qy + qh + pad) - wy);
       const fallback = { x: qx, y: qy, w: qw, h: qh };
       if (!wr) { out.push(fallback); continue; }
       // Only this blob's own pixels may set the bounds. The padded window overlaps the next
@@ -4062,15 +4417,16 @@
    * would otherwise need five console commands to reconstruct. Pure read - it takes no samples and
    * starts no timer, so a panel may poll it.
    */
-  F.doctor = function () {
+  F.doctor = function (perfReport) {
     const s = F.stats || {};
-    const p = F.perf();
+    const p = perfReport || F.perf();
     const t = now();
     return doctor({
       running: !!F.running,
       paused: !!F.paused,
       hidden: !!F.hidden,
       stalled: !!F.stalled,
+      runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,
       lastTickAgoMs: F.lastTickAt ? Math.round(t - F.lastTickAt) : null,
       postRender: !!F._postRender,
       snapshot: p.snapshot,
@@ -4202,10 +4558,72 @@
       byWidth: widths,
       byBand: F.bandReport(),
       byRarity: F.rarityReport(),
+      // Additive, memory-only: the last explicit calibration's palette verdict, null before one.
+      detector: { lastCalibration: lastCalibration || null },
       note: narrow && narrow.catchRate != null && narrow.catchRate < 0.5
         ? 'narrow dials are losing more than half their fish; inspect marginDeg and leadMs before the general settings'
         : 'read byWidth/byBand after a session; a band needs five attempts before its rate means anything',
     };
+  };
+
+  /**
+   * Read-only health projection for the panel and console: one state plus per-channel facts. It
+   * calls F.doctor()/F.perf() only when asked, never from the tick, and never writes F.opts or a
+   * threshold. A failure here must not be able to break the tick or the panel render.
+   */
+  F.detectorHealth = function (opts) {
+    try {
+      const o = opts || {};
+      const t = now();
+      const p = F.perf();
+      // Reuse the one perf snapshot: doctor() would otherwise read the same counters again.
+      const d = F.doctor(p);
+      const rb = (p && p.readback && p.readback.health) || {};
+      const rbCounts = (p && p.readback) || {};
+      const snapCounts = (p && p.snapshot) || {};
+      const facts = {
+        at: t,
+        phase: o.phase || (F.paused ? 'paused' : (F.running ? 'running' : 'idle')),
+        pauseReason: o.pauseReason || null,
+        running: !!F.running,
+        paused: !!F.paused,
+        visible: typeof document === 'undefined' || document.visibilityState === 'visible',
+        stalled: !!F.stalled,
+        hidden: !!F.hidden,
+        needsSeat: !!F.needsSeat,
+        giftOpen: !!F.giftOpen,
+        giftBlocked: !!F.giftBlocked,
+        typing: !!F.typing,
+        profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+        traveling: typeof F.travelActive === 'function' ? !!F.travelActive() : false,
+        resultMissing: !!F.resultMissing,
+        runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,
+        sincePromptMs: F.lastBubbleAt ? Math.round(t - F.lastBubbleAt) : null,
+        sinceDialMs: F.geoAt ? Math.round(t - F.geoAt) : null,
+        pauseMs: Number(o.pauseMs) > 0 ? Math.round(Number(o.pauseMs)) : 0,
+        prompt: Object.assign({}, detectorStats.prompt),
+        dial: Object.assign({}, detectorStats.dial),
+        card: Object.assign({ pending: !!F.cardWait }, detectorStats.card),
+        readback: {
+          ui: rb.ui || {},
+          snapshot: rb.snapshot || {},
+          calls: rbCounts.calls || 0,
+          gl: rbCounts.gl || 0,
+          canvas2d: rbCounts.canvas2d || 0,
+          snapshotGl: snapCounts.gl || 0,
+          snapshotCanvas2d: snapCounts.canvas2d || 0,
+        },
+        calibration: lastCalibration,
+        doctor: d,
+      };
+      return typeof detectorHealthApi.health === 'function'
+        ? detectorHealthApi.health(facts)
+        : { state: 'unavailable', reason: 'health-module-unavailable', severity: 'low',
+          action: 'read __fish.doctor() and __fish.calibration()', findings: [], channels: {}, calibration: lastCalibration };
+    } catch (e) {
+      return { state: 'unavailable', reason: 'health-error', severity: 'low',
+        action: 'read __fish.doctor() and __fish.calibration()', findings: [], channels: {}, calibration: lastCalibration };
+    }
   };
 
   /** Apply numeric timing knobs, maxMinutes, or logUrl to the live run. Returns the calibration report. */
@@ -4286,6 +4704,9 @@
     const summary = logSummary(book, t);
     // The raw unknown map is cumulative history; the worklist says what is still a gap today.
     summary.worklist = unknownWorklist(book);
+    // The completion projection is cached with the summary (same ledger epoch/day), so the panel
+    // reads 232 catalogue rows once per ledger change rather than once per paint.
+    summary.completion = speciesCompletion(book);
     logSummaryKey = key;
     logSummaryVal = summary;
     return summary;
@@ -4501,12 +4922,28 @@
    */
   F.calibrate = function () {
     return new Promise((res) => requestAnimationFrame(() => {
+      const prior = calibrationBaseline;
+      const report = (samples) => typeof detectorHealthApi.paletteReport === 'function'
+        ? detectorHealthApi.paletteReport(samples, prior)
+        : { status: 'unavailable', advice: 'detector-health module unavailable', baseline: false, samples: 0, palette: null, drift: null };
       const g = F.lockDial(F.hint.x, F.hint.y);
-      if (!g) return res({ error: 'no dial on screen' });
+      if (!g) {
+        const analysis = report([]);
+        lastCalibration = analysis;
+        return res({ error: 'no dial on screen', analysis, baseline: false });
+      }
       const pad = 14, half = Math.round(g.R + pad);
       const r = readUI(g.cx - half, g.cy - half, half * 2, half * 2);
-      if (!r) return res({ error: 'read failed', g });
+      if (!r) {
+        const analysis = Object.assign(report([]), {
+          status: 'unreadable',
+          advice: 'the dial read failed; check the readback path',
+        });
+        lastCalibration = analysis;
+        return res({ error: 'read failed', g, analysis, baseline: false });
+      }
       const out = { geo: g, radii: {} };
+      const samples = [];
       for (const f of [0.4, 0.5, 0.62, 0.74, 0.86]) {
         const rr = Math.round(g.R * f);
         const hist = {};
@@ -4516,12 +4953,17 @@
           if (c[3] <= 60) continue;
           const key = c[0] + ',' + c[1] + ',' + c[2];
           hist[key] = (hist[key] || 0) + 1;
+          samples.push({ r: f, angle: k * 5, rgb: [c[0], c[1], c[2]], a: c[3] });
         }
         out.radii['r=' + f] = Object.entries(hist)
           .sort((a, b) => b[1] - a[1]).slice(0, 6)
           .map(([k, n]) => ({ rgb: k, degrees: n * 5 }));
       }
-      res(out);
+      // Analysis only: the five radii × 72 angles and this one readback are unchanged.
+      const analysis = report(samples);
+      if (analysis.status === 'ok' && !prior) calibrationBaseline = analysis;
+      lastCalibration = analysis;
+      res(Object.assign(out, { analysis, baseline: !prior && analysis.status === 'ok' }));
     }));
   };
 
@@ -4617,10 +5059,16 @@
         allocMB: +perf.allocMB.toFixed(2),
         allocMBPerSec: uptime ? +(perf.allocMB / (uptime / 1000)).toFixed(2) : null,
         bufferMB: glBuf ? +(glBuf.byteLength / 1048576).toFixed(2) : 0,
+        readScale: +readScaleFor(canvasDpr()).toFixed(3),
+        detector: (function () { const c = uiCssSize(); return c ? { w: c.w, h: c.h } : null; })(),
         // Which path is actually serving each read, why it is off, and how long until a probe.
         // The counters above say how often a path was used; this says whether it can be used.
         health: {
-          ui: readbackStatus(glHealth, healthAt, uiCanvas ? (glCtx ? 'gl' : 'canvas2d') : 'none'),
+          ui: (function () {
+            const c = uiCssSize();
+            return readbackStatus(c && (c.sx !== 1 || c.sy !== 1) ? scaledHealth : glHealth,
+              healthAt, uiCanvas ? (glCtx ? 'gl' : 'canvas2d') : 'none');
+          })(),
           snapshot: readbackStatus(sglHealth, healthAt, uiCanvas ? (sgl ? 'gl' : 'canvas2d') : 'none'),
         },
       },
@@ -4630,6 +5078,15 @@
       // Which path served the quarter-scale snapshot. 3.9.10 shipped a GL path that never engaged
       // and left no trace; a counter is the difference between noticing in a minute and never.
       snapshot: { gl: perf.snapGL, canvas2d: perf.snap2d },
+      bubbleScan: {
+        finds: perf.bubbleFinds,
+        // findBubble calls that reached a usable shared snapshot, not a refresh count; the actual
+        // refresh count is snapshotPhases.samples.
+        snapshotCalls: perf.bubbleSnapCalls,
+        bandHits: perf.bubbleBandHits,
+        bandMisses: perf.bubbleBandMisses,
+        rotations: perf.bubbleRotations,
+      },
       // Where a real quarter-scale refresh spends its time. Cached snapshot() calls do not
       // increment samples, so these are costs, not a per-detector loop average.
       snapshotPhases: {

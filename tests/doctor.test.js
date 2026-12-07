@@ -77,6 +77,15 @@ test('a blind detector is only claimed after a real silence', () => {
   assert.equal(D.doctor(Object.assign({}, healthy, { sincePromptMs: 90000, sinceDialMs: 90000 })).verdict, 'detector-blind');
 });
 
+test('a fresh run with no signal warms, but 45 s still means blind', () => {
+  const fresh = Object.assign({}, healthy, { runAgeMs: 20000, sincePromptMs: null, sinceDialMs: null });
+  assert.equal(D.doctor(fresh).verdict, 'warming');
+  const old = Object.assign({}, fresh, { runAgeMs: 45000 });
+  assert.equal(D.doctor(old).verdict, 'detector-blind');
+  const beyond = Object.assign({}, fresh, { runAgeMs: 45001 });
+  assert.equal(D.doctor(beyond).verdict, 'detector-blind');
+});
+
 test('rejected presses are only a finding on a real sample', () => {
   assert.equal(D.doctor(Object.assign({}, healthy, { accepted: 2, rejected: 1, acceptRate: 0.66 })).verdict, 'fishing');
   assert.equal(D.doctor(Object.assign({}, healthy, { accepted: 18, rejected: 6, acceptRate: 0.75 })).verdict, 'press-rejected');

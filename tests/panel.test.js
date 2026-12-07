@@ -439,7 +439,8 @@ test('the panel keeps one clock parser and exposes tick attribution', () => {
   assert.ok(src.includes('window.__panel.tickPerf = tickPerfReport'), 'tick cost is readable from the console');
   assert.ok(src.includes("var TICK_PHASES = ['focus', 'heal', 'status', 'dispatch', 'stall', 'diag', 'heartbeat', 'render'];"));
   assert.ok(src.includes('if (tickPerf.ring.length > 240) tickPerf.ring.shift();'), 'the tick ring stays bounded');
-  assert.ok(src.includes("tickMark(tp, 'render'"), 'the render phase is attributed');
+  assert.ok(src.includes('tickPerf.phases.render = (tickPerf.phases.render || 0) +'), 'actual paint time is attributed');
+  assert.ok(src.includes('paints: panelPaints') && src.includes('skips: panelSkips'), 'paint and skip counts are exposed');
 });
 
 
@@ -1623,7 +1624,10 @@ function autoReloadHarness(mode, durationMs, opts) {
     showInlinePrompt: function (cfg) { prompts.push(cfg); },
     showTempBanner: function (msg, tone) { banners.push({ msg: msg, tone: tone }); },
     postSessionRow: postSessionRow,
-    dispatch: dispatch
+    dispatch: dispatch,
+    recordReceiptReload: function () {},
+    amendReceiptReload: function () {},
+    persistReceiptDraft: function () {}
   };
   vm.runInNewContext(
     [AUTO_RELOAD_NOW, AUTO_RELOAD_AUTO, AUTO_RELOAD_HEARTBEAT, AUTO_RELOAD_CHECK,
@@ -2069,4 +2073,63 @@ test('Local capture is optional, prefilled, and probes before arming', () => {
   assert.ok(ask.includes('No server answered at '), 'a failed probe names the address');
   assert.ok(ask.includes('You can leave Local capture off.'), 'and offers the no-capture path');
   assert.ok(!ask.includes('window.prompt(') && !ask.includes('window.confirm('), 'the prompt stays inline');
+});
+
+test('the dirty signature covers focus, gift stage and chain, not just counters', () => {
+  assert.match(src, /state\.chain, inFocusSession\(\),/, 'a focus session or chain change must request a paint');
+  assert.match(src, /status && status\.gift \? status\.gift\.stage : null/, 'a gift stage change must request a paint');
+  assert.match(src, /status && status\.gift \? status\.gift\.blocked : null/, 'a gift blocked transition must request a paint');
+  assert.match(src, /status && status\.resultMissing \? Math\.floor/, 'the held-result seconds are part of the visible state');
+  assert.match(src, /giftDiagText\(status\)/, 'the gift diagnostic evidence is part of the visible state');
+  assert.match(src, /stallEvidenceText\(lastStall\)/, 'the stall diagnostic evidence is part of the visible state');
+  assert.match(src, /receiptLatest \? \[receiptLatest\.startedAt/, 'a receipt change is part of the visible state');
+});
+
+test('receipts persist on transitions only, under the bounded profile key', () => {
+  assert.ok(src.includes("var RECEIPT_KEY_PREFIX = 'autofish:receipt:v1:'"), 'the documented key prefix');
+  assert.ok(src.includes('var RECEIPT_LIMIT = 5;'), 'five receipts per profile');
+  const observer = src.slice(src.indexOf('function observeReceiptTransition'), src.indexOf('function receiptStopText'));
+  assert.match(observer, /recordReceiptPause\(at, after\.pauseReason\)/, 'a pause transition is recorded');
+  assert.match(observer, /recordReceiptResume\(at\)/, 'a resume transition is recorded');
+  assert.match(observer, /finalizeReceipt\(before, after, at\)/, 'a stop transition finalizes once');
+  assert.match(observer, /persistReceiptDraft\(at\)/, 'the transition persists a draft');
+  const tick = src.slice(src.indexOf('function tickOnce(tp)'), src.indexOf('function onVisible()'));
+  assert.ok(tick.length > 0, 'tickOnce is present');
+  assert.equal(tick.includes('persistReceiptDraft'), false, 'the 1 Hz tick never writes a receipt');
+  assert.equal(tick.includes('renderReceipt'), false, 'the 1 Hz tick never paints the row directly');
+  assert.match(src, /function saveReceipts\(\)[\s\S]*?catch \(e\)[\s\S]*?receiptStoreError/, 'a blocked/full store is caught and reported');
+  assert.match(src, /function loadReceipts[\s\S]*?normalizeList/, 'malformed storage goes through the pure normalizer');
+});
+
+test('the Last run row is collapsed, local-only and never a network export', () => {
+  assert.match(src, /var receiptBody = el\('div', 'receipt-body'\)/, 'the body is a real region');
+  assert.match(src, /receiptHead\.setAttribute\('aria-expanded', 'false'\)/, 'collapsed by default');
+  assert.match(src, /receiptBox\.classList\.toggle\('open', receiptBoxOpen\)/, 'the row opens on demand');
+  assert.match(src, /receiptCopyBtn\.addEventListener\('click', copyReceipt\)/, 'Copy is wired');
+  assert.match(src, /receiptDownloadBtn\.addEventListener\('click', downloadReceipt\)/, 'Download is wired');
+  const copy = src.slice(src.indexOf('function copyReceipt'), src.indexOf('function recordStall'));
+  assert.match(copy, /navigator\.clipboard\.writeText/, 'Copy uses the local clipboard');
+  assert.match(copy, /new Blob\(\[text\], \{ type: 'application\/json' \}\)/, 'Download serializes a Blob');
+  assert.ok(!/fetch\(/.test(copy), 'neither action performs a network request');
+});
+
+test('the Species row reads the cached completion and adds no storage or tracker work to the tick', () => {
+  assert.match(src, /var speciesBox = el\('div', 'speciesbox hide'\)/, 'the row starts hidden until the core provides completion');
+  assert.match(src, /speciesHead\.setAttribute\('aria-expanded', 'false'\)/, 'the row is collapsed by default');
+  assert.match(src, /speciesHead\.addEventListener\('click'/, 'the head is the expand control');
+  assert.match(src, /speciesBox\.classList\.toggle\('open', speciesBoxOpen\)/, 'the body opens on demand');
+  assert.match(src, /var c = \(book && book\.completion\) \|\| null;/, 'the panel reads completion from F.log()');
+  assert.match(src, /window\.AutoFishLedger[\s\S]{0,120}speciesNewSince/, 'the receipt boundary uses the pure helper');
+  assert.match(src, /Last run \+' \+ n \+ ' new species/, 'the row can say how many species the last run added');
+  const tracker = src.slice(src.indexOf('function currentLog'), src.indexOf('function renderLog'));
+  assert.match(tracker, /fish\(\)\.log/, 'the tracker reads the cached log');
+  assert.ok(!/localStorage|fetch\(/.test(tracker), 'the tracker never touches storage or the network');
+  const tick = src.slice(src.indexOf('function tickOnce(tp)'), src.indexOf('function onVisible()'));
+  assert.equal(tick.includes('speciesCompletion'), false, 'the 1 Hz tick never scans the catalogue');
+  assert.equal(tick.includes('renderSpecies'), false, 'the 1 Hz tick never paints the row directly');
+  assert.match(src, /c\.caught, c\.total, c\.missing\.length/, 'completion counts are in the dirty signature');
+  assert.match(src, /log\.updatedAt \|\| log\.since/, 'a ledger update marker is in the dirty signature');
+  assert.match(src, /new species \+' \+ newSpecies/, 'Last run derives the count at render time');
+  assert.match(src, /typeof r\.endedAt !== 'number'/, 'a receipt without a closed end does not claim a new-species count');
+  assert.equal(src.includes("'autofish:species"), false, 'the tracker adds no persistent key');
 });

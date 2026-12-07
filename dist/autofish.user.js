@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.96
+// @version      3.9.100
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -15,6 +15,496 @@
 'use strict';
 if (window.__autofishInstalled) return;
 window.__autofishInstalled = true;
+
+// @ts-check
+/* src/detector-health.js — pure phase-aware detector health and dial-palette analysis.
+ *
+ * Observation only: this module never changes a threshold, a scan interval or a recovery gate,
+ * never reads storage and never calls the network. The core owns the counters; the panel owns the
+ * phase/opportunity facts it passes in. UMD: browser global AutoFishDetectorHealth.
+ */
+/**
+ * @param {any} root
+ * @param {() => Record<string, any>} factory
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.AutoFishDetectorHealth = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const BLIND_MS = 45000;
+  const BLIND_REPAIR_MS = 180000;
+  const WARMUP_MS = BLIND_MS;
+
+  // The dial's own reference palette. These are intentionally local to diagnostics: F.tune() and
+  // the detector thresholds remain the only source of truth for what the bot actually presses.
+  const PALETTE = {
+    base: [142, 138, 111],
+    wedge: [182, 188, 132],
+    pin: [229, 118, 83],
+    rim: [205, 205, 205],
+  };
+  const CLASSIFY_D2 = 1100;
+  const DRIFT_RGB = 24;
+  const MIN_SAMPLES = 12;
+  const MIN_CHANNEL_SHARE = 0.04;
+
+  /** @param {any} n */
+  function finite(n) {
+    return typeof n === 'number' && isFinite(n) ? n : null;
+  }
+
+  /** @param {any} n */
+  function age(n) {
+    const v = finite(n);
+    return v != null && v >= 0 ? v : null;
+  }
+
+  /** @param {number[]} a @param {number[]} b */
+  function d2(a, b) {
+    const dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
+    return dr * dr + dg * dg + db * db;
+  }
+
+  /** @param {number[]} c */
+  function luma(c) {
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+  }
+
+  /** The rendered rim is a warmly neutral stone, not a saturated colour. */
+  /** @param {number[]} c */
+  function isRim(c) {
+    const mx = Math.max(c[0], c[1], c[2]);
+    const mn = Math.min(c[0], c[1], c[2]);
+    const y = luma(c);
+    return mx - mn <= 22 && y >= 158 && y <= 246;
+  }
+
+  /** @param {number[]} c */
+  function isPin(c) {
+    return c[0] >= 185 && c[0] - c[1] >= 55 && c[1] - c[2] >= 10;
+  }
+
+  /** @param {number[]} c @returns {'base' | 'wedge' | 'pin' | 'rim' | null} */
+  function classify(c) {
+    if (isPin(c)) return 'pin';
+    const bw = d2(c, PALETTE.wedge);
+    const bb = d2(c, PALETTE.base);
+    if (bw <= CLASSIFY_D2 && bw < bb) return 'wedge';
+    if (bb <= CLASSIFY_D2) return 'base';
+    if (isRim(c)) return 'rim';
+    return null;
+  }
+
+  /**
+   * Read-only calibration verdict from the existing five-radius × 72-angle samples.
+   * @param {any} samples
+   * @param {any} [previous]
+   */
+  function paletteReport(samples, previous) {
+    const list = Array.isArray(samples) ? samples : [];
+    /** @type {Record<string, { n: number, r: number, g: number, b: number }>} */
+    const sums = {
+      base: { n: 0, r: 0, g: 0, b: 0 },
+      wedge: { n: 0, r: 0, g: 0, b: 0 },
+      pin: { n: 0, r: 0, g: 0, b: 0 },
+      rim: { n: 0, r: 0, g: 0, b: 0 },
+    };
+    let total = 0;
+    let classified = 0;
+    let unclassified = 0;
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      if (s && s.a != null && Number(s.a) <= 60) continue;
+      const rgb = s && (s.rgb || s.color);
+      if (!rgb || typeof rgb.length !== 'number' || rgb.length < 3) continue;
+      const c = [Number(rgb[0]), Number(rgb[1]), Number(rgb[2])];
+      if (!c.every(function (v) { return isFinite(v); })) continue;
+      total++;
+      const kind = classify(c);
+      if (!kind) { unclassified++; continue; }
+      classified++;
+      const sum = sums[kind];
+      sum.n++;
+      sum.r += c[0];
+      sum.g += c[1];
+      sum.b += c[2];
+    }
+
+    /** @param {string} kind */
+    function channel(kind) {
+      const s = sums[kind];
+      return {
+        n: s.n,
+        share: total ? +(s.n / total).toFixed(3) : 0,
+        rgb: s.n ? [Math.round(s.r / s.n), Math.round(s.g / s.n), Math.round(s.b / s.n)] : null,
+      };
+    }
+
+    const palette = {
+      base: channel('base'),
+      wedge: channel('wedge'),
+      pin: channel('pin'),
+      rim: channel('rim'),
+    };
+    const previousPalette = previous && previous.palette && typeof previous.palette === 'object'
+      ? previous.palette : null;
+    // Compare every palette channel that has at least two current samples. The pin is small, so
+    // one stray pixel is not allowed to call a drift; rim/base/wedge naturally clear that bar.
+    const driftOf = function (kind) {
+      const prev = previousPalette && previousPalette[kind];
+      const cur = palette[kind];
+      if (!prev || !prev.rgb || !cur || !cur.rgb || cur.n < 2) return null;
+      return Math.round(Math.sqrt(d2(cur.rgb, prev.rgb)));
+    };
+    const drift = {
+      wedge: driftOf('wedge'),
+      base: driftOf('base'),
+      rim: driftOf('rim'),
+      pin: driftOf('pin'),
+    };
+    let status = 'ok';
+    let advice = 'palette matches the reference dial; no retune needed';
+    if (!total) {
+      status = 'no-dial';
+      advice = 'no dial pixels were found; keep the dial in view and run calibration again';
+    } else if (total < MIN_SAMPLES) {
+      status = 'unreadable';
+      advice = 'too few dial pixels were readable; check the readback path and try again';
+    } else if (!classified || !palette.base.n || !palette.wedge.n || !palette.rim.n) {
+      status = 'unreadable';
+      advice = 'the dial palette is not readable; check the canvas scale and readback path';
+    } else if (!palette.pin.n) {
+      status = 'weak';
+      advice = 'the dial pin was not visible; center the dial and try again';
+    } else if (palette.wedge.share < MIN_CHANNEL_SHARE || palette.base.share < MIN_CHANNEL_SHARE || palette.rim.share < MIN_CHANNEL_SHARE) {
+      status = 'weak';
+      advice = 'the dial palette is only partly visible; center the dial and try again';
+    } else if (drift.wedge != null && drift.wedge > DRIFT_RGB ||
+      drift.base != null && drift.base > DRIFT_RGB ||
+      drift.rim != null && drift.rim > DRIFT_RGB ||
+      drift.pin != null && drift.pin > DRIFT_RGB) {
+      status = 'drift';
+      advice = 'the dial palette moved from the baseline for this run; check the theme, scale or readback path';
+    } else if (!previousPalette) {
+      advice = 'baseline recorded; later calibrations in this run will compare against it';
+    }
+    return {
+      status: status,
+      advice: advice,
+      // A baseline exists only after a readable palette was actually recorded; an empty or
+      // unreadable first attempt did not become one.
+      baseline: !previous && status === 'ok',
+      samples: total,
+      classified: classified,
+      unclassified: unclassified,
+      palette: palette,
+      drift: drift,
+      thresholds: {
+        blindMs: BLIND_MS,
+        blindRepairMs: BLIND_REPAIR_MS,
+        driftRgb: DRIFT_RGB,
+        minSamples: MIN_SAMPLES,
+        minChannelShare: MIN_CHANNEL_SHARE,
+      },
+    };
+  }
+
+  /** @param {any} facts */
+  function health(facts) {
+    const f = facts && typeof facts === 'object' ? facts : {};
+    const prompt = f.prompt && typeof f.prompt === 'object' ? f.prompt : {};
+    const dial = f.dial && typeof f.dial === 'object' ? f.dial : {};
+    const card = f.card && typeof f.card === 'object' ? f.card : {};
+    const readback = f.readback && typeof f.readback === 'object' ? f.readback : {};
+    const uiReadback = readback.ui && typeof readback.ui === 'object' ? readback.ui : {};
+    const snapReadback = readback.snapshot && typeof readback.snapshot === 'object' ? readback.snapshot : {};
+    const doctor = f.doctor && typeof f.doctor === 'object' ? f.doctor : {};
+    const calibration = f.calibration && typeof f.calibration === 'object' ? f.calibration : null;
+
+    const sincePrompt = age(f.sincePromptMs);
+    const sinceDial = age(f.sinceDialMs);
+    const runAge = age(f.runAgeMs);
+    const pauseMs = Math.max(0, finite(f.pauseMs) || 0);
+    // A stale stamp from before this run must not outlive the run age, and a paused run gets its
+    // pause credit back. This is the same clamp the session's blindSilence() applies.
+    const clampAge = function (v) {
+      if (v == null) return null;
+      const capped = runAge != null ? Math.min(v, runAge) : v;
+      return Math.max(0, capped - pauseMs);
+    };
+    const ages = [];
+    if (sincePrompt != null) ages.push(sincePrompt);
+    if (sinceDial != null) ages.push(sinceDial);
+    const rawSilence = ages.length ? Math.min.apply(null, ages) : runAge;
+    const silenceMs = clampAge(rawSilence);
+    const promptAge = clampAge(sincePrompt);
+    const dialAge = clampAge(sinceDial);
+    const phase = typeof f.phase === 'string' ? f.phase : null;
+    const retryPause = phase === 'paused' && (f.pauseReason === 'no-catch' || f.pauseReason === 'cast-stall');
+    // The panel's phase is authoritative for a session; a core flag can lag a pause by one tick.
+    const coreRunning = (phase == null || phase === 'running') && !!f.running && !f.paused;
+    const active = !f.stalled && f.visible !== false && (coreRunning || retryPause);
+    /** @type {string | null} */
+    let hold = null;
+    if (f.hidden) hold = 'hidden';
+    else if (f.stalled) hold = 'stalled';
+    else if (f.needsSeat) hold = 'seat';
+    else if (f.giftBlocked) hold = 'gift-blocked';
+    else if (f.giftOpen) hold = 'gift';
+    else if (f.typing) hold = 'typing';
+    else if (f.profileOpen) hold = 'profile-open';
+    else if (f.traveling) hold = 'traveling';
+    else if (!active) hold = phase === 'paused' ? (f.pauseReason || 'paused')
+      : (f.paused ? (f.pauseReason || 'paused') : 'idle');
+
+    const findings = [];
+    /** @param {string} channel @param {'low'|'medium'|'high'} severity @param {string} code @param {string} action @param {any} evidence */
+    function finding(channel, severity, code, action, evidence) {
+      findings.push({ channel: channel, severity: severity, code: code, action: action, evidence: evidence });
+    }
+
+    const readbackPermanent = !!(uiReadback.permanent || snapReadback.permanent);
+    // A recovered transient failure is history, not a current finding. Only the path actually
+    // serving the read now (or a permanent failure) is degraded; the fail counts stay in JSON.
+    const readbackFallback = !!(uiReadback.path === 'canvas2d' || snapReadback.path === 'canvas2d');
+    const readbackKnown = !!(f.readback && typeof f.readback === 'object');
+    const readbackUnavailable = readbackKnown &&
+      (!uiReadback.path || uiReadback.path === 'none') &&
+      (!snapReadback.path || snapReadback.path === 'none');
+    if (readbackPermanent) {
+      finding('readback', 'high', 'readback-permanent', 'reload the game tab or check the canvas/readback path',
+        { ui: uiReadback.reason || null, snapshot: snapReadback.reason || null });
+    } else if (readbackUnavailable) {
+      finding('readback', 'medium', 'readback-unavailable', 'no canvas readback is available; check the game canvas',
+        { ui: uiReadback.path || null, snapshot: snapReadback.path || null });
+    } else if (readbackFallback) {
+      finding('readback', 'medium', 'readback-fallback', 'check the canvas/readback path if catches stop',
+        { ui: uiReadback.path || null, snapshot: snapReadback.path || null });
+    }
+    if (f.resultMissing) {
+      finding('card', 'high', 'result-missing', 'wait for the result card; the session already holds/repairs this',
+        { why: card.lastParseWhy || null });
+    }
+
+    if (hold) {
+      // A deliberate hold is not detector blindness. Keep real readback/result evidence above, but
+      // do not turn a paused or blocked phase into a prompt/dial/card failure.
+    } else {
+      // Recovered branches must become healthy again: compare each failure with its own sample
+      // denominator, or use the card's current streak, instead of treating an old count as today's.
+      const confirmed = finite(prompt.confirmed) || 0;
+      const glyphRefused = finite(prompt.glyphRefused) || 0;
+      if (glyphRefused >= 3 && glyphRefused / Math.max(confirmed + glyphRefused, 1) >= 0.5) {
+        finding('prompt', 'medium', 'prompt-glyph-refused', 'check the prompt glyph/theme; the prompt was seen but refused',
+          { refused: glyphRefused, confirmed: confirmed, lastPath: prompt.lastPath || null });
+      }
+      const tagBlocked = finite(prompt.tagBlocked) || 0;
+      if (tagBlocked >= 3 && tagBlocked / Math.max(confirmed + tagBlocked, 1) >= 0.5) {
+        finding('prompt', 'medium', 'prompt-tag-blocked', 'check the prompt tag/theme; the prompt was seen but blocked',
+          { blocked: tagBlocked, confirmed: confirmed, lastPath: prompt.lastPath || null });
+      }
+      const dialInvalid = finite(dial.invalid) || 0;
+      if (dialInvalid >= 3 && (finite(dial.samples) || 0) >= 6 && dialInvalid / dial.samples >= 0.5) {
+        finding('dial', 'medium', 'dial-invalid', 'center the dial and check the readback path',
+          { invalid: dialInvalid, samples: dial.samples, lastReason: dial.lastInvalid || null });
+      }
+      const anywhereFails = finite(dial.anywhereFails) || 0;
+      const anywhereTries = Math.max(finite(dial.anywhereTries) || 0, anywhereFails);
+      if (anywhereFails >= 3 && anywhereFails / anywhereTries >= 0.5) {
+        finding('dial', 'medium', 'dial-recovery-failed', 'the dial was not found; sit at the water and try again',
+          { fails: anywhereFails, tries: anywhereTries });
+      }
+      const parseStreak = finite(card.parseFailStreak) || 0;
+      if (parseStreak >= 2) {
+        finding('card', 'medium', 'card-parse-failed', 'the card was found but its text was not readable',
+          { fails: card.parseFails || 0, streak: parseStreak, lastWhy: card.lastParseWhy || null });
+      }
+    }
+
+    if (calibration && !hold) {
+      if (calibration.status === 'drift') {
+        finding('readback', 'medium', 'calibration-drift', 'compare the dial palette against the baseline; do not auto-retune',
+          { drift: calibration.drift || null });
+      } else if (calibration.status === 'weak') {
+        finding('readback', 'low', 'calibration-weak', 'center the dial and run an explicit calibration again', null);
+      }
+    }
+
+    const permanentFinding = findings.some(function (x) { return x.code === 'readback-permanent' || x.code === 'result-missing'; });
+    const readbackFinding = findings.some(function (x) { return x.channel === 'readback'; });
+    const channelFinding = findings.some(function (x) { return x.channel === 'prompt' || x.channel === 'dial' || x.channel === 'card'; });
+    const doctorFinding = (doctor.severity === 'high' || doctor.severity === 'warn') &&
+      ['detector-blind', 'warming', 'waiting-bite', 'fishing', 'idle', 'paused'].indexOf(String(doctor.verdict || '')) < 0;
+    const running = active && !hold;
+    const fresh = runAge != null && runAge < WARMUP_MS;
+    // A doctor that still says blind on a run younger than its own 45 s boundary is stale; the
+    // run-age clamp is the source of truth here, and the doctor's own branch was taught the same.
+    const doctorBlind = doctor.verdict === 'detector-blind' && (runAge == null || runAge >= BLIND_MS);
+    // doctor() owns the boundary: its waiting-bite branch runs through 45,000 ms and flips at
+    // 45,001. Do not turn the exact boundary into a half-second-early blind verdict here.
+    const noSignalAtBoundary = running && runAge != null && runAge >= BLIND_MS &&
+      sincePrompt == null && sinceDial == null;
+    const blind = running && (doctorBlind || noSignalAtBoundary || (silenceMs != null && silenceMs > BLIND_MS));
+    const warm = running && !blind && (doctor.verdict === 'warming' || (fresh && sincePrompt == null && sinceDial == null));
+
+    let state = 'healthy';
+    let reason = 'signals-current';
+    let severity = 'ok';
+    let action = 'no action needed';
+    if (hold) {
+      state = 'held';
+      reason = hold;
+      severity = 'ok';
+      action = 'no detector action while held';
+    } else if (permanentFinding) {
+      state = 'degraded';
+      reason = findings.some(function (x) { return x.code === 'result-missing'; }) ? 'result-missing' : 'readback-permanent';
+      severity = 'high';
+      action = 'check the named evidence; the session already holds or repairs this';
+    } else if (calibration && calibration.status === 'drift') {
+      state = 'miscalibrated';
+      reason = 'calibration-drift';
+      severity = 'medium';
+      action = 'review the explicit calibration before trusting a press';
+    } else if (readbackFinding || channelFinding || doctorFinding || (calibration && calibration.status === 'weak')) {
+      state = 'degraded';
+      reason = (findings[0] && findings[0].code) || (doctorFinding ? String(doctor.verdict || 'doctor-warning') : 'calibration-weak');
+      severity = findings.some(function (x) { return x.severity === 'medium'; }) || doctorFinding ? 'medium' : 'low';
+      action = (findings[0] && findings[0].action) || doctor.action || 'check the named channel';
+    } else if (warm) {
+      state = 'warming';
+      reason = 'warming';
+      severity = 'ok';
+      action = 'wait for the first prompt or dial';
+    } else if (blind) {
+      state = 'blind';
+      reason = silenceMs != null && silenceMs >= BLIND_REPAIR_MS ? 'detector-blind-repair' : 'detector-blind';
+      severity = 'high';
+      action = 'the existing 45 s/3 min repair owns this; do not change a threshold here';
+    } else if (doctor.verdict === 'waiting-bite' || (!doctor.verdict && dialAge != null && promptAge != null && dialAge > promptAge)) {
+      state = 'waiting';
+      reason = 'waiting-bite';
+      severity = 'ok';
+      action = 'wait for the bite';
+    } else {
+      state = 'healthy';
+      reason = 'signals-current';
+    }
+
+    /** @param {boolean} seen @param {boolean} bad */
+    function channelState(seen, bad) {
+      if (bad) return 'degraded';
+      if (hold) return 'held';
+      return seen ? 'ok' : 'unknown';
+    }
+    const promptBad = findings.some(function (x) { return x.channel === 'prompt'; });
+    const dialBad = findings.some(function (x) { return x.channel === 'dial'; });
+    const cardBad = findings.some(function (x) { return x.channel === 'card'; });
+    const codeFor = function (channel) {
+      const hit = findings.find(function (x) { return x.channel === channel; });
+      return hit ? hit.code : null;
+    };
+    // A cumulative sighting is not a current channel: after the 45 s boundary the line must not
+    // say `blind · prompt ok`. The counters stay in the report; the category follows the last age.
+    const promptRecent = promptAge != null && promptAge <= BLIND_MS;
+    const dialRecent = dialAge != null && dialAge <= BLIND_MS;
+    const readbackState = readbackPermanent ? 'permanent'
+      : readbackUnavailable ? 'unavailable'
+        : readbackFallback ? 'degraded' : 'ok';
+    const readbackCalls = finite(f.readback && f.readback.calls) || 0;
+    const readbackGl = finite(f.readback && f.readback.gl) || 0;
+    const readbackCanvas2d = finite(f.readback && f.readback.canvas2d) || 0;
+    const readbackSnapshotGl = finite(f.readback && f.readback.snapshotGl) || 0;
+    const readbackSnapshotCanvas2d = finite(f.readback && f.readback.snapshotCanvas2d) || 0;
+
+    return {
+      at: finite(f.at),
+      state: state,
+      reason: reason,
+      severity: severity,
+      action: action,
+      active: !!active,
+      held: !!hold,
+      hold: hold,
+      runAgeMs: runAge,
+      silenceMs: silenceMs,
+      pauseMs: pauseMs,
+      phase: phase,
+      findings: findings,
+      channels: {
+        prompt: {
+          state: channelState(promptRecent, promptBad),
+          reason: promptBad ? codeFor('prompt') : (prompt.lastPath || null),
+          ageMs: promptAge,
+          lastPath: prompt.lastPath || null,
+          hits: finite(prompt.hits) || 0,
+          confirmed: finite(prompt.confirmed) || 0,
+          refused: finite(prompt.refused) || 0,
+          glyphRefused: finite(prompt.glyphRefused) || 0,
+          tagBlocked: finite(prompt.tagBlocked) || 0,
+        },
+        dial: {
+          state: channelState(dialRecent, dialBad),
+          reason: dialBad ? codeFor('dial') : (dial.lastInvalid || null),
+          ageMs: dialAge,
+          attempts: finite(dial.attempts) || 0,
+          hits: finite(dial.hits) || 0,
+          memoHits: finite(dial.memoHits) || 0,
+          samples: finite(dial.samples) || 0,
+          invalid: finite(dial.invalid) || 0,
+          lastInvalid: dial.lastInvalid || null,
+          anywhereTries: finite(dial.anywhereTries) || 0,
+          anywhereFails: finite(dial.anywhereFails) || 0,
+        },
+        card: {
+          // A cumulative hit means the card detector worked at some point, not that it is seeing
+          // a card now. Only a pending card is a current `ok`; the historical counters stay below.
+          state: channelState(!!card.pending, cardBad),
+          reason: cardBad ? codeFor('card') : null,
+          resultMissing: !!f.resultMissing,
+          pending: !!card.pending,
+          checks: finite(card.checks) || 0,
+          gateHits: finite(card.gateHits) || 0,
+          boxHits: finite(card.boxHits) || 0,
+          shapeHits: finite(card.shapeHits) || 0,
+          parseFails: finite(card.parseFails) || 0,
+          parseFailStreak: finite(card.parseFailStreak) || 0,
+          lastParseWhy: card.lastParseWhy || null,
+          textFallbacks: finite(card.textFallbacks) || 0,
+        },
+        readback: {
+          state: readbackState,
+          reason: readbackPermanent ? 'readback-permanent'
+            : readbackUnavailable ? 'readback-unavailable'
+              : readbackFallback ? 'readback-fallback' : null,
+          calls: readbackCalls,
+          gl: readbackGl,
+          canvas2d: readbackCanvas2d,
+          fallbacks: readbackCanvas2d,
+          snapshotGl: readbackSnapshotGl,
+          snapshotCanvas2d: readbackSnapshotCanvas2d,
+          snapshotFallbacks: readbackSnapshotCanvas2d,
+          ui: { path: uiReadback.path || null, fails: finite(uiReadback.fails) || 0, recoveries: finite(uiReadback.recoveries) || 0, retryInMs: finite(uiReadback.retryInMs), permanent: !!uiReadback.permanent, reason: uiReadback.reason || null },
+          snapshot: { path: snapReadback.path || null, fails: finite(snapReadback.fails) || 0, recoveries: finite(snapReadback.recoveries) || 0, retryInMs: finite(snapReadback.retryInMs), permanent: !!snapReadback.permanent, reason: snapReadback.reason || null },
+        },
+      },
+      calibration: calibration,
+    };
+  }
+
+  return {
+    BLIND_MS: BLIND_MS,
+    BLIND_REPAIR_MS: BLIND_REPAIR_MS,
+    WARMUP_MS: WARMUP_MS,
+    PALETTE: PALETTE,
+    classify: classify,
+    paletteReport: paletteReport,
+    health: health,
+  };
+});
 
 // @ts-check
 /* src/diagnostics.js — pure bot health verdict, run summary statistics, and result-missing latch.
@@ -99,6 +589,12 @@ window.__autofishInstalled = true;
     }
     if (st.sinceDialMs != null && st.sinceDialMs <= 45000) {
       return o('waiting-bite', 'ok', 'none', { sinceDialMs: st.sinceDialMs });
+    }
+    // A fresh run has not had a chance to see a prompt or a dial. Keep the 45 s boundary: once the
+    // run is old enough, the same silence below is still detector-blind.
+    if (st.runAgeMs != null && st.runAgeMs >= 0 && st.runAgeMs < 45000 &&
+        st.sincePromptMs == null && st.sinceDialMs == null) {
+      return o('warming', 'ok', 'wait for the first prompt or dial', { runAgeMs: st.runAgeMs });
     }
     return o('detector-blind', 'high',
       'no prompt and no dial for 45 s: run __fish.calibrate() and compare the colours',
@@ -547,6 +1043,7 @@ const SPECIES = [
       minWeight: row ? row[2] : null,
       maxWeight: row ? row[3] : null,
       baseGold: row ? row[4] : null,
+      catalogue: row ? String(row[0]) : null,
       known: !!row,
     };
   }
@@ -665,6 +1162,107 @@ const SPECIES = [
       since: book.createdAt || null,
       days: Object.keys(book.days || {}).length,
     };
+  }
+
+  /**
+   * Resolve any caught spelling to the canonical catalogue row. Variants resolve to their base
+   * species; the two display renames resolve to the row the catalogue actually stores.
+   * @param {any} name
+   * @returns {string | null}
+   */
+  function canonicalSpecies(name) {
+    const info = speciesInfo(name);
+    return info.known && info.catalogue ? info.catalogue : null;
+  }
+
+  /**
+   * Local-ledger species completion. A receipt or a profile never changes this shape: it is a
+   * projection of the catalogue and the ledger's species map, not a second history.
+   * Variants count toward their base species; unknown names stay outside the 232.
+   * @param {any} book
+   */
+  function speciesCompletion(book) {
+    const log = book && book.v === 1 ? book : emptyLog();
+    /** @type {Record<string, any>} */
+    const caught = {};
+    let unknown = 0;
+    for (const name of Object.keys(log.species || {})) {
+      const s = log.species[name];
+      if (!s) continue;
+      const n = finite(s.n) ? Math.round(s.n) : 0;
+      // A zero/negative count is malformed storage, not a caught species. Do not create a phantom
+      // completion entry (or let it remove a name from `missing`).
+      if (n <= 0) continue;
+      const info = speciesInfo(name);
+      if (!info.known || !info.catalogue) {
+        unknown += n;
+        continue;
+      }
+      const canonical = info.catalogue;
+      const row = SPECIES_BY_NAME[canonical.toLowerCase()];
+      if (!row) continue;
+      const entry = caught[canonical] || (caught[canonical] = {
+        name: canonical, rarity: row[1], first: null, last: null, n: 0, variants: 0,
+      });
+      entry.n += n;
+      if (finite(s.first) && s.first > 0 && (entry.first == null || s.first < entry.first)) entry.first = s.first;
+      if (finite(s.last) && s.last > 0 && (entry.last == null || s.last > entry.last)) entry.last = s.last;
+      if (info.shiny || info.golden) entry.variants += 1;
+    }
+
+    /** @type {Record<string, any>} */
+    const tiers = {};
+    for (const tier of TIER_ORDER) tiers[tier] = { rarity: tier, total: 0, caught: 0, pct: 0 };
+    for (const row of SPECIES) tiers[row[1]].total += 1;
+    for (const name of Object.keys(caught)) {
+      const entry = caught[name];
+      if (tiers[entry.rarity]) tiers[entry.rarity].caught += 1;
+    }
+    const missing = [];
+    for (const row of SPECIES) {
+      const name = String(row[0]);
+      if (!caught[name]) missing.push(name);
+    }
+    const total = SPECIES.length;
+    const caughtCount = Object.keys(caught).length;
+    const byRarity = TIER_ORDER.map((tier) => {
+      const t = tiers[tier];
+      return Object.assign({}, t, { pct: t.total ? +((t.caught / t.total) * 100).toFixed(1) : 0 });
+    });
+    const caughtSpecies = Object.keys(caught).map((name) => caught[name]).sort((a, b) => {
+      const ai = TIER_ORDER.indexOf(a.rarity), bi = TIER_ORDER.indexOf(b.rarity);
+      if (ai !== bi) return ai - bi;
+      return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+    });
+    return {
+      caught: caughtCount,
+      total,
+      pct: total ? +((caughtCount / total) * 100).toFixed(1) : 0,
+      byRarity,
+      missing,
+      caughtSpecies,
+      variants: { shiny: Math.max(0, Math.round(finite(log.shiny) ? log.shiny : 0)), golden: Math.max(0, Math.round(finite(log.golden) ? log.golden : 0)) },
+      unknown,
+    };
+  }
+
+  /**
+   * Base species first seen inside a run. The optional end bound is the closed receipt's
+   * `endedAt`; without it a species caught in the next run would be counted into "last run".
+   * @param {any} completion @param {any} startedAt @param {any} [endedAt] @returns {number | null}
+   */
+  function speciesNewSince(completion, startedAt, endedAt) {
+    const start = finite(startedAt) ? startedAt : null;
+    if (start == null || start <= 0) return null;
+    const end = endedAt == null ? Infinity : (finite(endedAt) && endedAt >= start ? endedAt : null);
+    if (end == null) return null;
+    const rows = completion && Array.isArray(completion.caughtSpecies) ? completion.caughtSpecies : null;
+    if (!rows) return null;
+    let n = 0;
+    for (const row of rows) {
+      if (row && finite(row.first) && row.first >= start && row.first <= end) n += 1;
+    }
+    return n;
   }
 
   const NON_SPECIES_TEXT = ['town key', 'volcanic rod', 'decent', 'exquisite'];
@@ -794,7 +1392,7 @@ const SPECIES = [
     SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, TIER_BY_LOWER, SPECIES_BY_NAME,
     tidyName, normTier, parseWeightKg, splitVariant, speciesInfo, describeCatch,
     logDay, emptyLog, addToLog, trimLog, logSummary, unknownWorklist, csvCell, logCsv,
-    createLedger,
+    canonicalSpecies, speciesCompletion, speciesNewSince, createLedger,
   };
 });
 
@@ -856,6 +1454,32 @@ const SPECIES = [
    * @param {number} h
    */
   function glRowY(bh, y, h) { return bh - (y + h); }
+
+  /**
+   * The detector stack is calibrated in CSS pixels. `canvasDpr()` already clamps the live ratio to
+   * the 0.5..4 range; this is the one place that turns it into a buffer scale. Keeping it pure makes
+   * parity testable without a canvas: at dpr 1 the scale is exactly 1, and at dpr 2 a 360x210 box
+   * still produces a 360x210 buffer instead of a 720x420 one.
+   * @param {number | null | undefined} dpr
+   */
+  function readScaleFor(dpr) {
+    const n = Number(dpr);
+    const d = isFinite(n) && n > 0 ? Math.max(0.5, Math.min(4, n)) : 1;
+    return 1 / d;
+  }
+
+  /**
+   * Size a detector read in CSS space. `scale` is the detector buffer's source-to-buffer ratio;
+   * the buffer width/height are CSS pixels, never device pixels.
+   * @param {number} cssW
+   * @param {number} cssH
+   * @param {number | null | undefined} dpr
+   */
+  function detectorRead(cssW, cssH, dpr) {
+    const w = Math.max(1, Math.round(Number(cssW) || 1));
+    const h = Math.max(1, Math.round(Number(cssH) || 1));
+    return { w, h, scale: readScaleFor(dpr) };
+  }
 
   /**
    * The CAST!/REEL! box was measured on a 1620x1031 surface. Read as a fixed rectangle it only
@@ -1179,6 +1803,8 @@ const SPECIES = [
     cssPoint,
     flipRows,
     glRowY,
+    readScaleFor,
+    detectorRead,
     READBACK_RETRY_MS,
     createReadbackState,
     readbackBegin,
@@ -2940,11 +3566,13 @@ const SPECIES = [
           if (late) {
             F.attempt.pendingLoss = null;
             F.cardUntil = t + 2200;
-            F.lastCardRect = (late.x != null && late.y != null && late.w && late.h)
-              ? { x: late.x, y: late.y, w: late.w, h: late.h }
-              : (late.w && late.h
-                ? { x: late.cx - late.w / 2, y: late.cy - late.h / 2, w: late.w, h: late.h }
-                : { x: late.cx - 183, y: late.cy - 203, w: 366, h: 406 });
+            F.lastCardRect = (late.capture && late.capture.w && late.capture.h)
+              ? { x: late.capture.x, y: late.capture.y, w: late.capture.w, h: late.capture.h }
+              : (late.x != null && late.y != null && late.w && late.h)
+                ? { x: late.x, y: late.y, w: late.w, h: late.h }
+                : (late.w && late.h
+                  ? { x: late.cx - late.w / 2, y: late.cy - late.h / 2, w: late.w, h: late.h }
+                  : { x: late.cx - 183, y: late.cy - 203, w: 366, h: 406 });
             L('late catch card', { frac: late.frac, heldMs: heldMs });
           }
         }
@@ -2960,11 +3588,13 @@ const SPECIES = [
       if (card) {
         clearResultMissing('catch card');
         markShapeHit(t);
-        F.lastCardRect = (card.x != null && card.y != null && card.w && card.h)
-          ? { x: card.x, y: card.y, w: card.w, h: card.h }
-          : (card.w && card.h
-            ? { x: card.cx - card.w / 2, y: card.cy - card.h / 2, w: card.w, h: card.h }
-            : { x: card.cx - 183, y: card.cy - 203, w: 366, h: 406 });
+        F.lastCardRect = (card.capture && card.capture.w && card.capture.h)
+          ? { x: card.capture.x, y: card.capture.y, w: card.capture.w, h: card.capture.h }
+          : (card.x != null && card.y != null && card.w && card.h)
+            ? { x: card.x, y: card.y, w: card.w, h: card.h }
+            : (card.w && card.h
+              ? { x: card.cx - card.w / 2, y: card.cy - card.h / 2, w: card.w, h: card.h }
+              : { x: card.cx - 183, y: card.cy - 203, w: 366, h: 406 });
         const r = o.recordCatch ? o.recordCatch(card) : (F.recordCatch ? F.recordCatch(card) : 'empty');
         if (r === 'trophy-wait') { F.stats.cardWaits = (F.stats.cardWaits || 0) + 1; return; }
         if (r !== 'logged') {
@@ -2992,11 +3622,13 @@ const SPECIES = [
         clearResultMissing('catch card');
         markShapeHit(t);
         F.cardUntil = t + 2200;
-        F.lastCardRect = (c.x != null && c.y != null && c.w && c.h)
-          ? { x: c.x, y: c.y, w: c.w, h: c.h }
-          : (c.w && c.h
-            ? { x: c.cx - c.w / 2, y: c.cy - c.h / 2, w: c.w, h: c.h }
-            : { x: c.cx - 183, y: c.cy - 203, w: 366, h: 406 });
+        F.lastCardRect = (c.capture && c.capture.w && c.capture.h)
+          ? { x: c.capture.x, y: c.capture.y, w: c.capture.w, h: c.capture.h }
+          : (c.x != null && c.y != null && c.w && c.h)
+            ? { x: c.x, y: c.y, w: c.w, h: c.h }
+            : (c.w && c.h
+              ? { x: c.cx - c.w / 2, y: c.cy - c.h / 2, w: c.w, h: c.h }
+              : { x: c.cx - 183, y: c.cy - 203, w: 366, h: 406 });
         L('catch card over dial', { frac: c.frac, cx: c.cx, cy: c.cy, dial: !!F.geo });
       }
     }
@@ -4443,6 +5075,455 @@ const SPECIES = [
 });
 
 // @ts-check
+/* src/receipt.js — pure run receipts for the Last run panel row.
+ *
+ * A receipt is an aggregate, never an attempt log: counts, intervals, pause buckets, reload
+ * reasons, the best catch and the guard/blind snapshot. It takes plain state in and returns plain
+ * data; no DOM, storage, clocks or fetch belong in this file.
+ *
+ * UMD: browser global AutoFishReceipt, CommonJS require('./src/receipt.js').
+ */
+/**
+ * @param {any} root
+ * @param {() => Record<string, any>} factory
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.AutoFishReceipt = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var VERSION = 1;
+  var LIMIT = 5;
+  var EVENT_CAP = 80;
+  var RELOAD_CAP = 20;
+  var KEY_PREFIX = 'autofish:receipt:v1:';
+  var RARITY_RANK = { Common: 0, Uncommon: 1, Rare: 2, Epic: 3, Legendary: 4, Secret: 5, Halloween: 6, Christmas: 7 };
+
+  /** @param {any} n @returns {number | null} */
+  function finite(n) {
+    return typeof n === 'number' && isFinite(n) ? n : null;
+  }
+  /** @param {any} n @returns {number} */
+  function nonNegative(n) {
+    var v = finite(n);
+    return v == null ? 0 : Math.max(0, v);
+  }
+  /** @param {any} n @returns {number} */
+  function integer(n) {
+    var v = finite(n);
+    return v == null ? 0 : Math.max(0, Math.round(v));
+  }
+  /** @param {any} v @param {number} [max] @returns {string} */
+  function cleanText(v, max) {
+    var s = v == null ? '' : String(v).replace(/\s+/g, ' ').trim();
+    var cap = max == null ? 160 : max;
+    return s.length > cap ? s.slice(0, cap) : s;
+  }
+  /** @param {any} value @returns {number | null} */
+  function timestamp(value) {
+    // exportRun() dates the run in ISO, while the panel and attempt rows use wall-clock ms. Accept
+    // both so the documented export-only contract is real, not only the panel's numeric path.
+    var n = finite(value);
+    if (n == null && typeof value === 'string' && value) {
+      var parsed = Date.parse(value);
+      n = isFinite(parsed) ? parsed : null;
+    }
+    return n != null && n > 0 ? Math.round(n) : null;
+  }
+
+  /** A catch is "best" by weight when both have one; otherwise the rarer species wins. */
+  function compareBest(a, b) {
+    if (!a) return b || null;
+    if (!b) return a;
+    var aw = finite(a.weightKg), bw = finite(b.weightKg);
+    if (aw != null || bw != null) {
+      if (aw == null) return b;
+      if (bw == null) return a;
+      if (aw !== bw) return aw > bw ? a : b;
+    }
+    var ar = RARITY_RANK[a.rarity] == null ? -1 : RARITY_RANK[a.rarity];
+    var br = RARITY_RANK[b.rarity] == null ? -1 : RARITY_RANK[b.rarity];
+    if (ar !== br) return ar > br ? a : b;
+    return (finite(a.at) || 0) >= (finite(b.at) || 0) ? a : b;
+  }
+
+  /** @param {any} v */
+  function normalizeBest(v) {
+    if (!v || typeof v !== 'object') return null;
+    var species = cleanText(v.species, 80);
+    if (!species) return null;
+    var kg = finite(v.weightKg);
+    return {
+      species: species,
+      rarity: cleanText(v.rarity, 24) || null,
+      weightKg: kg == null ? null : +kg.toFixed(3),
+      weight: cleanText(v.weight, 24) || null,
+      at: timestamp(v.at),
+    };
+  }
+
+  /** @param {any[]} attempts */
+  function bestFromAttempts(attempts) {
+    var best = null;
+    for (var i = 0; i < attempts.length; i++) {
+      var a = attempts[i];
+      if (!a || a.verdict !== 'caught' || !a.species) continue;
+      best = compareBest(best, normalizeBest({
+        species: a.species, rarity: a.rarity, weightKg: a.weightKg,
+        weight: a.weight, at: a.startAt,
+      }));
+    }
+    return best;
+  }
+
+  /** @param {any} e */
+  function normalizeEvent(e) {
+    if (!e || typeof e !== 'object') return null;
+    var at = timestamp(e.at);
+    var type = cleanText(e.type, 20);
+    if (at == null || !type) return null;
+    var out = {
+      at: at,
+      type: type,
+      reason: cleanText(e.reason, 40) || null,
+    };
+    if (type === 'pause' && e.ms != null) out.ms = Math.min(24 * 60 * 60 * 1000, nonNegative(e.ms));
+    if (type === 'reload') {
+      out.outcome = cleanText(e.outcome, 20) || 'reloaded';
+      out.continued = e.continued == null
+        ? !(out.outcome === 'reload-failed' || out.outcome === 'refused')
+        : e.continued !== false;
+    }
+    return out;
+  }
+
+  /** @param {any[]} list */
+  function normalizeEvents(list) {
+    var out = [];
+    /** @type {Record<string, number>} */
+    var seen = {};
+    for (var i = 0; i < list.length; i++) {
+      var e = normalizeEvent(list[i]);
+      if (!e) continue;
+      // An optimistic reload event and its amended failure share at/reason; the later record is
+      // the final one, so replace rather than keep both. Other event types keep their full key.
+      var key = (e.type === 'reload' || e.type === 'pause')
+        ? [e.at, e.type, e.reason].join('|')
+        : [e.at, e.type, e.reason, e.outcome, e.ms].join('|');
+      if (seen[key] != null) {
+        out[seen[key]] = e;
+        continue;
+      }
+      seen[key] = out.length;
+      out.push(e);
+    }
+    out.sort(function (a, b) { return a.at - b.at; });
+    return out.length > EVENT_CAP ? out.slice(out.length - EVENT_CAP) : out;
+  }
+
+  /** @param {any} r */
+  function normalizeReload(r) {
+    if (!r || typeof r !== 'object') return null;
+    var at = timestamp(r.at);
+    if (at == null) return null;
+    var outcome = cleanText(r.outcome, 20) || 'reloaded';
+    return {
+      at: at,
+      reason: cleanText(r.reason, 40) || 'unknown',
+      outcome: outcome,
+      continued: r.continued == null
+        ? !(outcome === 'reload-failed' || outcome === 'refused')
+        : r.continued !== false,
+    };
+  }
+
+  /** @param {any[]} list */
+  function normalizeReloads(list) {
+    var out = [];
+    /** @type {Record<string, number>} */
+    var seen = {};
+    for (var i = 0; i < list.length; i++) {
+      var r = normalizeReload(list[i]);
+      if (!r) continue;
+      // One navigation per timestamp/reason. The amended outcome replaces the optimistic one.
+      var key = [r.at, r.reason].join('|');
+      if (seen[key] != null) {
+        out[seen[key]] = r;
+        continue;
+      }
+      seen[key] = out.length;
+      out.push(r);
+    }
+    out.sort(function (a, b) { return a.at - b.at; });
+    return out.length > RELOAD_CAP ? out.slice(out.length - RELOAD_CAP) : out;
+  }
+
+  /** Pause buckets are the close-out milliseconds recorded on pause events. */
+  function pauseTotals(events) {
+    var byReason = {};
+    var total = 0;
+    for (var i = 0; i < events.length; i++) {
+      var e = events[i];
+      if (e.type !== 'pause' || !finite(e.ms)) continue;
+      var reason = e.reason || 'other';
+      byReason[reason] = (byReason[reason] || 0) + e.ms;
+      total += e.ms;
+    }
+    var rows = Object.keys(byReason).map(function (reason) {
+      return { reason: reason, ms: Math.round(byReason[reason]) };
+    }).sort(function (a, b) { return b.ms - a.ms || (a.reason < b.reason ? -1 : 1); });
+    return { totalMs: Math.round(total), byReason: rows };
+  }
+
+  /** @param {any} value */
+  function shallowFacts(value) {
+    if (!value || typeof value !== 'object') return null;
+    var out = {};
+    for (var k in value) {
+      if (!Object.prototype.hasOwnProperty.call(value, k)) continue;
+      var v = value[k];
+      if (v == null || typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') out[k] = v;
+    }
+    return out;
+  }
+
+  /**
+   * Summarize one run. The export is the authority for attempts/caught/lost; session state is the
+   * authority for the wall duration and the stop reason.
+   *
+   * @param {any} input
+   * @returns {any | null} null when no start time exists (an idle panel has no receipt)
+   */
+  function summarize(input) {
+    var i = input || {};
+    var exp = i.export && typeof i.export === 'object' ? i.export : {};
+    var session = i.session && typeof i.session === 'object' ? i.session : {};
+    var run = i.run && typeof i.run === 'object' ? i.run : (exp.run && typeof exp.run === 'object' ? exp.run : {});
+    var attempts = Array.isArray(i.attempts) ? i.attempts : (Array.isArray(exp.attempts) ? exp.attempts : []);
+    var startedAt = timestamp(session.startedAt) || timestamp(exp.startedAt);
+    if (startedAt == null) return null;
+    var endedAt = timestamp(i.endedAt) || timestamp(exp.endedAt) || timestamp(i.now) || startedAt;
+    if (endedAt < startedAt) endedAt = startedAt;
+    var fishingMs = nonNegative(session.fishingMs);
+    var durationMs = Math.max(fishingMs, endedAt - startedAt);
+    var events = normalizeEvents(Array.isArray(i.events) ? i.events : []);
+    // Explicit reload records are the authority when both shapes carry the same navigation: an
+    // event without a `continued` flag must not overwrite an explicit `continued:false`.
+    var reloads = normalizeReloads(events.filter(function (e) {
+      return e.type === 'reload';
+    }).concat(Array.isArray(i.reloads) ? i.reloads : []));
+    var pauses = pauseTotals(events);
+    // exportRun() merges the page's live ring with up to 250 stored rows from earlier runs, and its
+    // `run` summary covers all of them. Scope timed attempts to this run before counting, or the row
+    // labelled Last run silently reports the profile's history. If no attempt carries a wall clock
+    // (legacy rows), fall back to the export's own summary rather than claiming zero.
+    var scopedAttempts = attempts;
+    var timedAttempts = [];
+    for (var ai = 0; ai < attempts.length; ai++) {
+      if (attempts[ai] && timestamp(attempts[ai].startAt) != null) timedAttempts.push(attempts[ai]);
+    }
+    var useAttempts = timedAttempts.length > 0;
+    var runStart = /** @type {number} */ (startedAt);
+    if (useAttempts) {
+      scopedAttempts = timedAttempts.filter(function (a) {
+        var at = timestamp(a.startAt);
+        return at != null && at >= runStart;
+      });
+    }
+    var attemptsCount, caught, lost, catchRate;
+    if (useAttempts) {
+      attemptsCount = scopedAttempts.length;
+      caught = scopedAttempts.filter(function (a) { return a && a.verdict === 'caught'; }).length;
+      lost = scopedAttempts.filter(function (a) { return a && a.verdict === 'lost'; }).length;
+      catchRate = attemptsCount ? caught / attemptsCount : null;
+    } else {
+      attemptsCount = finite(run.attempts) != null ? integer(run.attempts) : attempts.length;
+      caught = finite(run.caught) != null ? integer(run.caught) : attempts.filter(function (a) { return a && a.verdict === 'caught'; }).length;
+      lost = finite(run.lost) != null ? integer(run.lost) : attempts.filter(function (a) { return a && a.verdict === 'lost'; }).length;
+      catchRate = finite(run.catchRate);
+      if (catchRate == null) catchRate = attemptsCount ? caught / attemptsCount : null;
+    }
+    var best = normalizeBest(i.bestCatch) || (useAttempts ? bestFromAttempts(scopedAttempts) : normalizeBest(run.bestCatch)) || bestFromAttempts(scopedAttempts);
+    return {
+      v: VERSION,
+      version: cleanText(i.version || exp.version, 24) || null,
+      profile: cleanText(i.profile || exp.profile, 40) || 'default',
+      startedAt: startedAt,
+      endedAt: endedAt,
+      durationMs: Math.round(durationMs),
+      fishingMs: Math.round(fishingMs),
+      mode: cleanText(session.mode, 12) || null,
+      stopReason: cleanText(session.stopReason || i.stopReason, 40) || null,
+      catches: caught,
+      attempts: attemptsCount,
+      losses: lost,
+      catchRate: catchRate == null ? null : +catchRate.toFixed(4),
+      bestCatch: best,
+      pauseMs: pauses.totalMs,
+      pauses: pauses.byReason,
+      reloads: reloads,
+      reloadCount: reloads.length,
+      events: events,
+      guard: shallowFacts(i.guard || exp.guard),
+      blind: shallowFacts(i.blind || exp.blind),
+      lastBlindReload: shallowFacts(i.lastBlindReload),
+      lastStall: shallowFacts(i.lastStall),
+      lastResultMissing: shallowFacts(i.lastResultMissing),
+      open: i.open === true,
+    };
+  }
+
+  /** @param {any} v @returns {any | null} */
+  function normalizeReceipt(v) {
+    if (!v || typeof v !== 'object') return null;
+    var startedAt = timestamp(v.startedAt);
+    if (startedAt == null) return null;
+    var r = summarize({
+      startedAt: startedAt,
+      endedAt: v.endedAt || startedAt,
+      session: {
+        startedAt: startedAt, fishingMs: v.fishingMs, mode: v.mode, stopReason: v.stopReason,
+      },
+      run: { attempts: v.attempts, caught: v.catches, lost: v.losses, catchRate: v.catchRate },
+      events: Array.isArray(v.events) ? v.events : [],
+      reloads: Array.isArray(v.reloads) ? v.reloads : [],
+      bestCatch: v.bestCatch,
+      version: v.version, profile: v.profile,
+      guard: v.guard, blind: v.blind,
+      lastBlindReload: v.lastBlindReload, lastStall: v.lastStall, lastResultMissing: v.lastResultMissing,
+      open: v.open === true,
+    });
+    if (!r) return null;
+    r.durationMs = Math.max(r.durationMs, nonNegative(v.durationMs));
+    return r;
+  }
+
+  /**
+   * Merge two receipts for the same startedAt. A reload can deliver the same page-run twice; the
+   * later aggregate wins, while counts and pause buckets take the larger evidence.
+   * @param {any} a
+   * @param {any} b
+   */
+  function merge(a, b) {
+    var left = normalizeReceipt(a);
+    var right = normalizeReceipt(b);
+    if (!left) return right;
+    if (!right) return left;
+    if (left.startedAt !== right.startedAt) return right;
+    var events = normalizeEvents(left.events.concat(right.events));
+    var reloads = normalizeReloads(left.reloads.concat(right.reloads));
+    var pauses = pauseTotals(events);
+    var attempts = Math.max(left.attempts, right.attempts);
+    var catches = Math.max(left.catches, right.catches);
+    var lost = Math.max(left.losses, right.losses);
+    return {
+      v: VERSION,
+      version: right.version || left.version,
+      profile: right.profile || left.profile,
+      startedAt: left.startedAt,
+      endedAt: Math.max(left.endedAt, right.endedAt),
+      durationMs: Math.max(left.durationMs, right.durationMs),
+      fishingMs: Math.max(left.fishingMs, right.fishingMs),
+      mode: right.mode || left.mode,
+      stopReason: right.stopReason || left.stopReason,
+      catches: catches,
+      attempts: attempts,
+      losses: lost,
+      catchRate: attempts ? +(catches / attempts).toFixed(4) : null,
+      bestCatch: compareBest(normalizeBest(left.bestCatch), normalizeBest(right.bestCatch)),
+      pauseMs: pauses.totalMs,
+      pauses: pauses.byReason,
+      reloads: reloads,
+      reloadCount: reloads.length,
+      events: events,
+      guard: right.guard || left.guard,
+      blind: right.blind || left.blind,
+      lastBlindReload: right.lastBlindReload || left.lastBlindReload,
+      lastStall: right.lastStall || left.lastStall,
+      lastResultMissing: right.lastResultMissing || left.lastResultMissing,
+      // Once a receipt is closed, a later draft from the same run cannot reopen it.
+      open: left.open === false || right.open === false ? false : (left.open || right.open),
+    };
+  }
+
+  /**
+   * Upsert a receipt into the bounded per-profile list. Same startedAt is one run, however many
+   * reloads it crossed. Invalid receipts are ignored rather than persisted.
+   * @param {any[] | string | null} list
+   * @param {any} receipt
+   * @param {number} [limit]
+   */
+  function upsert(list, receipt, limit) {
+    var cap = limit == null ? LIMIT : Math.max(1, Math.floor(limit));
+    var next = normalizeList(list);
+    var r = normalizeReceipt(receipt);
+    if (!r) return next;
+    var idx = -1;
+    for (var i = 0; i < next.length; i++) {
+      if (next[i].startedAt === r.startedAt) { idx = i; break; }
+    }
+    if (idx >= 0) next[idx] = merge(next[idx], r);
+    else next.push(r);
+    next.sort(function (a, b) { return b.startedAt - a.startedAt; });
+    return next.slice(0, cap);
+  }
+
+  /**
+   * Accept an absent, malformed or oversized stored value. A string is parsed defensively; a bad
+   * entry is skipped, and duplicate startedAt values are merged.
+   * @param {any[] | string | null} raw
+   * @param {number} [limit]
+   */
+  function normalizeList(raw, limit) {
+    var value = raw;
+    if (typeof raw === 'string') {
+      try { value = JSON.parse(raw); } catch (e) { return []; }
+    }
+    if (!Array.isArray(value)) return [];
+    var out = [];
+    for (var i = 0; i < value.length; i++) {
+      var r = normalizeReceipt(value[i]);
+      if (!r) continue;
+      var idx = -1;
+      for (var j = 0; j < out.length; j++) if (out[j].startedAt === r.startedAt) { idx = j; break; }
+      if (idx >= 0) out[idx] = merge(out[idx], r);
+      else out.push(r);
+    }
+    out.sort(function (a, b) { return b.startedAt - a.startedAt; });
+    var cap = limit == null ? LIMIT : Math.max(1, Math.floor(limit));
+    return out.slice(0, cap);
+  }
+
+  /** @param {string} profile */
+  function keyFor(profile) {
+    return KEY_PREFIX + (cleanText(profile, 40) || 'default');
+  }
+
+  /** Stable, human-readable JSON for Copy/Download. */
+  function toJSON(receipt) {
+    var r = normalizeReceipt(receipt);
+    return JSON.stringify(r, null, 2);
+  }
+
+  return {
+    VERSION: VERSION,
+    LIMIT: LIMIT,
+    EVENT_CAP: EVENT_CAP,
+    RELOAD_CAP: RELOAD_CAP,
+    KEY_PREFIX: KEY_PREFIX,
+    keyFor: keyFor,
+    summarize: summarize,
+    merge: merge,
+    upsert: upsert,
+    normalizeList: normalizeList,
+    normalizeReceipt: normalizeReceipt,
+    toJSON: toJSON,
+  };
+});
+
+// @ts-check
 /**
  * lofi.town autofish v3 — continuous cast -> reel -> dial loop.
  *
@@ -4492,16 +5573,18 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.96" };
+  const F = { version: "3.9.100" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
+  const detectorHealthApi = /** @type {any} */ (window.AutoFishDetectorHealth) || {};
   const {
     SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, tidyName, normTier, parseWeightKg, splitVariant,
     speciesInfo, describeCatch, logDay, emptyLog, addToLog, trimLog, logSummary, unknownWorklist,
-    csvCell, logCsv, DIAL_KEY, DIAL_R_MIN, DIAL_R_MAX, dialGeoFit, sameDial, createDialMemory, createLedger,
+    speciesCompletion, csvCell, logCsv, DIAL_KEY, DIAL_R_MIN, DIAL_R_MAX,
+    dialGeoFit, sameDial, createDialMemory, createLedger,
   } = /** @type {any} */ (window.AutoFishLedger);
   const {
-    cssPoint, flipRows, glRowY, promptBox, seatPromptBox, floodComponents, glyphMetrics,
+    cssPoint, flipRows, glRowY, readScaleFor, detectorRead, promptBox, seatPromptBox, floodComponents, glyphMetrics,
     textSince, parseCard, READBACK_RETRY_MS, createReadbackState, readbackBegin, readbackOk,
     readbackFail, readbackStatus,
   } = /** @type {any} */ (window.AutoFishVision);
@@ -4518,7 +5601,10 @@ const SPECIES = [
   const {
     classifyPrompt: classifyGiftPrompt, classifyBoxArt, giftArtBands, clampBand, isGiftShaped, sameCandidate, readGiftDialog, planGiftClear,
   } = AutoFishGift;
-  const { loadDialMemory, saveDialMemory } = createDialMemory(window, () => uiCanvas);
+  const { loadDialMemory, saveDialMemory } = createDialMemory(window, () => {
+    const c = uiCssSize();
+    return c ? { width: c.w, height: c.h } : uiCanvas;
+  });
   const ledgerStore = createLedger(window);
   const { loadLedger, saveLedger, logProfiles, logKey } = ledgerStore;
   let logProfile = 'default';
@@ -4532,7 +5618,7 @@ const SPECIES = [
    * average cost of each detector, so a change can be justified by numbers rather than a guess.
    */
   /** @type {FishPerf} */
-  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
+  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
   /* lockDial is one timer around five different kinds of work - a remembered circle, a GPU readback,
    * a rim mask, a 4,950-circle scan and the 40-sample refinement - and the sum of the parts that had
    * been measured separately (readback 7-9 ms, mask 0.38 ms, coarse scan 0.75 ms) did not reach the
@@ -4575,12 +5661,46 @@ const SPECIES = [
   function resetPerf() {
     perf.gaps.length = 0; perf.n = 0; perf.last = 0; perf.startedAt = now(); perf.stoppedAt = 0;
     perf.snap = 0; perf.snapN = 0; perf.bubble = 0; perf.bubbleN = 0;
+    perf.bubbleFinds = 0; perf.bubbleSnapCalls = 0; perf.bubbleBandHits = 0; perf.bubbleBandMisses = 0; perf.bubbleRotations = 0;
     perf.lock = 0; perf.lockN = 0; perf.sample = 0; perf.sampleN = 0;
     perf.card = 0; perf.cardN = 0;
     perf.readN = 0; perf.readGL = 0; perf.read2d = 0; perf.readMB = 0; perf.allocMB = 0;
     perf.snapGL = 0; perf.snap2d = 0;
     perf.ltN = 0; perf.ltMax = 0; perf.ltRing.length = 0;
     perf.lockMemo = 0; perf.lockMemoN = 0; perf.lockMemoSkipped = 0; perf.lockMemoCold = 0; perf.lockGrab = 0; perf.lockMask = 0; perf.lockScan = 0; perf.lockRefine = 0;
+  }
+
+  /* ---- detector health counters ---------------------------------------
+   * Fixed scalars, never per-frame arrays. They explain a detector failure after it happens and
+   * are read only by F.detectorHealth()/the panel; none of them feeds a detector predicate.
+   */
+  function emptyDetectorStats() {
+    return {
+      prompt: { hits: 0, confirmed: 0, refused: 0, glyphRefused: 0, tagBlocked: 0, lastPath: null },
+      dial: { attempts: 0, hits: 0, memoHits: 0, samples: 0, invalid: 0, lastInvalid: null, anywhereTries: 0, anywhereFails: 0 },
+      card: { checks: 0, gateHits: 0, boxHits: 0, shapeHits: 0, parseFails: 0, parseFailStreak: 0, lastParseWhy: null, textFallbacks: 0 },
+    };
+  }
+  let detectorStats = emptyDetectorStats();
+  /** @type {any} */
+  let lastCalibration = null;
+  /** @type {any} */
+  let calibrationBaseline = null;
+  function resetDetectorStats() {
+    detectorStats = emptyDetectorStats();
+    lastCalibration = null;
+    calibrationBaseline = null;
+  }
+  function notePromptSighting(b) {
+    if (!b) return;
+    const s = detectorStats.prompt;
+    s.hits++;
+    s.lastPath = b.alt ? 'alt' : (b.via || 'box');
+  }
+  function noteDialInvalid(reason) {
+    const s = detectorStats.dial;
+    s.invalid++;
+    s.lastInvalid = reason || 'invalid';
   }
 
   /* ---- timing core -----------------------------------------------------
@@ -4604,18 +5724,19 @@ const SPECIES = [
    */
 
   /* ---- coordinate frame ------------------------------------------------
-   * Everything the detectors see is in the UI canvas's backing-store pixels. Everything the DOM
-   * does - elementFromPoint, PointerEvent, the panel's exclusion rect - is in CSS pixels. Those
-   * are the same only while the canvas is 1:1 with its CSS box, which is true at the dpr the game
-   * was measured at and is not something to keep assuming silently.
+   * Detector geometry is CSS pixels with dpr-1 semantics since 3.9.97: one scale conversion
+   * happens at the read boundary, so every box the detectors compute is CSS. Capture rectangles
+   * and trophy crops are the exception and stay in backing-store pixels; cssPoint maps those at
+   * the DOM boundary. Everything the DOM itself does - elementFromPoint, PointerEvent, the panel's
+   * exclusion rect - is CSS.
    */
   /* cssPoint lives in src/vision.js (AutoFishVision). */
 
   /* ---- dial memory ------------------------------------------------------
    * The reel widget sits in one place for a whole session, so its circle is worth remembering: a
    * fresh start has no prompt to learn it from, and the old seed was a literal point measured at
-   * one viewport. It is stored with the canvas size it was measured at, because the widget's place
-   * in the UI layer scales with the canvas, not with the window's CSS size.
+   * one viewport. It is stored with the CSS surface size it was measured at; the detector reads
+   * are CSS-space, so a dpr change does not invalidate the memory.
    */
 
   /* ---- catch log --------------------------------------------------------
@@ -4727,6 +5848,7 @@ const SPECIES = [
     try { if (snapshot() && bubbleGate()) found = bubbleInBox(); } catch (e) { found = null; }
     uiCanvas = cur; snapAt = 0;
     if (!found) { F.altHit = null; return null; }
+    found.alt = true;
     // Two hits at the same spot before believing it. One white blob on the wrong surface is not a
     // prompt, and flipping on a single hit made the surface flap every few seconds (measured live
     // 2026-11-02: 11 'ui layer moved' in a 219-event buffer).
@@ -4779,8 +5901,9 @@ const SPECIES = [
     F.cardCheckAt = 0; F.cardScan = 0; F.lastCard = 0; F.cardWait = null; F.trophyWaitAt = 0; F.trophySettledAt = 0;
     if (F.gift) { F.gift.lastDomAt = 0; F.gift.lastDialog = null; }
     F.geo = null; F.bad = 0; F.pressesThisDial = 0; F.lastLockAt = 0;
-    const cw = (uiCanvas && uiCanvas.width) || window.innerWidth;
-    const ch = (uiCanvas && uiCanvas.height) || window.innerHeight;
+    const css = uiCssSize();
+    const cw = (css && css.w) || window.innerWidth;
+    const ch = (css && css.h) || window.innerHeight;
     F.hint = { x: Math.round(cw / 2), y: Math.round(ch * 0.42) };
     L('surface resized', { w: cw, h: ch });
   }
@@ -4812,6 +5935,23 @@ const SPECIES = [
     return { left: r.left, top: r.top, w: r.width, h: r.height, cw: uiCanvas.width, ch: uiCanvas.height };
   }
 
+  /**
+   * The one detector coordinate space: CSS pixels, with the live backing-store ratio carried only so
+   * a read can map its source rectangle. Every detector box is computed against this size; capture
+   * keeps using `uiCanvas.width/height` and `cardBox()` in device space.
+   */
+  function uiCssSize() {
+    const f = uiFrame();
+    const dpr = canvasDpr();
+    if (f && f.w > 0 && f.h > 0 && f.cw > 0 && f.ch > 0) {
+      const size = detectorRead(f.w, f.h, dpr);
+      return { w: size.w, h: size.h, sx: f.cw / f.w, sy: f.ch / f.h };
+    }
+    if (!uiCanvas || !uiCanvas.width || !uiCanvas.height) return null;
+    const size = detectorRead(uiCanvas.width / dpr, uiCanvas.height / dpr, dpr);
+    return { w: size.w, h: size.h, sx: dpr, sy: dpr };
+  }
+
   /* --------------------------------------------------------- readback ----- */
   /* flipRows and glRowY live in src/vision.js (AutoFishVision). */
 
@@ -4825,6 +5965,8 @@ const SPECIES = [
   let glRow = null;
   /** One health state for the full-resolution surface; reset when the canvas changes. */
   let glHealth = createReadbackState();
+  /** The CSS-scale blit has its own health: a WebGL1 surface has no blit but still reads full-size. */
+  let scaledHealth = createReadbackState();
 
   /**
    * The WebGL context that owns this canvas, or null for a 2D layer. Cached per canvas: a 2D
@@ -4833,7 +5975,7 @@ const SPECIES = [
    */
   function webglFor(c) {
     if (c !== glCanvasRef) {
-      glCanvasRef = c; glCtx = null; glHealth = createReadbackState();
+      glCanvasRef = c; glCtx = null; glHealth = createReadbackState(); scaledHealth = createReadbackState();
     }
     if (!c) return null;
     if (glCtx) return glCtx;
@@ -4859,8 +6001,12 @@ const SPECIES = [
   let ubuf = null;
   /** @type {CanvasRenderingContext2D | null} */
   let uctx = null;
-  /** The allocating 2D read: the only reader for a plain 2D surface and the GL path's fallback. */
-  function readUI2d(x, y, w, h) {
+  /**
+   * The allocating 2D read: copy one source rectangle into the reusable buffer at the target size.
+   * The device read passes sx=sy=1; the CSS detector read passes the backing-store ratio. Keeping
+   * allocation, clearing, copy and accounting here stops those two paths from drifting apart.
+   */
+  function readUICopy(x, y, w, h, sx, sy) {
     if (!ubuf) {
       ubuf = document.createElement('canvas');
       ubuf.width = 520; ubuf.height = 520;
@@ -4872,12 +6018,116 @@ const SPECIES = [
       ubuf.height = Math.max(ubuf.height, h);
     }
     uctx.clearRect(0, 0, w, h);
-    try { uctx.drawImage(uiCanvas, x, y, w, h, 0, 0, w, h); } catch (e) { return null; }
+    try { uctx.drawImage(uiCanvas, x * sx, y * sy, w * sx, h * sy, 0, 0, w, h); } catch (e) { return null; }
     perf.readN++; perf.read2d++;
     perf.readMB += (w * h * 4) / 1048576;
     perf.allocMB += (w * h * 4) / 1048576;
     return { d: uctx.getImageData(0, 0, w, h).data, w, h, x, y };
   }
+
+  /** Device-space 2D read: capture and the dpr-1 fallback. */
+  function readUI2d(x, y, w, h) { return readUICopy(x, y, w, h, 1, 1); }
+
+  /** One reusable GPU target for a CSS-size blit. 1024 covers every detector box. */
+  /** @type {any} */
+  let blitGl = null, blitTex = null, blitFbo = null;
+  let blitOff = false;
+  const BLIT_MAX = 1024;
+  function blitFboFor(gl) {
+    if (blitGl === gl && blitFbo) return blitFbo;
+    blitGl = gl; blitTex = null; blitFbo = null; blitOff = false;
+    let prevTex = null, prevRead = null, prevDraw = null;
+    try {
+      prevTex = gl.getParameter(gl.TEXTURE_BINDING_2D);
+      prevRead = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+      prevDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+      blitTex = gl.createTexture();
+      blitFbo = gl.createFramebuffer();
+      gl.bindTexture(gl.TEXTURE_2D, blitTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, BLIT_MAX, BLIT_MAX, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, blitFbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, blitTex, 0);
+      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      if (!ok) { blitOff = true; return null; }
+      return blitFbo;
+    } catch (e) {
+      blitOff = true;
+      return null;
+    } finally {
+      // The game owns this context: put back both bindings a caller could rely on.
+      try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prevRead); } catch (e) {}
+      try { gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, prevDraw); } catch (e) {}
+      try { gl.bindTexture(gl.TEXTURE_2D, prevTex); } catch (e) {}
+    }
+  }
+
+  /**
+   * A dpr>1 read downscaled on the GPU by blitFramebuffer, then read at CSS size. WebGL1 has no
+   * blit; that path falls through to the 2D copy. The FBO is allocated once and reused, so a steady
+   * session allocates no pixel buffer per read beyond the existing `glBuf` growth.
+   */
+  function readUIScaledGl(gl, x, y, w, h, sx, sy) {
+    if (!gl || blitOff || typeof gl.blitFramebuffer !== 'function' || !gl.READ_FRAMEBUFFER) return null;
+    if (!readbackBegin(scaledHealth, now())) return null;
+    if (w > BLIT_MAX || h > BLIT_MAX) return null;
+    if (!blitFboFor(gl)) return null;
+    const bw = gl.drawingBufferWidth, bh = gl.drawingBufferHeight;
+    const sx0 = Math.round(x * sx), sy0 = Math.round(y * sy);
+    const sw = Math.round(w * sx), sh = Math.round(h * sy);
+    if (sx0 < 0 || sy0 < 0 || sw <= 0 || sh <= 0 || sx0 + sw > bw || sy0 + sh > bh) return null;
+    const n = w * h * 4;
+    if (!glBuf || glBuf.length < n) { glBuf = new Uint8Array(n); perf.allocMB += n / 1048576; }
+    if (!glRow || glRow.length < w * 4) glRow = new Uint8Array(w * 4);
+    const d = glBuf;
+    let prevRead = null, prevDraw = null, ok = false;
+    let scissorWas = false, scissorBox = null;
+    try {
+      prevRead = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+      prevDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+      // A game can leave a scissor enabled; a blit would then copy only that clip. Save and clear it
+      // for the copy, then restore the game's exact box.
+      scissorWas = !!gl.isEnabled(gl.SCISSOR_TEST);
+      if (scissorWas) {
+        scissorBox = gl.getParameter(gl.SCISSOR_BOX);
+        gl.disable(gl.SCISSOR_TEST);
+      }
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, blitFbo);
+      gl.blitFramebuffer(sx0, bh - (sy0 + sh), sx0 + sw, bh - sy0, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, blitFbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      d.fill(0, 0, n);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d);
+      ok = gl.getError() === gl.NO_ERROR;
+    } catch (e) { ok = false; }
+    finally {
+      if (scissorWas) {
+        try {
+          if (scissorBox) gl.scissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]);
+          gl.enable(gl.SCISSOR_TEST);
+        } catch (e) {}
+      }
+      try { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prevRead); } catch (e) {}
+      try { gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, prevDraw); } catch (e) {}
+    }
+    if (!ok) return null;
+    flipRows(d, w, h, glRow);
+    perf.readN++; perf.readGL++;
+    perf.readMB += n / 1048576;
+    return { d, w, h, x, y };
+  }
+
+  /**
+   * A CSS-space read for dpr>1. The source rectangle is mapped once from CSS to the backing store
+   * and the copy is made at CSS size, so the detector buffer has exactly the dpr-1 semantics its
+   * thresholds were calibrated against. At dpr 1 this function is never used: the direct GL read
+   * (or its existing 2D fallback) is byte-for-byte the old path.
+   */
+  function readUIDetector2d(x, y, w, h, sx, sy) { return readUICopy(x, y, w, h, sx, sy); }
 
   /**
    * The allocation-free read. Measured live 2026-11-02 in BrowserOS neo: 121 getImageData calls
@@ -4914,12 +6164,8 @@ const SPECIES = [
     return { d, w, h, x, y };
   }
 
-  /** Read the UI layer. Must be called from inside the render hook (or rAF without Pixi). */
-  function readUI(x, y, w, h) {
-    if (!uiCanvas || !uiCanvas.width || !uiCanvas.isConnected) surfaces();
-    // The SPA can drop its canvases for a moment (route change, soft reload). Reporting "nothing
-    // drawn" is correct there; touching a missing canvas would throw on every frame and the
-    // panel would read a burst of errors as a broken session and stop it.
+  /** Device-space read used only by capture paths (trophy crop, settle gate, text backstop). */
+  function readUIDevice(x, y, w, h) {
     if (!uiCanvas || !uiCanvas.width) return null;
     x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
     w = Math.min(uiCanvas.width - x, Math.round(w));
@@ -4939,6 +6185,34 @@ const SPECIES = [
       }
     }
     return readUI2d(x, y, w, h);
+  }
+
+  /** Read the UI layer for a detector. The rectangle is CSS space; the buffer is CSS size. */
+  function readUI(x, y, w, h) {
+    if (!uiCanvas || !uiCanvas.width || !uiCanvas.isConnected) surfaces();
+    // The SPA can drop its canvases for a moment (route change, soft reload). Reporting "nothing
+    // drawn" is correct there; touching a missing canvas would throw on every frame and the
+    // panel would read a burst of errors as a broken session and stop it.
+    if (!uiCanvas || !uiCanvas.width) return null;
+    const c = uiCssSize();
+    if (!c) return null;
+    x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
+    w = Math.min(c.w - x, Math.round(w));
+    h = Math.min(c.h - y, Math.round(h));
+    if (w <= 0 || h <= 0) return null;
+    if (c.sx === 1 && c.sy === 1) return readUIDevice(x, y, w, h);
+    const gl = webglFor(uiCanvas);
+    if (gl) {
+      const r = readUIScaledGl(gl, x, y, w, h, c.sx, c.sy);
+      if (r) { readbackOk(scaledHealth); return r; }
+      if (typeof gl.blitFramebuffer !== 'function') {
+        // WebGL1 has no blit: the 2D copy serves, and health must say so instead of claiming GL.
+        if (!scaledHealth.permanent) readbackFail(scaledHealth, now(), 'no-blit', { permanent: true });
+      } else if (!scaledHealth.off) {
+        readbackFail(scaledHealth, now(), 'gl-scaled');
+      }
+    }
+    return readUIDetector2d(x, y, w, h, c.sx, c.sy);
   }
 
   const PX = (r, x, y) => {
@@ -5019,11 +6293,12 @@ const SPECIES = [
       }
       return best;
     };
-    const box = promptBox(uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const c = uiCssSize();
+    const box = promptBox(c && c.w, c && c.h);
     const r = readUI(box.x, box.y, box.w, box.h);
     const best = scanRect(r);
     if (best) return best;
-    const sbox = seatPromptBox(F.lastGeo, uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const sbox = seatPromptBox(F.lastGeo, c && c.w, c && c.h);
     if (!sbox || (sbox.x === box.x && sbox.y === box.y && sbox.w === box.w && sbox.h === box.h)) return null;
     return scanRect(readUI(sbox.x, sbox.y, sbox.w, sbox.h));
   }
@@ -5050,9 +6325,10 @@ const SPECIES = [
       }
       return false;
     };
-    const box = promptBox(uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const c = uiCssSize();
+    const box = promptBox(c && c.w, c && c.h);
     if (hasWhite(box)) return true;
-    const sbox = seatPromptBox(F.lastGeo, uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const sbox = seatPromptBox(F.lastGeo, c && c.w, c && c.h);
     return !!(sbox && hasWhite(sbox));
   }
 
@@ -5212,8 +6488,10 @@ const SPECIES = [
   function downscale() {
     if (!uiCanvas || !uiCanvas.isConnected) surfaces();
     if (!uiCanvas || !uiCanvas.width) return false;
-    const w = Math.max(1, Math.floor(uiCanvas.width / SDOWN));
-    const h = Math.max(1, Math.floor(uiCanvas.height / SDOWN));
+    const css = uiCssSize();
+    if (!css) return false;
+    const w = Math.max(1, Math.floor(css.w / SDOWN));
+    const h = Math.max(1, Math.floor(css.h / SDOWN));
     if (!sbuf) {
       sbuf = document.createElement('canvas');
       sctx = sbuf.getContext('2d', { willReadFrequently: true });
@@ -5222,7 +6500,7 @@ const SPECIES = [
     if (!sctx) return false;
     const tDraw = now();
     sctx.clearRect(0, 0, w, h);
-    try { sctx.drawImage(uiCanvas, 0, 0, w * SDOWN, h * SDOWN, 0, 0, w, h); } catch (e) {
+    try { sctx.drawImage(uiCanvas, 0, 0, w * SDOWN * css.sx, h * SDOWN * css.sy, 0, 0, w, h); } catch (e) {
       perf.snapDraw += now() - tDraw;
       perf.snapPhaseN++;
       return false;
@@ -5300,34 +6578,118 @@ const SPECIES = [
   }
 
   let promptAt = 0;
-  function bubbleAnywhere() {
-    const t = now();
-    if (t - promptAt < 350) return null;          // full-surface readback: 3 Hz is plenty for a prompt
-    promptAt = t;
-    if (F.geo) return null;                       // a dial on screen means the prompt is already gone
-    if (!snapshot()) return null;                 // shared quarter read, no second copy of the layer
+  /** Reused column counts: a band scan runs ~25 Hz and must not allocate per row. */
+  /** @type {Int32Array | null} */
+  let bandCols = null;
+
+  /**
+   * Find one prompt-shaped column run inside a rectangle of the shared quarter-scale snapshot.
+   * The old fallback flood-filled the whole layer, then refined every component; this scans only the
+   * requested band and spends a full-resolution read only on a run that already has the measured
+   * width, height, aspect and fill. The thresholds are the ones bubbleAnywhere has used since the
+   * prompt box was introduced; nothing is loosened to make a band hit.
+   */
+  function scanBand(x0, y0, x1, y1) {
+    x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0));
+    x1 = Math.min(sw, Math.ceil(x1)); y1 = Math.min(sh, Math.ceil(y1));
+    if (x1 - x0 < 2 || y1 - y0 < 2 || !sdata) return null;
+    const bw = x1 - x0;
+    if (!bandCols || bandCols.length < bw) bandCols = new Int32Array(bw);
+    const cols = bandCols;
+    cols.fill(0, 0, bw);
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0, i = (y * sw + x0) * 4; x < x1; x++, i += 4) {
+        if (WHT_S(sdata, i)) cols[x - x0]++;
+      }
+    }
     /** @type {any} */
     let best = null;
-    const comps = blobs(WHT_S, 30);
-    for (let i = 0; i < comps.length; i++) {
-      const b = comps[i];
-      const W = (b.x1 - b.x0 + 1) * SDOWN, H = (b.y1 - b.y0 + 1) * SDOWN;
+    let run = -1;
+    for (let x = 0; x <= bw; x++) {
+      const on = x < bw && cols[x] >= 2;
+      if (on && run < 0) run = x;
+      if (on || run < 0) continue;
+      const start = run, end = x;
+      run = -1;
+      let y0b = y1, y1b = y0, n = 0;
+      for (let yy = y0; yy < y1; yy++) {
+        for (let xx = x0 + start, i = (yy * sw + xx) * 4; xx < x0 + end; xx++, i += 4) {
+          if (!WHT_S(sdata, i)) continue;
+          n++; if (yy < y0b) y0b = yy; if (yy > y1b) y1b = yy;
+        }
+      }
+      if (n < 30) continue;
+      const W = (end - start) * SDOWN, H = (y1b - y0b + 1) * SDOWN;
       if (W < 45 || W > 190 || H < 24 || H > 110) continue;
       const ar = W / H;
       if (ar < 1.05 || ar > 4.6) continue;
-      if ((b.count * SDOWN * SDOWN) / (W * H) < 0.42) continue;
-      const x = b.x0 * SDOWN, y = b.y0 * SDOWN;
-      const r = readUI(x, y, W, H);
+      if ((n * SDOWN * SDOWN) / (W * H) < 0.42) continue;
+      const xCss = (x0 + start) * SDOWN, yCss = y0b * SDOWN;
+      const r = readUI(xCss, yCss, W, H);
       if (!r) continue;
       const ink = inkMix(r);
       if (ink.white < 0.45 || ink.dark < 0.02 || ink.dark > 0.5) continue;
-      const cand = { cx: Math.round(x + W / 2), cy: Math.round(y + H / 2), w: W, h: H, n: b.count * SDOWN * SDOWN, via: 'anywhere' };
+      const cand = {
+        cx: Math.round(xCss + W / 2), cy: Math.round(yCss + H / 2), w: W, h: H,
+        n: n * SDOWN * SDOWN, via: 'anywhere'
+      };
       const gm = glyphMetrics(r.d, r.w, 0, r.w, 0, r.h);
       cand.glyph = gm.ok; cand.gdark = +gm.dark.toFixed(3); cand.gsoft = +gm.soft.toFixed(3);
       cand.colored = +gm.colored.toFixed(3);
       if (!best || cand.n > best.n) best = cand;
     }
-    if (best) L('bubble anywhere', { cx: best.cx, cy: best.cy, w: best.w, h: best.h });
+    return best;
+  }
+
+  /** The measured prompt sits near (50%, 35%) of the surface; the last accepted bubble refines it. */
+  function promptBandBox() {
+    const css = uiCssSize();
+    if (!css) return null;
+    const b = F.lastBubble;
+    const bx = b && isFinite(b.cx) ? b.cx : css.w * 0.5;
+    const by = b && isFinite(b.cy) ? b.cy : css.h * 0.347;
+    const bw = b && b.w > 0 ? b.w : 108;
+    const bh = b && b.h > 0 ? b.h : 50;
+    const W = Math.min(css.w, Math.max(360, bw * 5));
+    const H = Math.min(css.h, Math.max(160, bh * 4));
+    return {
+      x: Math.max(0, Math.min(css.w - W, Math.round(bx - W / 2))),
+      y: Math.max(0, Math.min(css.h - H, Math.round(by - H / 2))),
+      w: W, h: H,
+    };
+  }
+
+  /** Band-first pass: one cheap look where the prompt is expected before rotating the layer. */
+  function bubbleBandFirst() {
+    if (F.geo) return null;
+    if (!snapshot()) return null;
+    const band = promptBandBox();
+    if (!band) return null;
+    const c = scanBand(band.x / SDOWN, band.y / SDOWN, (band.x + band.w) / SDOWN, (band.y + band.h) / SDOWN);
+    if (c) { perf.bubbleBandHits++; c.via = c.via || 'band'; return c; }
+    perf.bubbleBandMisses++;
+    return null;
+  }
+
+  /**
+   * Bounded fallback: one horizontal third of the layer per call. Three calls cover every band, so
+   * at the 40 ms findBubble throttle a prompt outside the measured band is still reached in ≤120 ms,
+   * while each call reads only a third of the snapshot and never a whole-layer readback. The shared
+   * snapshot is refreshed by findBubble; this function does not trigger a second downscale tick.
+   */
+  function bubbleAnywhere() {
+    const t = now();
+    if (t - promptAt < 40) return null;
+    promptAt = t;
+    if (F.geo) return null;                       // a dial on screen means the prompt is already gone
+    if (!snapshot()) return null;                 // the same frame findBubble already asked for
+    const N = 3;
+    const i = (F.bubbleRot || 0) % N;
+    F.bubbleRot = (i + 1) % N;
+    const y0 = Math.floor(sh * i / N), y1 = Math.floor(sh * (i + 1) / N);
+    perf.bubbleRotations++;
+    const best = scanBand(0, y0, sw, y1);
+    if (best) L('bubble anywhere', { cx: best.cx, cy: best.cy, w: best.w, h: best.h, band: i });
     return best;
   }
 
@@ -5758,6 +7120,7 @@ const SPECIES = [
 
   function bubbleConfirmed(b, t) {
     if (!b || b.via === 'anywhere') return false;
+    if (b.glyph === false) { detectorStats.prompt.refused++; detectorStats.prompt.glyphRefused++; }
     if (b.glyph === false) return false;   // fail closed: a blob carrying opaque tag text never taps
     var p = F.bubblePrev;
     var same = !!p && Math.abs(p.x - b.cx) <= BUBBLE_CONFIRM_PX &&
@@ -5767,13 +7130,14 @@ const SPECIES = [
       blockedUntil: same ? (p.blockedUntil || 0) : 0 };
     var q = F.bubblePrev;
     if (q.blockedUntil && t < q.blockedUntil) return false;
+    if (q.n === 2) detectorStats.prompt.confirmed++;
     return q.n >= 2;
   }
   function noteBubbleTap(t) {
     var q = F.bubblePrev;
     if (!q) return;
     q.taps += 1;
-    if (q.taps >= PLAYER_TAPS) q.blockedUntil = t + PLAYER_BLOCK_MS;
+    if (q.taps >= PLAYER_TAPS) { q.blockedUntil = t + PLAYER_BLOCK_MS; detectorStats.prompt.tagBlocked++; }
   }
 
   /** The game object behind the canvas, cached for the page. The fiber walk is too expensive to
@@ -5836,15 +7200,21 @@ const SPECIES = [
     const t = now();
     if (t - (F.bubbleScanAt || 0) < (F.geo ? 90 : 40)) return null;
     F.bubbleScanAt = t;
+    perf.bubbleFinds++;
     // The cast prompt is an exact game UI node, not a canvas readback: checking it first lets a
     // hidden prompt fall through to the pixel path without paying for a snapshot it does not need.
     const cast = castPromptBubble();
     if (cast) return cast;
     if (!snapshot()) return null;
+    perf.bubbleSnapCalls++;
     if (bubbleGate()) {
       const b = bubbleInBox();
       if (b) return b;
     }
+    // The measured band is cheaper than a whole-layer pass and catches the camera drift that the
+    // fixed box misses. It reuses the snapshot findBubble just refreshed.
+    const band = bubbleBandFirst();
+    if (band) return band;
     // This surface missed. Ask the other canvas before concluding there is no prompt; a miss costs
     // one boxed readback and it is throttled, while a wrong surface costs the whole session.
     if (t - (F.altAt || 0) > 300) {
@@ -5876,8 +7246,9 @@ const SPECIES = [
     if (!bands) return null;
     // The bands only clamp at 0; a prompt near an edge asks for pixels past the frame and the read
     // fails, which looks identical to "no box". Clamp to the real UI canvas before reading.
-    var cw = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.width : 0;
-    var ch = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.height : 0;
+    var cssSize = typeof uiCssSize === 'function' ? uiCssSize() : null;
+    var cw = cssSize ? cssSize.w : (typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.width : 0);
+    var ch = cssSize ? cssSize.h : (typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.height : 0);
     var aboveBand = typeof clampBand === 'function' ? clampBand(bands.above, cw, ch) : bands.above;
     var belowBand = typeof clampBand === 'function' ? clampBand(bands.below, cw, ch) : bands.below;
     var above = aboveBand ? readUI(aboveBand.x, aboveBand.y, aboveBand.w, aboveBand.h) : null;
@@ -5900,6 +7271,7 @@ const SPECIES = [
    */
   function tagBubble(b) {
     if (!b) return b;
+    notePromptSighting(b);
     if (typeof classifyGiftPrompt !== 'function') { b.kind = 'unknown'; return b; }
     var near = typeof isGiftShaped === 'function' ? isGiftShaped(b) : false;
     var kind = classifyGiftPrompt(b);
@@ -5946,8 +7318,7 @@ const SPECIES = [
    * size (measured live at both 1086x952 -> (498,406) and 1668x1028 -> (800,446)). Sizing from
    * canvas center + DPR keeps box detection centered across compact windows, fullscreen, and HiDPI.
    */
-  function cardBox(cw, ch) {
-    const dpr = canvasDpr();
+  function cardBoxAt(cw, ch, dpr) {
     const W = Math.max(1, Math.round(cw || 1179 * dpr));
     const H = Math.max(1, Math.round(ch || 821 * dpr));
     const s = Math.max(0.85, Math.min(1.15, H / (950 * dpr)));
@@ -5958,6 +7329,15 @@ const SPECIES = [
     return { x, y, w, h };
   }
 
+  /** Device-space box: the trophy crop and lastCardRect must stay full resolution. */
+  function cardBox(cw, ch) { return cardBoxAt(cw, ch, canvasDpr()); }
+
+  /** CSS-space box: the card detector sees the same geometry at every dpr. */
+  function detectorCardBox() {
+    const c = uiCssSize();
+    return cardBoxAt(c && c.w, c && c.h, 1);
+  }
+
   /**
    * Cheap "might a card be up?" test on the shared snapshot: a card is a big parchment panel, so a
    * sparse cream count over its box answers without a readback, and the full-resolution card read
@@ -5965,7 +7345,7 @@ const SPECIES = [
    * below still runs on every card tick.
    */
   function cardGate() {
-    const box = cardBox(uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const box = detectorCardBox();
     const x0 = Math.max(0, Math.floor(box.x / SDOWN));
     const y0 = Math.max(0, Math.floor(box.y / SDOWN));
     const x1 = Math.min(sw, Math.ceil((box.x + box.w) / SDOWN));
@@ -5994,7 +7374,7 @@ const SPECIES = [
   }
 
   function cardInBox() {
-    const box = cardBox(uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height);
+    const box = detectorCardBox();
     const r = readUI(box.x, box.y, box.w, box.h);
     if (!r) return null;
     const frac = creamFraction(r);
@@ -6003,7 +7383,8 @@ const SPECIES = [
     return {
       x: box.x, y: box.y, w: box.w, h: box.h,
       cx: Math.round(r.x + r.w / 2), cy: Math.round(r.y + r.h / 2),
-      frac: +frac.toFixed(2), via: 'box'
+      frac: +frac.toFixed(2), via: 'box',
+      capture: cardBox(uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height),
     };
   }
 
@@ -6041,9 +7422,8 @@ const SPECIES = [
       }
     }
     const sum = (x0, y0, x1, y1) => I[y1 * stride + x1] - I[y0 * stride + x1] - I[y1 * stride + x0] + I[y0 * stride + x0];
-    const dpr = canvasDpr();
-    const minW = CARD_MIN_W * dpr, minH = CARD_MIN_H * dpr;
-    const maxW = CARD_MAX_W * dpr, maxH = CARD_MAX_H * dpr;
+    const minW = CARD_MIN_W, minH = CARD_MIN_H;
+    const maxW = CARD_MAX_W, maxH = CARD_MAX_H;
     const CW = Math.ceil(minW / SDOWN), CH = Math.ceil(minH / SDOWN);
     if (sw < CW || sh < CH) return null;
     /** @type {{ x: number, y: number, n: number } | null} */
@@ -6069,11 +7449,12 @@ const SPECIES = [
     }
     const W = (x1 - x0) * SDOWN, H = (y1 - y0) * SDOWN;
     if (W < minW || W > maxW || H < minH || H > maxH) return null;
-    if (!uiCanvas || W * H > uiCanvas.width * uiCanvas.height * 0.7) return null;    // the layer itself is opaque, not a card
+    const css = uiCssSize();
+    if (!css || W * H > css.w * css.h * 0.7) return null;    // the layer itself is opaque, not a card
     const r = readUI(x0 * SDOWN, y0 * SDOWN, W, H);
     if (!r) return null;
     const ink = inkMix(r);
-    const shape = cardShapeOk({ w: W, h: H, ink: ink.dark }, { minW: Math.round(250 * dpr), maxInk: 0.46 });
+    const shape = cardShapeOk({ w: W, h: H, ink: ink.dark }, { minW: 250, maxInk: 0.46 });
     F.shapeWhy = shape.card ? null : shape.why;                        // the latch's evidence
     if (!shape.card) {                                                 // reel UI, not a card
       L('shape rejected', { why: shape.why, w: W, h: H, ink: +ink.dark.toFixed(3) });
@@ -6085,7 +7466,11 @@ const SPECIES = [
       y: y0 * SDOWN,
       cx: Math.round(seed.x * SDOWN + (CW * SDOWN) / 2),
       cy: Math.round(seed.y * SDOWN + (CH * SDOWN) / 2),
-      w: W, h: H, frac: +fill.toFixed(2), via: 'shape'
+      w: W, h: H, frac: +fill.toFixed(2), via: 'shape',
+      capture: {
+        x: Math.round(x0 * SDOWN * css.sx), y: Math.round(y0 * SDOWN * css.sy),
+        w: Math.round(W * css.sx), h: Math.round(H * css.sy),
+      },
     };
     L('card by shape', { cx: cand.cx, cy: cand.cy, w: cand.w, h: cand.h, fill: cand.frac, ink: +ink.dark.toFixed(3) });
     return cand;
@@ -6105,12 +7490,16 @@ const SPECIES = [
     if (t - (F.cardCheckAt || 0) < (F.opts.cardCheckMs || 100)) return null;
     F.cardCheckAt = t;
     F.cardLookAt = t;                       // the latch's evidence: how long ago a card was looked for
+    detectorStats.card.checks++;
     if (!snapshot()) return null;
     if (cardGate()) {
+      detectorStats.card.gateHits++;
       const c = cardInBox();
-      if (c) return c;
+      if (c) { detectorStats.card.boxHits++; return c; }
     }
-    return cardByShape();
+    const shape = cardByShape();
+    if (shape) detectorStats.card.shapeHits++;
+    return shape;
   };
 
   /**
@@ -6124,15 +7513,16 @@ const SPECIES = [
     if (!F.textCardAt) F.textCardAt = t;
     if (t - F.textCardAt < 250) return null;
     const ref = uiCanvas || gameCanvas;
-    const box = cardBox(ref && ref.width, ref && ref.height);
+    const box = detectorCardBox();
     F.stats.cardTextFallbacks = (F.stats.cardTextFallbacks || 0) + 1;
+    detectorStats.card.textFallbacks++;
     const card = {
+      x: box.x, y: box.y, w: box.w, h: box.h,
       cx: Math.round(box.x + box.w / 2),
       cy: Math.round(box.y + box.h / 2),
-      w: box.w,
-      h: box.h,
       frac: 1,
       via: 'text',
+      capture: ref ? cardBox(ref.width, ref.height) : null,
     };
     L('catch card by text', { species: rec.species, rarity: rec.rarity || null, cx: card.cx, cy: card.cy, w: card.w, h: card.h });
     return card;
@@ -6172,6 +7562,14 @@ const SPECIES = [
       return speciesInfo(name).known;
     });
     F.parseWhy = out.why;
+    if (out.rec) {
+      // A readable card clears the streak; the total stays as evidence for the run.
+      detectorStats.card.parseFailStreak = 0;
+    } else if (out.why && out.why !== 'empty') {
+      detectorStats.card.parseFails++;
+      detectorStats.card.parseFailStreak++;
+      detectorStats.card.lastParseWhy = out.why;
+    }
     return out.rec || null;
   };
 
@@ -6190,7 +7588,7 @@ const SPECIES = [
    */
   function readCanvasPixels(c, x, y, w, h) {
     if (!c || !c.width || !c.height) return null;
-    if (c === uiCanvas) return readUI(x, y, w, h);
+    if (c === uiCanvas) return readUIDevice(x, y, w, h);
     x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
     w = Math.min(c.width - x, Math.round(w));
     h = Math.min(c.height - y, Math.round(h));
@@ -6236,7 +7634,7 @@ const SPECIES = [
     const inner = innerCardBox(box, 0.6);
     if (!inner) return null;
     if (uiCanvas) {
-      const uiRaw = readUI(inner.x, inner.y, inner.w, inner.h);
+      const uiRaw = readUIDevice(inner.x, inner.y, inner.w, inner.h);
       return isCardSettled(uiRaw, settle) ? uiCanvas : null;
     }
     const gameRaw = gameCanvas ? readCanvasPixels(gameCanvas, inner.x, inner.y, inner.w, inner.h) : null;
@@ -6657,6 +8055,7 @@ const SPECIES = [
   }
 
   F.lockDial = function (hintX, hintY, span) {
+    detectorStats.dial.attempts++;
     const S = 240, hw = S / 2;
     // The span is how much the caller already distrusts its hint: +/-22 normally, wider after the
     // whole-surface recovery hands over a blob centre, and 2 px steps when the target is close.
@@ -6680,7 +8079,9 @@ const SPECIES = [
       if (s && s.valid && s.ring >= 0.8) {
         g.width = s.width;
         if (!ghostBlocked(g, g.width, tNow, F.ghostGeo, F.opts)) {
-          perf.lockMemoN++; F.lastLockAt = tNow; return g;
+          perf.lockMemoN++; F.lastLockAt = tNow;
+          detectorStats.dial.memoHits++; detectorStats.dial.hits++;
+          return g;
         }
       }
     } else if (F.lastGeo) {
@@ -6706,6 +8107,7 @@ const SPECIES = [
     perf.lockRefine += now() - tRefine;
     if (locked && ghostBlocked(locked, locked.width, tNow, F.ghostGeo, F.opts)) return null;
     if (locked) F.lastLockAt = tNow;                // a dial is up: the memo is worth a read again
+    if (locked) detectorStats.dial.hits++;
     return locked;
   };
 
@@ -6750,9 +8152,11 @@ const SPECIES = [
     // recovery still works whenever a dial really is somewhere off the hint.
     if (t - (F.dialAnyAt || 0) < dialFallbackWait(F.dialAnyFail, F.opts)) return null;
     F.dialAnyAt = t;
+    detectorStats.dial.anywhereTries++;
     const greens = greenBlobs();
     if (!greens.length) {
       F.dialAnyFail = (F.dialAnyFail || 0) + 1;
+      detectorStats.dial.anywhereFails++;
       return null;
     }
     const S = 420, hw = S / 2;
@@ -6792,6 +8196,7 @@ const SPECIES = [
       }
     }
     F.dialAnyFail = (F.dialAnyFail || 0) + 1;
+    detectorStats.dial.anywhereFails++;
     return null;
   }
 
@@ -6945,6 +8350,17 @@ const SPECIES = [
     };
   };
 
+  // Count samples without touching their meaning. A miss and an invalid frame are different facts:
+  // the first is a read failure, the second says the circle/palette was present but unreadable.
+  const sampleRaw = F.sample;
+  F.sample = function (geo) {
+    const out = sampleRaw.apply(this, arguments);
+    detectorStats.dial.samples++;
+    if (!out) noteDialInvalid('read');
+    else if (!out.valid) noteDialInvalid(out.pin === false ? 'no-pin' : (out.greenN < 3 ? 'no-green' : (out.jump != null ? 'jump' : 'no-wedge')));
+    return out;
+  };
+
   /* ------------------------------------------------------- pressing ----- */
   /* Dial/press state transitions and stepFrame live in src/loop.js (AutoFishLoop). */
   function cancelPend() {
@@ -6982,8 +8398,11 @@ const SPECIES = [
 
   /* ----------------------------------------------------------- input ----- */
   function tap(x, y) {
-    // Detectors work in canvas pixels; elementFromPoint and PointerEvent want CSS pixels.
-    const p = cssPoint(x, y, uiFrame());
+    // Detectors and dial geometry now work in CSS pixels. cssPoint() still owns the canvas offset
+    // and the backing-store mapping, so hand it the device-space equivalent of this CSS point.
+    const c = uiCssSize();
+    const sx = c ? c.sx : 1, sy = c ? c.sy : 1;
+    const p = cssPoint(x * sx, y * sy, uiFrame());
     let el = document.elementFromPoint(p.x, p.y) || gameCanvas;
     // The panel sits above the game; if it covers the press point, aim at the canvas instead.
     if (el && el.closest && el.closest('#autofish-panel')) el = gameCanvas;
@@ -7385,8 +8804,9 @@ const SPECIES = [
     if ((F.gift.tries || 0) >= 1 && !(F.gift.boxTries || 0) && b.via !== 'anywhere') {
       var bx = Math.round(b.cx);
       var by = Math.round(b.cy + (b.h || 0) * 1.6);
-      var cw = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.width : 0;
-      var ch = typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.height : 0;
+      var cssSize = typeof uiCssSize === 'function' ? uiCssSize() : null;
+      var cw = cssSize ? cssSize.w : (typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.width : 0);
+      var ch = cssSize ? cssSize.h : (typeof uiCanvas !== 'undefined' && uiCanvas ? uiCanvas.height : 0);
       if (cw > 0) bx = Math.max(0, Math.min(cw - 1, bx));
       if (ch > 0) by = Math.max(0, Math.min(ch - 1, by));
       var boxOk = tap(bx, by);
@@ -7697,6 +9117,7 @@ const SPECIES = [
     F._postAt = now();
     installPostRender();     // detection has to run after the game's draw, not before it
     resetPerf();
+    resetDetectorStats();
     watchLongTasks();
     F.stats = {
       bubbles: 0, dials: 0, presses: 0, dialsClosed: 0,
@@ -7719,13 +9140,15 @@ const SPECIES = [
     // (scaled if the canvas was a different size), else the middle of the play area. Never a
     // literal point measured at one viewport - dialAnywhere() is the backstop when this is wrong.
     if (!F.lastGeo) {
-      const mem = dialGeoFit(loadDialMemory(), uiCanvas && uiCanvas.width, uiCanvas && uiCanvas.height, canvasDpr());
+      const css = uiCssSize();
+      const mem = dialGeoFit(loadDialMemory(), css && css.w, css && css.h);
       if (mem) { F.lastGeo = mem; L('dial remembered', { cx: mem.cx, cy: mem.cy, R: mem.R }); }
     }
+    const hintCss = uiCssSize();
     F.hint = F.lastGeo
       ? { x: F.lastGeo.cx, y: F.lastGeo.cy }
-      : { x: Math.round(((uiCanvas && uiCanvas.width) || window.innerWidth) / 2),
-          y: Math.round(((uiCanvas && uiCanvas.height) || window.innerHeight) * 0.42) };
+      : { x: Math.round(((hintCss && hintCss.w) || window.innerWidth) / 2),
+          y: Math.round(((hintCss && hintCss.h) || window.innerHeight) * 0.42) };
     F.txtAt = now(); F.cardWait = null; F.trophyWaitAt = 0; F.trophySettledAt = 0; F.textCardAt = 0;       // only text drawn from here on counts
     F.armed = true; F.lastPress = 0; F.lastDialCheck = 0; F.bad = 0; F.dialRejected = 0;
     F.pressStamp = null; F.dialBlinks = 0; F.pressWait = null; F.dialAnyAt = 0;
@@ -7774,6 +9197,7 @@ const SPECIES = [
     if (F._stallTimer) { clearInterval(F._stallTimer); F._stallTimer = null; }
     F.stalled = false;
     clearResultMissing('stop');
+    resetDetectorStats();
     L('stop', { stats: F.stats });
     return F.status();
   };
@@ -7844,17 +9268,20 @@ const SPECIES = [
   F.zones = function () {
     const f = uiFrame();
     const kx = f && f.cw ? f.w / f.cw : 1, ky = f && f.ch ? f.h / f.ch : 1;
-    const box = (x, y, w, h) => {
+    // Detector geometry is already CSS since 3.9.97. Only the capture rectangle (lastCardRect) is
+    // still device-space, so only it converts; applying cssPoint to the others halved their size.
+    const cssBox = (x, y, w, h) => ({ x: x, y: y, w: w, h: h });
+    const deviceBox = (x, y, w, h) => {
       const p = cssPoint(x, y, f);
       return { x: p.x, y: p.y, w: w * kx, h: h * ky };
     };
     const bubble = F.lastBubble
-      ? box(F.lastBubble.cx - F.lastBubble.w / 2, F.lastBubble.cy - F.lastBubble.h / 2, F.lastBubble.w, F.lastBubble.h)
+      ? cssBox(F.lastBubble.cx - F.lastBubble.w / 2, F.lastBubble.cy - F.lastBubble.h / 2, F.lastBubble.w, F.lastBubble.h)
       : null;
-    const dial = F.geo ? box(F.geo.cx - F.geo.R, F.geo.cy - F.geo.R, F.geo.R * 2, F.geo.R * 2) : null;
-    const hintZone = (!bubble && !dial && F.hint) ? box(F.hint.x - 90, F.hint.y - 90, 180, 180) : null;
+    const dial = F.geo ? cssBox(F.geo.cx - F.geo.R, F.geo.cy - F.geo.R, F.geo.R * 2, F.geo.R * 2) : null;
+    const hintZone = (!bubble && !dial && F.hint) ? cssBox(F.hint.x - 90, F.hint.y - 90, 180, 180) : null;
     const card = F.lastCardRect
-      ? box(F.lastCardRect.x, F.lastCardRect.y, F.lastCardRect.w, F.lastCardRect.h)
+      ? deviceBox(F.lastCardRect.x, F.lastCardRect.y, F.lastCardRect.w, F.lastCardRect.h)
       : null;
     return { bubble, dial, card, hintZone };
   };
@@ -8008,10 +9435,13 @@ const SPECIES = [
     const bh = gl.drawingBufferHeight || canvas.height;
     const sx = bw / (canvas.width || bw);
     const sy = bh / (canvas.height || bh);
-    const w = Math.max(1, Math.round(r.w * sx));
-    const h = Math.max(1, Math.round(r.h * sy));
-    const x = Math.round(r.x * sx);
-    const y = Math.round(bh - (r.y + r.h) * sy);   // GL's origin is bottom-left
+    // uiRects now reports CSS-space sprites; the clear itself is in backing-store pixels. A dpr-1
+    // surface has _rectScale 1, and a test-extracted copy without it keeps the old direct mapping.
+    const cssScale = F && typeof F._rectScale === 'number' && F._rectScale > 0 ? F._rectScale : 1;
+    const w = Math.max(1, Math.round(r.w * sx * cssScale));
+    const h = Math.max(1, Math.round(r.h * sy * cssScale));
+    const x = Math.round(r.x * sx * cssScale);
+    const y = Math.round(bh - (r.y + r.h) * sy * cssScale);   // GL's origin is bottom-left
     if (x < 0 || y < 0 || x + w > bw || y + h > bh) { F.maskStats.skips++; return false; }
     const hadScissor = gl.isEnabled(gl.SCISSOR_TEST);
     const box = hadScissor ? gl.getParameter(gl.SCISSOR_BOX) : null;
@@ -8065,6 +9495,10 @@ const SPECIES = [
         if (rects && rects.length) {
           m.rects = rects;
           m.empty = 0;
+          if (typeof uiCssSize === 'function') {
+            const css = uiCssSize();
+            F._rectScale = css && css.w ? canvas.width / css.w : 1;
+          }
           F.maskStats.rects = rects.length;
           F.maskStats.resolved++;
         } else if (rects) {
@@ -8130,7 +9564,9 @@ const SPECIES = [
       const qw = (b.x1 - b.x0 + 1) * SDOWN, qh = (b.y1 - b.y0 + 1) * SDOWN;
       const pad = SDOWN * 3;
       const wx = Math.max(0, qx - pad), wy = Math.max(0, qy - pad);
-      const wr = readUI(wx, wy, Math.min(uiCanvas.width, qx + qw + pad) - wx, Math.min(uiCanvas.height, qy + qh + pad) - wy);
+      const css = typeof uiCssSize === 'function' ? uiCssSize() : null;
+      const cw = css ? css.w : uiCanvas.width, ch = css ? css.h : uiCanvas.height;
+      const wr = readUI(wx, wy, Math.min(cw, qx + qw + pad) - wx, Math.min(ch, qy + qh + pad) - wy);
       const fallback = { x: qx, y: qy, w: qw, h: qh };
       if (!wr) { out.push(fallback); continue; }
       // Only this blob's own pixels may set the bounds. The padded window overlaps the next
@@ -8506,15 +9942,16 @@ const SPECIES = [
    * would otherwise need five console commands to reconstruct. Pure read - it takes no samples and
    * starts no timer, so a panel may poll it.
    */
-  F.doctor = function () {
+  F.doctor = function (perfReport) {
     const s = F.stats || {};
-    const p = F.perf();
+    const p = perfReport || F.perf();
     const t = now();
     return doctor({
       running: !!F.running,
       paused: !!F.paused,
       hidden: !!F.hidden,
       stalled: !!F.stalled,
+      runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,
       lastTickAgoMs: F.lastTickAt ? Math.round(t - F.lastTickAt) : null,
       postRender: !!F._postRender,
       snapshot: p.snapshot,
@@ -8646,10 +10083,72 @@ const SPECIES = [
       byWidth: widths,
       byBand: F.bandReport(),
       byRarity: F.rarityReport(),
+      // Additive, memory-only: the last explicit calibration's palette verdict, null before one.
+      detector: { lastCalibration: lastCalibration || null },
       note: narrow && narrow.catchRate != null && narrow.catchRate < 0.5
         ? 'narrow dials are losing more than half their fish; inspect marginDeg and leadMs before the general settings'
         : 'read byWidth/byBand after a session; a band needs five attempts before its rate means anything',
     };
+  };
+
+  /**
+   * Read-only health projection for the panel and console: one state plus per-channel facts. It
+   * calls F.doctor()/F.perf() only when asked, never from the tick, and never writes F.opts or a
+   * threshold. A failure here must not be able to break the tick or the panel render.
+   */
+  F.detectorHealth = function (opts) {
+    try {
+      const o = opts || {};
+      const t = now();
+      const p = F.perf();
+      // Reuse the one perf snapshot: doctor() would otherwise read the same counters again.
+      const d = F.doctor(p);
+      const rb = (p && p.readback && p.readback.health) || {};
+      const rbCounts = (p && p.readback) || {};
+      const snapCounts = (p && p.snapshot) || {};
+      const facts = {
+        at: t,
+        phase: o.phase || (F.paused ? 'paused' : (F.running ? 'running' : 'idle')),
+        pauseReason: o.pauseReason || null,
+        running: !!F.running,
+        paused: !!F.paused,
+        visible: typeof document === 'undefined' || document.visibilityState === 'visible',
+        stalled: !!F.stalled,
+        hidden: !!F.hidden,
+        needsSeat: !!F.needsSeat,
+        giftOpen: !!F.giftOpen,
+        giftBlocked: !!F.giftBlocked,
+        typing: !!F.typing,
+        profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+        traveling: typeof F.travelActive === 'function' ? !!F.travelActive() : false,
+        resultMissing: !!F.resultMissing,
+        runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,
+        sincePromptMs: F.lastBubbleAt ? Math.round(t - F.lastBubbleAt) : null,
+        sinceDialMs: F.geoAt ? Math.round(t - F.geoAt) : null,
+        pauseMs: Number(o.pauseMs) > 0 ? Math.round(Number(o.pauseMs)) : 0,
+        prompt: Object.assign({}, detectorStats.prompt),
+        dial: Object.assign({}, detectorStats.dial),
+        card: Object.assign({ pending: !!F.cardWait }, detectorStats.card),
+        readback: {
+          ui: rb.ui || {},
+          snapshot: rb.snapshot || {},
+          calls: rbCounts.calls || 0,
+          gl: rbCounts.gl || 0,
+          canvas2d: rbCounts.canvas2d || 0,
+          snapshotGl: snapCounts.gl || 0,
+          snapshotCanvas2d: snapCounts.canvas2d || 0,
+        },
+        calibration: lastCalibration,
+        doctor: d,
+      };
+      return typeof detectorHealthApi.health === 'function'
+        ? detectorHealthApi.health(facts)
+        : { state: 'unavailable', reason: 'health-module-unavailable', severity: 'low',
+          action: 'read __fish.doctor() and __fish.calibration()', findings: [], channels: {}, calibration: lastCalibration };
+    } catch (e) {
+      return { state: 'unavailable', reason: 'health-error', severity: 'low',
+        action: 'read __fish.doctor() and __fish.calibration()', findings: [], channels: {}, calibration: lastCalibration };
+    }
   };
 
   /** Apply numeric timing knobs, maxMinutes, or logUrl to the live run. Returns the calibration report. */
@@ -8730,6 +10229,9 @@ const SPECIES = [
     const summary = logSummary(book, t);
     // The raw unknown map is cumulative history; the worklist says what is still a gap today.
     summary.worklist = unknownWorklist(book);
+    // The completion projection is cached with the summary (same ledger epoch/day), so the panel
+    // reads 232 catalogue rows once per ledger change rather than once per paint.
+    summary.completion = speciesCompletion(book);
     logSummaryKey = key;
     logSummaryVal = summary;
     return summary;
@@ -8945,12 +10447,28 @@ const SPECIES = [
    */
   F.calibrate = function () {
     return new Promise((res) => requestAnimationFrame(() => {
+      const prior = calibrationBaseline;
+      const report = (samples) => typeof detectorHealthApi.paletteReport === 'function'
+        ? detectorHealthApi.paletteReport(samples, prior)
+        : { status: 'unavailable', advice: 'detector-health module unavailable', baseline: false, samples: 0, palette: null, drift: null };
       const g = F.lockDial(F.hint.x, F.hint.y);
-      if (!g) return res({ error: 'no dial on screen' });
+      if (!g) {
+        const analysis = report([]);
+        lastCalibration = analysis;
+        return res({ error: 'no dial on screen', analysis, baseline: false });
+      }
       const pad = 14, half = Math.round(g.R + pad);
       const r = readUI(g.cx - half, g.cy - half, half * 2, half * 2);
-      if (!r) return res({ error: 'read failed', g });
+      if (!r) {
+        const analysis = Object.assign(report([]), {
+          status: 'unreadable',
+          advice: 'the dial read failed; check the readback path',
+        });
+        lastCalibration = analysis;
+        return res({ error: 'read failed', g, analysis, baseline: false });
+      }
       const out = { geo: g, radii: {} };
+      const samples = [];
       for (const f of [0.4, 0.5, 0.62, 0.74, 0.86]) {
         const rr = Math.round(g.R * f);
         const hist = {};
@@ -8960,12 +10478,17 @@ const SPECIES = [
           if (c[3] <= 60) continue;
           const key = c[0] + ',' + c[1] + ',' + c[2];
           hist[key] = (hist[key] || 0) + 1;
+          samples.push({ r: f, angle: k * 5, rgb: [c[0], c[1], c[2]], a: c[3] });
         }
         out.radii['r=' + f] = Object.entries(hist)
           .sort((a, b) => b[1] - a[1]).slice(0, 6)
           .map(([k, n]) => ({ rgb: k, degrees: n * 5 }));
       }
-      res(out);
+      // Analysis only: the five radii × 72 angles and this one readback are unchanged.
+      const analysis = report(samples);
+      if (analysis.status === 'ok' && !prior) calibrationBaseline = analysis;
+      lastCalibration = analysis;
+      res(Object.assign(out, { analysis, baseline: !prior && analysis.status === 'ok' }));
     }));
   };
 
@@ -9061,10 +10584,16 @@ const SPECIES = [
         allocMB: +perf.allocMB.toFixed(2),
         allocMBPerSec: uptime ? +(perf.allocMB / (uptime / 1000)).toFixed(2) : null,
         bufferMB: glBuf ? +(glBuf.byteLength / 1048576).toFixed(2) : 0,
+        readScale: +readScaleFor(canvasDpr()).toFixed(3),
+        detector: (function () { const c = uiCssSize(); return c ? { w: c.w, h: c.h } : null; })(),
         // Which path is actually serving each read, why it is off, and how long until a probe.
         // The counters above say how often a path was used; this says whether it can be used.
         health: {
-          ui: readbackStatus(glHealth, healthAt, uiCanvas ? (glCtx ? 'gl' : 'canvas2d') : 'none'),
+          ui: (function () {
+            const c = uiCssSize();
+            return readbackStatus(c && (c.sx !== 1 || c.sy !== 1) ? scaledHealth : glHealth,
+              healthAt, uiCanvas ? (glCtx ? 'gl' : 'canvas2d') : 'none');
+          })(),
           snapshot: readbackStatus(sglHealth, healthAt, uiCanvas ? (sgl ? 'gl' : 'canvas2d') : 'none'),
         },
       },
@@ -9074,6 +10603,15 @@ const SPECIES = [
       // Which path served the quarter-scale snapshot. 3.9.10 shipped a GL path that never engaged
       // and left no trace; a counter is the difference between noticing in a minute and never.
       snapshot: { gl: perf.snapGL, canvas2d: perf.snap2d },
+      bubbleScan: {
+        finds: perf.bubbleFinds,
+        // findBubble calls that reached a usable shared snapshot, not a refresh count; the actual
+        // refresh count is snapshotPhases.samples.
+        snapshotCalls: perf.bubbleSnapCalls,
+        bandHits: perf.bubbleBandHits,
+        bandMisses: perf.bubbleBandMisses,
+        rotations: perf.bubbleRotations,
+      },
       // Where a real quarter-scale refresh spends its time. Cached snapshot() calls do not
       // increment samples, so these are costs, not a per-detector loop average.
       snapshotPhases: {
@@ -10330,6 +11868,30 @@ const SPECIES = [
   var UPDATE_TTL_MS = 6 * 3600 * 1000;
   var RELOAD_GUARD_KEY = 'autofish:reload-guard:v1';
   var BLIND_RELOAD_KEY = 'autofish:blind-reload:v1';
+  // The Last run row is an aggregate store, not a second attempt log. Five receipts per profile,
+  // written on pause/resume/stop/auto-reload transitions only. Same startedAt is one run across
+  // any number of repairs, so a reload can never create a duplicate row.
+  var RECEIPT_KEY_PREFIX = 'autofish:receipt:v1:';
+  var RECEIPT_LIMIT = 5;
+  // Keep the live transition buffer as bounded as the persisted copy; a long retry-heavy run must
+  // not grow panel memory until it ends.
+  var RECEIPT_EVENT_CAP = 80;
+  /** @type {any[]} */
+  var receiptRows = [];
+  /** @type {any | null} */
+  var receiptLatest = null;
+  var receiptProfile = '';
+  /** @type {any[]} */
+  var receiptEvents = [];
+  /** @type {any | null} */
+  var receiptBest = null;
+  /** @type {number | null} */
+  var receiptRunStartedAt = null;
+  /** @type {any | null} */
+  var receiptOpenPause = null;
+  var receiptBoxOpen = false;
+  var speciesBoxOpen = false;
+  var receiptStoreError = '';
   var RESULT_MISSING_RELOAD_GRACE_MS = 60000;   // long enough for a held run to recover on its own
   var TROPHY_DB = 'autofish:trophies:v1';
   var TROPHY_STORE = 'cards';
@@ -10589,6 +12151,265 @@ const SPECIES = [
       return (f && f.logProfile) ? f.logProfile() : 'default';
     } catch (e) { return 'default'; }
   }
+
+  /* ------------------------------------------------------------ receipts --- */
+
+  /** The pure summarizer. A missing module degrades to no row, never to a page error. */
+  function receiptApi() {
+    return window.AutoFishReceipt || null;
+  }
+
+  function receiptKey(profile) {
+    var api = receiptApi();
+    if (api && api.keyFor) return api.keyFor(profile || profileName());
+    return RECEIPT_KEY_PREFIX + (profile || profileName() || 'default');
+  }
+
+  /** Last completed receipt; an open draft is not a last run until it closes. */
+  function setReceiptLatestFromRows() {
+    receiptLatest = null;
+    for (var i = 0; i < receiptRows.length; i++) {
+      if (!receiptRows[i].open) { receiptLatest = receiptRows[i]; break; }
+    }
+  }
+
+  /** Absent, malformed and oversized storage all read as an empty/short list. */
+  function loadReceipts(profile) {
+    receiptProfile = profile || profileName();
+    receiptStoreError = '';
+    /** @type {string | null} */
+    var raw = null;
+    try { raw = localStorage.getItem(receiptKey(receiptProfile)); } catch (e) { receiptStoreError = String((e && e.message) || e); }
+    var api = receiptApi();
+    receiptRows = api && api.normalizeList ? api.normalizeList(raw, RECEIPT_LIMIT) : [];
+    setReceiptLatestFromRows();
+  }
+
+  /** Storage may be blocked or full; the panel keeps the in-memory list and says so once in Diagnostics. */
+  function saveReceipts() {
+    try {
+      localStorage.setItem(receiptKey(receiptProfile), JSON.stringify(receiptRows));
+      receiptStoreError = '';
+      return true;
+    } catch (e) {
+      receiptStoreError = String((e && e.message) || e);
+      return false;
+    }
+  }
+
+  /** A fish only belongs to this run when it landed after the run's own start. */
+  function updateReceiptBest(row) {
+    if (!row || !state || !state.startedAt) return;
+    var at = typeof row.t === 'number' ? row.t : Date.now();
+    if (at < state.startedAt) return;
+    var kg = typeof row.weightKg === 'number' && isFinite(row.weightKg) ? row.weightKg : null;
+    if (kg == null && window.AutoFishLedger && window.AutoFishLedger.parseWeightKg) {
+      try { kg = window.AutoFishLedger.parseWeightKg(row.weight); } catch (e) { kg = null; }
+    }
+    var api = receiptApi();
+    if (!api) return;
+    var candidate = {
+      species: row.species || 'Unknown', rarity: row.rarity || null,
+      weightKg: kg, weight: row.weight || null, at: at
+    };
+    receiptBest = api.merge(
+      { startedAt: state.startedAt, endedAt: at, bestCatch: receiptBest, events: [], reloads: [] },
+      { startedAt: state.startedAt, endedAt: at, bestCatch: candidate, events: [], reloads: [] }
+    ).bestCatch;
+  }
+
+  function receiptExport() {
+    try {
+      var raw = fish() && fish().exportRun ? fish().exportRun() : null;
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+
+  /** One shape for drafts and finals; the caller decides open/endedAt and the exact fishing time. */
+  function buildReceipt(open, endedAt, session) {
+    var api = receiptApi();
+    if (!api || !api.summarize) return null;
+    var exp = receiptExport();
+    /** @type {FishStatus | null} */
+    var status = null;
+    try { status = fish() && fish().status ? fish().status() : null; } catch (e) { status = null; }
+    var startedAt = (session && session.startedAt) || receiptRunStartedAt ||
+      (exp && exp.startedAt ? Date.parse(exp.startedAt) : null);
+    if (!startedAt) return null;
+    var r = api.summarize({
+      version: (fish() && fish().version) || (exp && exp.version) || null,
+      profile: receiptProfile || profileName(),
+      export: exp,
+      session: {
+        startedAt: startedAt,
+        fishingMs: session && session.fishingMs != null ? session.fishingMs : 0,
+        mode: (session && session.mode) || (state && state.mode),
+        stopReason: (session && session.stopReason) || (state && state.stopReason),
+      },
+      endedAt: endedAt,
+      events: receiptEvents.slice(),
+      reloads: receiptEvents.filter(function (e) { return e.type === 'reload'; }),
+      bestCatch: receiptBest,
+      guard: guardDiag(),
+      blind: blindDiag(),
+      lastBlindReload: lastBlindReload,
+      lastStall: lastStall,
+      lastResultMissing: status ? (status.resultMissingAttempt || status.lastResultMissing) : null,
+      open: !!open,
+    });
+    if (r) r.profile = receiptProfile || profileName();
+    return r;
+  }
+
+  function receiptFishingMs(session) {
+    var s = session || state;
+    if (!s) return 0;
+    var ms = typeof s.fishingMs === 'number' ? s.fishingMs : 0;
+    if (s.phase === 'running' && s.lastTickAt != null) ms += Math.max(0, Date.now() - s.lastTickAt);
+    return Math.max(0, ms);
+  }
+
+  function receiptNowSession() {
+    return state ? {
+      startedAt: state.startedAt, fishingMs: receiptFishingMs(state),
+      mode: state.mode, stopReason: state.stopReason
+    } : null;
+  }
+
+  /** Close the open pause bucket at a transition, never on a tick. */
+  function closeReceiptPause(at) {
+    if (!receiptOpenPause) return;
+    receiptOpenPause.ms = Math.max(0, at - receiptOpenPause.at);
+    receiptOpenPause = null;
+  }
+
+  function pushReceiptEvent(e) {
+    receiptEvents.push(e);
+    if (receiptEvents.length > RECEIPT_EVENT_CAP) {
+      receiptEvents.splice(0, receiptEvents.length - RECEIPT_EVENT_CAP);
+    }
+  }
+
+  function recordReceiptPause(at, reason) {
+    closeReceiptPause(at);
+    receiptOpenPause = { at: at, type: 'pause', reason: reason || 'other' };
+    pushReceiptEvent(receiptOpenPause);
+  }
+
+  function recordReceiptResume(at) {
+    closeReceiptPause(at);
+    pushReceiptEvent({ at: at, type: 'resume', reason: null });
+  }
+
+  function recordReceiptReload(reason, outcome, continued, at) {
+    closeReceiptPause(at);
+    pushReceiptEvent({
+      at: at || Date.now(), type: 'reload', reason: reason || 'unknown',
+      outcome: outcome || 'reloaded', continued: continued !== false
+    });
+  }
+
+  /** A navigation that throws must not leave the receipt claiming it reloaded. */
+  function amendReceiptReload(outcome, continued, at) {
+    for (var i = receiptEvents.length - 1; i >= 0; i--) {
+      if (receiptEvents[i] && receiptEvents[i].type === 'reload') {
+        receiptEvents[i].outcome = outcome;
+        receiptEvents[i].continued = continued !== false;
+        if (at) receiptEvents[i].at = at;
+        break;
+      }
+    }
+  }
+
+  function persistReceiptDraft(at) {
+    var api = receiptApi();
+    if (!receiptRunStartedAt || !api) return;
+    var r = buildReceipt(true, at || Date.now(), receiptNowSession());
+    if (!r) return;
+    receiptRows = api.upsert(receiptRows, r, RECEIPT_LIMIT);
+    setReceiptLatestFromRows();
+    saveReceipts();
+  }
+
+  function beginReceiptRun(startedAt, at) {
+    if (!startedAt || receiptRunStartedAt === startedAt) return;
+    /** @type {any} */
+    var prior = null;
+    for (var i = 0; i < receiptRows.length; i++) if (receiptRows[i].startedAt === startedAt) { prior = receiptRows[i]; break; }
+    receiptEvents = prior && Array.isArray(prior.events) ? prior.events.slice() : [];
+    receiptBest = prior ? prior.bestCatch : null;
+    receiptRunStartedAt = startedAt;
+    receiptOpenPause = null;
+    // A run that was never resumed is still one stopped run. Close its draft when a new run begins,
+    // rather than letting an invisible open row accumulate forever.
+    var changed = false;
+    for (var j = 0; j < receiptRows.length; j++) {
+      if (receiptRows[j].open && receiptRows[j].startedAt !== startedAt) {
+        receiptRows[j].open = false;
+        receiptRows[j].stopReason = receiptRows[j].stopReason || 'reload';
+        // A reload was recorded optimistically before navigation. If the next run has a different
+        // start, the restored run did not continue: its last reload must say so, not "same run".
+        var priorReloads = receiptRows[j].reloads || [];
+        if (priorReloads.length) priorReloads[priorReloads.length - 1].continued = false;
+        var priorEvents = receiptRows[j].events || [];
+        for (var k = priorEvents.length - 1; k >= 0; k--) {
+          if (priorEvents[k] && priorEvents[k].type === 'reload') {
+            priorEvents[k].continued = false;
+            break;
+          }
+        }
+        changed = true;
+      }
+    }
+    if (changed) saveReceipts();
+  }
+
+  /** The reducer says a run ended; the receipt finalizes once, with the exact pre-stop fishing time. */
+  function finalizeReceipt(before, after, at) {
+    if (!before || !before.startedAt) return;
+    if (receiptRunStartedAt !== before.startedAt) beginReceiptRun(before.startedAt, at);
+    closeReceiptPause(at);
+    pushReceiptEvent({ at: at, type: 'stop', reason: (after && after.stopReason) || before.stopReason || 'user' });
+    var fishingMs = receiptFishingMs(before);
+    var api = receiptApi();
+    if (!api) return;
+    var r = buildReceipt(false, at, {
+      startedAt: before.startedAt, fishingMs: fishingMs, mode: before.mode,
+      stopReason: (after && after.stopReason) || before.stopReason || null
+    });
+    if (!r) return;
+    receiptRows = api.upsert(receiptRows, r, RECEIPT_LIMIT);
+    setReceiptLatestFromRows();
+    saveReceipts();
+    receiptRunStartedAt = null;
+    receiptEvents = [];
+    receiptBest = null;
+    receiptOpenPause = null;
+    markPanelDirty();
+  }
+
+  /** Observe only real phase changes; this is the one place transitions become receipt work. */
+  function observeReceiptTransition(before, after, fact) {
+    if (!before || !after) return;
+    var at = Number(fact && fact.at) || Date.now();
+    var wasActive = before.phase === 'running' || before.phase === 'paused' || before.phase === 'waiting';
+    var isActive = after.phase === 'running' || after.phase === 'paused' || after.phase === 'waiting';
+    if (after.startedAt && isActive && receiptRunStartedAt !== after.startedAt) {
+      beginReceiptRun(after.startedAt, at);
+      persistReceiptDraft(at);
+    }
+    if (wasActive && !isActive) { finalizeReceipt(before, after, at); return; }
+    if (before.phase !== 'paused' && after.phase === 'paused') {
+      recordReceiptPause(at, after.pauseReason);
+      persistReceiptDraft(at);
+    } else if (before.phase === 'paused' && after.phase === 'running') {
+      recordReceiptResume(at);
+      persistReceiptDraft(at);
+    } else if (before.phase === 'paused' && after.phase === 'paused' && before.pauseReason !== after.pauseReason) {
+      recordReceiptPause(at, after.pauseReason);
+      persistReceiptDraft(at);
+    }
+  }
   function budgetKey() {
     var p = profileName();
     return p === 'default' ? BUDGET_KEY : BUDGET_PREFIX + p;
@@ -10820,7 +12641,7 @@ const SPECIES = [
       if (state.pauseReason === 'focus') dispatch({ type: 'resume', at: Date.now() });
     }
     renderFocusToggle();
-    render();
+    markPanelDirty();
   }
 
   /**
@@ -11068,7 +12889,7 @@ const SPECIES = [
       syncCaptureUrl();
       savePrefs();
       armOvernight();
-      render();
+      markPanelDirty();
     });
   }
 
@@ -11215,10 +13036,10 @@ const SPECIES = [
       }).then(function (r) {
         if (!r.ok) {
           banner = 'session log rejected the row';
-          render();
+          markPanelDirty();
         } else if (banner === 'session log offline — the session still works' || banner === 'session log rejected the row') {
           clearBannerState();
-          render();
+          markPanelDirty();
         }
       }).catch(function () { banner = 'session log offline — the session still works'; });
     } catch (e) { banner = 'session log offline — the session still works'; }
@@ -11653,13 +13474,13 @@ const SPECIES = [
     clearBannerState();
     banner = msg || '';
     bannerTone = tone || '';
-    render();
+    markPanelDirty();
     if (ttlMs && ttlMs > 0) {
       bannerTimer = setTimeout(function () {
         bannerTimer = null;
         if (banner === msg) {
           clearBannerState();
-          render();
+          markPanelDirty();
         }
       }, ttlMs);
     }
@@ -13489,9 +15310,13 @@ const SPECIES = [
       autoReload: true,
       returnSpot: RETURN_SPOT,
     }));
+    recordReceiptReload('result-missing', 'reloaded', true, now);
+    persistReceiptDraft(now);
     autoReloadAt = now;
     heartbeatAt = now;
     try { window.location.reload(); } catch (e) {
+      amendReceiptReload('reload-failed', false, now);
+      persistReceiptDraft(now);
       banner = 'reload the game tab to clear the stuck catch';
     }
   }
@@ -13631,6 +15456,7 @@ const SPECIES = [
       banner = why === 'detector-blind'
         ? 'detector blind for ' + Math.floor(blindMs / 60000) + ' min — auto-reload limit reached; reload the game tab'
         : 'panel error persisted — auto-reload limit reached; reload the game tab';
+      recordReceiptReload(why, 'refused', false, now);
       dispatch({ type: 'stop', at: now, reason: why, diag: guardDiag() });
       return 'refused';
     }
@@ -13641,6 +15467,8 @@ const SPECIES = [
     autoReloadAt = now;
     heartbeatAt = now;
     writeRepairHeartbeat(why);
+    recordReceiptReload(why, 'reloaded', true, now);
+    persistReceiptDraft(now);
     try {
       window.location.reload();
       return 'reloaded';
@@ -13649,6 +15477,8 @@ const SPECIES = [
       // cannot exhaust the 2/hour budget without a single page load.
       writeJSON(RELOAD_GUARD_KEY, priorGateTimes);
       recordBlindReload(why, 'reload-failed', status, blindMs);
+      amendReceiptReload('reload-failed', false, now);
+      persistReceiptDraft(now);
       banner = why === 'detector-blind'
         ? 'detector blind — the page would not reload; reload the game tab'
         : 'panel error — the page would not reload; reload the game tab';
@@ -13661,14 +15491,20 @@ const SPECIES = [
   function manualReloadGame() {
     if (!state || (state.phase !== 'running' && state.phase !== 'paused')) return;
     var now = Date.now();
-    recordBlindReload('manual', 'reloaded', null, null);
+        recordBlindReload('manual', 'reloaded', null, null);
     autoReloadAt = now;
     heartbeatAt = now;
     writeRepairHeartbeat('manual');
-    try { window.location.reload(); } catch (e) {
+    recordReceiptReload('manual', 'reloaded', true, now);
+    persistReceiptDraft(now);
+    try {
+      window.location.reload();
+    } catch (e) {
       recordBlindReload('manual', 'reload-failed', null, null);
+      amendReceiptReload('reload-failed', false, now);
+      persistReceiptDraft(now);
       banner = 'the page would not reload; reload the game tab';
-      render();
+      markPanelDirty();
     }
   }
 
@@ -13716,7 +15552,7 @@ const SPECIES = [
     if (!f || !f.logProfile) return false;
     if (activePhase()) {
       banner = 'stop the session before switching profiles';
-      render();
+      markPanelDirty();
       return false;
     }
     f.logProfile(name);
@@ -13736,11 +15572,12 @@ const SPECIES = [
     state.lastTickAt = null;
     banner = '';
     syncBudget();
+    loadReceipts(profileName());
     fillProfiles();
     refreshTrophyCounts();
     if (trophyPopOpen) renderTrophyPop();
     renderLog();
-    render();
+    markPanelDirty();
     return true;
   }
 
@@ -13792,7 +15629,13 @@ const SPECIES = [
           }));
           autoReloadAt = at;
           heartbeatAt = at;
-          try { window.location.reload(); return; } catch (e) { /* a refused reload ends the run below */ }
+          recordReceiptReload('cast-stall', 'reloaded', true, at);
+          persistReceiptDraft(at);
+          try { window.location.reload(); return; } catch (e) {
+            amendReceiptReload('reload-failed', false, at);
+            persistReceiptDraft(at);
+            /* a refused reload ends the run below */
+          }
         }
       }
       // The stop has to carry its own fact: the banner outranks the worded last-stop line, and
@@ -13820,7 +15663,7 @@ const SPECIES = [
       var run = RUNNERS[a.type];
       if (run) { try { run(a); } catch (e) { banner = 'action ' + a.type + ' failed: ' + e.message; } }
     });
-    render();
+    markPanelDirty();
   }
 
   function dispatch(fact) {
@@ -13834,8 +15677,10 @@ const SPECIES = [
     var clearsBanner = (fact.type === 'stop' && fact.reason === 'user') ||
       (out.actions || []).some(function (a) { return a.type === 'startCore' || a.type === 'resumeCore'; });
     if (clearsBanner) clearBannerState();
+    var receiptBefore = state;
     state = out.state;
     apply(out.actions);
+    observeReceiptTransition(receiptBefore, state, fact);
     return out;
   }
 
@@ -14297,6 +16142,38 @@ const SPECIES = [
     '.perfbox{display:flex;flex-direction:column;gap:2px;padding:6px 7px;margin-top:2px;border:1px solid rgba(255,255,255,.07);cursor:pointer;border-radius:8px;transition:transform var(--af-fast) var(--af-ease)}',
     '.perfbox:hover{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.14)}',
     '.perfbox:active{transform:scale(.995)}',
+    '.speciesbox{display:flex;flex-direction:column;padding:0 7px;margin-top:2px;border:1px solid rgba(255,255,255,.07);border-radius:8px}',
+    '.species-head{display:flex;align-items:center;gap:5px;width:100%;min-height:28px;padding:4px 0;border:0;background:transparent;color:var(--af-muted);font:inherit;font-size:11px;text-align:left;cursor:pointer;border-radius:6px}',
+    '.species-head:hover{color:var(--af-text);background:rgba(255,255,255,.05)}',
+    '.species-head:focus-visible{outline:2px solid rgba(90,209,139,.55);outline-offset:2px}',
+    '.species-title{font-weight:600;letter-spacing:.2px;white-space:nowrap}',
+    '.species-summary{color:var(--af-muted);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.species-head .chev{width:12px;height:12px;flex:none;transition:transform var(--af-fast) var(--af-ease)}',
+    '.speciesbox.open .species-head .chev{transform:rotate(90deg)}',
+    '.species-body{display:none;flex-direction:column;gap:4px;padding:0 0 6px}',
+    '.speciesbox.open .species-body{display:flex}',
+    '.species-line{font-size:11px;line-height:1.35;color:var(--af-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}',
+    '.species-tiers{display:flex;flex-direction:column;gap:3px}',
+    '.species-tier{display:grid;grid-template-columns:58px 38px minmax(0,1fr);align-items:center;gap:5px;font-size:11px;line-height:1.2}',
+    '.species-tier-name{color:var(--af-muted);white-space:nowrap}',
+    '.species-tier-count{color:var(--af-muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}',
+    '.species-tier-track{height:4px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}',
+    '.species-tier-fill{height:100%;border-radius:99px;min-width:0}',
+    '.species-missing{max-height:132px;overflow:auto;padding-right:2px;font-size:11px;line-height:1.4;color:var(--af-muted);overflow-wrap:anywhere}',
+    '.species-missing:focus-visible{outline:2px solid rgba(90,209,139,.55);outline-offset:2px}',
+    '.receiptbox{display:flex;flex-direction:column;padding:6px 7px;margin-top:4px;border:1px solid rgba(255,255,255,.07);border-radius:8px}',
+    '.receipt-head{display:flex;align-items:center;gap:5px;width:100%;min-height:28px;padding:0;border:0;background:transparent;color:var(--af-muted);font:inherit;font-size:11px;text-align:left;cursor:pointer;border-radius:6px}',
+    '.receipt-head:hover{color:var(--af-text);background:rgba(255,255,255,.05)}',
+    '.receipt-head:focus-visible{outline:2px solid rgba(90,209,139,.55);outline-offset:2px}',
+    '.receipt-title{font-weight:600;letter-spacing:.2px;white-space:nowrap}',
+    '.receipt-summary{color:var(--af-muted);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.receipt-head .chev{width:12px;height:12px;flex:none;transition:transform var(--af-fast) var(--af-ease)}',
+    '.receiptbox.open .receipt-head .chev{transform:rotate(90deg)}',
+    '.receipt-body{display:none;flex-direction:column;gap:3px;padding-top:4px}',
+    '.receiptbox.open .receipt-body{display:flex}',
+    '.receipt-line{font-size:11px;line-height:1.35;color:var(--af-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}',
+    '.receipt-actions{display:flex;gap:5px;padding-top:2px}',
+    '.receipt-btn{font-size:11px;padding:4px 7px;min-height:28px;flex:1 1 0}',
     '.perf{font-size:11px;color:var(--af-muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.capture{font-size:11px;color:var(--af-muted);font-variant-numeric:tabular-nums;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:4px;transition:var(--af-ctl)}',
     '.capture[role="button"]{text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;display:inline-block}',
@@ -14828,6 +16705,53 @@ const SPECIES = [
     trophyRowBtn.setAttribute('aria-label', 'View 24-hour trophy cards (0 saved)');
     body.appendChild(trophyRowBtn);
 
+    // Species completion is a projection of the local ledger, not another collection: one row,
+    // collapsed by default, with no storage and no network. It sits beside Trophy cards because
+    // both answer "what have I collected?" without opening a drawer first.
+    var speciesBox = el('div', 'speciesbox hide');
+    var speciesHead = el('button', 'species-head');
+    speciesHead.type = 'button';
+    speciesHead.setAttribute('aria-expanded', 'false');
+    var speciesChev = uiIcon('chevron_right', 'chev');
+    var speciesTitle = el('span', 'species-title', 'Species');
+    var speciesSummary = el('span', 'species-summary', '0/232 · 0%');
+    speciesHead.append(speciesChev, speciesTitle, speciesSummary);
+    var speciesBody = el('div', 'species-body');
+    speciesBody.setAttribute('aria-hidden', 'true');
+    var speciesTiers = el('div', 'species-tiers');
+    var speciesTierRows = TIER_NAMES.map(function (name) {
+      var row = el('div', 'species-tier');
+      var label = el('span', 'species-tier-name', name);
+      label.style.color = TIER_COLORS[name] || '';
+      var count = el('span', 'species-tier-count', '0/0');
+      var track = el('div', 'species-tier-track');
+      var fill = el('div', 'species-tier-fill');
+      fill.style.background = TIER_COLORS[name] || '#9aa4ae';
+      fill.style.width = '0%';
+      track.appendChild(fill);
+      row.append(label, count, track);
+      speciesTiers.appendChild(row);
+      return { name: name, row: row, count: count, fill: fill };
+    });
+    var speciesVariants = el('div', 'species-line', 'Shiny 0 · Golden 0 · Unknown 0');
+    var speciesNew = el('div', 'species-line species-new hide', '');
+    var speciesNote = el('div', 'species-line species-note', 'local ledger · not a game-wide dex');
+    var speciesMissing = el('div', 'species-missing', '');
+    speciesMissing.tabIndex = 0;
+    speciesMissing.setAttribute('role', 'region');
+    speciesMissing.setAttribute('aria-label', 'Missing species, scrollable list');
+    speciesBody.append(speciesTiers, speciesVariants, speciesNew, speciesNote, speciesMissing);
+    speciesBox.append(speciesHead, speciesBody);
+    body.appendChild(speciesBox);
+    speciesHead.addEventListener('click', function () {
+      speciesBoxOpen = !speciesBoxOpen;
+      speciesBox.classList.toggle('open', speciesBoxOpen);
+      speciesHead.setAttribute('aria-expanded', speciesBoxOpen ? 'true' : 'false');
+      speciesBody.setAttribute('aria-hidden', speciesBoxOpen ? 'false' : 'true');
+      // No place() here: the row is read-only, and place() can persist a collapsed position when
+      // the frame is too narrow. Expanding an inline body must not write localStorage.
+    });
+
     // Catch history. The core writes it on every parsed catch; the panel only reads it, so a
     // reload of the game still shows yesterday's ledger.
     var logBox = el('div', 'logbox');
@@ -14887,15 +16811,68 @@ const SPECIES = [
     // in the 244 px card once the shares were three digits wide, and a second line cannot be
     // outgrown by a digit the way a single one can.
     var perfRate = el('div', 'perf', '');
+    // One category-only line: state and channel verdicts, never ticking ages. The detailed ages
+    // and counts live in the expanded JSON, so a dirty/rAF paint does not become a 1 Hz ticker.
+    var detectorLine = el('div', 'perf detector hide', '');
     var diagHold = el('div', 'perf diag-hold hide', '');
     var diagStall = el('div', 'perf diag-stall hide', '');
     var diagGift = el('div', 'perf diag-gift hide', '');
     var diagTravel = el('div', 'perf diag-stall hide', '');
     var diagBlind = el('div', 'perf diag-stall hide', '');
     var perfJson = el('pre', 'perfjson hide', '');
-    perfBox.title = 'frame budget and fish accuracy; click or press Enter for the full calibration report';
+    perfBox.title = 'frame budget, detector health and fish accuracy; click or press Enter for the full health/calibration report';
     perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, diagBlind, perfJson);
+    // Keep the detector category directly after the per-detector shares and above the hold evidence.
+    perfBox.insertBefore(detectorLine, diagHold);
     diagSec.body.appendChild(perfBox);
+
+    // Last run is a collapsed read-only row inside Diagnostics. It never appears until a run has
+    // actually stopped, and it is not the overnight report: Copy/Download only serialize this page's
+    // aggregate receipt. No fetch, no server.
+    var receiptBox = el('div', 'receiptbox hide');
+    var receiptHead = el('button', 'receipt-head');
+    receiptHead.type = 'button';
+    receiptHead.setAttribute('aria-expanded', 'false');
+    var receiptChev = uiIcon('chevron_right', 'chev');
+    var receiptTitle = el('span', 'receipt-title', 'Last run');
+    var receiptSummary = el('span', 'receipt-summary', '');
+    receiptHead.append(receiptChev, receiptTitle, receiptSummary);
+    var receiptBody = el('div', 'receipt-body');
+    receiptBody.setAttribute('aria-hidden', 'true');
+    var receiptStats = el('div', 'receipt-line', '');
+    var receiptNew = el('div', 'receipt-line hide', '');
+    var receiptPause = el('div', 'receipt-line', '');
+    var receiptReloads = el('div', 'receipt-line', '');
+    var receiptHealth = el('div', 'receipt-line', '');
+    var receiptActions = el('div', 'receipt-actions');
+    var receiptCopyBtn = el('button', 'secondary receipt-btn', 'Copy');
+    receiptCopyBtn.type = 'button';
+    receiptCopyBtn.title = 'copy the last receipt as JSON (local only)';
+    var receiptDownloadBtn = el('button', 'secondary receipt-btn', 'Download JSON');
+    receiptDownloadBtn.type = 'button';
+    receiptDownloadBtn.title = 'save the last receipt as JSON (local only)';
+    receiptActions.append(receiptCopyBtn, receiptDownloadBtn);
+    receiptBody.append(receiptStats, receiptNew, receiptPause, receiptReloads, receiptHealth, receiptActions);
+    receiptBox.append(receiptHead, receiptBody);
+    diagSec.body.appendChild(receiptBox);
+    ui.receiptBox = receiptBox;
+    ui.receiptHead = receiptHead;
+    ui.receiptSummary = receiptSummary;
+    ui.receiptBody = receiptBody;
+    ui.receiptStats = receiptStats;
+    ui.receiptNew = receiptNew;
+    ui.receiptPause = receiptPause;
+    ui.receiptReloads = receiptReloads;
+    ui.receiptHealth = receiptHealth;
+    receiptHead.addEventListener('click', function () {
+      receiptBoxOpen = !receiptBoxOpen;
+      receiptBox.classList.toggle('open', receiptBoxOpen);
+      receiptHead.setAttribute('aria-expanded', receiptBoxOpen ? 'true' : 'false');
+      receiptBody.setAttribute('aria-hidden', receiptBoxOpen ? 'false' : 'true');
+      place();
+    });
+    receiptCopyBtn.addEventListener('click', copyReceipt);
+    receiptDownloadBtn.addEventListener('click', downloadReceipt);
 
     // Tier 2 lives below the run view, never above it.
     body.append(setSec.el, diagSec.el, missionsSec.el);
@@ -15022,7 +16999,7 @@ const SPECIES = [
       } catch (e) {}
       banner = ''; bannerTone = '';
       if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
-      render();
+      markPanelDirty();
     });
     giftBarEl.appendChild(giftSkipBtn);
 
@@ -15097,12 +17074,15 @@ const SPECIES = [
       reloadBar: reloadBarEl, reloadGame: reloadGameBtn,
       giftBar: giftBarEl, giftSkip: giftSkipBtn,
       tierCells: tierCells, unknownCell: unknownCell, lastCatch: lastCatch,
-      trophyRowBtn: trophyRowBtn, trophyRowCount: trophyRowCount, logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
+      trophyRowBtn: trophyRowBtn, trophyRowCount: trophyRowCount,
+      speciesBox: speciesBox, speciesHead: speciesHead, speciesSummary: speciesSummary, speciesBody: speciesBody,
+      speciesTierRows: speciesTierRows, speciesVariants: speciesVariants, speciesNew: speciesNew, speciesNote: speciesNote, speciesMissing: speciesMissing,
+      logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
       trophyPop: trophyPop, trophyTitle: trophyTitle, trophyStatus: trophyStatus, trophyTabs: trophyTabs, trophyList: trophyList, trophyHint: trophyHint,
       trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
       trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbDownload: trophyLbDownload, trophyLbClose: trophyLbClose,
-      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, diagTravel: diagTravel, diagBlind: diagBlind, perfJson: perfJson
+      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, detectorLine: detectorLine, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, diagTravel: diagTravel, diagBlind: diagBlind, perfJson: perfJson
     });
 
     inlinePromptCancel.addEventListener('click', function () {
@@ -15152,6 +17132,7 @@ const SPECIES = [
             perf: f.perf(),
             accuracy: f.accuracy ? f.accuracy() : null,
             calibration: f.calibration ? f.calibration() : null,
+            detectorHealth: detectorHealthNow(),
           };
           perfJson.textContent = JSON.stringify(rep, null, 1);
         } catch (e) { perfJson.textContent = String((e && e.message) || e); }
@@ -15166,9 +17147,13 @@ const SPECIES = [
         // The only recovery from a missing game result is a page reload. Do not offer a Resume
         // that the reducer has to refuse: make the action the button names.
         if (resultMissingNow()) {
+          recordReceiptReload('result-missing', 'reloaded', true, at);
+          persistReceiptDraft(at);
           try { window.location.reload(); } catch (e) {
+            amendReceiptReload('reload-failed', false, at);
+            persistReceiptDraft(at);
             banner = 'reload the game tab to clear the stuck catch';
-            render();
+            markPanelDirty();
           }
           return;
         }
@@ -15202,7 +17187,7 @@ const SPECIES = [
         }
       } catch (e) {}
       savePrefs();
-      render();
+      markPanelDirty();
     });
     winToggle.addEventListener('click', function () {
       dispatch({ type: 'config', at: Date.now(), patch: { window: { on: !state.window.on } } });
@@ -15230,12 +17215,12 @@ const SPECIES = [
     reloadToggle.addEventListener('click', function () {
       if (window.__panel) window.__panel.resumeAfterReload = !window.__panel.resumeAfterReload;
       savePrefs();
-      render();
+      markPanelDirty();
     });
     recoverToggle.addEventListener('click', function () {
       if (window.__panel) window.__panel.autoRecover = !autoRecoverOn();
       savePrefs();
-      render();
+      markPanelDirty();
     });
     chimeToggle.addEventListener('click', function () {
       rareChimePref = !rareChimePref;
@@ -15254,7 +17239,7 @@ const SPECIES = [
         playCatchChime('legendary', true);
       }
       savePrefs();
-      render();
+      markPanelDirty();
     });
     captureRow.addEventListener('click', function () {
       if (!overnightPref && !captureServer()) {
@@ -15264,7 +17249,7 @@ const SPECIES = [
           syncCaptureUrl();
           savePrefs();
           armOvernight();
-          render();
+          markPanelDirty();
         });
         return;
       }
@@ -15274,7 +17259,7 @@ const SPECIES = [
       syncCaptureUrl();
       savePrefs();
       if (next) armOvernight(); else disarmOvernight();
-      render();
+      markPanelDirty();
     });
     // An amber line is the one place that knows the address is the problem; clicking it asks for a
     // corrected origin without needing to turn the capture off first (or hand-edit the stored pref).
@@ -15296,11 +17281,11 @@ const SPECIES = [
     profSel.addEventListener('change', function () {
       if (!switchProfile(profSel.value)) {
         profSel.value = profileName();
-        render();
+        markPanelDirty();
       }
     });
     profAdd.addEventListener('click', function () {
-      if (activePhase()) { banner = 'stop the session before switching profiles'; render(); return; }
+      if (activePhase()) { banner = 'stop the session before switching profiles'; markPanelDirty(); return; }
       showInlinePrompt({
         msg: 'New profile name (its own catch history and daily budget):',
         input: true,
@@ -15326,7 +17311,7 @@ const SPECIES = [
           if (f.logReset) f.logReset();
           banner = 'catch history cleared for ' + name;
           renderLog();
-          render();
+          markPanelDirty();
         }
       });
     });
@@ -15551,7 +17536,7 @@ const SPECIES = [
     fillProfiles();
 
     restorePosition();
-    render();
+    markPanelDirty();
   }
 
   /**
@@ -15767,7 +17752,7 @@ const SPECIES = [
         savePrefs();
       }
       input.value = stepperText(key, next);
-      render();
+      markPanelDirty();
     }
     input.addEventListener('focus', function () { input.select(); });
     input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
@@ -15875,6 +17860,66 @@ const SPECIES = [
       rest + ' of ' + w.names + ' historical names are resolved, fragments or non-fish';
   }
 
+  /** The already-cached F.log() summary; never scan localStorage from this file. */
+  function currentLog() {
+    try { return (fish() && fish().log) ? fish().log() : null; } catch (e) { return null; }
+  }
+
+  /** One receipt boundary, one ledger projection. Absent or malformed means "do not claim". */
+  function receiptNewSpecies(r, c) {
+    var api = /** @type {any} */ (window.AutoFishLedger);
+    if (!r || !c || typeof r.endedAt !== 'number' || !isFinite(r.endedAt) || !api || !api.speciesNewSince) return null;
+    try { return api.speciesNewSince(c, r.startedAt, r.endedAt); } catch (e) { return null; }
+  }
+
+  /**
+   * Species is a read-only completion row. Its head is always 0/232 rather than absent when the
+   * ledger is empty; if an older core has no completion projection there is nothing honest to
+   * show, so the row stays hidden until the matching core provides one.
+   */
+  function renderSpecies(book) {
+    if (!ui.speciesBox) return;
+    var c = (book && book.completion) || null;
+    ui.speciesBox.classList.toggle('hide', !c);
+    if (!c) return;
+    // Never claim 100% while even one catalogue species is missing: 231/232 rounds to 99.6 and
+    // would otherwise print/announce 100% beside a one-name missing list.
+    var pct = c.caught >= c.total ? 100 : Math.min(99, Math.round(c.pct || 0));
+    ui.speciesSummary.textContent = c.caught + '/' + c.total + ' · ' + pct + '%';
+    ui.speciesHead.setAttribute('aria-label', 'Species completion: ' + c.caught + ' of ' + c.total + ' catalogue species, ' + pct + ' percent');
+    ui.speciesHead.title = c.caught + ' of ' + c.total + ' catalogue species in this browser profile\'s local ledger; not a game-wide dex';
+    ui.speciesNote.textContent = profileName() + ' · local ledger · not a game-wide dex';
+    var tiers = c.byRarity || [];
+    ui.speciesTierRows.forEach(function (row) {
+      /** @type {SpeciesTierCompletion | null} */
+      var tier = null;
+      for (var i = 0; i < tiers.length; i++) if (tiers[i].rarity === row.name) { tier = tiers[i]; break; }
+      var caught = tier ? tier.caught : 0, total = tier ? tier.total : 0;
+      row.count.textContent = caught + '/' + total;
+      row.fill.style.width = (tier ? tier.pct : 0) + '%';
+      row.count.title = row.name + ': ' + caught + ' of ' + total + ' caught';
+      row.row.setAttribute('role', 'group');
+      row.row.setAttribute('aria-label', row.name + ': ' + caught + ' of ' + total + ' caught');
+    });
+    var v = c.variants || { shiny: 0, golden: 0 };
+    ui.speciesVariants.textContent = 'Shiny ' + (v.shiny || 0) + ' · Golden ' + (v.golden || 0) + ' · Unknown ' + (c.unknown || 0);
+    var n = receiptNewSpecies(receiptLatest, c);
+    ui.speciesNew.classList.toggle('hide', n == null);
+    ui.speciesNew.textContent = n == null ? '' : 'Last run +' + n + ' new species';
+    if (!c.caught) {
+      // A fresh profile has no names to list yet: keep the missing set empty in the UI while the
+      // head still says how many catalogue species remain to find.
+      ui.speciesMissing.textContent = 'No species caught yet · ' + c.total + ' to find';
+      ui.speciesMissing.title = 'the local ledger has no species yet; the catalogue has ' + c.total + ' species';
+    } else if (c.missing && c.missing.length) {
+      ui.speciesMissing.textContent = 'Missing ' + c.missing.length + ': ' + c.missing.join(' · ');
+      ui.speciesMissing.title = 'missing catalogue species in catalogue order (Common to Christmas)';
+    } else {
+      ui.speciesMissing.textContent = 'All ' + c.total + ' species caught';
+      ui.speciesMissing.title = 'every catalogue species is in this profile\'s local ledger';
+    }
+  }
+
   /**
    * The ledger is the panel's only real history: fill the rarity strip and the last-catch line.
    * Everything here is a read - a broken ledger must never make the panel throw.
@@ -15884,6 +17929,7 @@ const SPECIES = [
     /** @type {any} */
     var book = null;
     try { book = (fish() && fish().log) ? fish().log() : null; } catch (e) { book = null; }
+    renderSpecies(book);
     var today = (book && book.today) || { n: 0, shiny: 0, golden: 0, byRarity: [] };
     var rows = (logScope === 'today' ? today.byRarity : (book && book.byRarity)) || [];
     /** @type {Record<string, number>} */
@@ -15948,6 +17994,62 @@ const SPECIES = [
     ui.lastCatch.title = last.rarity === 'Unknown'
       ? 'caught and logged, but the card printed no rarity and the species is not in the built-in catalogue'
       : 'last catch' + (last.derived ? ' — rarity from the built-in catalogue, the card printed none' : '');
+  }
+
+  /** Read-only health projection, null-safe when a console-only/older core has no API. */
+  function detectorHealthNow() {
+    try {
+      var f = fish();
+      if (!f || typeof f.detectorHealth !== 'function') return null;
+      return f.detectorHealth({
+        phase: state && state.phase,
+        pauseReason: state && state.pauseReason,
+        pauseMs: state && state.blindPauseMs,
+      });
+    } catch (e) { return null; }
+  }
+
+  /** Category-only channel label; the evidence stays in the expanded JSON/title. */
+  function detectorChannelLabel(c) {
+    if (!c || !c.state) return '–';
+    if (c.state === 'degraded') return 'weak';
+    if (c.state === 'permanent' || c.state === 'unavailable') return 'failed';
+    if (c.state === 'ok') return 'ok';
+    if (c.state === 'held') return 'held';
+    return '–';
+  }
+
+  /**
+   * One compact Diagnostics line. It intentionally carries no ages or counters: those change on
+   * nearly every scan and would turn the 3.9.97 dirty/rAF paint back into a ticker. The expanded
+   * JSON has the full health/calibration report.
+   */
+  function renderDetectorHealth() {
+    if (!ui.detectorLine) return;
+    var h = detectorHealthNow();
+    var text = '';
+    if (h && h.state && !h.held && h.state !== 'held' && h.state !== 'unavailable' && h.channels) {
+      var ch = h.channels || {};
+      var prompt = detectorChannelLabel(ch.prompt);
+      var dial = detectorChannelLabel(ch.dial);
+      var card = detectorChannelLabel(ch.card);
+      var rb = ch.readback || {};
+      var uiPath = rb.ui && rb.ui.path ? rb.ui.path : '–';
+      var snapPath = rb.snapshot && rb.snapshot.path ? rb.snapshot.path : '–';
+      text = 'Detector: ' + h.state + ' · prompt ' + prompt + ' · dial ' + dial;
+      if (card !== 'ok' && card !== '–') text += ' · card ' + card;
+      text += ' · ' + uiPath + '/' + snapPath;
+    }
+    if (ui.detectorLine.textContent !== text) ui.detectorLine.textContent = text;
+    ui.detectorLine.classList.toggle('hide', !text);
+    var bits = [];
+    if (h && h.action) bits.push(h.action);
+    if (h && h.findings && h.findings.length) {
+      bits.push(h.findings.map(function (x) { return x.code + (x.evidence && x.evidence.lastReason ? '=' + x.evidence.lastReason : ''); }).join(', '));
+    }
+    if (h && h.silenceMs != null) bits.push('silence ' + Math.round(h.silenceMs / 1000) + ' s');
+    if (h && h.calibration && h.calibration.advice) bits.push('calibration ' + h.calibration.status + ': ' + h.calibration.advice);
+    ui.detectorLine.title = bits.join(' · ');
   }
 
   /**
@@ -16028,6 +18130,119 @@ const SPECIES = [
     if (ui.diagGift.textContent !== text) ui.diagGift.textContent = text;
     ui.diagGift.classList.toggle('hide', !text);
     ui.diagGift.title = text ? 'what the gift classifier read from the blocking dialog' : '';
+  }
+
+  /* ------------------------------------------------------- last receipt --- */
+
+  var RECEIPT_RELOAD_WHY = {
+    'result-missing': 'stuck catch',
+    'detector-blind': 'blind detector',
+    'panel-error': 'panel error',
+    'cast-stall': 'stuck cast',
+    manual: 'manual',
+    reload: 'page reload'
+  };
+
+  function receiptStopText(reason) {
+    return reason ? (STOP_WHY[reason] || reason) : 'stopped';
+  }
+
+  function receiptPauseText(r) {
+    if (!r || !r.pauses || !r.pauses.length) return 'Pause: none';
+    return 'Pause: ' + r.pauses.map(function (p) {
+      return (PAUSE_WHY[p.reason] || p.reason) + ' ' + minutesText(p.ms);
+    }).join(' · ');
+  }
+
+  function receiptReloadText(r) {
+    if (!r || !r.reloads || !r.reloads.length) return 'Reloads: none';
+    return 'Reloads: ' + r.reloads.map(function (x) {
+      var why = RECEIPT_RELOAD_WHY[x.reason] || x.reason;
+      if (x.outcome === 'refused') return why + ' refused';
+      if (x.outcome === 'reload-failed') return why + ' failed';
+      return why + (x.continued === false ? ' stopped run' : ' same run');
+    }).join(' · ');
+  }
+
+  function renderReceipt() {
+    if (!ui.receiptBox) return;
+    var r = receiptLatest;
+    ui.receiptBox.classList.toggle('hide', !r);
+    if (!r) { ui.receiptSummary.textContent = ''; if (ui.receiptNew) ui.receiptNew.classList.add('hide'); return; }
+    var rate = r.catchRate == null ? '–' : Math.round(r.catchRate * 100) + '%';
+    var best = r.bestCatch
+      ? ' · best ' + r.bestCatch.species + (r.bestCatch.weightKg != null ? ' ' + r.bestCatch.weightKg + ' kg' : (r.bestCatch.rarity ? ' (' + r.bestCatch.rarity + ')' : ''))
+      : '';
+    var stop = r.stopReason ? receiptStopText(r.stopReason) : '';
+    ui.receiptSummary.textContent = minutesText(r.durationMs) + ' · ' +
+      r.catches + '/' + r.attempts + ' caught' + (stop ? ' · ' + stop : '');
+    ui.receiptStats.textContent = 'Duration ' + minutesText(r.durationMs) + ' · fished ' + minutesText(r.fishingMs) +
+      ' · ' + r.catches + ' caught · ' + r.attempts + ' attempts · ' + r.losses + ' lost · ' + rate + best;
+    var newSpecies = receiptNewSpecies(r, (currentLog() || {}).completion);
+    if (ui.receiptNew) {
+      ui.receiptNew.classList.toggle('hide', newSpecies == null);
+      ui.receiptNew.textContent = newSpecies == null ? '' : 'new species +' + newSpecies;
+      ui.receiptNew.title = 'base species whose first ledger catch is inside this run\'s start and end; variants do not double-count';
+    }
+    ui.receiptPause.textContent = receiptPauseText(r);
+    ui.receiptReloads.textContent = receiptReloadText(r);
+    var guard = r.guard || {};
+    var blind = r.blind || {};
+    ui.receiptHealth.textContent = 'Guard ticks ' + (guard.tickErrors == null ? '–' : guard.tickErrors) +
+      ' · revives ' + (guard.revives == null ? '–' : guard.revives) +
+      ' · blind ' + (blind.warning ? 'warning' : 'ok') +
+      ' · v' + (r.version || '?') + (receiptStoreError ? ' · storage ' + receiptStoreError : '');
+    ui.receiptStats.title = 'counts come from this run\'s __fish.exportRun() attempts; duration includes pauses, fished does not';
+  }
+
+  function receiptJSON() {
+    var api = receiptApi();
+    return api && receiptLatest ? api.toJSON(receiptLatest) : '';
+  }
+
+  function copyReceipt() {
+    var text = receiptJSON();
+    if (!text) { banner = 'no finished run to copy yet'; markPanelDirty(); return; }
+    function copied() { showTempBanner('last run copied as JSON', 'success', 3000); }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      var ok = false;
+      try { ta.select(); ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      try { ta.remove(); } catch (e) {}
+      if (ok) copied();
+      else { banner = 'could not copy — use Download JSON'; markPanelDirty(); }
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(copied, fallback);
+      } else fallback();
+    } catch (e) { fallback(); }
+  }
+
+  function downloadReceipt() {
+    var text = receiptJSON();
+    if (!text) { banner = 'no finished run to download yet'; markPanelDirty(); return; }
+    try {
+      var stamp = new Date(receiptLatest.startedAt).toISOString().slice(0, 10);
+      var name = 'autofish-receipt-' + String(receiptProfile || 'default').replace(/[^A-Za-z0-9_-]+/g, '-') + '-' + stamp + '.json';
+      var blob = new Blob([text], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { try { a.remove(); } catch (e) {} try { URL.revokeObjectURL(url); } catch (e) {} }, 0);
+      showTempBanner('last run JSON downloaded', 'success', 3000);
+    } catch (e) {
+      banner = 'could not download the receipt';
+      markPanelDirty();
+    }
   }
 
   /**
@@ -16473,11 +18688,14 @@ const SPECIES = [
       : minutesText((state.todayMs || 0) + todaySessionMs()) + ' / ' + minutesText(state.dailyCapMs);
     renderLog();
     renderPerf();
+    renderDetectorHealth();
     renderDiagHold(status);
     renderDiagStall();
     renderDiagGift(status);
-    renderDiagTravel();
+        renderDiagTravel();
     renderDiagBlind();
+    renderReceipt();
+
 
     var resultMissing = chipMissing;
     var primary = ui.primary;
@@ -16760,7 +18978,7 @@ const SPECIES = [
   /** @type {number[]} */
   var tickPerfRing = [];
   var tickPerf = {
-    calls: 0, totalMs: 0, last: 0, worst: 0, ring: tickPerfRing,
+    calls: 0, totalMs: 0, last: 0, worst: 0, ring: tickPerfRing, pendingPaintMs: 0,
     phases: { focus: 0, heal: 0, status: 0, dispatch: 0, stall: 0, diag: 0, heartbeat: 0, render: 0 }
   };
 
@@ -16773,11 +18991,16 @@ const SPECIES = [
   }
 
   function recordTick(ms, phases) {
+    // Paint runs in rAF after the tick, so its cost is carried into the next sample. The published
+    // p50/p95/worst are therefore per-loop-frame budgets, not tick-only numbers that can hide a
+    // multi-millisecond paint; phases.render still gets its own attribution.
+    var frameMs = ms + tickPerf.pendingPaintMs;
+    tickPerf.pendingPaintMs = 0;
     tickPerf.calls++;
-    tickPerf.last = ms;
-    tickPerf.totalMs += ms;
-    if (ms > tickPerf.worst) tickPerf.worst = ms;
-    tickPerf.ring.push(ms);
+    tickPerf.last = frameMs;
+    tickPerf.totalMs += frameMs;
+    if (frameMs > tickPerf.worst) tickPerf.worst = frameMs;
+    tickPerf.ring.push(frameMs);
     if (tickPerf.ring.length > 240) tickPerf.ring.shift();
     for (var i = 0; i < TICK_PHASES.length; i++) {
       var k = TICK_PHASES[i];
@@ -16786,6 +19009,109 @@ const SPECIES = [
   }
 
   /** Read-only tick attribution for __panel.tickPerf(). */
+  var panelDirty = false, panelRaf = 0, pendingStatus = null;
+  /** @type {string | null} */
+  var lastPanelSig = null;
+  var panelPaints = 0, panelSkips = 0;
+
+  /** Queue at most one paint per animation frame. The tick no longer renders inline. */
+  function schedulePanelPaint() {
+    if (panelRaf) return;
+    if (typeof requestAnimationFrame !== 'function') { paintPanel(); return; }
+    panelRaf = requestAnimationFrame(function () {
+      panelRaf = 0;
+      paintPanel();
+    });
+  }
+
+  function markPanelDirty(status) {
+    panelDirty = true;
+    if (status) pendingStatus = status;
+    schedulePanelPaint();
+  }
+
+  /** Paint only when dirty, and only while visible. Timing is real paint time, not queue time. */
+  function paintPanel() {
+    if (!panelDirty) { panelSkips++; return; }
+    if (document.visibilityState !== 'visible') { panelDirty = false; panelSkips++; return; }
+    panelDirty = false;
+    var s = pendingStatus;
+    pendingStatus = null;
+    preStatus = s || null;
+    var started = performance.now();
+    try { render(); } catch (e) {
+      // A paint failure is a panel failure, but re-marking here would make rAF retry every frame.
+      // Record it and let the next 1 Hz tick's changed banner schedule the retry.
+      tickErrors++;
+      lastTickError = 'paint: ' + ((e && e.message) || e);
+      if (banner.indexOf('panel error') === -1) banner = 'panel error — ' + lastTickError;
+    } finally {
+      preStatus = null;
+      var paintMs = Math.max(0, performance.now() - started);
+      tickPerf.phases.render = (tickPerf.phases.render || 0) + paintMs;
+      tickPerf.pendingPaintMs += paintMs;
+      panelPaints++;
+    }
+  }
+
+  /** A cheap signature of what the paint actually displays. An unchanged idle tick is skipped. */
+  function panelSignature(status) {
+    var st = status && status.stats ? status.stats : {};
+    return [
+      state.phase, state.pauseReason, state.mode, state.fishingMs, state.todayMs, state.catchCount,
+      state.durationMs, state.cooldownUntil, state.window.on, state.stopReason, state.retries,
+      status && status.running, status && status.stalled, status && status.needsSeat,
+      status && status.giftOpen, status && status.resultMissing, status && status.playerBlocked,
+      status && status.profileOpen, status && status.typing, status && status.catchCount,
+      st.presses, st.errors, st.bubbles, st.dials,
+      // The status line rounds these to minutes; a raw millisecond counter would repaint every tick
+      // while the visible text never changed.
+      status && status.sinceBubbleMs != null ? Math.floor(status.sinceBubbleMs / 60000) : null,
+      status && status.sinceDialMs != null ? Math.floor(status.sinceDialMs / 60000) : null,
+      status && status.resultMissing ? Math.floor((Date.now() - (status.resultMissingWallAt || state.resultSince || Date.now())) / 1000) : null,
+      state.chain, inFocusSession(),
+      status && status.gift ? status.gift.stage : null,
+      status && status.gift ? status.gift.blocked : null,
+      // Diagnostics are displayed too. Include their rendered evidence, not only the summary flags:
+      // a blocked gift can keep stage/blocked while its reason, age or dialog changes.
+      giftDiagText(status),
+      holdEvidenceText(status && (status.resultMissingAttempt || status.lastResultMissing)),
+      stallEvidenceText(lastStall),
+      lastBlindReload ? [lastBlindReload.outcome, lastBlindReload.why, lastBlindReload.blindMs,
+        lastBlindReload.phase, lastBlindReload.pauseReason, lastBlindReload.tickErrors,
+        lastBlindReload.at ? Math.floor((Date.now() - lastBlindReload.at) / 60000) : null].join('~') : '',
+      (function () {
+        try {
+          var t = fish() && fish().travelState ? fish().travelState() : null;
+          return t ? [t.phase, t.reason, t.elapsedMs != null ? Math.floor(t.elapsedMs / 1000) : null, t.lastAction].join('~') : '';
+        } catch (e) { return ''; }
+      })(),
+            (function () {
+        try {
+          return window.AutoFishMissions ? missionSignature(window.AutoFishMissions.readQuests(document)) : '';
+        } catch (e) { return ''; }
+      })(),
+      profileName(),
+      (function () {
+        var log = currentLog();
+        var c = log && log.completion;
+        return c ? [c.caught, c.total, c.missing.length, c.variants.shiny, c.variants.golden, c.unknown,
+          (log && (log.updatedAt || log.since)) || null].join('~') : '';
+      })(),
+      receiptLatest ? [receiptLatest.startedAt, receiptLatest.endedAt, receiptLatest.catches,
+        receiptLatest.attempts, receiptLatest.losses, receiptLatest.pauseMs, receiptLatest.reloadCount,
+        receiptLatest.version, receiptStoreError].join('~') : '',
+      banner, banner.indexOf('panel error') === 0, focusOn, rareChimePref, window.__panel && window.__panel.resumeAfterReload,
+    ].join('|');
+  }
+
+  function markPanelDirtyIfChanged(status) {
+    var sig = panelSignature(status);
+    if (sig === lastPanelSig && !panelDirty) { panelSkips++; return; }
+    lastPanelSig = sig;
+    markPanelDirty(status);
+  }
+
   function tickPerfReport() {
     var ring = tickPerf.ring.slice().sort(function (a, b) { return a - b; });
     function pct(p) {
@@ -16807,6 +19133,8 @@ const SPECIES = [
       p50: pct(0.5), p95: pct(0.95),
       worst: +tickPerf.worst.toFixed(2),
       last: +tickPerf.last.toFixed(2),
+      paints: panelPaints,
+      skips: panelSkips,
       phases: phases
     };
   }
@@ -16830,7 +19158,7 @@ const SPECIES = [
     tickErrors++;
     lastTickError = where + ': ' + ((e && e.message) || e);
     if (banner.indexOf('panel error') === -1) banner = 'panel error — ' + lastTickError;
-    try { render(); } catch (ignored) {}
+    try { markPanelDirty(); } catch (ignored) {}
   }
 
   /** What the row should carry when the guard gives up: enough to diagnose the night without the tab. */
@@ -16901,6 +19229,7 @@ const SPECIES = [
 
   /** Last Quests reads per scope, so the fold keeps both tabs' last known state. */
   var missionsCache = { daily: null, weekly: null };
+  var missionsSig = '';
 
   /**
    * Read-only Quests display (D1). The source of truth is the game's own DOM, read through
@@ -16908,6 +19237,15 @@ const SPECIES = [
    * never activated (HARD-1/HARD-2). A closed or reshaped game UI reads as "no quests", never
    * as an error, so a game update cannot break the session loop from here.
    */
+  function missionSignature(read) {
+    if (!read) return '';
+    var list = Array.isArray(read.missions) ? read.missions : [];
+    return [read.scope, read.countdown, list.map(function (q) {
+      q = q || {};
+      return [q.objective, q.progress, q.complete, q.reward].join('~');
+    }).join(';')].join('|');
+  }
+
   function renderMissions() {
     var rowsBox = ui.missionsRows;
     if (!rowsBox) return;
@@ -16917,6 +19255,10 @@ const SPECIES = [
       if (window.AutoFishMissions) read = window.AutoFishMissions.readQuests(document);
     } catch (e) { read = null; }
     if (read && (read.scope === 'daily' || read.scope === 'weekly')) missionsCache[read.scope] = read;
+    var sig = missionSignature(read);
+    if (sig === missionsSig && rowsBox.firstChild) return;
+    missionsSig = sig;
+    var keepTop = rowsBox.scrollTop;
     var scopes = ['daily', 'weekly'];
     var blocks = [];
     for (var i = 0; i < scopes.length; i++) {
@@ -16925,9 +19267,11 @@ const SPECIES = [
     rowsBox.innerHTML = '';
     if (!blocks.length) {
       rowsBox.append(el('div', 'missions-empty', "open the game's Missions panel (app menu) — quests are read-only"));
+      rowsBox.scrollTop = keepTop;
       return;
     }
     for (var j = 0; j < blocks.length; j++) rowsBox.append(blocks[j]);
+    rowsBox.scrollTop = keepTop;
   }
 
   /** One scope block: a countdown head plus its mission rows. */
@@ -17057,6 +19401,29 @@ const SPECIES = [
   }
 
   /**
+   * Health-state paints are deliberately outside the tick loop: a five-second read can notice a
+   * category transition without turning a dirty/rAF panel back into a 1 Hz ticker. The counters and
+   * the comparison are read-only.
+   */
+  var detectorPaintKey = '';
+  var detectorPaintAt = 0;
+  function refreshDetectorHealth() {
+    if (!state || (state.phase !== 'running' && state.phase !== 'paused')) return;
+    var now = Date.now();
+    if (now - detectorPaintAt < 5000) return;
+    detectorPaintAt = now;
+    var h = detectorHealthNow();
+    var ch = (h && h.channels) || {};
+    var key = h ? [h.state,
+      ch.prompt && ch.prompt.state, ch.dial && ch.dial.state, ch.card && ch.card.state,
+      ch.readback && ch.readback.state, h.calibration && h.calibration.status].join('|') : '';
+    if (key !== detectorPaintKey) {
+      detectorPaintKey = key;
+      try { markPanelDirty(); } catch (e) {}
+    }
+  }
+
+  /**
    * Runs on a timer that is not the tick loop. Two facts are enough: the phase says running while
    * the core reports stopped (revive it), or no tick has been entered for a full guard interval
    * (record it). The predicate lives in session.js so the zombie case has a unit test.
@@ -17071,6 +19438,9 @@ const SPECIES = [
       // Read the detector before re-entering tick(). A throwing tick must not be able to starve
       // the blind repair; this is the whole reason the repair lives on the guard timer.
       if (maybeAutoReloadBlind(status, now)) return;
+      // Keep the health read non-essential: an older/console-only extraction or a throwing health
+      // projection must not stop the blind repair or the silent-tick re-entry below.
+      try { refreshDetectorHealth(); } catch (e) {}
       // A hidden tab throttles intervals, so silence there is the browser, not a broken panel.
       var silent = state.phase === 'running' && lastTickAt &&
         now - lastTickAt > TICK_GUARD_MS &&
@@ -17093,7 +19463,7 @@ const SPECIES = [
         banner = 'the fishing core had stopped — restarted';
         RUNNERS.startCore({ maxMinutes: state.mode === 'flow' ? 0 : Math.ceil(state.durationMs / 60000) + 2 });
         zombieRevives++;
-        try { render(); } catch (e) {}
+        try { markPanelDirty(); } catch (e) {}
       }
       // The panel-error arm is last: it sees the tick error count after the silent re-entry above.
       maybeAutoReloadPanelError(status, Date.now());
@@ -17102,10 +19472,9 @@ const SPECIES = [
 
   /** @type {FishStatus | null} */
   var preStatus = null;
-  /** Reuse a status snapshot read by tickOnce() so render() skips a duplicate poll. */
+  /** Reuse a status snapshot read by tickOnce() so the paint skips a duplicate poll. */
   function renderWithStatus(s) {
-    preStatus = s || null;
-    try { render(); } finally { preStatus = null; }
+    markPanelDirtyIfChanged(s || null);
   }
 
   /** @param {{ at: number, phases: Record<string, number> }} tp */
@@ -17151,9 +19520,7 @@ const SPECIES = [
         tickMark(tp, 'dispatch', cdDispatchAt);
         banner = '';
       } else {
-        var idleRenderAt = performance.now();
         renderWithStatus(status);
-        tickMark(tp, 'render', idleRenderAt);
       }
       return;
     }
@@ -17207,9 +19574,7 @@ const SPECIES = [
     if (banner && state.phase === 'running' && banner.indexOf('offline') === -1) { /* keep guard text visible */ }
 
     maybeAutoReloadResultMissing(status);
-    var renderAt = performance.now();
     renderWithStatus(status);
-    tickMark(tp, 'render', renderAt);
   }
 
   /* ------------------------------------------------------------- mount ---- */
@@ -17273,6 +19638,7 @@ const SPECIES = [
     try { before = fish().status ? fish().status() : null; } catch (e) {}
     if (before && before.running) { try { fish().stop(); } catch (e) {} banner = 'stopped a session that was already running'; }
 
+    loadReceipts(profileName());
     build();
     if (prefs.hideUpsell) setUpsellHidden(true); // cosmetic: see setUpsellHidden()
     // The setting is adopted; the hold is not. Engaging it here paused a page that has no focus
@@ -17321,8 +19687,13 @@ const SPECIES = [
     window.__panel.rareChimeTiers = Object.assign({}, rareChimeTiers);
     window.__panel.auditionChime = auditionChime;
     window.__panel.state = function () { return state; };
-    window.__panel.lastStall = lastStall;
+        window.__panel.lastStall = lastStall;
     window.__panel.lastBlindReload = function () { return lastBlindReload; };
+    window.__panel.receipts = function () { return receiptRows.slice(); };
+    window.__panel.lastReceipt = function () { return receiptLatest; };
+    window.__panel.species = function () { return (currentLog() || {}).completion || null; };
+    window.__panel.copyReceipt = copyReceipt;
+    window.__panel.downloadReceipt = downloadReceipt;
     window.__panel.lastTravel = function () { try { return fish().travelState ? fish().travelState() : null; } catch (e) { return null; } };
     window.__panel.dispatch = dispatch;
     window.__panel.unmount = unmount;
@@ -17342,6 +19713,7 @@ const SPECIES = [
       fish().onCatch = function (row) {
         var kind = chimeKindFor(row);
         if (kind) playCatchChime(kind);
+        updateReceiptBest(row);
       };
       fish().onTrophy = function (row, blob, reason, meta) {
         saveTrophyCard(row, blob, reason, meta);
@@ -17367,6 +19739,7 @@ const SPECIES = [
         catch (e) { noteTickError('hidden-return', e); }
       }
       if (state && (state.phase === 'running' || state.phase === 'waiting')) acquireWakeLock();
+      markPanelDirty();
     } else {
       hiddenAt = Date.now();
       if (state) {

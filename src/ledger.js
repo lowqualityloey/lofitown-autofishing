@@ -208,6 +208,7 @@ const SPECIES = [
       minWeight: row ? row[2] : null,
       maxWeight: row ? row[3] : null,
       baseGold: row ? row[4] : null,
+      catalogue: row ? String(row[0]) : null,
       known: !!row,
     };
   }
@@ -326,6 +327,107 @@ const SPECIES = [
       since: book.createdAt || null,
       days: Object.keys(book.days || {}).length,
     };
+  }
+
+  /**
+   * Resolve any caught spelling to the canonical catalogue row. Variants resolve to their base
+   * species; the two display renames resolve to the row the catalogue actually stores.
+   * @param {any} name
+   * @returns {string | null}
+   */
+  function canonicalSpecies(name) {
+    const info = speciesInfo(name);
+    return info.known && info.catalogue ? info.catalogue : null;
+  }
+
+  /**
+   * Local-ledger species completion. A receipt or a profile never changes this shape: it is a
+   * projection of the catalogue and the ledger's species map, not a second history.
+   * Variants count toward their base species; unknown names stay outside the 232.
+   * @param {any} book
+   */
+  function speciesCompletion(book) {
+    const log = book && book.v === 1 ? book : emptyLog();
+    /** @type {Record<string, any>} */
+    const caught = {};
+    let unknown = 0;
+    for (const name of Object.keys(log.species || {})) {
+      const s = log.species[name];
+      if (!s) continue;
+      const n = finite(s.n) ? Math.round(s.n) : 0;
+      // A zero/negative count is malformed storage, not a caught species. Do not create a phantom
+      // completion entry (or let it remove a name from `missing`).
+      if (n <= 0) continue;
+      const info = speciesInfo(name);
+      if (!info.known || !info.catalogue) {
+        unknown += n;
+        continue;
+      }
+      const canonical = info.catalogue;
+      const row = SPECIES_BY_NAME[canonical.toLowerCase()];
+      if (!row) continue;
+      const entry = caught[canonical] || (caught[canonical] = {
+        name: canonical, rarity: row[1], first: null, last: null, n: 0, variants: 0,
+      });
+      entry.n += n;
+      if (finite(s.first) && s.first > 0 && (entry.first == null || s.first < entry.first)) entry.first = s.first;
+      if (finite(s.last) && s.last > 0 && (entry.last == null || s.last > entry.last)) entry.last = s.last;
+      if (info.shiny || info.golden) entry.variants += 1;
+    }
+
+    /** @type {Record<string, any>} */
+    const tiers = {};
+    for (const tier of TIER_ORDER) tiers[tier] = { rarity: tier, total: 0, caught: 0, pct: 0 };
+    for (const row of SPECIES) tiers[row[1]].total += 1;
+    for (const name of Object.keys(caught)) {
+      const entry = caught[name];
+      if (tiers[entry.rarity]) tiers[entry.rarity].caught += 1;
+    }
+    const missing = [];
+    for (const row of SPECIES) {
+      const name = String(row[0]);
+      if (!caught[name]) missing.push(name);
+    }
+    const total = SPECIES.length;
+    const caughtCount = Object.keys(caught).length;
+    const byRarity = TIER_ORDER.map((tier) => {
+      const t = tiers[tier];
+      return Object.assign({}, t, { pct: t.total ? +((t.caught / t.total) * 100).toFixed(1) : 0 });
+    });
+    const caughtSpecies = Object.keys(caught).map((name) => caught[name]).sort((a, b) => {
+      const ai = TIER_ORDER.indexOf(a.rarity), bi = TIER_ORDER.indexOf(b.rarity);
+      if (ai !== bi) return ai - bi;
+      return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+    });
+    return {
+      caught: caughtCount,
+      total,
+      pct: total ? +((caughtCount / total) * 100).toFixed(1) : 0,
+      byRarity,
+      missing,
+      caughtSpecies,
+      variants: { shiny: Math.max(0, Math.round(finite(log.shiny) ? log.shiny : 0)), golden: Math.max(0, Math.round(finite(log.golden) ? log.golden : 0)) },
+      unknown,
+    };
+  }
+
+  /**
+   * Base species first seen inside a run. The optional end bound is the closed receipt's
+   * `endedAt`; without it a species caught in the next run would be counted into "last run".
+   * @param {any} completion @param {any} startedAt @param {any} [endedAt] @returns {number | null}
+   */
+  function speciesNewSince(completion, startedAt, endedAt) {
+    const start = finite(startedAt) ? startedAt : null;
+    if (start == null || start <= 0) return null;
+    const end = endedAt == null ? Infinity : (finite(endedAt) && endedAt >= start ? endedAt : null);
+    if (end == null) return null;
+    const rows = completion && Array.isArray(completion.caughtSpecies) ? completion.caughtSpecies : null;
+    if (!rows) return null;
+    let n = 0;
+    for (const row of rows) {
+      if (row && finite(row.first) && row.first >= start && row.first <= end) n += 1;
+    }
+    return n;
   }
 
   const NON_SPECIES_TEXT = ['town key', 'volcanic rod', 'decent', 'exquisite'];
@@ -455,6 +557,6 @@ const SPECIES = [
     SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, TIER_BY_LOWER, SPECIES_BY_NAME,
     tidyName, normTier, parseWeightKg, splitVariant, speciesInfo, describeCatch,
     logDay, emptyLog, addToLog, trimLog, logSummary, unknownWorklist, csvCell, logCsv,
-    createLedger,
+    canonicalSpecies, speciesCompletion, speciesNewSince, createLedger,
   };
 });

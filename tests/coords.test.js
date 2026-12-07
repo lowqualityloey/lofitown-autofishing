@@ -1,9 +1,8 @@
 'use strict';
 /**
- * Every detector reads the UI canvas in backing-store pixels; elementFromPoint, PointerEvent and
- * the panel's exclusion rect are in CSS pixels. These are the same only while the canvas is 1:1
- * with its box, so the boundary now converts instead of assuming. At the measured dpr the
- * conversion is the identity, which is the test that it cannot move a press that already worked.
+ * Detector geometry is CSS pixels with dpr-1 semantics; capture rectangles stay in backing-store
+ * pixels, and elementFromPoint, PointerEvent and the panel's exclusion rect are CSS. The boundary
+ * converts only the device-space capture, never the already-CSS detector rects.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -38,8 +37,38 @@ test('cssPoint adds the canvas offset, and a missing frame changes nothing', () 
 
 test('the DOM boundaries both convert: the press point and the exclusion rects', () => {
   assert.match(SRC, /function uiFrame\(\)/);
-  assert.match(SRC, /const p = cssPoint\(x, y, uiFrame\(\)\);/);
-  const zones = SRC.slice(SRC.indexOf('F.zones = function'), SRC.indexOf('F.zones = function') + 1400);
-  assert.match(zones, /cssPoint\(x, y, f\)/, 'zones are compared with CSS pixels, so they must be CSS rects');
+  assert.match(SRC, /const p = cssPoint\(x \* sx, y \* sy, uiFrame\(\)\);/);
+  const zones = SRC.slice(SRC.indexOf('F.zones = function'), SRC.indexOf('F.zones = function') + 1800);
+  assert.match(zones, /cssBox\(/, 'bubble, dial and hint zones are already CSS rects');
+  assert.match(zones, /deviceBox\(F\.lastCardRect/, 'only the capture rectangle converts from device space');
   assert.match(SRC, /pxScale:/, 'status must expose the ratio it used');
+});
+
+test('zones at dpr 2 keep CSS detector rects and convert only the card capture', () => {
+  const vm = require('node:vm');
+  const start = SRC.indexOf('F.zones = function');
+  const end = SRC.indexOf('\n  };', start) + 5;
+  const sandbox = {
+    F: {
+      lastBubble: { cx: 420, cy: 180, w: 108, h: 50 },
+      geo: null,
+      hint: { x: 100, y: 250 },
+      lastCardRect: { x: 336, y: 206, w: 200, h: 400 },
+    },
+    uiFrame: () => ({ left: 0, top: 0, w: 840, h: 515.5, cw: 1680, ch: 1031 }),
+    cssPoint: T.cssPoint,
+  };
+  vm.runInNewContext(SRC.slice(start, end) + '\nthis.zones = F.zones;', sandbox);
+  const z = sandbox.zones();
+  assert.deepEqual({ ...z.bubble }, { x: 366, y: 155, w: 108, h: 50 }, 'the CSS bubble is not scaled twice');
+  assert.deepEqual({ ...z.card }, { x: 168, y: 103, w: 100, h: 200 }, 'the device capture maps once into CSS');
+
+  const bubble = sandbox.F.lastBubble;
+  sandbox.F.lastBubble = null;
+  assert.deepEqual({ ...sandbox.zones().hintZone }, { x: 10, y: 160, w: 180, h: 180 }, 'the CSS hint is not scaled twice');
+  sandbox.F.lastBubble = bubble;
+
+  sandbox.F.geo = { cx: 500, cy: 300, R: 40 };
+  const dial = sandbox.zones().dial;
+  assert.deepEqual({ ...dial }, { x: 460, y: 260, w: 80, h: 80 }, 'the CSS dial is not scaled twice');
 });
