@@ -1,8 +1,9 @@
 name: test
 
 # Three jobs: the suite (stale build, version stamps, docs index), the JSDoc typecheck, and a
-# push-only release gate that compares the manifest with the tag, the GitHub release, the mirror
-# bytes and doctor --release's five surfaces.
+# push-only release gate. An unpublished candidate/approved manifest gets ordinary governance checks;
+# only a tagged/published manifest is compared with the tag, GitHub release, mirror bytes and
+# doctor --release's five surfaces.
 on:
   push:
     branches: [main]
@@ -73,8 +74,9 @@ jobs:
         run: npm run typecheck
 
   # The release gate runs the kit's own doctor, which lives in the gitignored .promptkit/, so this
-  # job installs the pinned courier first. Pushes only: on a pull request the version bump is
-  # expected to disagree with the latest tag and published release until it ships.
+  # job installs the pinned courier first. Pushes only: a candidate/approved manifest cannot match
+  # the latest tag and release yet, so it gets the ordinary doctor checks; the tag/release surfaces
+  # are compared only once the manifest is tagged or published.
   release:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -97,11 +99,25 @@ jobs:
           git checkout -B main origin/main
           git branch --set-upstream-to=origin/main main
 
+      - name: Read the release manifest status
+        id: manifest
+        run: |
+          status="$(node -p "require('./docs/releases/' + require('./package.json').version + '.json').status")"
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "Release manifest status: $status"
+
       # The doctor records mirror_url but never fetches it, so the mirror is verified here.
       - name: Mirror asset matches the manifest
         run: node scripts/check-release-manifest.js --mirror
 
+      # A version bump is expected to disagree with the latest tag and release until it ships.
+      # Keep the docs/branch/governance checks green for that state without pretending it is published.
+      - name: Governance checks for an unpublished manifest
+        if: steps.manifest.outputs.status == 'candidate' || steps.manifest.outputs.status == 'approved'
+        run: bash .promptkit/scripts/check-doctor.sh
+
       - name: Manifest matches the tag, GitHub release and asset
+        if: steps.manifest.outputs.status == 'tagged' || steps.manifest.outputs.status == 'published'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bash .promptkit/scripts/check-doctor.sh --release
