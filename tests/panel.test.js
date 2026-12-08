@@ -726,6 +726,8 @@ test('chime tiers: Epic+ and variants sound, plain Rare is silent, eviction prot
     ['christmas', 'epic', 'golden', 'halloween', 'legendary', 'secret', 'shiny']);
 
   assert.match(src, /var kind = chimeKindFor\(row\);\s*if \(kind\) playCatchChime\(kind\)/, 'onCatch uses the tier gate');
+  assert.match(src, /fish\(\)\.onCatchCue = function \(row\) \{\s*var kind = chimeKindFor\(row\);\s*if \(kind\) playCatchChime\(kind\);/, 'the early cue uses the same tier gate');
+  assert.match(src, /if \(!row \|\| !row\.catchCued\)/, 'onCatch does not replay a cue the core already sounded');
   assert.ok(src.includes('window.__panel.previewChime ='), 'each motif can be auditioned');
   assert.ok(src.includes("playCatchChime('legendary', true)"), 'enabling the toggle previews Legendary without waiting for a catch');
 
@@ -2202,14 +2204,24 @@ test('the Species row reads the cached completion and adds no storage or tracker
 test('panel layout and interaction: stable gutter, batched drag, chip spotlight, native trophy image menu', () => {
   assert.ok(src.includes('scrollbar-gutter:stable'), 'the body reserves its scrollbar gutter');
   assert.ok(src.includes('@supports not (scrollbar-gutter: stable)'), 'older engines get the padding fallback');
+  assert.ok(src.includes('body: body'), 'the body is exposed to the placement code');
+  assert.ok(src.includes('function fitBodyToViewport()'), 'the body is capped from measured chrome, not a fixed inset');
+  assert.match(src, /window\.innerHeight - 84 - 12 - chrome/, 'the fitted body leaves the HUD inset and bottom margin');
+  assert.match(src, /ui\.body\.style\.maxHeight =/, 'the fitted body cap is applied to the real body');
+  assert.match(src, /Math\.min\(84, window\.innerHeight - size\.h - 12\)/, 'the fallback placement can never fall off the bottom');
+  const start = src.slice(src.indexOf('function startDrag('), src.indexOf('function onDrag('));
+  assert.ok(start.includes('w: r.width') && start.includes('h: r.height'), 'the start rect supplies the drag size for viewport clamping');
   const drag = src.slice(src.indexOf('function onDrag('), src.indexOf('function endDrag('));
   assert.ok(drag.includes('requestAnimationFrame'), 'a drag batches pointer moves into one frame');
   assert.ok(drag.includes('translate3d('), 'the moving panel is composited by transform');
   assert.ok(!src.slice(src.indexOf('function onDrag('), src.indexOf('function endDrag(')).includes('style.left'), 'no layout write per pointermove');
   assert.ok(src.includes("host.style.transform = ''") && src.includes('host.style.left'), 'the release commits the final left/top');
+  assert.ok(src.includes('window.innerWidth - dragging.w') && src.includes('window.innerHeight - dragging.h'), 'both drag paths clamp the whole card, not a 60/40 px sliver');
   assert.ok(src.includes('function endDrag(e)') && src.includes('dragging.pointerX = e.clientX'), 'the release flushes the pointerup point before committing');
   assert.ok(src.includes('dragging.pointerX - dragging.dx'), 'the frame still clamps the intended pointer position');
   assert.ok(src.includes("host.classList.add('dragging')") && src.includes("host.classList.remove('dragging')"), 'the dragging state toggles around the gesture');
+  const end = src.slice(src.indexOf('function endDrag('), src.indexOf('/* -------------------------------------------------------------- loop'));
+  assert.ok(end.indexOf('place();') >= 0 && end.indexOf('writeJSON(POS_KEY') > end.indexOf('place();'), 'the release persists placement after any clamp or re-place');
   assert.ok(src.includes(':host(.dragging)') && src.includes(':host(.dragging) .card'), 'host-level drag styles use :host(), or the shadow sheet cannot match them');
   assert.ok(src.includes(':host(.dragging) .card *'), 'glass controls inside the moving card also drop their filters');
   const fallbackAt = src.indexOf('@supports ((not (backdrop-filter: blur(1px))) or (-moz-appearance:none))');

@@ -2249,7 +2249,14 @@
       }
       trophyLightboxIdx = at >= 0 ? at : Math.max(0, Math.min(lightboxIdx, lightboxRows.length - 1));
     }
-    if (trophyLightboxOpen) renderTrophyLightbox();
+    if (trophyLightboxOpen) {
+      // The saved PNG did not change; only its chrome did. Recreating the object URL here
+      // could make an already-painted card flash back through its decode error, so update the
+      // Keep button, badge and expiry line in place. A different current card still repaints.
+      var keepRec = trophyCurrentRows[trophyLightboxIdx];
+      if (keepRec && keepRec.id === rec.id) renderTrophyLightboxChrome(keepRec, trophyCurrentRows);
+      else renderTrophyLightbox();
+    }
     showTrophyStatus(next ? 'Kept — survives 24h expiry; the 40-card cap still applies.' : 'Kept card released to 24h expiry.', 5000);
   }
 
@@ -2985,17 +2992,9 @@
     }
   }
 
-  function renderTrophyLightbox() {
-    if (!ui.trophyLightbox || !trophyLightboxOpen) return;
-    var renderSeq = ++trophyLightboxRenderSeq;
-    var slide = trophyLightboxSlide;
-    trophyLightboxSlide = '';
-    var rows = trophyCurrentRows;
-    if (!rows.length) { closeTrophyLightbox(); return; }
-    if (trophyLightboxIdx < 0) trophyLightboxIdx = rows.length - 1;
-    if (trophyLightboxIdx >= rows.length) trophyLightboxIdx = 0;
-    var rec = rows[trophyLightboxIdx];
-    revokeLightboxUrl();
+  /** Update the Keep state, download state, badges and expiry without touching the card image. */
+  function renderTrophyLightboxChrome(rec, rows) {
+    if (!ui.trophyLightbox || !rec) return;
     if (ui.trophyLbPrev) ui.trophyLbPrev.classList.toggle('hide', rows.length <= 1);
     if (ui.trophyLbNext) ui.trophyLbNext.classList.toggle('hide', rows.length <= 1);
     if (ui.trophyLbKeep) {
@@ -3025,7 +3024,21 @@
         ui.trophyLbMeta.appendChild(el('span', null, txt));
       });
     }
+  }
+
+  function renderTrophyLightbox() {
+    if (!ui.trophyLightbox || !trophyLightboxOpen) return;
+    var renderSeq = ++trophyLightboxRenderSeq;
+    var slide = trophyLightboxSlide;
+    trophyLightboxSlide = '';
+    var rows = trophyCurrentRows;
+    if (!rows.length) { closeTrophyLightbox(); return; }
+    if (trophyLightboxIdx < 0) trophyLightboxIdx = rows.length - 1;
+    if (trophyLightboxIdx >= rows.length) trophyLightboxIdx = 0;
+    var rec = rows[trophyLightboxIdx];
+    renderTrophyLightboxChrome(rec, rows);
     if (ui.trophyLbStage) {
+      revokeLightboxUrl();
       ui.trophyLbStage.textContent = '';
       ui.trophyLbStar = null;
       paintTrophyLightboxArt(rec, ui.trophyLbStage, renderSeq, slide);
@@ -5321,7 +5334,7 @@
     // stepperRow()/stepper()/meter() registered their pieces on ui as they built the DOM;
     // merge rather than replace, or every one of those references is lost.
     Object.assign(ui, {
-      wrap: wrap, card: card, head: head, dot: dot, ver: ver, verIcon: verIcon, verLabel: verLabel, chip: chip, minBtn: min,
+      wrap: wrap, card: card, head: head, body: body, dot: dot, ver: ver, verIcon: verIcon, verLabel: verLabel, chip: chip, minBtn: min,
       inlinePrompt: inlinePrompt, inlinePromptMsg: inlinePromptMsg, inlinePromptIn: inlinePromptIn, inlinePromptOk: inlinePromptOk, inlinePromptCancel: inlinePromptCancel, inlinePromptExtra: inlinePromptExtra,
       modeToggle: modeToggle, modeName: modeName, timedWrap: timedWrap,
       winToggle: winToggle, timeRow: timeRow, upsellToggle: upsellToggle,
@@ -7176,10 +7189,31 @@
     } catch (e) { return null; }
   }
 
+  /**
+   * Cap the scrolling body so the whole card, including the header, banner and inline prompt,
+   * fits inside the live viewport with the same 12 px margin AutoFishLayout uses. The body keeps
+   * its own scrollbar; this only decides how much of it can render at once.
+   */
+  function fitBodyToViewport() {
+    if (!ui.body || collapsed) return;
+    var cardRect = ui.card.getBoundingClientRect();
+    var bodyRect = ui.body.getBoundingClientRect();
+    var chrome = Math.max(0, cardRect.height - bodyRect.height);
+    // 84 px is AutoFishLayout's normal top (12 px margin + 72 px HUD inset); keep a 12 px
+    // bottom margin as well, so an expanded card never has to jump to the viewport edge.
+    var targetBody = Math.max(0, window.innerHeight - 84 - 12 - chrome);
+    var style = getComputedStyle(ui.body);
+    var padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+    // max-height applies to the content box; subtract the body's own vertical padding so the
+    // rendered body (and therefore the card) never exceeds the target.
+    ui.body.style.maxHeight = Math.max(0, Math.round(targetBody - padding)) + 'px';
+  }
+
   function place() {
     if (!host || dragging || cardViewAnim) return;
     var L = window.AutoFishLayout;
     if (!L) return;
+    fitBodyToViewport();
     var size = collapsed ? { w: 48, h: 48 } : { w: 264, h: ui.card.getBoundingClientRect().height || 300 };
     var zone = zoneRect();
     var exclude = zone ? L.inflate(zone, 12) : null;
@@ -7204,8 +7238,14 @@
       if (!collapsed) {
         if (!userExpanded) { setCollapsed(true); return; }
         // No room that clears the game, but the owner opened this on purpose: take the top-left
-        // corner below the HUD strip rather than bounce back to a pill.
-        res = { x: 12, y: 84, w: size.w, h: size.h };
+        // corner below the HUD strip when it fits, otherwise slide up just enough to keep the
+        // whole card on-screen rather than bounce back to a pill.
+        res = {
+          x: 12,
+          y: Math.max(12, Math.min(84, window.innerHeight - size.h - 12)),
+          w: size.w,
+          h: size.h
+        };
       } else {
         res = { x: window.innerWidth - 60, y: 12, w: 48, h: 48 };
       }
@@ -7242,6 +7282,7 @@
     dragging = {
       dx: e.clientX - r.left, dy: e.clientY - r.top,
       baseX: r.left, baseY: r.top, x: r.left, y: r.top,
+      w: r.width, h: r.height,
       pointerX: e.clientX, pointerY: e.clientY, raf: 0
     };
     try { host.setPointerCapture(e.pointerId); } catch (ignored) {}
@@ -7268,8 +7309,8 @@
     dragging.raf = requestAnimationFrame(function () {
       dragging.raf = 0;
       if (!dragging || !host) return;
-      var x = Math.max(0, Math.min(window.innerWidth - 60, dragging.pointerX - dragging.dx));
-      var y = Math.max(0, Math.min(window.innerHeight - 40, dragging.pointerY - dragging.dy));
+      var x = Math.max(12, Math.min(Math.max(12, window.innerWidth - dragging.w - 12), dragging.pointerX - dragging.dx));
+      var y = Math.max(12, Math.min(Math.max(12, window.innerHeight - dragging.h - 12), dragging.pointerY - dragging.dy));
       dragging.x = x;
       dragging.y = y;
       host.style.transform = 'translate3d(' + Math.round(x - dragging.baseX) + 'px,' +
@@ -7290,8 +7331,8 @@
         dragging.pointerX = e.clientX;
         dragging.pointerY = e.clientY;
       }
-      var x = Math.max(0, Math.min(window.innerWidth - 60, dragging.pointerX - dragging.dx));
-      var y = Math.max(0, Math.min(window.innerHeight - 40, dragging.pointerY - dragging.dy));
+      var x = Math.max(12, Math.min(Math.max(12, window.innerWidth - dragging.w - 12), dragging.pointerX - dragging.dx));
+      var y = Math.max(12, Math.min(Math.max(12, window.innerHeight - dragging.h - 12), dragging.pointerY - dragging.dy));
       dragging.x = x;
       dragging.y = y;
       dragged = { x: x, y: y };
@@ -7299,10 +7340,19 @@
       host.style.left = Math.round(x) + 'px';
       host.style.top = Math.round(y) + 'px';
       host.classList.remove('dragging');
-      writeJSON(POS_KEY, { x: Math.round(x), y: Math.round(y), collapsed: collapsed });
     }
     dragging = null;
+    // Layout may clamp or re-place the card after the release. Persist the position that is
+    // actually rendered, not the raw pointer drop, so the stored position matches the screen.
     place();
+    if (host) {
+      var finalX = parseFloat(host.style.left);
+      var finalY = parseFloat(host.style.top);
+      if (isFinite(finalX) && isFinite(finalY)) {
+        dragged = { x: finalX, y: finalY };
+        writeJSON(POS_KEY, { x: Math.round(finalX), y: Math.round(finalY), collapsed: collapsed });
+      }
+    }
   }
 
   /* -------------------------------------------------------------- loop ---- */
@@ -8047,9 +8097,17 @@
       fish().exportDiag = exportDiag;
       fish().exportMissions = exportMissions;
       fish().exportClaimState = exportClaimState;
-      fish().onCatch = function (row) {
+      fish().onCatchCue = function (row) {
         var kind = chimeKindFor(row);
         if (kind) playCatchChime(kind);
+      };
+      fish().onCatch = function (row) {
+        // The core cues the chime as soon as the catch is parsed; this fallback covers an older
+        // core that only calls onCatch after its trophy settle wait.
+        if (!row || !row.catchCued) {
+          var kind = chimeKindFor(row);
+          if (kind) playCatchChime(kind);
+        }
         updateReceiptBest(row);
       };
       fish().onTrophy = function (row, blob, reason, meta) {

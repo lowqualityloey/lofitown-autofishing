@@ -418,6 +418,14 @@
       // Open control, and a random modal with a Claim button is not a gift box. Only gift wording
       // or a Town Key makes the dialog ours; then the exact Open/Claim controls are considered.
       if (!gift && !townKey) continue;
+      // Current-game inventory rows and their Open buttons are absent from the result card. A
+      // disabled Open control still proves the inventory step is on screen; only a result with no
+      // inventory left is safe to dismiss after an Open.
+      var boxes = 0;
+      try {
+        var owned = root.querySelectorAll('.cozy-giftbox-open, .cozy-giftbox-row');
+        boxes = owned ? owned.length : 0;
+      } catch (e) { boxes = 0; }
       return {
         visible: true,
         text: text,
@@ -425,6 +433,7 @@
         open: open,
         close: close,
         controls: controls,
+        boxes: boxes,
         townKey: townKey,
         paid: paid,
         profile: profile,
@@ -478,12 +487,14 @@
       if (d.profile) return { action: 'none', reason: 'profile-dialog' };
       if (d.upsell) return { action: 'none', reason: 'upsell' };
       if (d.paid) return { action: 'blocked', reason: 'paid-dialog' };
-      // The box has two shapes: an Open step first, then a Town Key Claim. The Open control is
+      // The box has two shapes: an Open step followed by a Town Key Claim (older boxes), or Open
+      // swapping straight to a result card with no Claim (the current modal). The Open control is
       // only safe inside a dialog that already proved gift words (readGiftDialog refuses the rest).
-      // A reward card that lingers after the claim keeps the cast prompt hidden. Only a dialog we
-      // already claimed, whose claim control is gone (or disabled), may be dismissed by its own
-      // exact Close control; a fresh dialog is never closed before it is claimed.
-      if (d.close && r.claimed && !d.claim) return { action: 'click-close', reason: 'gift-close' };
+      // A dialog this episode acted on, whose claim/open control is gone (or disabled), may be
+      // dismissed by its own exact Close control; a fresh dialog is never closed before we act.
+      if (d.close && !d.claim && (r.claimed || (r.opened && !d.open && !d.boxes))) {
+        return { action: 'click-close', reason: 'gift-close' };
+      }
       if (d.claim && d.townKey) return { action: 'click-claim', reason: 'town-key-claim' };
       if (d.open) return { action: 'click-open', reason: 'gift-open' };
       if (!d.claim) return { action: 'blocked', reason: 'claim-control-missing' };

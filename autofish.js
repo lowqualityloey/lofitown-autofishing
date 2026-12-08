@@ -2468,6 +2468,15 @@
     const rec = F.parseCatch();
     if (!rec) return 'pending';
     const info = describeCatch(rec);
+    // A parsed card is already a landed catch. Cue the panel now, before the card-reveal settle
+    // wait below can hold the sound for up to 2.5 s. Keep the cue once per pending attempt: this
+    // function runs every frame until the card is settled and must not retrigger the chime.
+    if (F.pendingWin && !F.pendingWin.catchCueSent && typeof F.onCatchCue === 'function') {
+      try {
+        F.onCatchCue({ species: rec.species, rarity: info.rarity, shiny: info.shiny, golden: info.golden });
+        F.pendingWin.catchCueSent = true;
+      } catch (e) {}
+    }
     const settleOpts = captureSettleOpts(info.rarity);
     /** @type {HTMLCanvasElement | null} */
     let cardSurface = null;
@@ -2516,6 +2525,9 @@
     row.shiny = info.shiny;
     row.golden = info.golden;
     row.profile = logProfile;
+    // The panel already chimed from onCatchCue; do not replay the motif at the end of the settle
+    // wait. If no early cue was available, onCatch keeps its fallback chime.
+    row.catchCued = !!(F.pendingWin && F.pendingWin.catchCueSent);
     F.catches.push(row);
     // A sequence, not the ring's length: the session's no-catch clock (panel -> session.js) only
     // advances on a strictly larger fact, so a 400-row display ring froze it after 400 fish.
@@ -3231,8 +3243,11 @@
       prompt: g.candidate && g.candidateAt && t - g.candidateAt <= fresh ? { kind: 'gift' } : null,
       refusedMs: g.refusedSeenAt ? t - g.refusedSeenAt : null,
       lastActAt: g.lastActAt || 0,
-      // A dialog may only be dismissed after this episode clicked its own claim control.
+      // A dialog may be dismissed after this episode clicked its own Claim, or after its Open
+      // produced the current single-step result card (no Claim control remains).
       claimed: (g.claimTries || 0) > 0,
+      opened: (g.openTries || 0) > 0 || (!!F.giftResultPendingAt && t >= F.giftResultPendingAt &&
+        t - F.giftResultPendingAt <= ((F.opts && F.opts.giftResultPendingMs) || 300000)),
       tries: g.tries || 0,
       openTries: g.openTries || 0,
       boxTries: g.boxTries || 0,
@@ -3250,7 +3265,7 @@
     if (!F.running || F.paused) return false;
     if (typeof planGiftClear !== 'function') return false;
     var dialog = F.gift.lastDialog || null;
-    var throttle = (F.gift.stage === 'claim' || F.gift.stage === 'open') ? 0 : (F.giftOpen ? 250 : 500);
+    var throttle = (F.gift.stage === 'claim' || F.gift.stage === 'open' || F.gift.stage === 'close') ? 0 : (F.giftOpen ? 250 : 500);
     if (!F.gift.lastDomAt || t - F.gift.lastDomAt >= throttle) {
       dialog = typeof readGiftDialog === 'function' && typeof document !== 'undefined' ? readGiftDialog(document) : null;
       F.gift.lastDomAt = t;
@@ -3293,7 +3308,16 @@
     if (F.gift.lastActAt && t - F.gift.lastActAt < actionGap &&
       (F.gift.stage === 'claim' || F.gift.stage === 'open' ||
         plan.action === 'click-open' || plan.action === 'click-claim')) return true;
-    if (F.gift.stage === 'claim' || F.gift.stage === 'open') {
+    if (F.gift.stage === 'open' && (!read.dialog || !read.dialog.visible)) {
+      // Opening closes the inventory modal before the game's reward transition reopens the result
+      // card. Keep the episode (and its openTries) across that gap; clearing here loses the proof
+      // that this box was opened and turns the result into a fresh claim-control-missing hold.
+      var resultWait = (F.opts && F.opts.giftResultWaitMs) || 30000;
+      if (t - (F.gift.lastActAt || 0) < resultWait) return true;
+      F.clearGift('dialog-cleared');
+      return false;
+    }
+    if (F.gift.stage === 'claim' || F.gift.stage === 'close') {
       if (!read.dialog || !read.dialog.visible) {
         F.clearGift('dialog-cleared');
         return false;                                      // let the prompt detector look again
@@ -3411,9 +3435,15 @@
         F.gift.stage = plan.action === 'click-open' ? 'open' : (plan.action === 'click-close' ? 'close' : 'claim');
         F.gift.lastActAt = t; F.gift.clean = 0;
         if (plan.action !== 'click-close') F.gift.actionTries = (F.gift.actionTries || 0) + 1;
-        if (plan.action === 'click-open') F.gift.openTries = (F.gift.openTries || 0) + 1;
+        if (plan.action === 'click-open') {
+          F.gift.openTries = (F.gift.openTries || 0) + 1;
+          // The result can reopen after a reward transition longer than the live hold; keep the
+          // proof of this Open so a late result card is still safe to dismiss.
+          F.giftResultPendingAt = t;
+        }
         else if (plan.action === 'click-close') F.gift.closeTries = (F.gift.closeTries || 0) + 1;
         else F.gift.claimTries = (F.gift.claimTries || 0) + 1;
+        if (plan.action === 'click-close') F.giftResultPendingAt = 0;
         F.gift.dialogKey = (read.dialog && read.dialog.key) || '';
         F.giftOpen = true; F.giftBlocked = false;
         L(plan.action === 'click-open' ? 'gift open' : (plan.action === 'click-close' ? 'gift close' : 'gift claim'), {
@@ -3869,7 +3899,7 @@
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
-    F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false;
+    F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false; F.giftResultPendingAt = 0;
     F.giftIgnores = []; F.giftHistory = []; F.giftEpisode = null; F.giftSkip = null;
     F.giftStats = emptyGiftStats();
     giftArtCache = [];
@@ -3963,7 +3993,7 @@
     F.ghostGeo = null;
     F.bubbleMiss = 0; F.stallRetry = 0;
     F.bubblePrev = null;
-    F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false;
+    F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false; F.giftResultPendingAt = 0;
     F.sweep = {};
     F.bands = {}; F.widths = {}; F.rarities = {};
     F.pressLog = []; F.pressProbe = null; F.predLog = []; F.predProbe = null;

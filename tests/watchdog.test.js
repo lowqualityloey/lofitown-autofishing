@@ -70,7 +70,7 @@ test('a panel the owner opened is not collapsed again by the layout', () => {
   assert.match(PANEL, /var userExpanded = false;/);
   assert.match(PANEL, /pill\.addEventListener\('click', function \(\) \{ userExpanded = true;/);
   assert.match(PANEL, /if \(!userExpanded\) \{ setCollapsed\(true\); return; \}/);
-  assert.match(PANEL, /res = \{ x: 12, y: 84/, 'an overlapping panel beats a panel that will not open');
+  assert.match(PANEL, /res = \{\s*x: 12,\s*y: Math\.max\(12, Math\.min\(84, window\.innerHeight - size\.h - 12\)\)/, 'an overlapping panel beats a panel that will not open, while still fitting the viewport');
 });
 
 test('the panel says stalled instead of running', () => {

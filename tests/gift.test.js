@@ -32,7 +32,7 @@ function style(over) {
 }
 
 /**
- * @param {{ text?: string, className?: string, hidden?: boolean, style?: Record<string, any> }} [o]
+ * @param {{ text?: string, className?: string, hidden?: boolean, style?: Record<string, any>, ariaLabel?: string }} [o]
  */
 function makeEl(o) {
   const cfg = o || {};
@@ -49,7 +49,7 @@ function makeEl(o) {
     getBoundingClientRect() { return { left: 10, top: 20, width: 120, height: 32 }; },
     closest() { return null; },
     querySelectorAll() { return []; },
-    getAttribute() { return null; },
+    getAttribute(name) { return name === 'aria-label' && cfg.ariaLabel ? cfg.ariaLabel : null; },
   };
   return el;
 }
@@ -74,10 +74,12 @@ function makeDoc(roots, buttons) {
   return doc;
 }
 
-/** A visible gift claim dialog: title text plus its exact button labels. */
+/** A visible gift dialog: title text plus exact button labels (or an accessible-name-only button). */
 function giftDialog(text, labels, over) {
   const root = makeEl({ text: text, className: 'cozy-giftbox-scroll', style: over });
-  const buttons = (labels || []).map((label) => makeEl({ text: label }));
+  const buttons = (labels || []).map((label) => (label && typeof label === 'object'
+    ? makeEl({ text: label.text || '', ariaLabel: label.ariaLabel })
+    : makeEl({ text: label })));
   root.querySelectorAll = (sel) => (sel.indexOf('button') >= 0 ? buttons : []);
   return { doc: makeDoc([root]), root, buttons };
 }
@@ -240,6 +242,42 @@ test('the DOM reader returns a Town Key dialog and its exact Claim control', () 
   assert.equal(GIFT.planGiftClear({ dialog: read, now: T0, tries: 0 }).action, 'click-claim');
 });
 
+test('the current gift modal is found from its scroll body, including the header Close', () => {
+  const overlay = makeEl({ className: 'gift-overlay', style: { position: 'fixed', zIndex: '50' } });
+  const modal = makeEl({ className: 'cozy-giftbox-modal', style: { position: 'relative', zIndex: '' } });
+  const scroll = makeEl({
+    className: 'cozy-giftbox-scroll',
+    text: 'Epic Gift Box — Town Key',
+    style: { position: 'static', zIndex: '' },
+  });
+  const close = makeEl({ ariaLabel: 'Close' });
+  scroll.parentElement = modal;
+  modal.parentElement = overlay;
+  overlay.innerText = scroll.innerText;
+  overlay.textContent = scroll.textContent;
+  overlay.querySelectorAll = (sel) => {
+    if (sel.indexOf('button') >= 0) return [close];
+    return [];
+  };
+  const doc = {
+    visibilityState: 'visible',
+    documentElement: {},
+    defaultView: { getComputedStyle(el) { return el._style || style(); } },
+    getElementById() { return null; },
+    querySelectorAll(sel) {
+      if (sel.indexOf('cozy-giftbox-scroll') >= 0) return [scroll];
+      return [];
+    },
+  };
+  for (const el of [overlay, modal, scroll, close]) el.ownerDocument = doc;
+
+  const read = GIFT.readGiftDialog(doc);
+  assert.ok(read && read.visible, 'the scroll body identifies the modal through its fixed overlay');
+  assert.equal(read.close, close, 'the header Close is included in the dialog root');
+  assert.equal(read.boxes, 0);
+  assert.equal(GIFT.planGiftClear({ dialog: read, now: T0, opened: true }).action, 'click-close');
+});
+
 test('a gift dialog with only an Open control is opened before any claim', () => {
   const live = giftDialog('Gift box — open it to see your reward', ['Open gift box']);
   const read = GIFT.readGiftDialog(live.doc);
@@ -305,16 +343,26 @@ test('the first Open waits 1.5 s after the prompt tap, even when the dialog appe
   assert.equal(h.clicks.length, 1, 'the Open is clicked after the gap');
 });
 
-test('a claimed Town Key card is closed by its own Close control, but never before a claim', () => {
+test('a claimed or opened Town Key card is closed by its own Close control, but never before an action', () => {
   const after = giftDialog('Starter gift — a Town Key for your town', ['Close']);
   const read = GIFT.readGiftDialog(after.doc);
   assert.ok(read && read.close, 'the exact Close control is read');
-  assert.equal(GIFT.planGiftClear({ dialog: read, now: T0, claimed: false }).action, 'blocked',
-    'an unclaimed reward card is never dismissed');
-  assert.equal(GIFT.planGiftClear({ dialog: read, now: T0, claimed: false }).reason, 'claim-control-missing');
+  assert.equal(GIFT.planGiftClear({ dialog: read, now: T0, claimed: false, opened: false }).action, 'blocked',
+    'a reward card from a box we never acted on is never dismissed');
+  assert.equal(GIFT.planGiftClear({ dialog: read, now: T0, claimed: false, opened: false }).reason, 'claim-control-missing');
   const plan = GIFT.planGiftClear({ dialog: read, now: T0, claimed: true });
   assert.equal(plan.action, 'click-close');
   assert.equal(plan.reason, 'gift-close');
+  const opened = GIFT.planGiftClear({ dialog: read, now: T0, opened: true });
+  assert.equal(opened.action, 'click-close', 'the current single-step Open result has no Claim to wait for');
+  assert.equal(opened.reason, 'gift-close');
+  assert.equal(read.boxes, 0, 'a result card has no inventory row left');
+  assert.notEqual(GIFT.planGiftClear({ dialog: Object.assign({}, read, { boxes: 1 }), now: T0, opened: true }).action,
+    'click-close', 'a loading inventory row is never dismissed as a result');
+  // While the Open step is still on screen, an earlier Open does not turn it into a close target.
+  const stillOpen = giftDialog('Gift box — open it to see your reward', ['Open gift box', 'Close']);
+  assert.equal(GIFT.planGiftClear({ dialog: GIFT.readGiftDialog(stillOpen.doc), now: T0, opened: true }).action,
+    'click-open');
   // A disabled Close is not a control at all.
   const disabled = after.buttons[0];
   disabled.getAttribute = (name) => (name === 'aria-disabled' ? 'true' : null);
@@ -581,6 +629,84 @@ test('the real core opens a gift dialog, then claims its Town Key, then releases
   assert.equal(h.F.giftOpen, false);
   assert.equal(h.F.gift.stage, 'none');
   assert.equal(h.clicks.length, 2, 'a stale dialog is never clicked twice');
+});
+
+test('the current single-step gift result is closed after Open, then the hold releases', () => {
+  const live = giftDialog('Gift Boxes — open your box', ['Open']);
+  const clock = { t: 1000 };
+  const h = coreHarness(live.doc, clock);
+  confirmSight(h, { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 }, 1000);
+
+  assert.equal(h.api.tryClearGift(1100), true);
+  assert.equal(h.clicks.length, 1);
+  assert.equal(h.clicks[0].textContent, 'Open');
+  assert.equal(h.F.gift.stage, 'open');
+
+  // Opening closes the inventory modal before the reward transition reopens the result. The
+  // episode must survive that gap with its openTries intact.
+  live.doc.querySelectorAll = () => [];
+  clock.t = 3000;
+  assert.equal(h.api.tryClearGift(clock.t), true, 'the transition gap stays held');
+  assert.equal(h.F.giftOpen, true);
+  assert.equal(h.F.gift.stage, 'open');
+  assert.equal(h.F.gift.openTries, 1, 'the Open proof is not lost while the game animates');
+  assert.equal(h.F.gift.blocked, false);
+
+  // The current game swaps Open straight to a result card: a reward row and a header close
+  // button that carries only its accessible name. There is no Claim control to wait for.
+  const close = makeEl({ ariaLabel: 'Close' });
+  live.root.innerText = 'Epic Gift Box — Town Key';
+  live.root.textContent = live.root.innerText;
+  live.root.querySelectorAll = (sel) => (sel.indexOf('button') >= 0 ? [close] : []);
+  live.doc.querySelectorAll = () => [live.root];
+  clock.t = 4000;
+  assert.equal(h.api.tryClearGift(clock.t), true);
+  assert.equal(h.clicks.length, 2);
+  assert.equal(h.clicks[1], close, 'the header Close is the one dismissed control');
+  assert.equal(h.F.gift.stage, 'close');
+  assert.equal(h.F.gift.closeTries, 1);
+  assert.equal(h.F.gift.blocked, false, 'the Open result must not become a claim-control-missing hold');
+
+  // The close must be read back before the cached result can be clicked again. With the card gone,
+  // the hold releases on the next frame instead of blocking on a stale dialog.
+  live.doc.querySelectorAll = () => [];
+  clock.t = 4100;
+  assert.equal(h.api.tryClearGift(clock.t), false);
+  assert.equal(h.F.giftOpen, false);
+  assert.equal(h.F.gift.stage, 'none');
+  assert.equal(h.F.gift.blocked, false);
+  assert.equal(h.clicks.length, 2, 'one Open and one Close, never a second Close');
+});
+
+test('a result card that appears after the transition hold is still closed by its pending Open', () => {
+  const live = giftDialog('Gift Boxes — open your box', ['Open']);
+  const clock = { t: 1000 };
+  const h = coreHarness(live.doc, clock);
+  h.F.opts.giftResultWaitMs = 1000;
+  confirmSight(h, { kind: 'gift', cx: 100, cy: 200, w: 108, h: 50, colored: 0.08, gdark: 0.2 }, 1000);
+  assert.equal(h.api.tryClearGift(1100), true);
+  assert.equal(h.clicks.length, 1);
+
+  // The reward transition outlives the live hold. The gift state clears, but the Open stays as a
+  // pending result marker so the card can still be dismissed when it arrives.
+  live.doc.querySelectorAll = () => [];
+  clock.t = 3000;
+  assert.equal(h.api.tryClearGift(clock.t), false);
+  assert.equal(h.F.giftOpen, false);
+  assert.equal(h.F.gift.openTries, 0, 'the live hold has expired');
+  assert.equal(h.F.giftResultPendingAt, 1100);
+
+  const close = makeEl({ ariaLabel: 'Close' });
+  live.root.innerText = 'Epic Gift Box — Town Key';
+  live.root.textContent = live.root.innerText;
+  live.root.querySelectorAll = (sel) => (sel.indexOf('button') >= 0 ? [close] : []);
+  live.doc.querySelectorAll = () => [live.root];
+  clock.t = 5000;
+  assert.equal(h.api.tryClearGift(clock.t), true);
+  assert.equal(h.clicks.length, 2);
+  assert.equal(h.clicks[1], close, 'the late result still gets its one Close');
+  assert.equal(h.F.gift.stage, 'close');
+  assert.equal(h.F.giftResultPendingAt, 0, 'closing the result retires the pending marker');
 });
 
 test('open and claim share a three-action cap, then the core holds', () => {

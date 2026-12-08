@@ -672,4 +672,34 @@ test('idle prompt scans back off, and only the idle path is throttled', () => {
   assert.match(CORE, /snapshot: \{ gl: perf\.snapGL, canvas2d: perf\.snap2d, cacheHits: perf\.snapCache, realReads: perf\.snapReal \}/);
   assert.match(LOOP_SRC, /if \(!F\.nextBubbleAt \|\| t >= F\.nextBubbleAt \|\| F\.pend \|\| F\.cardWait\)/, 'the dial and card paths are never throttled');
   assert.match(LOOP_SRC, /if \(b\) \{\s*F\.nextBubbleAt = 0;/, 'a visible prompt is read again on the next frame');
+  const start = CORE.slice(CORE.indexOf('F.start = function'), CORE.indexOf('F.stop = function'));
+  assert.match(start, /F\.nextBubbleAt = 0;/, 'a fresh start clears the old idle backoff');
+});
+
+test('Diagnostics and travel read the same player position through F.playerPos', () => {
+  const start = CORE.indexOf('F.playerPos = function () {');
+  const end = CORE.indexOf('/* ------------------------------------ return to the fishing spot', start);
+  assert.ok(start > 0 && end > start, 'F.playerPos has stable sentinels');
+  let game = {
+    localPlayer: {
+      currentPos: { x: 812.4, y: 1000 },
+      currentSeatId: 'x440y336',
+      animationState: 'sit_up',
+    },
+  };
+  const sandbox = { F: {}, castGame: () => game, travelCameraLeft: () => 624, isFinite };
+  vm.runInNewContext(CORE.slice(start, end) + '\nthis.api = F.playerPos;', sandbox);
+  assert.deepEqual(sandbox.api(), {
+    x: 812.4, y: 1000, seat: 'x440y336', anim: 'sit_up', cameraLeft: 624,
+  }, 'both axes and the seat paint are returned');
+
+  game = { localPlayer: { serverPos: { x: 736, y: null } } };
+  assert.deepEqual(sandbox.api(), {
+    x: 736, y: null, seat: null, anim: null, cameraLeft: 624,
+  }, 'the server fallback keeps a readable axis');
+
+  game = null;
+  assert.equal(sandbox.api(), null, 'an unreadable game returns null');
+  assert.match(CORE, /function travelObserve\(\) \{[\s\S]{0,1600}?const pp = F\.playerPos \? F\.playerPos\(\) : null;/,
+    'travelObserve consumes the Diagnostics read instead of duplicating it');
 });

@@ -550,5 +550,5 @@ test('Keep preserves the open group and its current card', () => {
   assert.match(keep, /lightboxRows = trophyLightboxOpen \? trophyCurrentRows\.slice\(\)/, 'the grouped sequence is captured before the list rerenders');
   assert.match(keep, /trophyCurrentRows = lightboxRows/, 'the lightbox gets its group back');
   assert.match(keep, /trophyLightboxIdx = at >= 0/, 'the lightbox returns to the card that was kept');
-  assert.match(keep, /renderTrophyLightbox\(\)/, 'the kept state is repainted in place');
+  assert.match(keep, /renderTrophyLightboxChrome\(keepRec, trophyCurrentRows\)/, 'the kept chrome is repainted without rebuilding the image');
 });

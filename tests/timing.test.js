@@ -1001,6 +1001,24 @@ test('a dark Secret card gets a relaxed cream gate and one bounded capture retry
   assert.match(SRC, /pickSettledCardSurface\(trophyBox, settleOpts\)/, 'the settle wait uses the same dark-card gate');
 });
 
+test('a parsed catch cues the chime before the trophy settle wait and only once', () => {
+  const start = SRC.indexOf('F.recordCatch = function');
+  const end = SRC.indexOf('/* --------------------------------------------------------- rim mask', start);
+  assert.ok(start > 0 && end > start, 'recordCatch has stable sentinels');
+  const body = SRC.slice(start, end);
+  const noParse = body.indexOf("if (!rec) return 'pending'");
+  const cue = body.indexOf('F.onCatchCue(');
+  const trophyWait = body.indexOf("return 'trophy-wait'");
+  const finalCatch = body.indexOf('F.onCatch(row)');
+  assert.ok(noParse > 0 && noParse < cue, 'a failed parse returns before the cue can fire');
+  assert.ok(cue > 0 && cue < trophyWait, 'the cue runs before the card-reveal settle wait can return');
+  assert.ok(trophyWait < finalCatch, 'the final onCatch still runs after the wait');
+  assert.match(body, /!F\.pendingWin\.catchCueSent/, 'one pending attempt owns the cue');
+  assert.match(body, /F\.pendingWin\.catchCueSent = true/, 'the cue is latched after it plays');
+  assert.match(body, /row\.catchCued = !!\(F\.pendingWin && F\.pendingWin\.catchCueSent\)/,
+    'the final row tells the panel not to replay the motif');
+});
+
 test('the capture retry is one bounded attempt for every rarity', () => {
   const start = SRC.indexOf('function isDarkCaptureRarity(');
   const end = SRC.indexOf('F.recordCatch = function', start);

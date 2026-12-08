@@ -477,6 +477,33 @@ test('normal and wide captures keep the whole image in the thumbnail and the vie
   }
 });
 
+test('Keep updates the open lightbox in place instead of rebuilding its card image', async () => {
+  const h = await mountPanel({ trophies: [freshTrophy({ id: 'keep-card', species: 'Tiger Shark', rarity: 'Epic' })] });
+  try {
+    const row = h.root.querySelector('.trophy-bar');
+    await waitFor(() => row.querySelector('.trophy-bar-count').textContent === '1', 'the seeded trophy count');
+    row.click();
+    const pop = h.root.querySelector('.trophy-pop');
+    await waitFor(() => pop.querySelectorAll('.trophy-item').length === 1, 'the trophy viewer');
+    pop.querySelector('.trophy-item').click();
+
+    const lightbox = h.root.querySelector('.trophy-lightbox');
+    const img = await waitFor(() => lightbox.querySelector('.trophy-lb-stage img'), 'the open card image');
+    const src = img.getAttribute('src');
+    const keep = lightbox.querySelector('.trophy-lb-keep');
+    assert.equal(keep.textContent, 'Keep', 'the card starts unkept');
+
+    keep.click();
+    await waitFor(() => keep.textContent === 'Kept', 'the Keep state to save');
+    assert.equal(lightbox.querySelector('.trophy-lb-stage img'), img, 'Keep leaves the mounted image alone');
+    assert.equal(img.getAttribute('src'), src, 'Keep does not recreate or revoke the card URL');
+    assert.ok(lightbox.querySelector('.trophy-badges').textContent.indexOf('Kept') >= 0,
+      'the lightbox badge reflects the saved state');
+  } finally {
+    closePanel(h);
+  }
+});
+
 test('the header update control is a drag-safe link and becomes inert without an update', async () => {
   const h = await mountPanel();
   try {

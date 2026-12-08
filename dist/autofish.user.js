@@ -4577,6 +4577,14 @@ const SPECIES = [
       // Open control, and a random modal with a Claim button is not a gift box. Only gift wording
       // or a Town Key makes the dialog ours; then the exact Open/Claim controls are considered.
       if (!gift && !townKey) continue;
+      // Current-game inventory rows and their Open buttons are absent from the result card. A
+      // disabled Open control still proves the inventory step is on screen; only a result with no
+      // inventory left is safe to dismiss after an Open.
+      var boxes = 0;
+      try {
+        var owned = root.querySelectorAll('.cozy-giftbox-open, .cozy-giftbox-row');
+        boxes = owned ? owned.length : 0;
+      } catch (e) { boxes = 0; }
       return {
         visible: true,
         text: text,
@@ -4584,6 +4592,7 @@ const SPECIES = [
         open: open,
         close: close,
         controls: controls,
+        boxes: boxes,
         townKey: townKey,
         paid: paid,
         profile: profile,
@@ -4637,12 +4646,14 @@ const SPECIES = [
       if (d.profile) return { action: 'none', reason: 'profile-dialog' };
       if (d.upsell) return { action: 'none', reason: 'upsell' };
       if (d.paid) return { action: 'blocked', reason: 'paid-dialog' };
-      // The box has two shapes: an Open step first, then a Town Key Claim. The Open control is
+      // The box has two shapes: an Open step followed by a Town Key Claim (older boxes), or Open
+      // swapping straight to a result card with no Claim (the current modal). The Open control is
       // only safe inside a dialog that already proved gift words (readGiftDialog refuses the rest).
-      // A reward card that lingers after the claim keeps the cast prompt hidden. Only a dialog we
-      // already claimed, whose claim control is gone (or disabled), may be dismissed by its own
-      // exact Close control; a fresh dialog is never closed before it is claimed.
-      if (d.close && r.claimed && !d.claim) return { action: 'click-close', reason: 'gift-close' };
+      // A dialog this episode acted on, whose claim/open control is gone (or disabled), may be
+      // dismissed by its own exact Close control; a fresh dialog is never closed before we act.
+      if (d.close && !d.claim && (r.claimed || (r.opened && !d.open && !d.boxes))) {
+        return { action: 'click-close', reason: 'gift-close' };
+      }
       if (d.claim && d.townKey) return { action: 'click-claim', reason: 'town-key-claim' };
       if (d.open) return { action: 'click-open', reason: 'gift-open' };
       if (!d.claim) return { action: 'blocked', reason: 'claim-control-missing' };
@@ -8056,6 +8067,15 @@ const SPECIES = [
     const rec = F.parseCatch();
     if (!rec) return 'pending';
     const info = describeCatch(rec);
+    // A parsed card is already a landed catch. Cue the panel now, before the card-reveal settle
+    // wait below can hold the sound for up to 2.5 s. Keep the cue once per pending attempt: this
+    // function runs every frame until the card is settled and must not retrigger the chime.
+    if (F.pendingWin && !F.pendingWin.catchCueSent && typeof F.onCatchCue === 'function') {
+      try {
+        F.onCatchCue({ species: rec.species, rarity: info.rarity, shiny: info.shiny, golden: info.golden });
+        F.pendingWin.catchCueSent = true;
+      } catch (e) {}
+    }
     const settleOpts = captureSettleOpts(info.rarity);
     /** @type {HTMLCanvasElement | null} */
     let cardSurface = null;
@@ -8104,6 +8124,9 @@ const SPECIES = [
     row.shiny = info.shiny;
     row.golden = info.golden;
     row.profile = logProfile;
+    // The panel already chimed from onCatchCue; do not replay the motif at the end of the settle
+    // wait. If no early cue was available, onCatch keeps its fallback chime.
+    row.catchCued = !!(F.pendingWin && F.pendingWin.catchCueSent);
     F.catches.push(row);
     // A sequence, not the ring's length: the session's no-catch clock (panel -> session.js) only
     // advances on a strictly larger fact, so a 400-row display ring froze it after 400 fish.
@@ -8819,8 +8842,11 @@ const SPECIES = [
       prompt: g.candidate && g.candidateAt && t - g.candidateAt <= fresh ? { kind: 'gift' } : null,
       refusedMs: g.refusedSeenAt ? t - g.refusedSeenAt : null,
       lastActAt: g.lastActAt || 0,
-      // A dialog may only be dismissed after this episode clicked its own claim control.
+      // A dialog may be dismissed after this episode clicked its own Claim, or after its Open
+      // produced the current single-step result card (no Claim control remains).
       claimed: (g.claimTries || 0) > 0,
+      opened: (g.openTries || 0) > 0 || (!!F.giftResultPendingAt && t >= F.giftResultPendingAt &&
+        t - F.giftResultPendingAt <= ((F.opts && F.opts.giftResultPendingMs) || 300000)),
       tries: g.tries || 0,
       openTries: g.openTries || 0,
       boxTries: g.boxTries || 0,
@@ -8838,7 +8864,7 @@ const SPECIES = [
     if (!F.running || F.paused) return false;
     if (typeof planGiftClear !== 'function') return false;
     var dialog = F.gift.lastDialog || null;
-    var throttle = (F.gift.stage === 'claim' || F.gift.stage === 'open') ? 0 : (F.giftOpen ? 250 : 500);
+    var throttle = (F.gift.stage === 'claim' || F.gift.stage === 'open' || F.gift.stage === 'close') ? 0 : (F.giftOpen ? 250 : 500);
     if (!F.gift.lastDomAt || t - F.gift.lastDomAt >= throttle) {
       dialog = typeof readGiftDialog === 'function' && typeof document !== 'undefined' ? readGiftDialog(document) : null;
       F.gift.lastDomAt = t;
@@ -8881,7 +8907,16 @@ const SPECIES = [
     if (F.gift.lastActAt && t - F.gift.lastActAt < actionGap &&
       (F.gift.stage === 'claim' || F.gift.stage === 'open' ||
         plan.action === 'click-open' || plan.action === 'click-claim')) return true;
-    if (F.gift.stage === 'claim' || F.gift.stage === 'open') {
+    if (F.gift.stage === 'open' && (!read.dialog || !read.dialog.visible)) {
+      // Opening closes the inventory modal before the game's reward transition reopens the result
+      // card. Keep the episode (and its openTries) across that gap; clearing here loses the proof
+      // that this box was opened and turns the result into a fresh claim-control-missing hold.
+      var resultWait = (F.opts && F.opts.giftResultWaitMs) || 30000;
+      if (t - (F.gift.lastActAt || 0) < resultWait) return true;
+      F.clearGift('dialog-cleared');
+      return false;
+    }
+    if (F.gift.stage === 'claim' || F.gift.stage === 'close') {
       if (!read.dialog || !read.dialog.visible) {
         F.clearGift('dialog-cleared');
         return false;                                      // let the prompt detector look again
@@ -8999,9 +9034,15 @@ const SPECIES = [
         F.gift.stage = plan.action === 'click-open' ? 'open' : (plan.action === 'click-close' ? 'close' : 'claim');
         F.gift.lastActAt = t; F.gift.clean = 0;
         if (plan.action !== 'click-close') F.gift.actionTries = (F.gift.actionTries || 0) + 1;
-        if (plan.action === 'click-open') F.gift.openTries = (F.gift.openTries || 0) + 1;
+        if (plan.action === 'click-open') {
+          F.gift.openTries = (F.gift.openTries || 0) + 1;
+          // The result can reopen after a reward transition longer than the live hold; keep the
+          // proof of this Open so a late result card is still safe to dismiss.
+          F.giftResultPendingAt = t;
+        }
         else if (plan.action === 'click-close') F.gift.closeTries = (F.gift.closeTries || 0) + 1;
         else F.gift.claimTries = (F.gift.claimTries || 0) + 1;
+        if (plan.action === 'click-close') F.giftResultPendingAt = 0;
         F.gift.dialogKey = (read.dialog && read.dialog.key) || '';
         F.giftOpen = true; F.giftBlocked = false;
         L(plan.action === 'click-open' ? 'gift open' : (plan.action === 'click-close' ? 'gift close' : 'gift claim'), {
@@ -9457,7 +9498,7 @@ const SPECIES = [
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
-    F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false;
+    F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false; F.giftResultPendingAt = 0;
     F.giftIgnores = []; F.giftHistory = []; F.giftEpisode = null; F.giftSkip = null;
     F.giftStats = emptyGiftStats();
     giftArtCache = [];
@@ -9551,7 +9592,7 @@ const SPECIES = [
     F.ghostGeo = null;
     F.bubbleMiss = 0; F.stallRetry = 0;
     F.bubblePrev = null;
-    F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false;
+    F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false; F.giftResultPendingAt = 0;
     F.sweep = {};
     F.bands = {}; F.widths = {}; F.rarities = {};
     F.pressLog = []; F.pressProbe = null; F.predLog = []; F.predProbe = null;
@@ -14389,7 +14430,14 @@ const SPECIES = [
       }
       trophyLightboxIdx = at >= 0 ? at : Math.max(0, Math.min(lightboxIdx, lightboxRows.length - 1));
     }
-    if (trophyLightboxOpen) renderTrophyLightbox();
+    if (trophyLightboxOpen) {
+      // The saved PNG did not change; only its chrome did. Recreating the object URL here
+      // could make an already-painted card flash back through its decode error, so update the
+      // Keep button, badge and expiry line in place. A different current card still repaints.
+      var keepRec = trophyCurrentRows[trophyLightboxIdx];
+      if (keepRec && keepRec.id === rec.id) renderTrophyLightboxChrome(keepRec, trophyCurrentRows);
+      else renderTrophyLightbox();
+    }
     showTrophyStatus(next ? 'Kept — survives 24h expiry; the 40-card cap still applies.' : 'Kept card released to 24h expiry.', 5000);
   }
 
@@ -15125,17 +15173,9 @@ const SPECIES = [
     }
   }
 
-  function renderTrophyLightbox() {
-    if (!ui.trophyLightbox || !trophyLightboxOpen) return;
-    var renderSeq = ++trophyLightboxRenderSeq;
-    var slide = trophyLightboxSlide;
-    trophyLightboxSlide = '';
-    var rows = trophyCurrentRows;
-    if (!rows.length) { closeTrophyLightbox(); return; }
-    if (trophyLightboxIdx < 0) trophyLightboxIdx = rows.length - 1;
-    if (trophyLightboxIdx >= rows.length) trophyLightboxIdx = 0;
-    var rec = rows[trophyLightboxIdx];
-    revokeLightboxUrl();
+  /** Update the Keep state, download state, badges and expiry without touching the card image. */
+  function renderTrophyLightboxChrome(rec, rows) {
+    if (!ui.trophyLightbox || !rec) return;
     if (ui.trophyLbPrev) ui.trophyLbPrev.classList.toggle('hide', rows.length <= 1);
     if (ui.trophyLbNext) ui.trophyLbNext.classList.toggle('hide', rows.length <= 1);
     if (ui.trophyLbKeep) {
@@ -15165,7 +15205,21 @@ const SPECIES = [
         ui.trophyLbMeta.appendChild(el('span', null, txt));
       });
     }
+  }
+
+  function renderTrophyLightbox() {
+    if (!ui.trophyLightbox || !trophyLightboxOpen) return;
+    var renderSeq = ++trophyLightboxRenderSeq;
+    var slide = trophyLightboxSlide;
+    trophyLightboxSlide = '';
+    var rows = trophyCurrentRows;
+    if (!rows.length) { closeTrophyLightbox(); return; }
+    if (trophyLightboxIdx < 0) trophyLightboxIdx = rows.length - 1;
+    if (trophyLightboxIdx >= rows.length) trophyLightboxIdx = 0;
+    var rec = rows[trophyLightboxIdx];
+    renderTrophyLightboxChrome(rec, rows);
     if (ui.trophyLbStage) {
+      revokeLightboxUrl();
       ui.trophyLbStage.textContent = '';
       ui.trophyLbStar = null;
       paintTrophyLightboxArt(rec, ui.trophyLbStage, renderSeq, slide);
@@ -17461,7 +17515,7 @@ const SPECIES = [
     // stepperRow()/stepper()/meter() registered their pieces on ui as they built the DOM;
     // merge rather than replace, or every one of those references is lost.
     Object.assign(ui, {
-      wrap: wrap, card: card, head: head, dot: dot, ver: ver, verIcon: verIcon, verLabel: verLabel, chip: chip, minBtn: min,
+      wrap: wrap, card: card, head: head, body: body, dot: dot, ver: ver, verIcon: verIcon, verLabel: verLabel, chip: chip, minBtn: min,
       inlinePrompt: inlinePrompt, inlinePromptMsg: inlinePromptMsg, inlinePromptIn: inlinePromptIn, inlinePromptOk: inlinePromptOk, inlinePromptCancel: inlinePromptCancel, inlinePromptExtra: inlinePromptExtra,
       modeToggle: modeToggle, modeName: modeName, timedWrap: timedWrap,
       winToggle: winToggle, timeRow: timeRow, upsellToggle: upsellToggle,
@@ -19316,10 +19370,31 @@ const SPECIES = [
     } catch (e) { return null; }
   }
 
+  /**
+   * Cap the scrolling body so the whole card, including the header, banner and inline prompt,
+   * fits inside the live viewport with the same 12 px margin AutoFishLayout uses. The body keeps
+   * its own scrollbar; this only decides how much of it can render at once.
+   */
+  function fitBodyToViewport() {
+    if (!ui.body || collapsed) return;
+    var cardRect = ui.card.getBoundingClientRect();
+    var bodyRect = ui.body.getBoundingClientRect();
+    var chrome = Math.max(0, cardRect.height - bodyRect.height);
+    // 84 px is AutoFishLayout's normal top (12 px margin + 72 px HUD inset); keep a 12 px
+    // bottom margin as well, so an expanded card never has to jump to the viewport edge.
+    var targetBody = Math.max(0, window.innerHeight - 84 - 12 - chrome);
+    var style = getComputedStyle(ui.body);
+    var padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+    // max-height applies to the content box; subtract the body's own vertical padding so the
+    // rendered body (and therefore the card) never exceeds the target.
+    ui.body.style.maxHeight = Math.max(0, Math.round(targetBody - padding)) + 'px';
+  }
+
   function place() {
     if (!host || dragging || cardViewAnim) return;
     var L = window.AutoFishLayout;
     if (!L) return;
+    fitBodyToViewport();
     var size = collapsed ? { w: 48, h: 48 } : { w: 264, h: ui.card.getBoundingClientRect().height || 300 };
     var zone = zoneRect();
     var exclude = zone ? L.inflate(zone, 12) : null;
@@ -19344,8 +19419,14 @@ const SPECIES = [
       if (!collapsed) {
         if (!userExpanded) { setCollapsed(true); return; }
         // No room that clears the game, but the owner opened this on purpose: take the top-left
-        // corner below the HUD strip rather than bounce back to a pill.
-        res = { x: 12, y: 84, w: size.w, h: size.h };
+        // corner below the HUD strip when it fits, otherwise slide up just enough to keep the
+        // whole card on-screen rather than bounce back to a pill.
+        res = {
+          x: 12,
+          y: Math.max(12, Math.min(84, window.innerHeight - size.h - 12)),
+          w: size.w,
+          h: size.h
+        };
       } else {
         res = { x: window.innerWidth - 60, y: 12, w: 48, h: 48 };
       }
@@ -19382,6 +19463,7 @@ const SPECIES = [
     dragging = {
       dx: e.clientX - r.left, dy: e.clientY - r.top,
       baseX: r.left, baseY: r.top, x: r.left, y: r.top,
+      w: r.width, h: r.height,
       pointerX: e.clientX, pointerY: e.clientY, raf: 0
     };
     try { host.setPointerCapture(e.pointerId); } catch (ignored) {}
@@ -19408,8 +19490,8 @@ const SPECIES = [
     dragging.raf = requestAnimationFrame(function () {
       dragging.raf = 0;
       if (!dragging || !host) return;
-      var x = Math.max(0, Math.min(window.innerWidth - 60, dragging.pointerX - dragging.dx));
-      var y = Math.max(0, Math.min(window.innerHeight - 40, dragging.pointerY - dragging.dy));
+      var x = Math.max(12, Math.min(Math.max(12, window.innerWidth - dragging.w - 12), dragging.pointerX - dragging.dx));
+      var y = Math.max(12, Math.min(Math.max(12, window.innerHeight - dragging.h - 12), dragging.pointerY - dragging.dy));
       dragging.x = x;
       dragging.y = y;
       host.style.transform = 'translate3d(' + Math.round(x - dragging.baseX) + 'px,' +
@@ -19430,8 +19512,8 @@ const SPECIES = [
         dragging.pointerX = e.clientX;
         dragging.pointerY = e.clientY;
       }
-      var x = Math.max(0, Math.min(window.innerWidth - 60, dragging.pointerX - dragging.dx));
-      var y = Math.max(0, Math.min(window.innerHeight - 40, dragging.pointerY - dragging.dy));
+      var x = Math.max(12, Math.min(Math.max(12, window.innerWidth - dragging.w - 12), dragging.pointerX - dragging.dx));
+      var y = Math.max(12, Math.min(Math.max(12, window.innerHeight - dragging.h - 12), dragging.pointerY - dragging.dy));
       dragging.x = x;
       dragging.y = y;
       dragged = { x: x, y: y };
@@ -19439,10 +19521,19 @@ const SPECIES = [
       host.style.left = Math.round(x) + 'px';
       host.style.top = Math.round(y) + 'px';
       host.classList.remove('dragging');
-      writeJSON(POS_KEY, { x: Math.round(x), y: Math.round(y), collapsed: collapsed });
     }
     dragging = null;
+    // Layout may clamp or re-place the card after the release. Persist the position that is
+    // actually rendered, not the raw pointer drop, so the stored position matches the screen.
     place();
+    if (host) {
+      var finalX = parseFloat(host.style.left);
+      var finalY = parseFloat(host.style.top);
+      if (isFinite(finalX) && isFinite(finalY)) {
+        dragged = { x: finalX, y: finalY };
+        writeJSON(POS_KEY, { x: Math.round(finalX), y: Math.round(finalY), collapsed: collapsed });
+      }
+    }
   }
 
   /* -------------------------------------------------------------- loop ---- */
@@ -20187,9 +20278,17 @@ const SPECIES = [
       fish().exportDiag = exportDiag;
       fish().exportMissions = exportMissions;
       fish().exportClaimState = exportClaimState;
-      fish().onCatch = function (row) {
+      fish().onCatchCue = function (row) {
         var kind = chimeKindFor(row);
         if (kind) playCatchChime(kind);
+      };
+      fish().onCatch = function (row) {
+        // The core cues the chime as soon as the catch is parsed; this fallback covers an older
+        // core that only calls onCatch after its trophy settle wait.
+        if (!row || !row.catchCued) {
+          var kind = chimeKindFor(row);
+          if (kind) playCatchChime(kind);
+        }
         updateReceiptBest(row);
       };
       fish().onTrophy = function (row, blob, reason, meta) {
