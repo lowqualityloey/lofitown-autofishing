@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing (autofish 3.9.106 **PUBLISHED 2026-12-08** — panel/diagnostics/cadence slice plus the Keep/chime follow-up; headless Firefox measured; 2026-12-08 live checks: Firefox blocked and live gift not observed (W1/W2 waived for this release, deferred to 3.9.107), real pointer/layout, Keep and catch-cue **PASS**; tag `v3.9.106` → `d2937c1`, source/mirror 984,455 / `88d16f8b…`; 3.9.105 is the prior release, 970,895 / `72a3a5f5…`, 2026-12-07). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing (autofish 3.9.107 **CANDIDATE 2026-12-08** — GC-backed detached-node proof for the trophy drawer and log text nodes, test/docs-only release; runtime unchanged; 900/900 tests, build 984,455 / `ab06f72b…`; 3.9.106 remains the latest published release, 984,455 / `88d16f8b…`; W1/W2 remain open from 3.9.106). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **PUBLISHED 3.9.106, 2026-12-08**; release facts are in the block below and [the release note](releases/3.9.106.md). Prior 3.9.105: [note](releases/3.9.105.md), `release.js --check` 0, fresh-profile 22.0 s. A [3.9.106 publication plan](releases/3.9.106-publication-plan.md) is **EXECUTED 2026-12-08**; W1 (signed-in Firefox) and W2 (live gift) are explicitly **waived for 3.9.106, not passed**, and deferred to 3.9.107; W3 real pointer/layout **PASS**. Tag `v3.9.106` → `d2937c1`; source/mirror 984,455 / `88d16f8b…`; CI `47986547413` green; fresh-profile PASS 11.8 s; `releases/latest` v3.9.106. CI enforces the owner-block validator, manifest vs `package.json`/`dist/`, and mirror size/SHA-256 on every push; candidate/approved manifests get ordinary doctor checks, and `doctor --release` (tag, GitHub release, asset hash) runs only for tagged/published manifests (§8).
+- **Status**: **CANDIDATE 3.9.107, 2026-12-08**; release facts are in the block below and [the release note](releases/3.9.107.md). 3.9.106 remains published (984,455 / `88d16f8b…`). The 3.9.107 change is the GC retention probe and release records only; no runtime behavior change. W1 (signed-in Firefox) and W2 (live gift) remain **open from 3.9.106** and are deferred to the next release. CI enforces the owner-block validator, manifest vs `package.json`/`dist/`, and mirror size/SHA-256 on every push; candidate/approved manifests get ordinary doctor checks, and `doctor --release` runs only for tagged/published manifests (§8).
 - **Branch**: `main`; **Updated**: 2026-12-08.
 - **Engine Version**: v2.11.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.106
-tag: v3.9.106
-commit: d2937c1e839d16b9c59b80a273e604ba063de47e
-status: published
-asset_size_bytes: 984455
-asset_sha256: 88d16f8be2ecb49960c2272f687779776e1b4ec2e51609c14f7b0d1d37a66a20
+version: 3.9.107
+tag: v3.9.107
+commit: b1c740a67523a5539745d0266cef9ca1bc15b9d8
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 ---
 
@@ -26,27 +26,27 @@ asset_sha256: 88d16f8be2ecb49960c2272f687779776e1b4ec2e51609c14f7b0d1d37a66a20
 
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
-- **Active RFC / Spec**: `docs/releases/3.9.106-publication-plan.md` (EXECUTED 2026-12-08; W1/W2 waived for 3.9.106 and deferred to 3.9.107; W3 PASS); `docs/releases/CHECKLIST.md` remains the release gate; 3.9.106 is the published release (984,455 / `88d16f8b…`). 3.9.105's plan is EXECUTED history.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-07-3.9.106-panel-polish-and-idle-cadence.md` (3.9.106 published 2026-12-08 (tag `v3.9.106` → `d2937c1`); panel polish, player position, idle cadence; 899/899 tests, local gates green and headless Firefox measured; W1/W2 waived for this release and deferred to 3.9.107; W3 real pointer/layout PASS). 3.9.106 is the last published task; 3.9.102/3.9.103 are historical records; 3.9.99, 3.9.98 and 3.9.97 remain local candidates with their live/browser gates held. Prior 3.9.100 (`v3.9.100` → `9e8b899`; 952,755 / `94104831…`); prior 3.9.95 (`v3.9.95` → `93919be`; 843,461 / `b87214c5…`); earlier in `docs/STATE-ARCHIVE.md`.
+- **Active RFC / Spec**: `docs/releases/3.9.107-publication-plan.md` (CANDIDATE 2026-12-08; test/docs-only retention proof; W1/W2 remain open from 3.9.106); `docs/releases/CHECKLIST.md` remains the release gate; 3.9.107 candidate is 984,455 / `ab06f72b…`; 3.9.106 is the published release (984,455 / `88d16f8b…`).
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-08-3.9.107-retention-proof-release.md` (3.9.107 candidate 2026-12-08; detached-node proof; 900/900; runtime unchanged; W1/W2 open from 3.9.106). 3.9.106 is the last published task; 3.9.102/3.9.103 are historical records; 3.9.99, 3.9.98 and 3.9.97 remain local candidates with their live/browser gates held. Prior 3.9.100 (`v3.9.100` → `9e8b899`; 952,755 / `94104831…`); prior 3.9.95 (`v3.9.95` → `93919be`; 843,461 / `b87214c5…`); earlier in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files (working tree)**: `autofish.js`, `src/detector-health.js`, `src/diagnostics.js`, `src/vision.js`, `src/receipt.js`, `src/ledger.js`, `panel.js`, `src/loop.js`, `tests/detector-health.test.js`, `tests/detector-health-guards.test.js`, `tests/doctor.test.js`, `tests/panel-render.test.js`, `build-userscript.js`, `dist/autofish.user.js`, `docs/*`.
 - **Prior release file inventories (3.9.88–3.9.93)**: archived byte-for-byte in `docs/STATE-ARCHIVE.md` § Archived 2026-12-06.
-- **Verification Commands (Scoped)**: WSL `npm run typecheck`, `node --test`, `node build-userscript.js`, `bash .promptkit/scripts/check-doctor.sh`; `node scripts/release.js --check` only after a 3.9.106 source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.106.json` is the manifest CI checks.
+- **Verification Commands (Scoped)**: WSL `npm run typecheck`, `node --test`, `node build-userscript.js`, `bash .promptkit/scripts/check-doctor.sh`; `node scripts/release.js --check` only after a 3.9.107 source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.107.json` is the manifest CI checks.
 
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-12-07-3.9.106-panel-polish-and-idle-cadence`
-- **Task Record**: `docs/tasks/TASK-2026-12-07-3.9.106-panel-polish-and-idle-cadence.md`
+- **Task ID**: `TASK-2026-12-08-3.9.107-retention-proof-release`
+- **Task Record**: `docs/tasks/TASK-2026-12-08-3.9.107-retention-proof-release.md`
 - **Ceremony Level**: `3`
 - **Specification**: `docs/specs/2026-12-07-3.9.106-panel-polish-and-idle-cadence.md`
-- **Execution Scope**: ``panel.js`, `autofish.js`, `src/gift.js`, `types.d.ts`, `src/loop.js`, `dist/autofish.user.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `tests/perf.test.js`, `tests/simulator.test.js`, `tests/timing.test.js`, `tests/gift.test.js`, `tests/ci-release-status.test.js`, `.github/workflows/test.yml`, `docs/STATE.md`, `docs/README.md`, `docs/specs/2026-12-07-3.9.106-panel-polish-and-idle-cadence.md`, `docs/tasks/TASK-2026-12-07-3.9.106-panel-polish-and-idle-cadence.md`, `docs/releases/3.9.106.md`, `docs/releases/3.9.106-publication-plan.md`, `docs/reviews/2026-12-07-3.9.106-firefox-baseline-unmeasured.md`, `docs/perf/README.md`, `docs/perf/2026-12-07-3.9.106-headless-firefox-review.md`, `docs/perf/firefox-headless-3.9.106.json``
-- **Execution State**: `3.9.106 PUBLISHED 2026-12-08 (tag v3.9.106 → d2937c1): panel gutter/drag/spotlight/native trophy menu, Diagnostics player position, adaptive idle prompt cadence, explicit findBubble reasons, Firefox opaque fallback, the single-step gift-result close, and the 2026-12-08 Keep/chime follow-up implemented; 899/899 tests, typecheck 0, build 984,455 / 88d16f8b…; headless Firefox 1280x720 pass measured 142.5 fps / p95 7 / worst 13.9, cadence 56.3->200.4 ms, 258 cache vs 61 real reads, 0 px drawer width shift, drag end 127/99 matching HEAD; 2026-12-08 live checks: W1 BLOCKED (signed-out Firefox) and W2 NOT OBSERVED (no live gift box) are explicitly waived for this version and deferred to 3.9.107, W3 PASS (Diagnostics/Session/Missions 266x744.46875, bottom 756.46875 at 12,12 and 828.46875 at 592,84; body 254 clientWidth, stable gutter; drag transform translate3d(580px,72px,0px), commit/storage/render 592,84; frame timing unmeasured); follow-up live PASS (Marlin Kept/Keep toggle kept the same loaded image and blob URL); real-browser catch-cue PASS (Epic cue +0.4 ms in the same frame, one cue for three record calls, 11 oscillator starts, no cue on a failed parse, no replay from onCatch).`
-- **Next Action**: `Published 2026-12-08; source and mirror assets 984,455 / 88d16f8b…; fresh-profile PASS 11.8 s; W1/W2 remain waived to 3.9.107.`
-- **Mapped `pk:tasks` Status**: `3.9.106 published 2026-12-08; tag v3.9.106 → d2937c1; source/mirror 984,455 / 88d16f8b…; CI 47986547413 green; fresh-profile PASS 11.8 s; W1/W2 waived to 3.9.107.`
-- **Active Task Pointer**: `TASK-2026-12-07-3.9.106-panel-polish-and-idle-cadence`
+- **Execution Scope**: ``tests/trophy-retention.test.js`, `tests/fixtures/trophy-retention-probe.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/releases/3.9.107.md`, `docs/releases/3.9.107-publication-plan.md`, `docs/releases/3.9.107.json`, `docs/releases/CHECKLIST.md`, `docs/releases/archive/3.9.106.json`, `docs/tasks/TASK-2026-12-08-3.9.107-retention-proof-release.md`, `docs/STATE.md`, `docs/README.md`, `README.md`, `docs/specs/2026-12-07-3.9.106-panel-polish-and-idle-cadence.md`, `docs/tasks/TASK-2026-12-07-3.9.106-panel-polish-and-idle-cadence.md``
+- **Execution State**: `3.9.107 CANDIDATE 2026-12-08 (base b1c740a): GC-backed trophy/log detached-node proof added, 900/900 tests, typecheck 0, two identical builds 984,455 / ab06f72b…; runtime unchanged; W1/W2 open from 3.9.106.`
+- **Next Action**: `Gate 0, tag v3.9.107, publish source and mirror, fresh-profile, then close the manifest.`
+- **Mapped `pk:tasks` Status**: `3.9.107 candidate 2026-12-08; retention proof; 900/900; 984,455 / ab06f72b…; release pending.`
+- **Active Task Pointer**: `TASK-2026-12-08-3.9.107-retention-proof-release`
 - **Owner / Current Actor**: `Buffy`
-- **Start Time**: `2026-12-07`
-- **Current Revision**: 3.9.106 PUBLISHED 2026-12-08 (tag `v3.9.106` → `d2937c1`; panel polish, player position, idle cadence, Keep/chime follow-up; 899/899 tests; headless Firefox measured; 2026-12-08 live checks: Firefox blocked and gift not observed, both waived for this release to 3.9.107; pointer/layout and Keep PASS); last published 3.9.105 (tag `v3.9.105` → `de4c43c`; 970,895 / `72a3a5f5…`); prior 3.9.103 (`v3.9.103` → `950d99e`; 966,473 / `fc9e2e14…`); earlier in `docs/STATE-ARCHIVE.md`.
+- **Start Time**: `2026-12-08`
+- **Current Revision**: 3.9.107 CANDIDATE 2026-12-08 (base b1c740a); 900/900; 984,455 / `ab06f72b…`; test/docs-only; 3.9.106 published 984,455 / `88d16f8b…`; W1/W2 open.
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
