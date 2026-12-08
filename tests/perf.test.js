@@ -189,6 +189,36 @@ test('one quarter-scale grab per scan tick feeds every detector', () => {
   }
 });
 
+test('the shared snapshot caches for 66 ms and reports hits vs real reads', () => {
+  const start = CORE.indexOf('function snapshotInner() {');
+  const end = CORE.indexOf('\n  }', start) + '\n  }'.length;
+  assert.ok(start > 0 && end > start, 'snapshotInner has stable sentinels');
+  const perf = { snapCache: 0, snapReal: 0 };
+  let clock = 1000;
+  let reads = 0;
+  const sandbox = {
+    sdata: {},
+    snapAt: 0,
+    F: { opts: { scanTickMs: 66 } },
+    perf,
+    now: () => clock,
+    downscale: () => { reads++; return true; },
+  };
+  vm.runInNewContext(CORE.slice(start, end) + '\nthis.run = snapshotInner;', sandbox);
+  assert.equal(sandbox.run(), true, 'first read succeeds');
+  assert.equal(perf.snapReal, 1);
+  assert.equal(reads, 1);
+  clock = 1030;
+  assert.equal(sandbox.run(), true, 'cached read succeeds');
+  assert.equal(perf.snapCache, 1, 'the hit is counted');
+  assert.equal(reads, 1, 'a cache hit must not downscale again');
+  clock = 1067;
+  assert.equal(sandbox.run(), true, 'the expired cache refreshes');
+  assert.equal(perf.snapReal, 2, 'the refresh is a real read');
+  assert.equal(reads, 2);
+});
+
+
 test('a full-resolution read is spent only on something the snapshot already saw', () => {
   const bubble = fnBody('F.findBubble = function ()');
   const bGate = bubble.indexOf('bubbleGate()'), bBox = bubble.indexOf('bubbleInBox()');

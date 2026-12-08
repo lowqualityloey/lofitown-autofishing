@@ -2241,3 +2241,54 @@ test('panel layout and interaction: stable gutter, batched drag, chip spotlight,
   assert.ok(ctx.includes("contains('trophy-lb-img')"), 'only the lightbox image is allowed a native menu');
   assert.ok(ctx.includes('if (!nativeImage) e.preventDefault()'), 'everything else is still swallowed');
 });
+
+test('drag batches the move and persists the post-placement resting position', () => {
+  const onStart = src.indexOf('function onDrag(e)');
+  const endStart = src.indexOf('function endDrag(e)');
+  const endEnd = src.indexOf('/* -------------------------------------------------------------- loop', endStart);
+  assert.ok(onStart > 0 && endStart > onStart && endEnd > endStart, 'drag handlers have stable boundaries');
+  const frames = [];
+  const host = {
+    style: {},
+    classList: { add: () => {}, remove: () => {} },
+  };
+  let stored = null;
+  let placed = 0;
+  const sandbox = {
+    dragging: {
+      dx: 50, dy: 20, baseX: 100, baseY: 100, x: 100, y: 100,
+      w: 200, h: 200, pointerX: 150, pointerY: 120, raf: 0,
+    },
+    host,
+    window: { innerWidth: 1000, innerHeight: 800, removeEventListener: () => {} },
+    requestAnimationFrame: (cb) => { frames.push(cb); return frames.length; },
+    cancelAnimationFrame: () => {},
+    place: () => { placed++; host.style.left = '592px'; host.style.top = '84px'; },
+    writeJSON: (key, pos) => { stored = { key, pos }; },
+    POS_KEY: 'pos',
+    collapsed: false,
+    dragged: null,
+    parseFloat,
+    isFinite,
+    Math,
+  };
+  vm.runInNewContext(
+    src.slice(onStart, endEnd) + '\nthis.onDrag = onDrag; this.endDrag = endDrag; this.read = function () { return { dragging: dragging, dragged: dragged }; };',
+    sandbox
+  );
+  sandbox.onDrag({ clientX: 700, clientY: 600 });
+  assert.equal(frames.length, 1, 'pointermove only queues one frame');
+  assert.equal(host.style.transform, undefined, 'the move is not painted before the frame');
+  sandbox.onDrag({ clientX: 720, clientY: 620 });
+  assert.equal(frames.length, 1, 'a second move while a frame is queued does not queue another');
+  frames[0]();
+  assert.equal(host.style.transform, 'translate3d(570px,488px,0)', 'the frame paints the latest pointer position after clamping');
+  sandbox.endDrag({ clientX: 700, clientY: 600 });
+  assert.equal(placed, 1, 'the release runs placement after committing');
+  assert.equal(stored.key, 'pos');
+  assert.equal(stored.pos.x, 592, 'the stored x is the rendered post-placement position');
+  assert.equal(stored.pos.y, 84, 'the stored y is the rendered post-placement position');
+  assert.equal(stored.pos.collapsed, false);
+  assert.equal(sandbox.read().dragged.x, 592, 'the in-memory resting x matches the rendered one');
+  assert.equal(sandbox.read().dragged.y, 84, 'the in-memory resting y matches the rendered one');
+});

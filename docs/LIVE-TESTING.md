@@ -45,7 +45,7 @@ Do not click, walk or cast once the bot is running. The bot detects the `CAST!` 
 
 The whole walk has one 75 s budget; a failure names its step in the banner and log, releases the keys, and the normal seat hold takes over. It runs only on the gated auto-reload path (`Auto-recover`, 2/hour) — manual reload and **Continue Flow** do not travel.
 
-Check: the banner says "returning to the Vivid Swamp seat"; `__fish.status().travel` names each step; `__panel.lastTravel` has the last one.
+Check: the banner says "returning to the Vivid Swamp seat"; `__fish.status().travel` names each step; `__panel.lastTravel()` has the last one. The 3.9.106 reads: `__fish.travelState()` / `__panel.lastTravel()` for the current/last route outcome → `{spot,label,phase,reason,elapsedMs,actions,lastAction}` or `null`; `__fish.playerPos()` → `{x,y,seat,anim,cameraLeft}` or `null`; `__fish.seatFacing()` → the raw `animationState` (`sit_up`/`sit_right`, possibly `idle_*` while standing) or `null`.
 
 **Water check, 2026-12-05 (verified on the shipped 829,460 build):** `__fish.castGameRef.localPlayer.isRaycastHittingWater(50)` returned **`true`** at `(470.367, 957.376)`, seat `portable-up`, `sit_up`; the `CAST!` prompt was read via `cast-ui` 23 ms after the route's `done`. The earlier probe looked on the Game object and found no method; the raycast helper is on the local player. A follow-up genuine-reload attempt induced a real 90 s cast silence (the panel's `lastStall` recorded `sinceBubbleMs` 90.9 s / `sinceDialMs` 90.8 s) but the game's prompt/dial cleared the retry budget before `stallExhausted`, so the page did not reload; the continuation above is the heartbeat-continuation path, not a page-reload pass. The later 2026-12-06 pass reached the page-reload path; see **Genuine cast-stall reload pass** below.
 
@@ -79,7 +79,7 @@ The dry seat stayed `seated/sit_up/water:false` with no prompt through all four 
 
 At 1796517704428 the panel wrote its own auto-reload heartbeat: `autoReload:true`, `autoReloadWhy:'cast-stall'`, `returnSpot:'vivid-swamp-marlins-rear'`, `phase:'paused'`, `retries:3`, `retryAt:1796517703448`, `stallExhausted:true`. The pagehide snapshot at 1796517704643 preserved the dry seat, no prompt, and the reload gate. The page reloaded without a manual action: `performance.timeOrigin` changed from **1796516406244.7** to **1796517704433.1**. The gate was **`[1796506025061]` before** and **`[1796517704428]` after**; the pre-test entry was more than an hour old, so the rolling gate pruned it when the panel wrote the new one. No test-side heartbeat or gate write occurred.
 
-The new page resumed running without a manual Resume. `lastTravel` reached `done` for `vivid-swamp-marlins-rear` in 15 actions after 53.8 s at the first read; the character was at `(470.9070000000051, 957.3850000000004)`, `seatState() === true`, `sit_up`, and `isRaycastHittingWater(50) === true`. The run kept fishing: no catch had been logged at the first post-return read (page clock 1796517760); **2 catches / 3 attempts** were recorded by 1796517902, and **6 catches / 7 attempts / 1 lost** at the last read (page clock 1796518161). `__panel.guard()` stayed `tickErrors 0`, `zombieRevives 0`.
+The new page resumed running without a manual Resume. `__panel.lastTravel()` reported `phase:'done'` for `vivid-swamp-marlins-rear` in 15 actions after 53.8 s at the first read; the character was at `(470.9070000000051, 957.3850000000004)`, `seatState() === true`, `sit_up`, and `isRaycastHittingWater(50) === true`. The run kept fishing: no catch had been logged at the first post-return read (page clock 1796517760); **2 catches / 3 attempts** were recorded by 1796517902, and **6 catches / 7 attempts / 1 lost** at the last read (page clock 1796518161). `__panel.guard()` stayed `tickErrors 0`, `zombieRevives 0`.
 
 The continued branch calls `showTempBanner('game reloaded after a stuck cast · run continued · returning to the Vivid Swamp seat', '', 12000)` at `panel.js:3446`. That is source-confirmed, but the 12-second banner was **not captured** (no screenshot or accessibility poll was running; the panel UI is outside the page DOM), so this pass does not visually demonstrate the banner. `resumeAfterReload` was left at `true` and untouched; the auto-reload branch does not require it (`panel.js:3426` runs before the `resumeOn`/`freshFlow` check at `3456`), but this pass did not behaviorally isolate that preference. No screenshot or recording was taken for this pass; the page-state and pagehide evidence is recorded here.
 
@@ -128,7 +128,7 @@ header). The same account, a visible window and a 1118×839 viewport; no Tamperm
 | :--- | :--- |
 | The setting renders | `Session & guards` → combobox **`Repair return spot`** = `Vivid Swamp (Marlin's rear)`, options `Vivid Swamp (Marlin's rear)` and `Off — stay put`. |
 | Vivid Swamp seat after a repair | Seeded `autofish.live` with a repair heartbeat (`autoReload:true`, `mode:flow`, 5 min in, `returnSpot:'vivid-swamp-marlins-rear'`) and re-mounted the panel, which runs the same `checkInterrupted` path a reload runs. Travel armed (`spot`, `label:'Vivid Swamp seat'`), routed `boot → map → zone → walk → sit`, and reached **`done` in 44.098 s / 15 actions**; `seatState() === true`, `seatFacing() === 'sit_up'`. |
-| Off | Selected through the control itself; `autofish.prefs.returnSpot` became `""`. A heartbeat **with no `returnSpot`** then armed `lastTravel() === null` (`running:true`) and the run continued — heartbeat rewritten at `fishingMs 300109`, no walk. |
+| Off | Selected through the control itself; `autofish.prefs.returnSpot` became `""`. A heartbeat **with no `returnSpot`** then armed `__panel.lastTravel() === null` (`running:true`) and the run continued — heartbeat rewritten at `fishingMs 300109`, no walk. |
 | Failure path (incidental) | The first attempt ran in the user's already-open tab, whose window was `hidden`: the World Map button measured 0×0, every click was refused by `F.clickElement`'s visibility guard, and the route failed honestly with **`map did not open`** after the one retry, releasing its keys and leaving the run going. Environment artifact, not a code defect — the same route completed in a visible tab. |
 
 A panel re-mount is not a reload, so the pass above was repeated through genuine navigations on the
@@ -149,7 +149,7 @@ copy mounted before `DOMContentLoaded`, and `performance.getEntriesByType('navig
 | Check | Result |
 | :--- | :--- |
 | Vivid Swamp seat after a repair reload | `autofish.live` staged as a repair heartbeat (`autoReload:true`, `pauseReason:'result-missing'`, `returnSpot:'vivid-swamp-marlins-rear'`), then a real page reload. The panel armed the walk by itself (`play` at 11 s, 2 actions) and ran `play → mapWait → zoneWait → walkLeft → walkUp → sitWait → done` in **37.593 s / 15 actions**; `seatState() === true`, `seatFacing() === 'sit_up'`, run `running: true` afterwards. The `CAST!` prompt was read at the `sitWait` sample (34.4 s). |
-| Off | Chosen through the control itself (`autofish.prefs.returnSpot` became `""`, and the staged heartbeat deliberately carried no `returnSpot`), then a real page reload: `lastTravel() === null`, `running: true`, character left standing — no walk and no return banner. |
+| Off | Chosen through the control itself (`autofish.prefs.returnSpot` became `""`, and the staged heartbeat deliberately carried no `returnSpot`), then a real page reload: `__panel.lastTravel() === null`, `running: true`, character left standing — no walk and no return banner. |
 | Frame rate matters | The first two reload attempts failed `did not reach the van` after 49.1 s with keys released: the window was occluded, `requestAnimationFrame` ran at **1 frame/s** and the character covered only ~73 of the ~337 px. After the window was brought to the front (`requestAnimationFrame` ≈ **134/s**) the identical route completed on the next reload. A repair walk needs a live frame loop; a covered window produces an honest failure, not a seat. The follow-up now names it and stops early: `walkLeft` reads the game's own frame rate, bails on the second reading below `spot.stallFps` (8) with `the game is barely rendering (N fps)` — about a second instead of the 7 s cap — and renames a cap failure the same way between 8 and `spot.minFps` (30); a page whose game object is unreadable or whose core has no frame history yet is sampled directly (`requestAnimationFrame` deltas, armed with the route), so only a frame loop that never calls back keeps the plain reason; and arrival is checked before the bail so an almost-finished walk still sits (`tests/travel.test.js`, `tests/travel-fps.test.js`). |
 | Cleanup | The temporary copy was deleted in the Tampermonkey dashboard; a reload then read `__fish.version 3.9.100` with no `__t102ds`. Pref restored to `vivid-swamp-marlins-rear`, heartbeat cleared, agent tab closed. |
 
@@ -242,7 +242,7 @@ the same path the bot uses.
 **A seat the route does not own.** From the calibrated seat the character stood and walked right to
 **(493, 957)** and the game's own `Sit in a portable seat` click seated it there: `seatState()` true,
 **`isRaycastHittingWater(50)` false**, no `CAST!` prompt — the route was never armed
-(`travelActive()` false, `lastTravel()` null).
+(`travelActive()` false, `__panel.lastTravel()` null).
 
 | Observation | Result |
 | :--- | :--- |
@@ -274,7 +274,7 @@ the character put back with the product's own route (`travel done`, 29.213 s / 1
 water true at **(462, 957)**). From there the character stood with a 1.6 s `ArrowDown` hold and the
 game's own `Sit in a portable seat` click seated it on dry deck: `seatState()` true, **`sit_down` at
 (462, 1048)**, `isRaycastHittingWater(50)` **false**, no CAST prompt, `travelActive()` false,
-`lastTravel()` null. Start, and the log read (page ms):
+`__panel.lastTravel()` null. Start, and the log read (page ms):
 
 | t | line | dir | water | prompt | tries |
 | ---: | :--- | :--- | :--- | :--- | ---: |
@@ -324,7 +324,7 @@ repeat walk. The watchdog was restored to **45 000 ms** afterwards.
 
 **Recovery and hygiene.** With the character seated, `autoRecover` off for the test (restored), and
 `stats.errors` 0: the full sequence stayed at `tickErrors` **0**, and the tab finished on 3.9.103
-with the core stopped, seated `sit_up`, water true at **(464, 957)**, `lastTravel()` null and no
+with the core stopped, seated `sit_up`, water true at **(464, 957)**, `__panel.lastTravel()` null and no
 `autofish.live` heartbeat left behind.
 
 ### Genuine repair reload, end to end (3.9.103, installed copy)
@@ -342,7 +342,7 @@ edited). A fault was injected through the page (`__fish.travelStep` throws; the 
 | :--- | :--- |
 | Repair decision | `runRepairReload('panel-error')` → `writeRepairHeartbeat('panel-error')` with `returnSpot:'vivid-swamp-marlins-rear'`, then `location.reload()` |
 | Navigation | `performance.timeOrigin` **1796628047970 → 1796628373893** (a real reload) |
-| Reloaded page | installed **3.9.103** mounted (`__autofishInstalled: true`); `checkInterrupted()` armed the walk — character at the login screen, not seated, so the seated guard correctly allowed it (`lastTravel()` `phase:'boot'`, `actions:0` within 0.8 s of the mount) |
+| Reloaded page | installed **3.9.103** mounted (`__autofishInstalled: true`); `checkInterrupted()` armed the walk — character at the login screen, not seated, so the seated guard correctly allowed it (`__panel.lastTravel()` `phase:'boot'`, `actions:0` within 0.8 s of the mount) |
 | Route | `boot → zoneWait → walkLeft (9 actions) → walkUp (14) → done` in **39.316 s / 16 actions** |
 | Seat | `seatState()` **true**, `seatFacing()` **`sit_up`** |
 | `face shore` during the pass | **0** — no wrong-facing detour bolted onto the return |
