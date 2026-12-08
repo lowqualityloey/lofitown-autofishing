@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 // Reading the UI layer is a GPU readback (~2.1 ms per 360x210 read against the live game) and the
 // per-pixel PX() helper allocates a 4-element array every call. Doing both once per frame dropped
@@ -184,7 +185,7 @@ test('one quarter-scale grab per scan tick feeds every detector', () => {
   }
   for (const start of ['F.findBubble = function ()', 'F.findCatch = function ()']) {
     const fn = fnBody(start);
-    assert.match(fn, /if \(!snapshot\(\)\) return null;/, start + ' must ask for the shared grab');
+    assert.match(fn, /if \(!snapshot\(\)\) (?:return null;|\{ perf\.bubbleMisses\+\+; return null; \})/, start + ' must ask for the shared grab');
   }
 });
 
@@ -326,7 +327,7 @@ test('the quarter-scale GL path allocates texture storage before attaching it', 
   assert.match(down, /isContextLost/, 'a lost context must fall back instead of reading blanks');
   assert.match(CORE, /perf\.snapGL\+\+/);
   assert.match(CORE, /perf\.snap2d\+\+/);
-  assert.match(CORE, /snapshot: \{ gl: perf\.snapGL, canvas2d: perf\.snap2d \}/);
+  assert.match(CORE, /snapshot: \{ gl: perf\.snapGL, canvas2d: perf\.snap2d, cacheHits: perf\.snapCache, realReads: perf\.snapReal \}/);
 });
 
 test('a blank layer is not adopted without a prompt on the other canvas', () => {
@@ -396,7 +397,7 @@ test('a missing cast prompt is named, not clicked at forever', () => {
 test('the ladder counts cast attempts, not frames', () => {
   // Counting frames ran the rung to 4567 in one second and left the bot walking instead of clicking.
   const btn = LOOP_SRC.indexOf('// 1. a bubble');
-  const branch = LOOP_SRC.slice(btn, btn + 2400);
+  const branch = LOOP_SRC.slice(btn, btn + 4000);
   const gate = branch.indexOf('if (t - F.lastPress > F.opts.bubbleDebounceMs) {');
   assert.ok(gate > 0, 'the debounce gate is missing');
   const rung = branch.indexOf('const rung = (F.bubbleMiss = (F.bubbleMiss || 0) + 1);');
@@ -605,4 +606,70 @@ test('findBubble tries the measured prompt band before the rotated fallback', ()
   assert.match(first, /scanBand\(/, 'only the band is scanned');
   assert.match(first, /perf\.bubbleBandHits\+\+/, 'band hits are counted');
   assert.match(first, /perf\.bubbleBandMisses\+\+/, 'band misses are counted');
+});
+
+test('findBubble reports a reason for every non-throttled scan', () => {
+  const fn = fnBody('F.findBubble = function ()');
+  for (const reason of ['bubbleCastHits', 'bubbleBoxHits', 'bubbleAltHits', 'bubbleAnywhereHits', 'bubbleMisses']) {
+    assert.match(fn, new RegExp('perf\\.' + reason + '\\+\\+'), reason + ' is counted on its path');
+  }
+  const report = slice('F.perf = function ()', '\n  };');
+  assert.match(report, /reasons: \{/, 'perf() exposes the reason breakdown');
+  for (const key of ['cast', 'box', 'band', 'alt', 'anywhere', 'miss']) {
+    assert.match(report, new RegExp('\\b' + key + ': perf\\.bubble'), key + ' is in the reason report');
+  }
+  assert.match(CORE, /snapCache: 0, snapReal: 0/, 'the snapshot split is initialized before the first start');
+  assert.match(CORE, /perf\.bubbleMisses = 0;/, 'a start resets the reason counters');
+});
+
+test('findBubble reason counters account for each returned path exactly once', () => {
+  const fn = fnBody('F.findBubble = function ()') + '\n  };';
+  function probe(overrides) {
+    const perf = {
+      bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0,
+      bubbleCastHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0,
+    };
+    const F = { bubbleScanAt: 0, altAt: 0, geo: null };
+    const stubs = Object.assign({ cast: null, snapshot: true, gate: true, box: null, band: null, alt: null, anywhere: null }, overrides);
+    const context = {
+      F, perf, now: () => 2000,
+      castPromptBubble: () => stubs.cast,
+      snapshot: () => stubs.snapshot,
+      bubbleGate: () => stubs.gate,
+      bubbleInBox: () => stubs.box,
+      bubbleBandFirst: () => { if (stubs.band) perf.bubbleBandHits++; return stubs.band; },
+      probeOtherSurface: () => stubs.alt,
+      bubbleAnywhere: () => stubs.anywhere,
+    };
+    vm.runInNewContext(fn, context);
+    const result = F.findBubble();
+    const sum = perf.bubbleCastHits + perf.bubbleBoxHits + perf.bubbleBandHits + perf.bubbleAltHits + perf.bubbleAnywhereHits + perf.bubbleMisses;
+    assert.equal(sum, perf.bubbleFinds, 'the reasons must add up to the scans');
+    return { result, perf };
+  }
+
+  const cases = [
+    { name: 'cast', override: { cast: { via: 'cast-ui' } }, counter: 'bubbleCastHits', snap: 0 },
+    { name: 'box', override: { box: { via: 'box' } }, counter: 'bubbleBoxHits', snap: 1 },
+    { name: 'band', override: { band: { via: 'band' } }, counter: 'bubbleBandHits', snap: 1 },
+    { name: 'alt', override: { alt: { via: 'alt' } }, counter: 'bubbleAltHits', snap: 1 },
+    { name: 'anywhere', override: { anywhere: { via: 'anywhere' } }, counter: 'bubbleAnywhereHits', snap: 1 },
+    { name: 'miss', override: {}, counter: 'bubbleMisses', snap: 1, candidate: false },
+    { name: 'no snapshot', override: { snapshot: false }, counter: 'bubbleMisses', snap: 0, candidate: false },
+  ];
+  for (const c of cases) {
+    const { result, perf } = probe(c.override);
+    assert.equal(!!result, c.candidate !== false, c.name + ' returns its candidate');
+    assert.equal(perf[c.counter], 1, c.name + ' increments exactly one matching reason');
+    assert.equal(perf.bubbleSnapCalls, c.snap, c.name + ' records whether the shared snapshot was reached');
+  }
+});
+
+test('idle prompt scans back off, and only the idle path is throttled', () => {
+  assert.match(CORE, /bubbleIdleMs: 50/);
+  assert.match(CORE, /bubbleDeepIdleMs: 200/);
+  assert.match(CORE, /bubbleDeepIdleAfterMs: 5000/);
+  assert.match(CORE, /snapshot: \{ gl: perf\.snapGL, canvas2d: perf\.snap2d, cacheHits: perf\.snapCache, realReads: perf\.snapReal \}/);
+  assert.match(LOOP_SRC, /if \(!F\.nextBubbleAt \|\| t >= F\.nextBubbleAt \|\| F\.pend \|\| F\.cardWait\)/, 'the dial and card paths are never throttled');
+  assert.match(LOOP_SRC, /if \(b\) \{\s*F\.nextBubbleAt = 0;/, 'a visible prompt is read again on the next frame');
 });

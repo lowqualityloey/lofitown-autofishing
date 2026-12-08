@@ -93,7 +93,7 @@
    * average cost of each detector, so a change can be justified by numbers rather than a guess.
    */
   /** @type {FishPerf} */
-  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
+  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
   /* lockDial is one timer around five different kinds of work - a remembered circle, a GPU readback,
    * a rim mask, a 4,950-circle scan and the 40-sample refinement - and the sum of the parts that had
    * been measured separately (readback 7-9 ms, mask 0.38 ms, coarse scan 0.75 ms) did not reach the
@@ -137,10 +137,11 @@
     perf.gaps.length = 0; perf.n = 0; perf.last = 0; perf.startedAt = now(); perf.stoppedAt = 0;
     perf.snap = 0; perf.snapN = 0; perf.bubble = 0; perf.bubbleN = 0;
     perf.bubbleFinds = 0; perf.bubbleSnapCalls = 0; perf.bubbleBandHits = 0; perf.bubbleBandMisses = 0; perf.bubbleRotations = 0;
+    perf.bubbleCastHits = 0; perf.bubbleBoxHits = 0; perf.bubbleAltHits = 0; perf.bubbleAnywhereHits = 0; perf.bubbleMisses = 0;
     perf.lock = 0; perf.lockN = 0; perf.sample = 0; perf.sampleN = 0;
     perf.card = 0; perf.cardN = 0;
     perf.readN = 0; perf.readGL = 0; perf.read2d = 0; perf.readMB = 0; perf.allocMB = 0;
-    perf.snapGL = 0; perf.snap2d = 0;
+    perf.snapGL = 0; perf.snap2d = 0; perf.snapCache = 0; perf.snapReal = 0;
     perf.ltN = 0; perf.ltMax = 0; perf.ltRing.length = 0;
     perf.lockMemo = 0; perf.lockMemoN = 0; perf.lockMemoSkipped = 0; perf.lockMemoCold = 0; perf.lockGrab = 0; perf.lockMask = 0; perf.lockScan = 0; perf.lockRefine = 0;
   }
@@ -1014,8 +1015,9 @@
   }
   function snapshotInner() {
     const t = now();
-    if (sdata && t - snapAt < ((F.opts && F.opts.scanTickMs) || 66)) return true;
+    if (sdata && t - snapAt < ((F.opts && F.opts.scanTickMs) || 66)) { perf.snapCache++; return true; }
     if (!downscale()) return false;
+    perf.snapReal++;
     snapAt = t;
     return true;
   }
@@ -1279,6 +1281,28 @@
     } catch (e) { return null; }
   };
 
+  /**
+   * The local player world position plus the seat/facing reads, all best-effort. The game
+   * object is the one source; a page without it (login, mid-reload) reports null rather than a
+   * guessed coordinate. Diagnostics and the travel planner read the same snapshot.
+   */
+  F.playerPos = function () {
+    try {
+      var game = castGame();
+      var lp = game && game.localPlayer;
+      var pos = lp && (lp.currentPos || lp.serverPos);
+      var x = pos && typeof pos.x === 'number' && isFinite(pos.x) ? pos.x : null;
+      var y = pos && typeof pos.y === 'number' && isFinite(pos.y) ? pos.y : null;
+      if (x == null && y == null) return null;
+      return {
+        x: x, y: y,
+        seat: lp && typeof lp.currentSeatId === 'string' && lp.currentSeatId ? lp.currentSeatId : null,
+        anim: lp && typeof lp.animationState === 'string' && lp.animationState ? lp.animationState : null,
+        cameraLeft: travelCameraLeft()
+      };
+    } catch (e) { return null; }
+  };
+
   /* ------------------------------------ return to the fishing spot (3.9.94) ---- */
   /* The pure route lives in src/travel.js. This half reads the page and performs its actions; it
    * runs only after an auto-reload repair, and the core ignores input while travelActive() is true. */
@@ -1490,12 +1514,11 @@
     let prompt = false;
     try { prompt = !!F.findBubble(); } catch (e) { prompt = false; }
     // The player's world x is the zoom-independent walk reference; the camera is the fallback for
-    // a page where the game object cannot be read.
+    // a page where the game object cannot be read. F.playerPos() is the same read Diagnostics shows.
     let playerX = null;
     try {
-      const game = castGame();
-      const pos = game && game.localPlayer && (game.localPlayer.currentPos || game.localPlayer.serverPos);
-      if (pos && typeof pos.x === 'number' && isFinite(pos.x)) playerX = pos.x;
+      const pp = F.playerPos ? F.playerPos() : null;
+      if (pp && typeof pp.x === 'number' && isFinite(pp.x)) playerX = pp.x;
     } catch (e) { playerX = null; }
     return {
       playVisible: !!travelButton('Play'),
@@ -1884,12 +1907,12 @@
     // The cast prompt is an exact game UI node, not a canvas readback: checking it first lets a
     // hidden prompt fall through to the pixel path without paying for a snapshot it does not need.
     const cast = castPromptBubble();
-    if (cast) return cast;
-    if (!snapshot()) return null;
+    if (cast) { perf.bubbleCastHits++; return cast; }
+    if (!snapshot()) { perf.bubbleMisses++; return null; }
     perf.bubbleSnapCalls++;
     if (bubbleGate()) {
       const b = bubbleInBox();
-      if (b) return b;
+      if (b) { perf.bubbleBoxHits++; return b; }
     }
     // The measured band is cheaper than a whole-layer pass and catches the camera drift that the
     // fixed box misses. It reuses the snapshot findBubble just refreshed.
@@ -1900,9 +1923,11 @@
     if (t - (F.altAt || 0) > 300) {
       F.altAt = t;
       const alt = probeOtherSurface();
-      if (alt) return alt;
+      if (alt) { perf.bubbleAltHits++; return alt; }
     }
-    return bubbleAnywhere();
+    const anywhere = bubbleAnywhere();
+    if (anywhere) perf.bubbleAnywhereHits++; else perf.bubbleMisses++;
+    return anywhere;
   };
 
   /*
@@ -3789,6 +3814,9 @@
       pressGraceMs: 250,            // a press with no new triangle this long was not acted on
       cardCheckMs: 100,
       scanTickMs: 66,               // the shared quarter-scale grab is refreshed at most this often (~15 Hz)
+      bubbleIdleMs: 50,             // an empty scene is prompt-scanned at most this often (~20 Hz)
+      bubbleDeepIdleMs: 200,        // ...and after bubbleDeepIdleAfterMs, only this often (~5 Hz)
+      bubbleDeepIdleAfterMs: 5000,
       maxMinutes: 240,
     }, opts || {});
     surfaces();
@@ -3834,6 +3862,7 @@
     F.pressStamp = null; F.dialBlinks = 0; F.pressWait = null; F.dialAnyAt = 0;
     F.pend = null; F.outcomes = []; F.sweep = {}; F.bands = {}; F.dialLastPress = null;
     F.bubbleMiss = 0; F.stallRetry = 0; F.lastSpaceTry = 0; F.lastCastTry = 0; F.needsSeat = false;
+    F.nextBubbleAt = 0;
     F.faceTries = 0; F.faceTried = []; F.faceHoldUntil = 0; F.lastFaceAt = 0; F.faceCheckAt = 0;
     F.typing = false; F.typingAt = 0; F.seatGraceAt = 0; F.lastChatClose = 0; F.lossCardAt = 0;
     F.seatProbeAt = 0; F.seatProofLogged = false;
@@ -5282,7 +5311,7 @@
       // calls the remembered circle answered - a high hit rate is the fast path working.
       // Which path served the quarter-scale snapshot. 3.9.10 shipped a GL path that never engaged
       // and left no trace; a counter is the difference between noticing in a minute and never.
-      snapshot: { gl: perf.snapGL, canvas2d: perf.snap2d },
+      snapshot: { gl: perf.snapGL, canvas2d: perf.snap2d, cacheHits: perf.snapCache, realReads: perf.snapReal },
       bubbleScan: {
         finds: perf.bubbleFinds,
         // findBubble calls that reached a usable shared snapshot, not a refresh count; the actual
@@ -5291,6 +5320,16 @@
         bandHits: perf.bubbleBandHits,
         bandMisses: perf.bubbleBandMisses,
         rotations: perf.bubbleRotations,
+        // Why a scan ended where it did. The sum (cast + box + band + alt + anywhere + miss)
+        // accounts for every non-throttled findBubble call.
+        reasons: {
+          cast: perf.bubbleCastHits,
+          box: perf.bubbleBoxHits,
+          band: perf.bubbleBandHits,
+          alt: perf.bubbleAltHits,
+          anywhere: perf.bubbleAnywhereHits,
+          miss: perf.bubbleMisses,
+        },
       },
       // Where a real quarter-scale refresh spends its time. Cached snapshot() calls do not
       // increment samples, so these are costs, not a per-detector loop average.

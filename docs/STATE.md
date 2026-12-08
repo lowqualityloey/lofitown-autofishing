@@ -2,7 +2,7 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing (autofish 3.9.106 **candidate** — bump commit only, not tagged or published; 3.9.105 is still the shipped release, 970,895 / `72a3a5f5…`, 2026-12-07). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing (autofish 3.9.106 **candidate** — panel/diagnostics/cadence slice; headless Firefox measured, signed-in baseline pending owner action; not tagged or published; 3.9.105 is still the shipped release, 970,895 / `72a3a5f5…`, 2026-12-07). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
 - **Status**: **PUBLISHED 3.9.105, 2026-12-07**; the tag, commit and asset hash are in the Release status block below, and the CI run, publish times and live evidence are in [the release note](releases/3.9.105.md). `release.js --check` 0, fresh-profile PASS 22.0 s, `releases/latest` v3.9.105. No tag, push, or publish action is open. CI enforces the release gate on every push — owner-block validator, manifest vs `package.json`/`dist/`, the mirror asset's size and SHA-256, then `doctor --release` (tag, GitHub release, asset hash) (§8).
 - **Branch**: `main`; **Updated**: 2026-12-07.
@@ -27,7 +27,7 @@ asset_sha256:
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
 - **Active RFC / Spec**: `docs/releases/3.9.105-publication-plan.md` (EXECUTED 2026-12-07); `docs/releases/CHECKLIST.md` remains the release gate; 3.9.105 is the published release (970,895 / `72a3a5f5…`).
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-07-3.9.105-water-driven-reseat.md` (3.9.105 published 2026-12-07; live pass recorded). 3.9.102/3.9.103 are historical records; 3.9.99, 3.9.98 and 3.9.97 remain local candidates with their live/browser gates held. Last published: 3.9.103 (2026-12-07; `v3.9.103` → `950d99e`; 966,473 / `fc9e2e14…`). Prior 3.9.100 (`v3.9.100` → `9e8b899`; 952,755 / `94104831…`); prior 3.9.95 (`v3.9.95` → `93919be`; 843,461 / `b87214c5…`); earlier in `docs/STATE-ARCHIVE.md`.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-07-3.9.106-panel-polish-and-idle-cadence.md` (3.9.106 local candidate 2026-12-07; panel polish, player position, idle cadence; local gates green and headless Firefox measured; signed-in baseline pending owner action). 3.9.105 is the last published task; 3.9.102/3.9.103 are historical records; 3.9.99, 3.9.98 and 3.9.97 remain local candidates with their live/browser gates held. Last published: 3.9.103 (2026-12-07; `v3.9.103` → `950d99e`; 966,473 / `fc9e2e14…`). Prior 3.9.100 (`v3.9.100` → `9e8b899`; 952,755 / `94104831…`); prior 3.9.95 (`v3.9.95` → `93919be`; 843,461 / `b87214c5…`); earlier in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files (working tree)**: `autofish.js`, `src/detector-health.js`, `src/diagnostics.js`, `src/vision.js`, `src/receipt.js`, `src/ledger.js`, `panel.js`, `src/loop.js`, `tests/detector-health.test.js`, `tests/detector-health-guards.test.js`, `tests/doctor.test.js`, `tests/panel-render.test.js`, `build-userscript.js`, `dist/autofish.user.js`, `docs/*`.
 - **Prior release file inventories (3.9.88–3.9.93)**: archived byte-for-byte in `docs/STATE-ARCHIVE.md` § Archived 2026-12-06.
 - **Verification Commands (Scoped)**: WSL `npm run typecheck`, `node --test`, `node build-userscript.js`, `bash .promptkit/scripts/check-doctor.sh`; `node scripts/release.js --check` only after a 3.9.105 source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.105.json` is the manifest CI checks.
@@ -35,19 +35,18 @@ asset_sha256:
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-12-07-3.9.105-water-driven-reseat`
-- **Task Record**: `docs/tasks/TASK-2026-12-07-3.9.105-water-driven-reseat.md`
+- **Task ID**: `TASK-2026-12-07-3.9.106-panel-polish-and-idle-cadence`
+- **Task Record**: `docs/tasks/TASK-2026-12-07-3.9.106-panel-polish-and-idle-cadence.md`
 - **Ceremony Level**: `3`
-- **Specification**: `docs/releases/3.9.105-publication-plan.md`
-- **Execution Scope**: `autofish.js`, `src/loop.js`, `tests/face-seat.test.js`, `tests/face-seat-harness.js`, `tests/travel-finish.test.js`, `tests/watchdog.test.js`, `dist/autofish.user.js`, `package.json`, `README.md`, `AUTOFISH.md`, `docs/LIVE-TESTING.md`, `docs/STATE.md`, `docs/STATE-ARCHIVE.md`, `docs/README.md`, `docs/releases/3.9.103.md`, `docs/releases/3.9.105.md`, `docs/releases/3.9.105-publication-plan.md`, `docs/tasks/TASK-2026-12-07-3.9.105-water-driven-reseat.md`, `docs/images/autofish-3.9.103-hero.jpg`, `docs/images/autofish-3.9.103-panel.jpg`
-- **Execution State**: `3.9.105 PUBLISHED 2026-12-07: tag v3.9.105 → de4c43c; CI 47794456061; both assets 970,895 / 72a3a5f5…; release.js --check 0; fresh-profile PASS 22.0 s; 877/877, typecheck 0; live pass recorded (Up, dry, Left 5 s later, dry, needs a seat, two holds).`
-- **Next Action**: `No open release action: the tag and both releases are published and must not move; the next slice needs a new spec and owner approval.`
-- **Mapped `pk:tasks` Status**: `3.9.105 PUBLISHED 2026-12-07; tag de4c43c; fresh-profile PASS 22.0 s; no further action on this task.`
-- **Active Task Pointer**: `TASK-2026-12-07-3.9.105-water-driven-reseat`
+- **Specification**: `docs/specs/2026-12-07-3.9.106-panel-polish-and-idle-cadence.md`
+- **Execution Scope**: ``panel.js`, `autofish.js`, `types.d.ts`, `src/loop.js`, `dist/autofish.user.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `tests/perf.test.js`, `tests/simulator.test.js`, `tests/timing.test.js`, `docs/STATE.md`, `docs/README.md`, `docs/specs/2026-12-07-3.9.106-panel-polish-and-idle-cadence.md`, `docs/tasks/TASK-2026-12-07-3.9.106-panel-polish-and-idle-cadence.md`, `docs/releases/3.9.106.md`, `docs/reviews/2026-12-07-3.9.106-firefox-baseline-unmeasured.md`, `docs/perf/README.md`, `docs/perf/2026-12-07-3.9.106-headless-firefox-review.md`, `docs/perf/firefox-headless-3.9.106.json``
+- **Execution State**: `3.9.106 LOCAL CANDIDATE 2026-12-07: panel gutter/drag/spotlight/native trophy menu, Diagnostics player position, adaptive idle prompt cadence, explicit findBubble reasons and Firefox opaque fallback implemented; 889/889 tests, typecheck 0, build 978,856 / ddeac54c…; headless Firefox 1280x720 pass measured 142.5 fps / p95 7 / worst 13.9, cadence 56.3->200.4 ms, 258 cache vs 61 real reads, 0 px drawer width shift, drag end 127/99 matching HEAD; signed-in re-baseline PENDING OWNER ACTION.`
+- **Next Action**: `Owner-assisted signed-in Firefox 3.9.106 re-baseline and a live pointer/panel pass, then publication review; no tag, push or release in this task.`
+- **Mapped `pk:tasks` Status**: `3.9.106 local candidate 2026-12-07; implementation, local gates and headless Firefox pass complete; signed-in Firefox re-baseline and live panel pass outstanding; no tag/push/release.`
+- **Active Task Pointer**: `TASK-2026-12-07-3.9.106-panel-polish-and-idle-cadence`
 - **Owner / Current Actor**: `Buffy`
 - **Start Time**: `2026-12-07`
-- **Current Revision**: 3.9.105 local candidate 2026-12-07 (water-driven re-seat; unpublished); last published 3.9.103 (tag `v3.9.103` → `950d99e`; 966,473 / `fc9e2e14…`); prior 3.9.100 (`v3.9.100` → `9e8b899`; 952,755 / `94104831…`); prior 3.9.95 (`v3.9.95` → `93919be`; 843,461 / `b87214c5…`).
-
+- **Current Revision**: 3.9.106 local candidate 2026-12-07 (panel polish, player position, idle cadence; headless Firefox measured, signed-in baseline pending; unpublished); last published 3.9.103 (tag `v3.9.103` → `950d99e`; 966,473 / `fc9e2e14…`); prior 3.9.100 (`v3.9.100` → `9e8b899`; 952,755 / `94104831…`); prior 3.9.95 (`v3.9.95` → `93919be`; 843,461 / `b87214c5…`).
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)

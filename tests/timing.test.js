@@ -311,7 +311,7 @@ test('cast-prompt loss diagnostics are read-only and explicit', () => {
   assert.equal(T.lossDiagnostics(b, 1100, Object.assign({}, prev, { blockedUntil: 1200 }), false).confirmed, false);
   assert.equal(T.lossDiagnostics(null, 1100, prev, true).promptChannel, null);
   assert.match(LOOP_SRC, /const diag = refreshLossDiagnostic\(F\.attempt, b, t, F\.bubblePrev, awaitingCard\)/);
-  const branch = LOOP_SRC.slice(LOOP_SRC.indexOf('// 1. a bubble'), LOOP_SRC.indexOf('// 1. a bubble') + 1800);
+  const branch = LOOP_SRC.slice(LOOP_SRC.indexOf('// 1. a bubble'), LOOP_SRC.indexOf('// 1. a bubble') + 2800);
   assert.ok(branch.indexOf('refreshLossDiagnostic') < branch.indexOf('if (!F.attempt.pendingLoss)'),
     'the diagnostic must refresh before the pending-only decision guard');
   assert.match(SRC, /lossDiag: a\.lossDiag \|\| null/);

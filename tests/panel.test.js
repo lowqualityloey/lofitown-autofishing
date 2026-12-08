@@ -369,7 +369,7 @@ test('the frame report is on the panel, because a browser may take no console at
   // The Zen tab takes no synthetic keystrokes, so __fish.perf() cannot be read there. The numbers
   // still have to be reachable: on the panel, and from a screenshot.
   assert.ok(src.includes('perfLine: perfLine'), 'the line is registered for render');
-  assert.ok(src.includes('perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, diagBlind, perfJson)'), 'the block is built in the card, with the last hold, stall, gift, travel and repair evidence above the JSON');
+  assert.ok(src.includes('perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, diagPos, diagBlind, perfJson)'), 'the block is built in the card, with the last hold, stall, gift, travel and repair evidence above the JSON');
   const fn = src.slice(src.indexOf('function renderPerf('), src.indexOf('function render()'));
   assert.ok(fn.length > 0, 'renderPerf exists');
   assert.ok(fn.includes('fish().perf()'), 'the numbers are perf()\'s, not re-derived counters');
@@ -995,7 +995,7 @@ test('event chimes are bell-shaped and the tier chips are neutral glass with ful
   assert.ok(!src.includes('.chime-tier.on::before'), 'the selected chip has no dot');
   assert.match(src, /\.chime-tier\.on\{[^}]*background:linear-gradient\(145deg,rgba\(255,255,255,\.16\)/, 'the selected state keeps the glass gradient');
   assert.ok(!src.includes('border-color:rgba(126,231,199,.46)') && !src.includes('color:#b7f5d6'), 'the mint selected state is gone');
-  assert.match(src, /@supports not \(backdrop-filter: blur\(1px\)\)\{[\s\S]*?\.chime-tier\{background:rgba\(18,22,28,\.96\)\}/, 'the no-blur fallback keeps the chip opaque');
+  assert.match(src, /@supports \(\(not \(backdrop-filter: blur\(1px\)\)\) or \(-moz-appearance:none\)\)\{[\s\S]*?background-color:rgba\(18,22,28,\.96\)!important/, 'the no-blur fallback keeps the chip opaque');
   assert.ok(!src.includes('background:rgba(90,209,139,.16)'), 'the saturated green fill is gone');
 });
 
@@ -1117,11 +1117,11 @@ test('glass tokens keep the panel translucent with a readable fallback', () => {
   assert.ok(src.includes('--af-shadow-sm:0 10px 28px rgba(0,0,0,.44)'), 'the pill shadow is a token');
   assert.ok(src.includes('backdrop-filter:blur(16px) saturate(1.15)'), 'the card gets a real glass blur');
   assert.ok(!/\.trophy-pop\{[^}]*backdrop-filter/.test(src), 'the popover does not blur the card behind it');
-  assert.ok(src.includes('@supports not (backdrop-filter: blur(1px))'), 'unsupported browsers get an opaque fallback');
+  assert.ok(src.includes('@supports ((not (backdrop-filter: blur(1px))) or (-moz-appearance:none))'), 'unsupported browsers and Firefox get an opaque fallback');
   assert.match(src, /\.card\{[^}]*box-shadow:var\(--af-shadow\),var\(--af-highlight\)/, 'the card uses the shared shadow/highlight tokens');
   assert.match(src, /\.pill\{[^}]*background:var\(--af-glass\)[^}]*box-shadow:var\(--af-shadow-sm\),var\(--af-highlight\)/, 'the pill uses the smaller glass/shadow tokens');
   assert.match(src, /\.trophy-lb-clipped-note\{[^}]*backdrop-filter:blur\(12px\)/, 'the clipped-capture note is frosted like the other lightbox chrome');
-  assert.match(src, /@supports not \(backdrop-filter: blur\(1px\)\)\{[^\n]*\.trophy-lb-clipped-note/, 'the clipped note has a no-blur fallback');
+  assert.match(src, /@supports \(\(not \(backdrop-filter: blur\(1px\)\)\) or \(-moz-appearance:none\)\)\{[^\n]*\.trophy-lb-clipped-note/, 'the clipped note has a no-blur fallback');
   assert.ok(!src.includes('backdrop-filter:blur(8px) saturate(1.08)'), 'the viewer no longer blurs the game behind it');
   assert.match(src, /\.trophy-lightbox\{position:fixed;inset:0;z-index:20;background:var\(--af-scrim\);backdrop-filter:none/, 'the viewer uses the flat dim scrim');
   assert.ok(!src.includes('transition:all'), 'motion stays compositor-friendly');
@@ -2197,4 +2197,35 @@ test('the Species row reads the cached completion and adds no storage or tracker
   assert.match(src, /new species \+' \+ newSpecies/, 'Last run derives the count at render time');
   assert.match(src, /typeof r\.endedAt !== 'number'/, 'a receipt without a closed end does not claim a new-species count');
   assert.equal(src.includes("'autofish:species"), false, 'the tracker adds no persistent key');
+});
+
+test('panel layout and interaction: stable gutter, batched drag, chip spotlight, native trophy image menu', () => {
+  assert.ok(src.includes('scrollbar-gutter:stable'), 'the body reserves its scrollbar gutter');
+  assert.ok(src.includes('@supports not (scrollbar-gutter: stable)'), 'older engines get the padding fallback');
+  const drag = src.slice(src.indexOf('function onDrag('), src.indexOf('function endDrag('));
+  assert.ok(drag.includes('requestAnimationFrame'), 'a drag batches pointer moves into one frame');
+  assert.ok(drag.includes('translate3d('), 'the moving panel is composited by transform');
+  assert.ok(!src.slice(src.indexOf('function onDrag('), src.indexOf('function endDrag(')).includes('style.left'), 'no layout write per pointermove');
+  assert.ok(src.includes("host.style.transform = ''") && src.includes('host.style.left'), 'the release commits the final left/top');
+  assert.ok(src.includes('function endDrag(e)') && src.includes('dragging.pointerX = e.clientX'), 'the release flushes the pointerup point before committing');
+  assert.ok(src.includes('dragging.pointerX - dragging.dx'), 'the frame still clamps the intended pointer position');
+  assert.ok(src.includes("host.classList.add('dragging')") && src.includes("host.classList.remove('dragging')"), 'the dragging state toggles around the gesture');
+  assert.ok(src.includes(':host(.dragging)') && src.includes(':host(.dragging) .card'), 'host-level drag styles use :host(), or the shadow sheet cannot match them');
+  assert.ok(src.includes(':host(.dragging) .card *'), 'glass controls inside the moving card also drop their filters');
+  const fallbackAt = src.indexOf('@supports ((not (backdrop-filter: blur(1px))) or (-moz-appearance:none))');
+  const fallbackEnd = src.indexOf("'.chime-tiers{", fallbackAt);
+  assert.ok(fallbackAt > 0 && fallbackEnd > fallbackAt, 'the combined no-blur fallback is a bounded CSS block');
+  assert.equal((src.match(/@supports .*backdrop-filter/g) || []).length, 1, 'one fallback block owns the opaque state');
+  const firefoxFallback = src.slice(fallbackAt, fallbackEnd);
+  assert.match(firefoxFallback, /backdrop-filter:none!important/, 'Firefox and no-backdrop engines drop the live filter');
+  assert.match(firefoxFallback, /background-color:rgba\(18,22,28,\.96\)!important/, 'Firefox keeps an opaque background behind the controls');
+  assert.match(firefoxFallback, /\.chime-tier\.on,\.icon\.mode\.flow-on\{background-color:rgba\(30,35,42,\.96\)!important\}/, 'the on state stays opaque too');
+  assert.ok(src.includes('function diagPosText(') && src.includes("bits.push('cam '"), 'the player position has a formatter with a camera clamp read');
+  assert.ok(src.includes('wireSpecular(modeToggle)') && src.includes('wireSpecular(tierBtn)'), 'mode pill and chime chips share the trophy spotlight');
+  assert.ok(src.includes('var(--mx,50%) var(--my,50%)'), 'the spotlight follows the pointer variables');
+  const ctxAt = src.indexOf("addEventListener('contextmenu'");
+  const ctx = src.slice(ctxAt, ctxAt + 900);
+  assert.ok(ctx.includes('composedPath()'), 'the menu allowlist inspects the real event path, not the retargeted host');
+  assert.ok(ctx.includes("contains('trophy-lb-img')"), 'only the lightbox image is allowed a native menu');
+  assert.ok(ctx.includes('if (!nativeImage) e.preventDefault()'), 'everything else is still swallowed');
 });

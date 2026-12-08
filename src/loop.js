@@ -484,7 +484,22 @@
     // is not a cast prompt. Clear its claim surface first; while a gift is known, never press the
     // water. A normal CAST!/REEL! bubble is untouched by this branch.
     if (tryClearGift(t)) return;
-    const b = o.findBubble ? o.findBubble() : (F.findBubble ? F.findBubble() : null);
+    // An empty scene does not need a prompt scan every frame: the shared snapshot is the most
+    // expensive read in the loop. Back off to 20 Hz, then 5 Hz after five quiet seconds; a
+    // visible prompt is re-read on the very next frame, so dial/card paths keep the full rate.
+    /** @type {any} */
+    let b = null;
+    if (!F.nextBubbleAt || t >= F.nextBubbleAt || F.pend || F.cardWait) {
+      b = o.findBubble ? o.findBubble() : (F.findBubble ? F.findBubble() : null);
+      if (b) {
+        F.nextBubbleAt = 0;
+      } else {
+        const idleMs = t - (F.lastBubbleAt || F.startedAt || 0);
+        F.nextBubbleAt = t + (idleMs > (F.opts.bubbleDeepIdleAfterMs || 5000)
+          ? (F.opts.bubbleDeepIdleMs || 200)
+          : (F.opts.bubbleIdleMs || 50));
+      }
+    }
     // A candidate whose first tap produced no dialog and that keeps returning is not a gift the
     // core can clear. Treat it as absent: never tap it as a cast prompt and never clear needsSeat.
     const ignoredGift = !!(b && giftIgnored(b, t));

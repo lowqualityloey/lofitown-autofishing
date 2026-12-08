@@ -666,10 +666,17 @@ interface Rect {
     bubbleBandHits: number;
     bubbleBandMisses: number;
     bubbleRotations: number;
+    bubbleCastHits: number;
+    bubbleBoxHits: number;
+    bubbleAltHits: number;
+    bubbleAnywhereHits: number;
+    bubbleMisses: number;
     readMB: number;
     allocMB: number;
     snapGL: number;
     snap2d: number;
+    snapCache: number;
+    snapReal: number;
     ltN: number;
     ltMax: number;
     ltRing: Array<{ t: number; ms: number }>;

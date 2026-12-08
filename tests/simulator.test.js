@@ -455,7 +455,7 @@ test('simulator 4: maxPressPerDial (30), maxRejectedPerDial (5), and resultMissi
 
   // A late prompt clears the latch
   latchSim.state.bubbleResult = { cx: 810, cy: 358, n: 60, via: 'box', glyph: true };
-  latchSim.stepAt(11200);
+  latchSim.stepAt(14500);
   assert.equal(latchSim.F.resultMissing, false, 'late cast prompt clears resultMissing');
 });
 
@@ -659,4 +659,20 @@ test('simulator 11: a travelling run takes no casts and never claims a missing s
   assert.equal(sim.F.geo, null, 'no dial is locked while travelling');
   assert.equal(sim.F.needsSeat, false, 'the seat watchdog cannot claim a chair mid-walk');
   assert.ok(sim.F.stats.travelFrames > 10, 'frames are still counted, so the loop watchdog stays quiet');
+});
+
+test('idle prompt scans back off to 20 Hz then 5 Hz, and a visible prompt is read every frame', () => {
+  const sim = createHarness();
+  const times = [];
+  sim.io.findBubble = () => { times.push(sim.io.now()); return sim.state.bubbleResult; };
+  [1000, 1025, 1049, 1050, 1075, 1100].forEach((t) => sim.stepAt(t));
+  assert.deepEqual(times, [1000, 1050, 1100], 'an empty scene is scanned at most every 50 ms');
+
+  times.length = 0;
+  [20000, 20100, 20199].forEach((t) => sim.stepAt(t));
+  assert.deepEqual(times, [20000], 'after five quiet seconds the scan waits 200 ms');
+
+  sim.state.bubbleResult = { cx: 810, cy: 358, n: 60, via: 'box', glyph: true };
+  [20200, 20210, 20220].forEach((t) => sim.stepAt(t));
+  assert.deepEqual(times, [20000, 20200, 20210, 20220], 'the prompt is read again on the very next frame');
 });

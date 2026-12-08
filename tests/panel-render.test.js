@@ -150,6 +150,7 @@ async function mountPanel(options = {}) {
   window.AutoFishTiming = Timing;
   window.AutoFishReceipt = Receipt;
   window.__fish = makeFish();
+  if (options.playerPos !== undefined) window.__fish.playerPos = options.playerPos;
   if (options.log) window.__fish.log = options.log;
   if (options.logProfile) window.__fish.logProfile = options.logProfile;
   if (options.detectorHealth) window.__fish.detectorHealth = options.detectorHealth;
@@ -1075,6 +1076,60 @@ test('a profile switch repaints Species from that profile, never the previous le
     const missing = box.querySelector('.species-missing').textContent;
     assert.match(missing, /Tuna/, 'the first profile\'s Tuna is missing for the alt profile');
     assert.doesNotMatch(missing, /Pink Canny/, 'the alt profile\'s alias catch is completed');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('diagnostics names the player position when the game exposes it and hides the row otherwise', async () => {
+  let h = await mountPanel({
+    playerPos: () => ({ x: 812.4, y: 1000, seat: 'x440y336', anim: 'sit_up', cameraLeft: 624 }),
+  });
+  try {
+    openSection(h, 'Diagnostics');
+    const row = await waitFor(() => {
+      const el = h.root.querySelector('.diag-pos');
+      return el && !el.classList.contains('hide') ? el : null;
+    }, 'the player position row');
+    assert.equal(row.textContent, 'player 812, 1000 · seat x440y336 · sit_up · cam 624');
+  } finally {
+    closePanel(h);
+  }
+
+  h = await mountPanel({ playerPos: () => null });
+  try {
+    openSection(h, 'Diagnostics');
+    const row = await waitFor(() => h.root.querySelector('.diag-pos'), 'the player position row');
+    assert.ok(row.classList.contains('hide'), 'an unreadable game object hides the line instead of guessing');
+    assert.equal(row.textContent, '');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('many catches stay bounded and trophy open/close/rebuild does not retain nodes', async () => {
+  const many = Array.from({ length: 60 }, (_, i) => freshTrophy({
+    id: 'cap-' + i,
+    species: 'Cap Fish ' + i,
+    at: Date.now() - i * 1000,
+  }));
+  const h = await mountPanel({ trophies: many });
+  try {
+    const row = h.root.querySelector('.trophy-bar');
+    row.click();
+    const pop = h.root.querySelector('.trophy-pop');
+    const list = h.root.querySelector('.trophy-list');
+    await waitFor(() => pop.querySelectorAll('.trophy-item').length === 40, 'the capped catch row list');
+    assert.equal(pop.querySelectorAll('.trophy-item').length, 40, '60 catches render as 40 rows, not 60');
+    const nodes = () => list.querySelectorAll('*').length;
+    const first = nodes();
+    for (let i = 0; i < 3; i++) {
+      pop.querySelector('[aria-label="Close trophy viewer"]').click();
+      await waitFor(() => pop.classList.contains('hide'), 'close ' + i);
+      row.click();
+      await waitFor(() => !pop.classList.contains('hide') && pop.querySelectorAll('.trophy-item').length === 40, 'rebuild ' + i);
+      assert.equal(nodes(), first, 'open/close/rebuild ' + i + ' does not retain nodes');
+    }
   } finally {
     closePanel(h);
   }

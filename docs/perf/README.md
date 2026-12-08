@@ -1,7 +1,23 @@
-# 3.9.87 performance artifacts
+# Performance artifacts
 
-Raw samples behind [`../reviews/2026-12-01-3.9.87-performance-audit.md`](../reviews/2026-12-01-3.9.87-performance-audit.md).
+3.9.87 raw samples behind [`../reviews/2026-12-01-3.9.87-performance-audit.md`](../reviews/2026-12-01-3.9.87-performance-audit.md).
 These are local audit files, not release assets and not part of `dist/autofish.user.js`.
+
+## 3.9.106 headless Firefox — measured; live profile pending
+
+[`firefox-headless-3.9.106.json`](firefox-headless-3.9.106.json) and
+[`2026-12-07-3.9.106-headless-firefox-review.md`](2026-12-07-3.9.106-headless-firefox-review.md)
+record a separate **headless MCP Firefox 161** pass at a true 1280×720 document viewport against the
+978,856-byte / `ddeac54c…` build. Headless-only results: **142.5 fps, p95 7 ms, worst 13.9 ms, 0 long
+tasks**; idle scan gaps **56.3 → 200.4 ms**; snapshot **258 cache hits / 61 real reads**, with a direct
+45 ms call showing **0 real / 3 cache**; Session & guards body width and trophy width changed by
+**0 px**; Firefox fallback computed **no backdrop filter** with opaque `rgba(18,22,28,.96/.97)`
+backgrounds; drag committed **127/199** and ended **127/99**, identical to the `git HEAD` control.
+
+These are **not** live-game numbers. The owner's signed-in Firefox 3.9.106 re-baseline remains
+**pending owner action**: it needs the real profile and `scripts/firefox-audit.js` for the fixed,
+running-idle, 1459×954 and 30-minute soak states. Do not restart or attach to the owner's running
+browser from an agent pass.
 
 ## Chromium
 
@@ -25,8 +41,9 @@ not reproduce it: 1459 drawer **142.9 fps median / p95 7.1** and expanded **143.
 drawer **143.4 / 7.1** and expanded **143.2 / 7.1**. The drawer is classified as **game/temporal
 variance, not panel/drawer-owned**. Known accepted residuals: panel tick p95 **10.57 >4 ms** (not
 a pass), the original 1179 collapsed/Diagnostics/drawer worst tails, and the same-build soak's
-6/26 high-severity `detector-blind` rows. Firefox is **owner-deferred to the next version** and
-remains unverified.
+6/26 high-severity `detector-blind` rows. The signed-in Firefox baseline is **owner-deferred to the
+next version**; the separate 3.9.106 headless pass is recorded above and is not a live-profile
+substitute.
 
 ### Controlled stopped-bot A/B (2026-12-02)
 

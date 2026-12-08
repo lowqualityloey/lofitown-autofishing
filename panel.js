@@ -3404,7 +3404,9 @@
     });
     var query = String(trophyQuery || '').trim().toLowerCase();
     if (query) rows = rows.filter(function (r) { return String(r.species || '').toLowerCase().indexOf(query) >= 0; });
-    rows = sortTrophyRows(rows, trophySort);
+    // Apply the stored cap again at render time: a legacy/failed-prune store must not grow the
+    // catch row list past it.
+    rows = sortTrophyRows(rows, trophySort).slice(0, TROPHY_CAP);
     var groups = groupTrophyRows(rows, trophySort);
     if (!trophyPopOpen || !ui.trophyList) return;
     trophyCurrentRows = rows;
@@ -4232,7 +4234,10 @@
     '.btn-label{min-width:0}',
     '.icon:hover{background:rgba(255,255,255,.08);color:var(--af-text)}',
     'button:focus-visible,.pill:focus-visible,[role="button"]:focus-visible,.sel:focus-visible,select:focus-visible{outline:2px solid #5ad18b;outline-offset:2px;border-radius:6px}',
-    '.body{padding:10px;display:flex;flex-direction:column;gap:9px;max-height:calc(100vh - 70px);overflow-y:auto}',
+    '.body{padding:10px;display:flex;flex-direction:column;gap:9px;max-height:calc(100vh - 70px);overflow-y:auto;scrollbar-gutter:stable}',
+    // Old engines have no gutter property: reserve the same 6px as a pad instead of letting the
+    // bar appear and shrink the content mid-session.
+    '@supports not (scrollbar-gutter: stable){.body{padding-right:16px}}',
     '.body>*{flex:none}',
     '@media (min-height:480px){.body{max-height:calc(100vh - 180px)}}',
     '.body,.trophy-list,.perfjson{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}',
@@ -4346,6 +4351,10 @@
     '.logmeta.clickable:active,.tier.clickable:active{background:rgba(255,255,255,.16);transform:scale(.97)}',
     '.icon.csv{font-size:11px;font-weight:600;padding:3px 7px;color:#b8c2cc;gap:4px}',
     '.icon.danger{font-size:11px;font-weight:600;color:var(--af-bad);padding:2px 6px}.icon.danger:disabled{opacity:.35;cursor:default}.icon.danger.armed{background:rgba(255,107,107,.16);color:#ffb3b3}',
+    // While the panel is dragged the card is composited by transform and the live blur is off, so
+    // moving it cannot repaint the game underneath on every pointer event.
+    ':host(.dragging){will-change:transform}',
+    ':host(.dragging) .card,:host(.dragging) .pill,:host(.dragging) .card *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}',
     '.strip{display:flex;gap:4px}',
     '.tier{flex:1;display:flex;flex-direction:column;align-items:center;line-height:1.25}',
     '.tier b{font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}',
@@ -4400,12 +4409,17 @@
     '.subhead:first-child{padding-top:0;border-top:0}',
     '.chime-tiers-label{font-size:11px;color:#8b95a0;letter-spacing:.2px;margin-top:-2px}',
     // Three columns fit the full labels; the seventh (Christmas) sits centred on its own row.
+    // Firefox has no GPU backdrop blur: every glass panel repaints the game under it. Keep the
+    // gradient recipe, drop the live filter, and use the same opaque fallback the no-support rule uses.
+    // Firefox has no GPU backdrop blur and older engines lack the property entirely; one block
+    // owns the opaque fallback for both, so the later glass rules cannot leave a translucent state.
+    '@supports ((not (backdrop-filter: blur(1px))) or (-moz-appearance:none)){.card,.pill,.chime-tier,.icon.mode,.reload-game,.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background-color:rgba(18,22,28,.96)!important}.card{background-color:rgba(18,22,28,.97)!important}.chime-tier.on,.icon.mode.flow-on{background-color:rgba(30,35,42,.96)!important}.reload-game,.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{background-color:rgba(18,22,28,.92)!important}}',
     '.chime-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}',
     // No ellipsis or hidden overflow on a chip: a narrow frame may wrap a label, but it can never
     // turn "Legendary" into "Legend…". Three tracks leave room for the longest label un-wrapped.
     // 4px side padding leaves enough track for the longest short label. The old 6px padding wrapped
     // "Halloween" onto a second line at the live 264px panel width.
-    '.chime-tier{min-width:0;border:1px solid var(--af-stroke);background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 38%,transparent 62%),var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:#aab4bf;font:inherit;font-size:11px;line-height:1.15;padding:4px;min-height:30px;border-radius:8px;cursor:pointer;white-space:normal;overflow:visible;text-overflow:clip;transition:var(--af-ctl)}',
+    '.chime-tier{position:relative;min-width:0;border:1px solid var(--af-stroke);background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 38%,transparent 62%),var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:#aab4bf;font:inherit;font-size:11px;line-height:1.15;padding:4px;min-height:30px;border-radius:8px;cursor:pointer;white-space:normal;overflow:visible;isolation:isolate;text-overflow:clip;transition:var(--af-ctl)}',
     '.chime-tier:last-child{grid-column:2}',
     '.chime-tier:hover{background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035) 38%,transparent 62%),rgba(17,23,28,.84);border-color:rgba(255,255,255,.26);color:#e8ecef;transform:translateY(-1px)}',
     '.chime-tier:focus-visible{outline:2px solid rgba(90,209,139,.72);outline-offset:2px;border-color:rgba(90,209,139,.52)}',
@@ -4414,6 +4428,8 @@
     '.focus-status.on{color:#5ad18b}',
     '.focus-status.warn{color:#f2c14e}',
     '.chime-tier:active{transform:scale(.97)}',
+    '.chime-tier::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:radial-gradient(120px circle at var(--mx,50%) var(--my,50%),rgba(255,217,112,.16),transparent 62%);opacity:0;transition:opacity 160ms var(--af-ease)}',
+    '.chime-tier:hover::before{opacity:1}',
     // Selected is a brighter glass, not a green fill and not a dot: the label already says on/off
     // through aria-pressed, and the seven short labels are the only content the chip needs.
     '.chime-tier.on{border-color:rgba(255,255,255,.30);background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.045) 42%,transparent 70%),rgba(17,23,28,.78);box-shadow:var(--af-highlight),inset 0 1px 0 rgba(255,255,255,.16);color:#f2f6f9}',
@@ -4430,11 +4446,13 @@
     // glass recipe (gradient, inner highlight, blur); Flow is a brighter neutral, never mint.
     // Base .icon owns a transform transition for the small icon buttons. Override it here: the Mode
     // pill must not inherit that transition, and it has no press transform of its own.
-    '.icon.mode{display:inline-flex;align-items:center;justify-content:center;width:auto;min-height:28px;padding:4px 11px;font-size:11px;font-weight:600;letter-spacing:normal;text-transform:none;border:1px solid var(--af-stroke);border-radius:8px;color:#aab4bf;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 38%,transparent 62%),var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);transition-property:none}',
+    '.icon.mode{display:inline-flex;position:relative;isolation:isolate;align-items:center;justify-content:center;width:auto;min-height:28px;padding:4px 11px;font-size:11px;font-weight:600;letter-spacing:normal;text-transform:none;border:1px solid var(--af-stroke);border-radius:8px;color:#aab4bf;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 38%,transparent 62%),var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);transition-property:none}',
     '.icon.mode:hover{color:#e8ecef;border-color:rgba(255,255,255,.26);background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035) 38%,transparent 62%),rgba(17,23,28,.84)}',
     '.icon.mode:active{transform:none}',
     '.icon.mode.flow-on{color:#e8ecef;border-color:rgba(255,255,255,.30);background:linear-gradient(145deg,rgba(255,255,255,.15),rgba(255,255,255,.045) 42%,transparent 70%),rgba(17,23,28,.78);box-shadow:var(--af-highlight),inset 0 1px 0 rgba(255,255,255,.14)}',
     '.icon.mode .mode-name{line-height:1}',
+    '.icon.mode::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:radial-gradient(110px circle at var(--mx,50%) var(--my,50%),rgba(255,217,112,.14),transparent 62%);opacity:0;transition:opacity 160ms var(--af-ease)}',
+    '.icon.mode:hover::before{opacity:1}',
     '.perfjson{margin:4px 0 0;max-height:150px;overflow:auto;font:10px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;color:#cfd6dd;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text}',
     '.sec{border-top:1px solid rgba(255,255,255,.08)}',
     '.sechead{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;color:#aab4bf;font:inherit;font-size:11px;letter-spacing:.3px;padding:8px 0 7px;cursor:pointer;text-align:left;transition:transform var(--af-fast) var(--af-ease)}',
@@ -4558,7 +4576,6 @@
     '@keyframes trophy-star-twinkle{from{background-position:0 0}to{background-position:calc(-7 * var(--star-w)) 0}}',
 
     '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.trophy-star{animation:none!important;background-position:var(--star-rest) 0}.trophy-lb-billy{animation:none!important;background-position:0 0}}',
-    '@supports not (backdrop-filter: blur(1px)){.card,.pill,.chime-tier,.icon.mode,.reload-game,.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.card{background:rgba(18,22,28,.97)}.pill{background:rgba(18,22,28,.96)}.chime-tier{background:rgba(18,22,28,.96)}.chime-tier.on{background:rgba(30,35,42,.96)}.icon.mode{background:rgba(18,22,28,.96)}.icon.mode.flow-on{background:rgba(30,35,42,.96)}.reload-game{background:rgba(18,22,28,.92)}.trophy-lb-dock,.trophy-lb-nav,.trophy-lb-keep,.trophy-lb-download,.trophy-lb-close,.trophy-lb-hint,.trophy-lb-clipped-note{background:rgba(18,22,28,.92)}}',
     '.trophy-lightbox.hide{display:none}',
     '.hide{display:none}',
     '.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}'
@@ -4632,6 +4649,7 @@
     modeToggle.setAttribute('aria-pressed', 'false');
     // The mode control is a word in a static glass pill: no wave, no gradient, no motion.
     var modeName = el('span', 'mode-name', 'Timed');
+    wireSpecular(modeToggle);
     modeToggle.append(modeName);
     modeRow.append(modeLabel, modeToggle);
     setSec.body.appendChild(modeRow);
@@ -4769,6 +4787,7 @@
       tierBtn.setAttribute('aria-label', CHIME_TIER_LABELS[kind] + ' catch chime');
       tierBtn.setAttribute('aria-pressed', rareChimeTiers[kind] ? 'true' : 'false');
       tierBtn.title = 'audition and toggle the ' + CHIME_TIER_LABELS[kind] + ' catch motif';
+      wireSpecular(tierBtn);
       tierBtn.addEventListener('click', function () {
         rareChimeTiers[kind] = !rareChimeTiers[kind];
         rareChimeTiersStored = true;
@@ -5058,10 +5077,11 @@
     var diagStall = el('div', 'perf diag-stall hide', '');
     var diagGift = el('div', 'perf diag-gift hide', '');
     var diagTravel = el('div', 'perf diag-stall hide', '');
+    var diagPos = el('div', 'perf diag-pos diag-stall hide', '');
     var diagBlind = el('div', 'perf diag-stall hide', '');
     var perfJson = el('pre', 'perfjson hide', '');
     perfBox.title = 'frame budget, detector health and fish accuracy; click or press Enter for the full health/calibration report';
-    perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, diagBlind, perfJson);
+    perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, diagPos, diagBlind, perfJson);
     // Keep the detector category directly after the per-detector shares and above the hold evidence.
     perfBox.insertBefore(detectorLine, diagHold);
     diagSec.body.appendChild(perfBox);
@@ -5322,6 +5342,7 @@
       trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
       trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbDownload: trophyLbDownload, trophyLbClose: trophyLbClose,
+      diagPos: diagPos,
       perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, detectorLine: detectorLine, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, diagTravel: diagTravel, diagBlind: diagBlind, perfJson: perfJson
     });
 
@@ -5351,7 +5372,15 @@
     ['pointerdown', 'pointerup', 'click', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'wheel', 'keydown', 'keyup', 'keypress'].forEach(function (type) {
       if (host) host.addEventListener(type, function (e) { e.stopPropagation(); }, false);
     });
-    if (host) host.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    if (host) host.addEventListener('contextmenu', function (e) {
+      // Native Copy Image / Save Image As only needs the browser menu. Shadow DOM retargets
+      // e.target to the host, so the real path decides: the lightbox image is allowed, every
+      // other right-click stays swallowed before the game can see it.
+      var path = (e.composedPath && e.composedPath()) || [];
+      var first = /** @type {any} */ (path[0]);
+      var nativeImage = !!(first && first.classList && first.classList.contains('trophy-lb-img'));
+      if (!nativeImage) e.preventDefault();
+    });
 
     min.addEventListener('click', function () { userExpanded = false; setCollapsed(true); });
     pill.addEventListener('click', function () { userExpanded = true; setCollapsed(false); });
@@ -6582,6 +6611,28 @@
     ui.diagTravel.title = text ? 'the reload repair walking back to the Vivid Swamp seat' : '';
   }
 
+  /** The game's own player position line; empty when the game object cannot be read. */
+  /** @param {any} pp */
+  function diagPosText(pp) {
+    if (!pp || typeof pp.x !== 'number' || typeof pp.y !== 'number') return '';
+    var bits = ['player ' + Math.round(pp.x) + ', ' + Math.round(pp.y)];
+    if (pp.seat) bits.push('seat ' + pp.seat);
+    bits.push(pp.anim || 'standing');
+    if (typeof pp.cameraLeft === 'number' && isFinite(pp.cameraLeft)) bits.push('cam ' + Math.round(pp.cameraLeft));
+    return bits.join(' · ');
+  }
+
+  function renderDiagPos() {
+    if (!ui.diagPos) return;
+    /** @type {any} */
+    var pp = null;
+    try { pp = fish() && fish().playerPos ? fish().playerPos() : null; } catch (e) { pp = null; }
+    var text = diagPosText(pp);
+    if (ui.diagPos.textContent !== text) ui.diagPos.textContent = text;
+    ui.diagPos.classList.toggle('hide', !text);
+    ui.diagPos.title = text ? 'local player position reported by the game, not a detector scan' : '';
+  }
+
   /** One Diagnostics line for the last blind/panel repair, including a refused gate. */
   function renderDiagBlind() {
     if (!ui.diagBlind) return;
@@ -6940,6 +6991,7 @@
     renderDiagStall();
     renderDiagGift(status);
         renderDiagTravel();
+    renderDiagPos();
     renderDiagBlind();
     renderReceipt();
 
@@ -7187,10 +7239,15 @@
     // alive. Leave every interactive child alone: no drag, no capture, and its click lands normally.
     if (e.target && e.target.closest && e.target.closest('button,a,input,select,textarea,[role="button"]')) return;
     var r = host.getBoundingClientRect();
-    dragging = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    dragging = {
+      dx: e.clientX - r.left, dy: e.clientY - r.top,
+      baseX: r.left, baseY: r.top, x: r.left, y: r.top,
+      pointerX: e.clientX, pointerY: e.clientY, raf: 0
+    };
     try { host.setPointerCapture(e.pointerId); } catch (ignored) {}
+    host.classList.add('dragging');
     // Capture phase on purpose: the host swallows pointerup in the bubble phase so the game never
-    // sees it, and a bubble-phase window listener here would never run — the drag would follow the
+    // sees it, and a bubble-phase window listener here would never run - the drag would follow the
     // pointer forever. Capture runs before the host handler.
     window.addEventListener('pointermove', onDrag, true);
     window.addEventListener('pointerup', endDrag, true);
@@ -7198,21 +7255,52 @@
     window.addEventListener('blur', endDrag, true);
   }
 
+  /**
+   * One move per animation frame, written as a transform. A raw pointermove used to set left/top
+   * directly, so every event forced layout plus a blurred repaint of the game under the card.
+   * Clamping still uses the same viewport edges; left/top are committed in endDrag.
+   */
   function onDrag(e) {
     if (!dragging || !host) return;
-    var x = Math.max(0, Math.min(window.innerWidth - 60, e.clientX - dragging.dx));
-    var y = Math.max(0, Math.min(window.innerHeight - 40, e.clientY - dragging.dy));
-    dragged = { x: x, y: y };
-    host.style.left = Math.round(x) + 'px';
-    host.style.top = Math.round(y) + 'px';
+    dragging.pointerX = e.clientX;
+    dragging.pointerY = e.clientY;
+    if (dragging.raf) return;
+    dragging.raf = requestAnimationFrame(function () {
+      dragging.raf = 0;
+      if (!dragging || !host) return;
+      var x = Math.max(0, Math.min(window.innerWidth - 60, dragging.pointerX - dragging.dx));
+      var y = Math.max(0, Math.min(window.innerHeight - 40, dragging.pointerY - dragging.dy));
+      dragging.x = x;
+      dragging.y = y;
+      host.style.transform = 'translate3d(' + Math.round(x - dragging.baseX) + 'px,' +
+        Math.round(y - dragging.baseY) + 'px,0)';
+    });
   }
 
-  function endDrag() {
+  function endDrag(e) {
     window.removeEventListener('pointermove', onDrag, true);
     window.removeEventListener('pointerup', endDrag, true);
     window.removeEventListener('pointercancel', endDrag, true);
     window.removeEventListener('blur', endDrag, true);
-    if (dragging && dragged) writeJSON(POS_KEY, { x: Math.round(dragged.x), y: Math.round(dragged.y), collapsed: collapsed });
+    if (dragging && dragging.raf) { cancelAnimationFrame(dragging.raf); dragging.raf = 0; }
+    if (dragging && host) {
+      // A pointerup can arrive before the pending frame: clamp the release point here so the
+      // committed left/top is where the pointer let go, not the last painted frame.
+      if (e && typeof e.clientX === 'number') {
+        dragging.pointerX = e.clientX;
+        dragging.pointerY = e.clientY;
+      }
+      var x = Math.max(0, Math.min(window.innerWidth - 60, dragging.pointerX - dragging.dx));
+      var y = Math.max(0, Math.min(window.innerHeight - 40, dragging.pointerY - dragging.dy));
+      dragging.x = x;
+      dragging.y = y;
+      dragged = { x: x, y: y };
+      host.style.transform = '';
+      host.style.left = Math.round(x) + 'px';
+      host.style.top = Math.round(y) + 'px';
+      host.classList.remove('dragging');
+      writeJSON(POS_KEY, { x: Math.round(x), y: Math.round(y), collapsed: collapsed });
+    }
     dragging = null;
     place();
   }

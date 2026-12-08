@@ -659,6 +659,7 @@ test('the trophy list wiring keeps a blob-less clipped row usable and disables i
     needsTrophyClean: () => false,
     matchesTrophyFilter: () => true,
     sortTrophyRows: (rows) => rows.slice(),
+    TROPHY_CAP: 40,
     groupTrophyRows: (rows) => [{ key: 'megalodon', records: rows.slice(), count: 1, rec }],
     trophyEmptyText: () => '',
     eventLedgerCounts: () => ({}),
@@ -1007,4 +1008,65 @@ test('the late-capture flag is a visible badge with an honest title', () => {
   const plain = fakeElement('div');
   sandbox.api.buildTrophyBadges({ rarity: 'Legendary' }, plain);
   assert.ok(!plain.children.some((child) => child.textContent === 'Late capture'), 'a normal capture has no late badge');
+});
+
+test('the renderer caps the catch list at 40 rows even when handed 60', async () => {
+  const records = Array.from({ length: 60 }, (_, i) => Object.assign(clippedRecord(), {
+    id: 'cap-' + i,
+    species: 'Cap Fish ' + i,
+    at: 1800000000000 - i * 1000,
+  }));
+  const list = fakeElement('div');
+  const ui = {
+    trophyPop: fakeElement('div'),
+    trophyList: list,
+    trophyTitle: fakeElement('div'),
+    trophyTabs: [],
+    trophyClear: fakeElement('button'),
+    trophyHint: fakeElement('div'),
+    trophyClean: fakeElement('button'),
+    trophyRestore: fakeElement('button'),
+  };
+  const sandbox = {
+    document: fakeDocument(),
+    URL: { createObjectURL() { return 'blob:cap'; }, revokeObjectURL() {} },
+    el,
+    ui,
+    trophyPopOpen: true,
+    trophyFilter: 'all',
+    trophyQuery: '',
+    trophySort: 'newest',
+    trophyCurrentRows: [],
+    trophyCleanBusy: false,
+    profileName: () => 'default',
+    TROPHY_CAP: 40,
+    listTrophyCards: async () => records,
+    trophyFilterCounts: () => ({ all: 60, Epic: 0, Legendary: 0, Secret: 60, event: 0, variant: 0 }),
+    trophyRetention: () => ({ total: 60, missing: 0, kept: 0, cap: 40, slots: 0, oldestAt: null, nextExpiryAt: null, evictAt: null }),
+    trophyRetentionText: () => '60/40 saved',
+    needsTrophyClean: () => false,
+    matchesTrophyFilter: () => true,
+    sortTrophyRows: (rows) => rows.slice(),
+    groupTrophyRows: (rows) => rows.map((rec, i) => ({ key: 'g' + i, records: [rec], count: 1, rec })),
+    trophyEmptyText: () => '',
+    eventLedgerCounts: () => ({}),
+    revokeTrophyUrls: () => {},
+    trophyListFresh: false,
+    retargetCardView: () => {},
+    resolveTrophySprite: async () => 'data:image/png;base64,c3BlY2llcw==',
+    trophyMissingThumb: () => {},
+    buildTrophyBadges: () => {},
+    clockTime: () => '12:00',
+    place: () => {},
+    openTrophyLightbox: () => {},
+  };
+  vm.runInNewContext(
+    section('function paintTrophyThumb(', 'async function renderTrophyPop(') +
+      section('async function renderTrophyPop(', 'function openTrophyPop(') +
+      '\nthis.api = { renderTrophyPop };',
+    sandbox
+  );
+  await sandbox.api.renderTrophyPop();
+  await flush();
+  assert.equal(list.children.length, 40, '60 input rows render as 40, independent of the store pruner');
 });
