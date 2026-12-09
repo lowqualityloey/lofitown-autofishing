@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing (autofish 3.9.108 **LOCAL CANDIDATE, LIVE-CHECKED, 20+ ACHIEVED (23), NOT PUBLISHED 2026-12-09** — scale-aware dial radius and whole-surface recovery, prompt-owns-loop guard, pointer prompt tap and both-target cast retry, no reload on a dial-recovery failure; 914/914 tests; build 997,536 / `a0361bbd…`; live at 1285×822, DPR 1, viewScale 3; final run **23 catches** (23 dials, 125/125 presses, 0 rejected, 0 reloads, stop `user`, no prompt on screen); live dial R=83, not 200; 3.9.107 remains published 2026-12-08 at 984,455 / `ab06f72b…`; W1/W2 remain open from 3.9.106). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing (autofish 3.9.108 **PUBLISHED 2026-12-09** — scale-aware dial radius and whole-surface recovery, prompt-owns-loop guard, pointer prompt tap and both-target cast retry, no reload on a dial-recovery failure; 914/914 tests; build 997,536 / `a0361bbd…`; live at 1285×822, DPR 1, viewScale 3; final run **23 catches** (23 dials, 125/125 presses, 0 rejected, 0 reloads, stop `user`, no prompt on screen); tag `v3.9.108` → `9e278d9`; source/mirror 997,536 / `a0361bbd…`; CI `48358075762`; fresh-profile PASS 13.9 s; W1/W2/W4 waived, not passed; 3.9.107 was published 2026-12-08 at 984,455 / `ab06f72b…`). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.108 LOCAL CANDIDATE, NOT PUBLISHED, 2026-12-09**; the working tree adds the scale-aware dial recovery. 3.9.107 remains published 2026-12-08, and its release facts are in the block below and [the release note](releases/3.9.107.md). 3.9.106 is the prior published release (984,455 / `88d16f8b…`). The 3.9.107 change is the GC retention probe and release records only; no runtime behavior change. W1 (signed-in Firefox) and W2 (live gift) remain **open from 3.9.106** and are deferred to the next release. The [3.9.108 publication plan](releases/3.9.108-publication-plan.md) is **APPROVED 2026-12-09 and executing**; W1/W2/W4 are waived, not passed. The candidate commit `13a0823` is on `origin/main`. CI enforces the owner-block validator, manifest vs `package.json`/`dist/`, and mirror size/SHA-256 on every push; candidate/approved manifests get ordinary doctor checks, and `doctor --release` runs only for tagged/published manifests (§8).
+- **Status**: **PUBLISHED 3.9.108, 2026-12-09**; the tag, commit and asset hash are in the Release status block below, and the CI run, publish times, fresh-profile result and live evidence are in [the release note](releases/3.9.108.md). `scripts/release.js` verified source and mirror identical and `releases/latest` resolves to v3.9.108. 3.9.107 was the prior published release (984,455 / `ab06f72b…`). The [3.9.108 publication plan](releases/3.9.108-publication-plan.md) is **EXECUTED**; W1 (signed-in Firefox), W2 (live gift) and W4 (other view scales) were **waived for this release, not passed**. CI enforces the owner-block validator, manifest vs `package.json`/`dist/`, and mirror size/SHA-256 on every push; candidate/approved manifests get ordinary doctor checks, and `doctor --release` runs only for tagged/published manifests (§8).
 - **Branch**: `main`; **Updated**: 2026-12-09.
 - **Engine Version**: v2.11.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.108
 tag: v3.9.108
-commit: 13a0823fca49e10077061ed662183afea03791b8
-status: approved
-asset_size_bytes: 0
-asset_sha256:
+commit: 9e278d981cd58b6d4886185adf6326c141ec637f
+status: published
+asset_size_bytes: 997536
+asset_sha256: a0361bbdf63cc0cac6ceffbf89f9e43c967f6bf48790e5f4d92bc5569c22fdc8
 <!-- RELEASE-STATUS:END -->
 ---
 
@@ -40,9 +40,9 @@ asset_sha256:
 - **Ceremony Level**: `2`
 - **Specification**: `docs/specs/2026-12-09-3.9.108-dial-scale.md`
 - **Execution Scope**: `src/ledger.js`, `autofish.js`, `panel.js`, `src/detector-health.js`, `src/loop.js`, `types.d.ts`, `tests/dial.test.js`, `tests/detector-health.test.js`, `tests/detector-health-core.test.js`, `tests/blind-recovery.test.js`, `tests/panel.test.js`, `tests/key-defer.test.js`, `tests/perf.test.js`, `tests/profile-guard.test.js`, `tests/status.test.js`, `tests/prompt-owns.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/specs/2026-12-09-3.9.108-dial-scale.md`, `docs/releases/3.9.108.md`, `docs/releases/3.9.108.json`, `docs/releases/3.9.108-publication-plan.md`, `docs/releases/archive/3.9.107.json`, `docs/README.md`, `docs/STATE.md`, `AUTOFISH.md`
-- **Execution State**: `3.9.108 LOCAL CANDIDATE, LIVE-CHECKED 2026-12-09: scale-aware dial radius and whole-surface recovery, prompt-owns-loop guard, pointer prompt tap, both-target cast retry and pointer dial presses; 914/914, typecheck 0, build 997,536 / a0361bbd…; live at 1285x822, DPR 1, viewScale 3; final run 23 catches, 23 dials, 125/125 presses accepted, 0 rejected, 0 reloads, stop user with no prompt; candidate 13a0823 on origin/main; no tag or release.`
-- **Next Action**: `Gate 1 publication per docs/releases/3.9.108-publication-plan.md: tag v3.9.108, exact-SHA CI, source release, mirror, fresh-profile, published manifest closeout; W1/W2/W4 waived by owner.`
-- **Mapped `pk:tasks` Status**: `3.9.108 local candidate 2026-12-09; 914/914; build 997,536 / a0361bbd…; candidate 13a0823 pushed; publication plan prepared and unapproved; no tag/release.`
+- **Execution State**: `3.9.108 PUBLISHED 2026-12-09: scale-aware dial radius and whole-surface recovery, prompt-owns-loop guard, pointer prompt tap, both-target cast retry and pointer dial presses; 914/914, typecheck 0, build 997,536 / a0361bbd…; live at 1285x822, DPR 1, viewScale 3, 23 catches, 23 dials, 125/125 presses, 0 reloads, stop user; tag v3.9.108 → 9e278d9; source/mirror 997,536 / a0361bbd…; CI 48358075762; fresh-profile PASS 13.9 s; W1/W2/W4 waived.`
+- **Next Action**: `Published 2026-12-09; tag v3.9.108 → 9e278d9; source/mirror 997,536 / a0361bbd…; fresh-profile PASS 13.9 s; W1/W2/W4 waived, not passed.`
+- **Mapped `pk:tasks` Status**: `3.9.108 published 2026-12-09; 914/914; build 997,536 / a0361bbd…; tag 9e278d9; CI 48358075762; fresh-profile PASS 13.9 s; W1/W2/W4 waived.`
 - **Active Task Pointer**: `TASK-2026-12-09-3.9.108-dial-scale`
 - **Owner / Current Actor**: `Buffy`
 - **Start Time**: `2026-12-09`
@@ -107,7 +107,7 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 9. The held-gate fix pass is still DRAFT only: `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md` plans the R1/H1/C1/A1/A2/A3/D1 pass; no version bump, rebuild, tag or release.
 10. 3.9.105 is **published 2026-12-07** (tag `v3.9.105` → `de4c43c`; CI `47794456061`; both assets 970,895 / `72a3a5f5…`; `release.js --check` 0; fresh-profile PASS 22.0 s; `releases/latest` v3.9.105); the [publication plan](releases/3.9.105-publication-plan.md) is EXECUTED and the tag must not move.
 11. The push gate on `main` runs the validator, manifest vs `package.json`/`dist/` and the mirror size/SHA-256 with the courier and `node_modules` cached; a candidate/approved manifest gets ordinary doctor checks, while a tagged/published one gets full `doctor --release`. 3.9.106 has an [EXECUTED Gate 1 publication plan](releases/3.9.106-publication-plan.md); tag `v3.9.106` → `d2937c1`, and the 2026-12-08 checks are recorded there (W1 blocked, W2 not observed; both waived for this release to 3.9.107; W3 PASS).
-12. 3.9.108 is a **live-checked candidate**: 23 catches at 1285×822, DPR 1, viewScale 3, 125/125 presses, 0 reloads; commit `13a0823` is on `origin/main`, and the [publication plan](releases/3.9.108-publication-plan.md) is **prepared and awaits explicit Gate 1 approval**. The 3.9.107 manifest is archived at `docs/releases/archive/3.9.107.json`; no tag or release exists for 3.9.108.
+12. 3.9.108 is **published 2026-12-09**: 23 live catches at 1285×822, DPR 1, viewScale 3, 125/125 presses, 0 reloads; tag `v3.9.108` → `9e278d9`; CI `48358075762`; source/mirror 997,536 / `a0361bbd…`; fresh-profile PASS 13.9 s; `releases/latest` v3.9.108. W1/W2/W4 were waived, not passed. The 3.9.107 manifest is archived at `docs/releases/archive/3.9.107.json`.
 
 ---
 

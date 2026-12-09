@@ -4,6 +4,8 @@ The stable install URL is the only public install path:
 
 `https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js`
 
+**3.9.108 status (2026-12-09) — PUBLISHED.** Tag `v3.9.108` → `9e278d9`; CI run `48358075762` green at the exact SHA; source `17:09:56Z`, mirror `17:10:29Z`; both assets **997,536 / `a0361bbd…`**; `release.js --check` 0; fresh-profile PASS 13.9 s (3.9.108, mounted, guard 0, 266×589 px); `releases/latest` resolves to v3.9.108. Gate 0: **914/914**, WSL typecheck 0, two byte-identical builds, docs 4/4, doctor `docs-drift OK(10/10)` and state OK, validator `VALID|candidate`, clean tree. The owner approved Gate 1 and waived W1 (signed-in Firefox), W2 (live gift) and W4 (other view scales) as in 3.9.107; all three are waived, not passed. The live pass covers 1285×822, DPR 1, viewScale 3, `portable-up` seat only. Tag `v3.9.108` must not move.
+
 Copy this list into the release task and tick every item before and after publishing.
 
 **3.9.107 status (2026-12-08) — PUBLISHED.** Tag `v3.9.107` → `ae43cb5`; CI run `48011968979` green; source `07:35:31Z`, mirror `07:37:15Z`; both assets **984,455 / `ab06f72b…`**; `release.js --check` 0; fresh-profile PASS 10.5 s (3.9.107, mounted, guard 0, 266×581 px); `releases/latest` resolves to v3.9.107. The owner directed a test/docs-only release: the GC-backed detached-node probe for the trophy drawer and log summary text nodes, plus the 3.9.106 records; **900/900**, typecheck 0, docs 4/4, doctor green, runtime unchanged except the version stamp. W1 (signed-in Firefox) and W2 (live TownKey gift) remain **open from 3.9.106**, not passed. Tag `v3.9.107` must not move.
