@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.107
+// @version      3.9.108
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -223,6 +223,7 @@ window.__autofishInstalled = true;
     const snapReadback = readback.snapshot && typeof readback.snapshot === 'object' ? readback.snapshot : {};
     const doctor = f.doctor && typeof f.doctor === 'object' ? f.doctor : {};
     const calibration = f.calibration && typeof f.calibration === 'object' ? f.calibration : null;
+    const viewScale = finite(f.viewScale);
 
     const sincePrompt = age(f.sincePromptMs);
     const sinceDial = age(f.sinceDialMs);
@@ -314,8 +315,9 @@ window.__autofishInstalled = true;
       const anywhereFails = finite(dial.anywhereFails) || 0;
       const anywhereTries = Math.max(finite(dial.anywhereTries) || 0, anywhereFails);
       if (anywhereFails >= 3 && anywhereFails / anywhereTries >= 0.5) {
-        finding('dial', 'medium', 'dial-recovery-failed', 'the dial was not found; sit at the water and try again',
-          { fails: anywhereFails, tries: anywhereTries });
+        finding('dial', 'medium', 'dial-recovery-failed',
+          'the dial was not found at this view size; recalibrate or reset the game view',
+          { fails: anywhereFails, tries: anywhereTries, lastR: finite(dial.lastR), viewScale: viewScale });
       }
       const parseStreak = finite(card.parseFailStreak) || 0;
       if (parseStreak >= 2) {
@@ -433,6 +435,7 @@ window.__autofishInstalled = true;
       silenceMs: silenceMs,
       pauseMs: pauseMs,
       phase: phase,
+      viewScale: viewScale,
       findings: findings,
       channels: {
         prompt: {
@@ -458,6 +461,8 @@ window.__autofishInstalled = true;
           lastInvalid: dial.lastInvalid || null,
           anywhereTries: finite(dial.anywhereTries) || 0,
           anywhereFails: finite(dial.anywhereFails) || 0,
+          lastR: finite(dial.lastR),
+          lastAt: finite(dial.lastAt),
         },
         card: {
           // A cumulative hit means the card detector worked at some point, not that it is seeing
@@ -849,10 +854,25 @@ window.__autofishInstalled = true;
   'use strict';
 
   const DIAL_KEY = 'autofish:dial:v1';
-  const DIAL_R_MIN = 60, DIAL_R_MAX = 140;
 
   const finite = (n) => typeof n === 'number' && isFinite(n);
   const finitePositive = (n) => finite(n) && n > 0;
+
+  /**
+   * The plausible dial radius for a canvas. The canvas dimensions already carry DPR (a 3360×2062
+   * backing store for a 1680×1031 view), so the band is canvas-relative and is not multiplied by
+   * DPR again. The 3× live view puts a ~200 px dial in a 1285×822 canvas; the old fixed 60–140 px
+   * band could never accept it.
+   * @param {number} cw
+   * @param {number} ch
+   * @returns {{ min: number, max: number } | null}
+   */
+  function dialRadiusBand(cw, ch) {
+    if (!finitePositive(cw) || !finitePositive(ch)) return null;
+    const small = Math.min(cw, ch);
+    const min = Math.max(24, Math.round(0.05 * small));
+    return { min, max: Math.max(min, Math.round(0.38 * small)) };
+  }
 
   /**
    * Validate a stored circle against the canvas it will be used on. Same canvas -> unchanged; a
@@ -860,7 +880,7 @@ window.__autofishInstalled = true;
    * @param {any} stored
    * @param {number} cw
    * @param {number} ch
-   * @param {number} [dpr]
+   * @param {number} [dpr] kept for callers; cw/ch already include it
    */
   function dialGeoFit(stored, cw, ch, dpr) {
     if (!stored || !finitePositive(cw) || !finitePositive(ch)) return null;
@@ -872,9 +892,10 @@ window.__autofishInstalled = true;
       k = cw / sw0;
       if (Math.abs(ch / sh0 - k) > 0.02) return null;          // not the same camera, just a resize
     }
-    const scale = finitePositive(dpr) ? Number(dpr) : 1;
+    const band = dialRadiusBand(cw, ch);
+    if (!band) return null;
     const out = { cx: Math.round(cx * k), cy: Math.round(cy * k), R: Math.round(R * k) };
-    if (out.R < Math.round(DIAL_R_MIN * scale) || out.R > Math.round(DIAL_R_MAX * scale)) return null;
+    if (out.R < band.min || out.R > band.max) return null;
     if (out.cx < 0 || out.cy < 0) return null;
     return out;
   }
@@ -1388,7 +1409,7 @@ const SPECIES = [
   }
 
   return {
-    DIAL_KEY, DIAL_R_MIN, DIAL_R_MAX, dialGeoFit, sameDial, createDialMemory,
+    DIAL_KEY, dialRadiusBand, dialGeoFit, sameDial, createDialMemory,
     SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, TIER_BY_LOWER, SPECIES_BY_NAME,
     tidyName, normTier, parseWeightKg, splitVariant, speciesInfo, describeCatch,
     logDay, emptyLog, addToLog, trimLog, logSummary, unknownWorklist, csvCell, logCsv,
@@ -3370,7 +3391,7 @@ const SPECIES = [
     const tap = (io && io.tap) || function () { return false; };
     probePressStart(F, s, t);
     const via = F.opts.pressWith === 'space' ? 'space' : 'pointer';
-    if (via === 'space') space(F.opts.spaceTarget);
+    if (via === 'space') space(F.opts.spaceTargetDial || F.opts.spaceTarget);
     else tap(F.geo.cx, F.geo.cy);
     F.armed = false;
     // The game answers a press by spawning a fresh triangle in the same widget, so the wedge
@@ -3734,24 +3755,21 @@ const SPECIES = [
         F.needsSeat = false;                                  // a prompt is up: the character is seated
         F.faceTries = 0; F.faceTried = [];                   // the facing is right again
         F.seatProbeAt = 0; F.seatProofLogged = false;         // evidence resets the probe window
-        const rec = castRecovery(rung);
         var isBox = b.via !== 'anywhere';
         if (isBox) {
           F.hint = { x: b.cx, y: b.cy + 53 };
           F.dialAnyFail = 0; F.dialAnyAt = 0;    // a cast is new evidence: recover promptly again
         }
         var confirmed = bubbleConfirmed(b, t);
-        var tapOk = !!(rec.tap && confirmed);
-        if (tapOk) tap(b.cx, b.cy);
-        if (tapOk) noteBubbleTap(t);
+        // Prompt input is tap-only. This is the path that sustained the 7-catch run; a tap on REEL!
+        // opens the dial and the pointer presses play it. Space stays the cast-retry fallback.
+        var tapOk = !!(confirmed && b.glyph !== false);
+        if (tapOk) { tap(b.cx, b.cy); noteBubbleTap(t); }
         if (!tapOk && b.glyph === false) noteRefusedBubble(b, t);
-        F.lastBubbleCause = { tap: tapOk, space: !!rec.space, glyph: b.glyph === true, at: t };
+        F.lastBubbleCause = { tap: tapOk, space: false, glyph: b.glyph === true, at: t };
         F.lastPress = t;
         F.stats.bubbles++;
-        L('bubble', { cx: b.cx, cy: b.cy, n: b.n, hint: F.hint.y, rung, via: b.via || 'box', tap: tapOk, space: rec.space, confirmed: confirmed, glyph: b.glyph === true, gdark: typeof b.gdark === 'number' ? b.gdark : null, gsoft: typeof b.gsoft === 'number' ? b.gsoft : null });
-        const fireSpace = () => { F.lastSpaceTry = t; space(F.opts.spaceTarget); };
-        if (rec.space) fireSpace();
-        else if (!tapOk && b.via === 'anywhere' && b.glyph === true) fireSpace();
+        L('bubble', { cx: b.cx, cy: b.cy, n: b.n, hint: F.hint.y, rung, via: b.via || 'box', tap: tapOk, space: false, confirmed: confirmed, glyph: b.glyph === true, gdark: typeof b.gdark === 'number' ? b.gdark : null, gsoft: typeof b.gsoft === 'number' ? b.gsoft : null });
       }
       return;
     }
@@ -5647,14 +5665,14 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.107" };
+  const F = { version: "3.9.108" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const detectorHealthApi = /** @type {any} */ (window.AutoFishDetectorHealth) || {};
   const {
     SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, tidyName, normTier, parseWeightKg, splitVariant,
     speciesInfo, describeCatch, logDay, emptyLog, addToLog, trimLog, logSummary, unknownWorklist,
-    speciesCompletion, csvCell, logCsv, DIAL_KEY, DIAL_R_MIN, DIAL_R_MAX,
+    speciesCompletion, csvCell, logCsv, DIAL_KEY,
     dialGeoFit, sameDial, createDialMemory, createLedger,
   } = /** @type {any} */ (window.AutoFishLedger);
   const {
@@ -5752,7 +5770,8 @@ const SPECIES = [
   function emptyDetectorStats() {
     return {
       prompt: { hits: 0, confirmed: 0, refused: 0, glyphRefused: 0, tagBlocked: 0, lastPath: null },
-      dial: { attempts: 0, hits: 0, memoHits: 0, samples: 0, invalid: 0, lastInvalid: null, anywhereTries: 0, anywhereFails: 0 },
+      dial: { attempts: 0, hits: 0, memoHits: 0, samples: 0, invalid: 0, lastInvalid: null, anywhereTries: 0, anywhereFails: 0,
+        lastR: /** @type {number | null} */ (null), lastAt: /** @type {number | null} */ (null) },
       card: { checks: 0, gateHits: 0, boxHits: 0, shapeHits: 0, parseFails: 0, parseFailStreak: 0, lastParseWhy: null, textFallbacks: 0 },
     };
   }
@@ -5776,6 +5795,24 @@ const SPECIES = [
     const s = detectorStats.dial;
     s.invalid++;
     s.lastInvalid = reason || 'invalid';
+  }
+  /**
+   * A real dial lock makes every earlier recovery failure history. Without this reset the health
+   * report kept a cumulative `dial-recovery-failed` after a successful lock, which made a healthy
+   * run look broken and hid the current failure.
+   */
+  function noteDialHit(geo, at) {
+    const s = detectorStats.dial;
+    s.hits++;
+    s.anywhereTries = 0;
+    s.anywhereFails = 0;
+    s.lastInvalid = null;
+    s.lastR = geo && geo.R > 0 ? Math.round(geo.R) : null;
+    s.lastAt = finiteNumber(at) ? Math.round(at) : null;
+  }
+  /** @param {any} n */
+  function finiteNumber(n) {
+    return typeof n === 'number' && isFinite(n);
   }
 
   /* ---- timing core -----------------------------------------------------
@@ -7033,6 +7070,16 @@ const SPECIES = [
     } catch (e) { return null; }
   }
 
+  /** The game stage scale, read safely. Null means the page did not expose its stage. */
+  function viewScaleNow() {
+    try {
+      const app = window.__PIXI_DEVTOOLS__ && window.__PIXI_DEVTOOLS__.app;
+      const stage = app && app.stage;
+      const s = stage && stage.scale && stage.scale.x;
+      return typeof s === 'number' && isFinite(s) && s > 0 ? Math.round(s * 1000) / 1000 : null;
+    } catch (e) { return null; }
+  }
+
   /** Real frame deltas from the page itself, for the two cases the cheaper readings cannot cover: a
    * core that is not running (no perf.gaps yet, e.g. the tick before the repair run resumes) and a
    * game object that findGame() cannot read. One rAF callback per frame, started with the route and
@@ -8225,8 +8272,10 @@ const SPECIES = [
   // much closer than 0.7R) - sweeping every ring is what makes the guess independent of where the
   // wedge happens to be. Each ring is sampled every ~6 px of arc, so the nearest candidate is at
   // most 3 px from the true centre at any distance. Built once, like the rim tables.
+  // A 3× dial can put the bbox centre far from the widget centre, so the recovery checks rings
+  // out to 160 px; the normal 1× case still starts at 0 and costs the same early candidates.
   const ANNULUS = [];
-  for (let dist = 0; dist <= 100; dist += 4) {
+  for (let dist = 0; dist <= 160; dist += 4) {
     const n = dist === 0 ? 1 : Math.max(12, Math.ceil(2 * Math.PI * dist / 6));
     for (let k = 0; k < n; k++) {
       const rad = (k / n) * Math.PI * 2;
@@ -8305,7 +8354,7 @@ const SPECIES = [
    */
   function finishLock(r, mask, best) {
     let bestR = best.R, bestN = -1;
-    for (let R = Math.max(74, best.R - 8); R <= best.R + 8; R++) {
+    for (let R = Math.max(24, best.R - 8); R <= best.R + 8; R++) {
       const n = rimHits(mask, r, best.cx, best.cy, R, RIM_C40, RIM_S40, 40);
       if (n > bestN) { bestN = n; bestR = R; }
     }
@@ -8326,13 +8375,15 @@ const SPECIES = [
    * helper calls cost more than the whole search (31-33 ms against 8-11 ms, same answer, measured
    * 2026-10-29). 15/20, not 17 - see the note on the gate below.
    */
-  function coarseScan(mask, rw, rh, ox, oy, hintX, hintY, half, step, C, S) {
+  function coarseScan(mask, rw, rh, ox, oy, hintX, hintY, half, step, C, S, rMin, rMax) {
     /** @type {{ cx: number, cy: number, R: number, score: number } | null} */
     let best = null;
+    const lo = rMin == null ? 78 : Math.max(24, Math.round(rMin));
+    const hi = rMax == null ? 120 : Math.max(lo, Math.round(rMax));
     for (let dy = -half; dy <= half; dy += step) {
       for (let dx = -half; dx <= half; dx += step) {
         const cx = Math.round(hintX + dx), cy = Math.round(hintY + dy);
-        for (let R = 78; R <= 120; R += 2) {
+        for (let R = lo; R <= hi; R += 2) {
           let hit = 0;
           for (let k = 0; k < 20; k++) {
             const x = Math.round(cx + R * C[k]) - ox, y = Math.round(cy + R * S[k]) - oy;
@@ -8396,7 +8447,8 @@ const SPECIES = [
         g.width = s.width;
         if (!ghostBlocked(g, g.width, tNow, F.ghostGeo, F.opts)) {
           perf.lockMemoN++; F.lastLockAt = tNow;
-          detectorStats.dial.memoHits++; detectorStats.dial.hits++;
+          detectorStats.dial.memoHits++;
+          noteDialHit(g, tNow);
           return g;
         }
       }
@@ -8415,7 +8467,13 @@ const SPECIES = [
     perf.lockMask += now() - tMask;
     const rw = r.w, rh = r.h, ox = r.x, oy = r.y;
     const tScan = now();
-    const best = scanDial(mask, rw, rh, ox, oy, hintX, hintY, half, step, RIM_C20, RIM_S20);
+    // A remembered radius is the strongest prior the hinted search has: the 3× live dial is
+    // ~200 px, while the old 78–120 px band never contains it. ±25% keeps the search cheap and
+    // still tolerates the fade-in/scale-in wobble.
+    const lastR = Number(F.lastGeo && F.lastGeo.R) || Number(detectorStats.dial.lastR) || 0;
+    const rMin = lastR > 0 ? Math.max(24, Math.round(lastR * 0.75)) : 78;
+    const rMax = lastR > 0 ? Math.max(rMin, Math.round(lastR * 1.25)) : 120;
+    const best = scanDial(mask, rw, rh, ox, oy, hintX, hintY, half, step, RIM_C20, RIM_S20, rMin, rMax);
     perf.lockScan += now() - tScan;
     if (!best) return null;
     const tRefine = now();
@@ -8423,7 +8481,7 @@ const SPECIES = [
     perf.lockRefine += now() - tRefine;
     if (locked && ghostBlocked(locked, locked.width, tNow, F.ghostGeo, F.opts)) return null;
     if (locked) F.lastLockAt = tNow;                // a dial is up: the memo is worth a read again
-    if (locked) detectorStats.dial.hits++;
+    if (locked) noteDialHit(locked, tNow);
     return locked;
   };
 
@@ -8436,17 +8494,29 @@ const SPECIES = [
    * The first version of this window capped H at 90 px from a guess, which rejects the real widget;
    * only specks and whole-surface washes are filtered here, and finishLock proves the circle.
    */
-  function wedgeBoxOk(W, H) {
-    return W >= 24 && H >= 24 && W <= 340 && H <= 340;
+  function wedgeBoxOk(W, H, limit) {
+    const cap = limit == null ? 340 : Math.max(24, Math.min(640, Math.round(limit)));
+    return W >= 24 && H >= 24 && W <= cap && H <= cap;
+  }
+
+  /**
+   * The 3× game view makes the wedge itself larger than the old 340 px cap. Scale the cap with the
+   * visible canvas (575 px at 1285×822) but keep a ceiling: a full-layer green wash must still fail.
+   */
+  function wedgeLimit() {
+    const css = uiCssSize();
+    if (!css || !(css.w > 0) || !(css.h > 0)) return 340;
+    return Math.max(340, Math.min(640, Math.round(0.7 * Math.min(css.w, css.h))));
   }
 
   function greenBlobs() {
     if (!snapshot()) return [];
     const out = [];
+    const limit = wedgeLimit();
     // 6 quarter-scale pixels = 96 full-resolution ones. A 30-degree arc at the smallest dial is
     // still ~45 after the downscale; this only drops anti-aliasing speckle and thin fragments.
     for (const b of blobs(GREEN_LOOSE, 6)) {
-      if (!wedgeBoxOk((b.x1 - b.x0 + 1) * SDOWN, (b.y1 - b.y0 + 1) * SDOWN)) continue;
+      if (!wedgeBoxOk((b.x1 - b.x0 + 1) * SDOWN, (b.y1 - b.y0 + 1) * SDOWN, limit)) continue;
       out.push(b);
       if (out.length >= 3) break;
     }
@@ -8462,11 +8532,11 @@ const SPECIES = [
    * only: the caller gates it on a long stretch with no dial, and the throttle keeps it off the
    * per-frame path.
    */
-  function dialAnywhere() {
+  function dialAnywhere(force) {
     const t = now();
-    // Backed off, not a fixed 900 ms: see dialFallbackWait. The pass itself is unchanged, so the
-    // recovery still works whenever a dial really is somewhere off the hint.
-    if (t - (F.dialAnyAt || 0) < dialFallbackWait(F.dialAnyFail, F.opts)) return null;
+    // Backed off, not a fixed 900 ms: see dialFallbackWait. A panel recalibration passes force so
+    // its own 10 s throttle owns the attempt instead of the per-frame fallback clock.
+    if (!force && t - (F.dialAnyAt || 0) < dialFallbackWait(F.dialAnyFail, F.opts)) return null;
     F.dialAnyAt = t;
     detectorStats.dial.anywhereTries++;
     const greens = greenBlobs();
@@ -8475,19 +8545,31 @@ const SPECIES = [
       detectorStats.dial.anywhereFails++;
       return null;
     }
-    const S = 420, hw = S / 2;
     for (const b of greens) {
+      const bw = (b.x1 - b.x0 + 1) * SDOWN;
+      const bh = (b.y1 - b.y0 + 1) * SDOWN;
       const gx = Math.round((b.x0 + b.x1 + 1) * SDOWN / 2);
       const gy = Math.round((b.y0 + b.y1 + 1) * SDOWN / 2);
+      // The wedge bbox is ~1.8R per side. A 3× dial needs a much larger read and radius band
+      // than the old 420 px / 80–116 px recovery; keep the old band as a fallback for 1× views.
+      const rGuess = Math.max(bw, bh) / 1.8;
+      const S = Math.max(420, Math.min(900, Math.round(2 * (1.7 * rGuess + 20))));
+      const hw = S / 2;
       const r = readUI(gx - hw, gy - hw, S, S);
       if (!r) continue;
       const mask = rimMask(r);
+      const rLo = Math.max(24, Math.round(rGuess * 0.55));
+      const rHi = Math.max(rLo, Math.round(rGuess * 1.25));
+      /** @type {number[]} */
+      const radii = [];
+      for (let R = rLo; R <= rHi; R += 4) radii.push(R);
+      for (let R = 80; R <= 116; R += 4) if (radii.indexOf(R) < 0) radii.push(R);
       /** @type {{ cx: number, cy: number, R: number, score: number } | null} */
       let best = null;
       for (const off of ANNULUS) {
         const cx = Math.round(gx + off.dx);
         const cy = Math.round(gy + off.dy);
-        for (let R = 80; R <= 116; R += 4) {
+        for (const R of radii) {
           const hit = rimHits(mask, r, cx, cy, R, RIM_C20, RIM_S20, 20);
           if (hit >= 15 && (!best || hit > best.score)) best = { cx, cy, R, score: hit };
         }
@@ -8497,7 +8579,7 @@ const SPECIES = [
       let fine = best;
       for (let dy = -4; dy <= 4; dy += 2) {
         for (let dx = -4; dx <= 4; dx += 2) {
-          for (let R = Math.max(78, best.R - 4); R <= best.R + 4; R += 2) {
+          for (let R = Math.max(24, best.R - 4); R <= best.R + 4; R += 2) {
             const hit = rimHits(mask, r, best.cx + dx, best.cy + dy, R, RIM_C20, RIM_S20, 20);
             if (hit > fine.score) fine = { cx: best.cx + dx, cy: best.cy + dy, R, score: hit };
           }
@@ -8507,6 +8589,11 @@ const SPECIES = [
       if (geo) {
         if (ghostBlocked(geo, geo.width, t, F.ghostGeo, F.opts)) continue;
         F.dialAnyFail = 0;
+        F.lastLockAt = t;
+        noteDialHit(geo, t);
+        F.lastGeo = { cx: geo.cx, cy: geo.cy, R: geo.R };
+        F.hint = { x: geo.cx, y: geo.cy };
+        try { saveDialMemory(geo); } catch (e) {}
         L('dial found anywhere', { cx: geo.cx, cy: geo.cy, R: geo.R, width: Math.round(geo.width) });
         return geo;
       }
@@ -8515,6 +8602,33 @@ const SPECIES = [
     detectorStats.dial.anywhereFails++;
     return null;
   }
+
+  /** Current recovery evidence, not a lifetime total: a real lock clears the counters above. */
+  F.dialRecovery = function () {
+    const s = detectorStats.dial;
+    const fails = s.anywhereFails || 0;
+    const tries = Math.max(s.anywhereTries || 0, fails);
+    return {
+      failed: fails >= 3 && fails / Math.max(tries, 1) >= 0.5,
+      fails: fails,
+      tries: tries,
+      lastR: s.lastR == null ? null : s.lastR,
+      lastInvalid: s.lastInvalid || null,
+    };
+  };
+
+  /** Forced whole-surface recalibration for the panel. It never presses. */
+  F.recalibrateDial = function () {
+    try {
+      const geo = dialAnywhere(true);
+      const r = F.dialRecovery();
+      return { ok: !!geo, geo: geo || null, failed: r.failed, fails: r.fails, tries: r.tries, lastR: r.lastR, lastInvalid: r.lastInvalid };
+    } catch (e) {
+      const r = F.dialRecovery();
+      return { ok: false, geo: null, failed: r.failed, fails: r.fails, tries: r.tries, lastR: r.lastR, lastInvalid: r.lastInvalid,
+        error: String((e && e.message) || e) };
+    }
+  };
 
   /**
    * One frame of dial state. Re-tests the rim over a small radius band so the dial's
@@ -8737,18 +8851,41 @@ const SPECIES = [
 
   function space(where) {
     const app = window.__PIXI_DEVTOOLS__ && window.__PIXI_DEVTOOLS__.app;
-    const tgt = where === 'canvas' ? (app ? app.renderer.canvas : gameCanvas)
-      : where === 'document' ? document
-      : where === 'body' ? document.body
-      : window;
+    const list = Array.isArray(where) ? where : [where];
+    const target = function (w) {
+      return w === 'canvas' ? (app ? app.renderer.canvas : gameCanvas)
+        : w === 'document' ? document
+        : w === 'body' ? document.body
+        : window;
+    };
     const init = {
       key: ' ', code: 'Space', keyCode: 32, which: 32, charCode: 32,
       bubbles: true, cancelable: true, composed: true,
     };
-    const kd = new KeyboardEvent('keydown', init);
-    tgt.dispatchEvent(kd);
-    tgt.dispatchEvent(new KeyboardEvent('keyup', init));
-    return !kd.defaultPrevented;
+    // The game ignores a synthetic Space while the post-render hook is still on the stack. Send the
+    // key pair from a normal task instead, so the post-catch REEL! prompt advances. A synthetic
+    // event cannot report cancellation synchronously; return true like the old unprevented path.
+    const key = function (type) {
+      const ev = new KeyboardEvent(type, init);
+      // Chrome ignores keyCode/which in the init dictionary. The game's input layer still reads
+      // them, so define the legacy fields the same way travelKey() does.
+      try {
+        Object.defineProperty(ev, 'keyCode', { get: function () { return 32; } });
+        Object.defineProperty(ev, 'which', { get: function () { return 32; } });
+      } catch (e) { /* the init already carried both where the browser accepts them */ }
+      return ev;
+    };
+    const fire = function () {
+      for (let i = 0; i < list.length; i++) {
+        try {
+          const tgt = target(list[i]);
+          tgt.dispatchEvent(key('keydown'));
+          tgt.dispatchEvent(key('keyup'));
+        } catch (e) { /* the target can disappear during a reload */ }
+      }
+    };
+    try { setTimeout(fire, 0); } catch (e) { fire(); }
+    return true;
   }
 
   /**
@@ -9394,7 +9531,8 @@ const SPECIES = [
     F.opts = Object.assign({
       press: true,
       pressWith: 'pointer',         // 'pointer' | 'space' - the pointer path is the proven one
-      spaceTarget: 'window',
+      spaceTarget: ['window', 'document'], // cast retries; dial presses stay pointer
+      spaceTargetDial: 'document',  // dial presses listen on document
       trigger: 'contain',           // 'contain' = pin anywhere inside the arc | 'angle' = midpoint only
       midDeg: 6,                    // 'angle' window: press when the midpoint is this close to the pin
       marginDeg: 4,                 // 'contain' stays this far inside the drawn arc
@@ -10207,6 +10345,15 @@ const SPECIES = [
       geo: F.geo ? { cx: F.geo.cx, cy: F.geo.cy, R: F.geo.R, width: F.geo.width && Math.round(F.geo.width) } : null,
       hint: F.hint,
       pxScale: frame && frame.cw ? +(frame.w / frame.cw).toFixed(3) : null,
+      // Inlined (not a helper): status.test.js compiles this function with only F/now in scope.
+      viewScale: (function () {
+        try {
+          const app = window.__PIXI_DEVTOOLS__ && window.__PIXI_DEVTOOLS__.app;
+          const stage = app && app.stage;
+          const s = stage && stage.scale && stage.scale.x;
+          return typeof s === 'number' && isFinite(s) && s > 0 ? Math.round(s * 1000) / 1000 : null;
+        } catch (e) { return null; }
+      })(),
       needsSeat: !!F.needsSeat,
       typing: !!F.typing,
       resultMissing: !!F.resultMissing,
@@ -10464,6 +10611,7 @@ const SPECIES = [
         sincePromptMs: F.lastBubbleAt ? Math.round(t - F.lastBubbleAt) : null,
         sinceDialMs: F.geoAt ? Math.round(t - F.geoAt) : null,
         pauseMs: Number(o.pauseMs) > 0 ? Math.round(Number(o.pauseMs)) : 0,
+        viewScale: typeof viewScaleNow === 'function' ? viewScaleNow() : null,
         prompt: Object.assign({}, detectorStats.prompt),
         dial: Object.assign({}, detectorStats.dial),
         card: Object.assign({ pending: !!F.cardWait }, detectorStats.card),
@@ -12367,6 +12515,8 @@ const SPECIES = [
   // The blind repair owns its own latch: a reload can take several timer ticks to navigate, and
   // the same warning must not dispatch a second stop or a second reload while it is in flight.
   var blindReloadBlocked = false;
+  var dialRecalAt = 0;          // last forced dial recalibration (10 s throttle)
+  var dialRecalFails = 0;       // consecutive recalibration failures in the current finding
   /** @type {any} */
   var lastBlindReload = null;
   var healthTickErrors = -1;   // tickErrors seen by the previous health check
@@ -15716,12 +15866,88 @@ const SPECIES = [
     return !!(focusOn || inFocusSession());
   }
 
+  /**
+   * A prompt sighting owns the loop. The core must tap it and wait for its dial; no detector,
+   * stall, blind, crash or threat stop may end this state. A fresh `lastBubbleCause` covers the
+   * case where the core saw the prompt a moment ago and the panel's own read is between frames.
+   */
+  function promptOnScreen(status) {
+    try {
+      var f = (typeof window !== 'undefined' && window.__fish) || null;
+      if (f && typeof f.findBubble === 'function' && f.findBubble()) return true;
+    } catch (e) {}
+    return !!(status && typeof status.sinceBubbleMs === 'number' && status.sinceBubbleMs < 60000);
+  }
+
+  /** A stop that cannot be true while a prompt is on screen. */
+  function promptBlocksStop(reason) {
+    return reason === 'detector' || reason === 'cast-stall' || reason === 'no-catch' ||
+      reason === 'core-crash' || reason === 'player-block' || reason === 'profile-open' ||
+      reason === 'result-missing';
+  }
+
+  /**
+   * The live dial-recovery finding, or null. A dial-recovery failure is a view-scale mismatch,
+   * not a blind page: the panel recalibrates instead of reloading.
+   */
+  function dialRecoveryFinding() {
+    try {
+      var h = detectorHealthNow();
+      var findings = h && h.findings;
+      if (!findings) return null;
+      for (var i = 0; i < findings.length; i++) {
+        if (findings[i] && findings[i].code === 'dial-recovery-failed') return findings[i];
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /**
+   * One forced whole-surface dial recalibration, throttled to 10 s. Success keeps the run; three
+   * failures stop with `detector` because a reload cannot change the view scale.
+   */
+  function maybeRecalibrateDial(status, now) {
+    var finding = dialRecoveryFinding();
+    if (!finding) { dialRecalFails = 0; return false; }
+    if (!state || !status) return false;
+    if (state.phase !== 'running' && state.phase !== 'paused') return false;
+    if (document.visibilityState !== 'visible') return false;
+    if (!gameReadable() || repairHold(status)) return false;
+    // A prompt is not a missing dial. Do not spend a recalibration failure while it is visible.
+    if (promptOnScreen(status)) { dialRecalFails = 0; return false; }
+    now = now || Date.now();
+    if (now - dialRecalAt < 10000) return false;
+    dialRecalAt = now;
+    /** @type {any} */
+    var r = null;
+    try {
+      var f = fish();
+      if (f && typeof f.recalibrateDial === 'function') r = f.recalibrateDial();
+    } catch (e) { r = null; }
+    if (r && r.ok) {
+      dialRecalFails = 0;
+      banner = 'dial found at this view size — fishing resumes';
+      try { markPanelDirty(); } catch (e) {}
+      return true;
+    }
+    dialRecalFails += 1;
+    if (dialRecalFails >= 3) {
+      banner = 'dial not found at this view size — stopped; recalibrate or reset the game view';
+      dispatch({ type: 'stop', at: now, reason: 'detector', diag: guardDiag() });
+    }
+    return true;
+  }
+
   /** Running with a live detector, or a retryable detector pause, with no hold in the way. */
   function blindRepairEligible(status) {
     if (!state || !status) return false;
     if (!gameReadable()) return false;
     if (document.visibilityState !== 'visible') return false;
     if (repairHold(status)) return false;
+    if (promptOnScreen(status)) return false;
+    // A dial-recovery failure means the widget is too large for the fixed search, not that the
+    // page is blind. Reloading cannot fix the view scale; the recalibration path owns this.
+    if (dialRecoveryFinding()) return false;
     if (state.phase === 'running') return !!status.running && !status.stalled;
     if (state.phase !== 'paused') return false;
     if (state.pauseReason !== 'no-catch' && state.pauseReason !== 'cast-stall') return false;
@@ -15735,6 +15961,7 @@ const SPECIES = [
     if (!state || !activePhase()) return false;
     if (state.phase === 'paused' && state.pauseReason === 'user') return false;
     if (document.visibilityState !== 'visible') return false;
+    if (promptOnScreen(status)) return false;
     return !(status && repairHold(status));
   }
 
@@ -16012,6 +16239,34 @@ const SPECIES = [
     // the session ends with a line that says what to do.
     stallExhausted: function () {
       var at = Date.now();
+      // A visible or just-seen prompt is the next cast, not an exhausted stall. Resume the prompt
+      // path and never end the run on this hand-off.
+      if (state && promptOnScreen(fish() && fish().status ? fish().status() : null)) {
+        if (state.phase === 'paused') dispatch({ type: 'resume', at: at });
+        banner = 'prompt visible — waiting for the dial';
+        return;
+      }
+      // The dial is present but the fixed radius band cannot see it. This is the one repair a
+      // reload cannot make: try the view-scale recalibration once, then stop honestly.
+      /** @type {any} */
+      var dialFinding = null;
+      try { if (typeof dialRecoveryFinding === 'function') dialFinding = dialRecoveryFinding(); } catch (e) {}
+      if (dialFinding) {
+        /** @type {any} */
+        var recal = null;
+        try {
+          recal = (window.__fish && typeof window.__fish.recalibrateDial === 'function')
+            ? window.__fish.recalibrateDial() : null;
+        } catch (e) { recal = null; }
+        if (recal && recal.ok) {
+          dispatch({ type: 'resume', at: at });
+          banner = 'dial found at this view size — fishing resumes';
+          return;
+        }
+        banner = 'dial not found at this view size — stopped; recalibrate or reset the game view';
+        dispatch({ type: 'stop', at: at, reason: 'detector', diag: guardDiag() });
+        return;
+      }
       if (autoRecoverOn()) {
         var gateFn = window.AutoFishSession && window.AutoFishSession.reloadGate;
         var gate = gateFn ? gateFn(readJSON(RELOAD_GUARD_KEY, []), at) : { allow: false, times: [] };
@@ -16065,6 +16320,14 @@ const SPECIES = [
   }
 
   function dispatch(fact) {
+    // A prompt-visible state owns the loop. Drop a stop that contradicts it, and resume a paused
+    // run so the core can tap the prompt and wait for the dial.
+    if (fact && fact.type === 'stop' && promptBlocksStop(fact.reason) && promptOnScreen(fish() && fish().status ? fish().status() : null)) {
+      if (state && state.phase === 'paused') dispatch({ type: 'resume', at: Date.now() });
+      banner = 'prompt visible — waiting for the dial';
+      markPanelDirty();
+      return { state: state, actions: [] };
+    }
     // Only an accepted Start begins a new crash-loop budget. A refused Start during cooldown used
     // to clear the window too, erasing the evidence of the loop that put the session there.
     var startedAt = state.startedAt;
@@ -18518,6 +18781,8 @@ const SPECIES = [
       bits.push(h.findings.map(function (x) { return x.code + (x.evidence && x.evidence.lastReason ? '=' + x.evidence.lastReason : ''); }).join(', '));
     }
     if (h && h.silenceMs != null) bits.push('silence ' + Math.round(h.silenceMs / 1000) + ' s');
+    if (h && h.channels && h.channels.dial && h.channels.dial.lastR != null) bits.push('dial R ' + h.channels.dial.lastR);
+    if (h && h.viewScale != null) bits.push('view ' + h.viewScale + '×');
     if (h && h.calibration && h.calibration.advice) bits.push('calibration ' + h.calibration.status + ': ' + h.calibration.advice);
     ui.detectorLine.title = bits.join(' · ');
   }
@@ -18987,6 +19252,7 @@ const SPECIES = [
     'no-seat': 'the character never sat down',
     'gift-blocked': 'the gift box could not be cleared',
     'core-crash': 'the fishing core kept stopping',
+    detector: 'the dial could not be found at this view size',
     'detector-blind': 'the detector stayed blind and the reload limit was reached',
     'panel-error': 'the panel kept failing and the reload limit was reached'
   });
@@ -20002,7 +20268,11 @@ const SPECIES = [
       var status = null;
       try { status = fish() && fish().status ? fish().status() : null; } catch (e) {}
       // Read the detector before re-entering tick(). A throwing tick must not be able to starve
-      // the blind repair; this is the whole reason the repair lives on the guard timer.
+      // the blind repair; this is the whole reason the repair lives on the guard timer. A dial
+      // found too large for the fixed band is repaired in place, never by a reload.
+      try {
+        if (typeof maybeRecalibrateDial === 'function' && maybeRecalibrateDial(status, now)) return;
+      } catch (e) {}
       if (maybeAutoReloadBlind(status, now)) return;
       // Keep the health read non-essential: an older/console-only extraction or a throwing health
       // projection must not stop the blind repair or the silent-tick re-entry below.

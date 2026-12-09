@@ -27,7 +27,7 @@ test('F.detectorHealth projects the real counters through one perf snapshot', ()
   const t = 100000;
   const stats = {
     prompt: { hits: 2, confirmed: 2, refused: 0, glyphRefused: 0, tagBlocked: 0, lastPath: 'box' },
-    dial: { attempts: 2, hits: 1, memoHits: 0, samples: 2, invalid: 0, lastInvalid: null, anywhereTries: 0, anywhereFails: 0 },
+    dial: { attempts: 2, hits: 1, memoHits: 0, samples: 2, invalid: 0, lastInvalid: null, anywhereTries: 0, anywhereFails: 0, lastR: 200, lastAt: 97000 },
     card: { checks: 2, gateHits: 1, boxHits: 0, shapeHits: 0, parseFails: 0, parseFailStreak: 0, lastParseWhy: null, textFallbacks: 0 },
   };
   const before = JSON.stringify(stats);
@@ -74,6 +74,7 @@ test('F.detectorHealth projects the real counters through one perf snapshot', ()
     detectorStats: stats,
     lastCalibration: null,
     detectorHealthApi: HEALTH,
+    viewScaleNow: function () { return 3; },
     now: function () { return t; },
     document: { visibilityState: 'visible' },
   };
@@ -83,6 +84,9 @@ test('F.detectorHealth projects the real counters through one perf snapshot', ()
   assert.equal(report.state, 'healthy');
   assert.equal(report.channels.prompt.state, 'ok');
   assert.equal(report.channels.dial.state, 'ok');
+  assert.equal(report.channels.dial.lastR, 200, 'the wrapper carries the last good radius');
+  assert.equal(report.channels.dial.lastAt, 97000);
+  assert.equal(report.viewScale, 3, 'the wrapper carries the game stage scale');
   assert.equal(report.channels.readback.state, 'ok');
   assert.equal(report.channels.readback.calls, 7);
   assert.equal(report.channels.readback.gl, 6);
@@ -94,6 +98,23 @@ test('F.detectorHealth projects the real counters through one perf snapshot', ()
   assert.equal(calls.perf, 1, 'the wrapper takes one perf snapshot');
   assert.equal(calls.doctor, 1, 'the wrapper asks the doctor once');
   assert.equal(JSON.stringify(stats), before, 'reading health does not mutate counters');
+});
+
+test('a real dial lock clears the current recovery failure and records the radius', () => {
+  const source = CORE.slice(CORE.indexOf('function noteDialHit('), CORE.indexOf('/* ---- timing core', CORE.indexOf('function noteDialHit(')));
+  const stats = { dial: {
+    attempts: 9, hits: 0, memoHits: 0, samples: 9, invalid: 0, lastInvalid: 'no-pin',
+    anywhereTries: 7, anywhereFails: 5, lastR: null, lastAt: null,
+  } };
+  const sandbox = { detectorStats: stats };
+  vm.runInNewContext(source + '\nthis.hit = noteDialHit;', sandbox);
+  sandbox.hit({ R: 200.4 }, 1234.6);
+  assert.equal(stats.dial.hits, 1);
+  assert.equal(stats.dial.anywhereTries, 0, 'a hit makes the old recovery failures history');
+  assert.equal(stats.dial.anywhereFails, 0);
+  assert.equal(stats.dial.lastInvalid, null, 'the old invalid reason no longer describes the dial');
+  assert.equal(stats.dial.lastR, 200);
+  assert.equal(stats.dial.lastAt, 1235);
 });
 
 test('the Start/Stop reset clears counters and the calibration baseline', () => {

@@ -186,6 +186,8 @@
   // The blind repair owns its own latch: a reload can take several timer ticks to navigate, and
   // the same warning must not dispatch a second stop or a second reload while it is in flight.
   var blindReloadBlocked = false;
+  var dialRecalAt = 0;          // last forced dial recalibration (10 s throttle)
+  var dialRecalFails = 0;       // consecutive recalibration failures in the current finding
   /** @type {any} */
   var lastBlindReload = null;
   var healthTickErrors = -1;   // tickErrors seen by the previous health check
@@ -3535,12 +3537,88 @@
     return !!(focusOn || inFocusSession());
   }
 
+  /**
+   * A prompt sighting owns the loop. The core must tap it and wait for its dial; no detector,
+   * stall, blind, crash or threat stop may end this state. A fresh `lastBubbleCause` covers the
+   * case where the core saw the prompt a moment ago and the panel's own read is between frames.
+   */
+  function promptOnScreen(status) {
+    try {
+      var f = (typeof window !== 'undefined' && window.__fish) || null;
+      if (f && typeof f.findBubble === 'function' && f.findBubble()) return true;
+    } catch (e) {}
+    return !!(status && typeof status.sinceBubbleMs === 'number' && status.sinceBubbleMs < 60000);
+  }
+
+  /** A stop that cannot be true while a prompt is on screen. */
+  function promptBlocksStop(reason) {
+    return reason === 'detector' || reason === 'cast-stall' || reason === 'no-catch' ||
+      reason === 'core-crash' || reason === 'player-block' || reason === 'profile-open' ||
+      reason === 'result-missing';
+  }
+
+  /**
+   * The live dial-recovery finding, or null. A dial-recovery failure is a view-scale mismatch,
+   * not a blind page: the panel recalibrates instead of reloading.
+   */
+  function dialRecoveryFinding() {
+    try {
+      var h = detectorHealthNow();
+      var findings = h && h.findings;
+      if (!findings) return null;
+      for (var i = 0; i < findings.length; i++) {
+        if (findings[i] && findings[i].code === 'dial-recovery-failed') return findings[i];
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  /**
+   * One forced whole-surface dial recalibration, throttled to 10 s. Success keeps the run; three
+   * failures stop with `detector` because a reload cannot change the view scale.
+   */
+  function maybeRecalibrateDial(status, now) {
+    var finding = dialRecoveryFinding();
+    if (!finding) { dialRecalFails = 0; return false; }
+    if (!state || !status) return false;
+    if (state.phase !== 'running' && state.phase !== 'paused') return false;
+    if (document.visibilityState !== 'visible') return false;
+    if (!gameReadable() || repairHold(status)) return false;
+    // A prompt is not a missing dial. Do not spend a recalibration failure while it is visible.
+    if (promptOnScreen(status)) { dialRecalFails = 0; return false; }
+    now = now || Date.now();
+    if (now - dialRecalAt < 10000) return false;
+    dialRecalAt = now;
+    /** @type {any} */
+    var r = null;
+    try {
+      var f = fish();
+      if (f && typeof f.recalibrateDial === 'function') r = f.recalibrateDial();
+    } catch (e) { r = null; }
+    if (r && r.ok) {
+      dialRecalFails = 0;
+      banner = 'dial found at this view size — fishing resumes';
+      try { markPanelDirty(); } catch (e) {}
+      return true;
+    }
+    dialRecalFails += 1;
+    if (dialRecalFails >= 3) {
+      banner = 'dial not found at this view size — stopped; recalibrate or reset the game view';
+      dispatch({ type: 'stop', at: now, reason: 'detector', diag: guardDiag() });
+    }
+    return true;
+  }
+
   /** Running with a live detector, or a retryable detector pause, with no hold in the way. */
   function blindRepairEligible(status) {
     if (!state || !status) return false;
     if (!gameReadable()) return false;
     if (document.visibilityState !== 'visible') return false;
     if (repairHold(status)) return false;
+    if (promptOnScreen(status)) return false;
+    // A dial-recovery failure means the widget is too large for the fixed search, not that the
+    // page is blind. Reloading cannot fix the view scale; the recalibration path owns this.
+    if (dialRecoveryFinding()) return false;
     if (state.phase === 'running') return !!status.running && !status.stalled;
     if (state.phase !== 'paused') return false;
     if (state.pauseReason !== 'no-catch' && state.pauseReason !== 'cast-stall') return false;
@@ -3554,6 +3632,7 @@
     if (!state || !activePhase()) return false;
     if (state.phase === 'paused' && state.pauseReason === 'user') return false;
     if (document.visibilityState !== 'visible') return false;
+    if (promptOnScreen(status)) return false;
     return !(status && repairHold(status));
   }
 
@@ -3831,6 +3910,34 @@
     // the session ends with a line that says what to do.
     stallExhausted: function () {
       var at = Date.now();
+      // A visible or just-seen prompt is the next cast, not an exhausted stall. Resume the prompt
+      // path and never end the run on this hand-off.
+      if (state && promptOnScreen(fish() && fish().status ? fish().status() : null)) {
+        if (state.phase === 'paused') dispatch({ type: 'resume', at: at });
+        banner = 'prompt visible — waiting for the dial';
+        return;
+      }
+      // The dial is present but the fixed radius band cannot see it. This is the one repair a
+      // reload cannot make: try the view-scale recalibration once, then stop honestly.
+      /** @type {any} */
+      var dialFinding = null;
+      try { if (typeof dialRecoveryFinding === 'function') dialFinding = dialRecoveryFinding(); } catch (e) {}
+      if (dialFinding) {
+        /** @type {any} */
+        var recal = null;
+        try {
+          recal = (window.__fish && typeof window.__fish.recalibrateDial === 'function')
+            ? window.__fish.recalibrateDial() : null;
+        } catch (e) { recal = null; }
+        if (recal && recal.ok) {
+          dispatch({ type: 'resume', at: at });
+          banner = 'dial found at this view size — fishing resumes';
+          return;
+        }
+        banner = 'dial not found at this view size — stopped; recalibrate or reset the game view';
+        dispatch({ type: 'stop', at: at, reason: 'detector', diag: guardDiag() });
+        return;
+      }
       if (autoRecoverOn()) {
         var gateFn = window.AutoFishSession && window.AutoFishSession.reloadGate;
         var gate = gateFn ? gateFn(readJSON(RELOAD_GUARD_KEY, []), at) : { allow: false, times: [] };
@@ -3884,6 +3991,14 @@
   }
 
   function dispatch(fact) {
+    // A prompt-visible state owns the loop. Drop a stop that contradicts it, and resume a paused
+    // run so the core can tap the prompt and wait for the dial.
+    if (fact && fact.type === 'stop' && promptBlocksStop(fact.reason) && promptOnScreen(fish() && fish().status ? fish().status() : null)) {
+      if (state && state.phase === 'paused') dispatch({ type: 'resume', at: Date.now() });
+      banner = 'prompt visible — waiting for the dial';
+      markPanelDirty();
+      return { state: state, actions: [] };
+    }
     // Only an accepted Start begins a new crash-loop budget. A refused Start during cooldown used
     // to clear the window too, erasing the evidence of the loop that put the session there.
     var startedAt = state.startedAt;
@@ -6337,6 +6452,8 @@
       bits.push(h.findings.map(function (x) { return x.code + (x.evidence && x.evidence.lastReason ? '=' + x.evidence.lastReason : ''); }).join(', '));
     }
     if (h && h.silenceMs != null) bits.push('silence ' + Math.round(h.silenceMs / 1000) + ' s');
+    if (h && h.channels && h.channels.dial && h.channels.dial.lastR != null) bits.push('dial R ' + h.channels.dial.lastR);
+    if (h && h.viewScale != null) bits.push('view ' + h.viewScale + '×');
     if (h && h.calibration && h.calibration.advice) bits.push('calibration ' + h.calibration.status + ': ' + h.calibration.advice);
     ui.detectorLine.title = bits.join(' · ');
   }
@@ -6806,6 +6923,7 @@
     'no-seat': 'the character never sat down',
     'gift-blocked': 'the gift box could not be cleared',
     'core-crash': 'the fishing core kept stopping',
+    detector: 'the dial could not be found at this view size',
     'detector-blind': 'the detector stayed blind and the reload limit was reached',
     'panel-error': 'the panel kept failing and the reload limit was reached'
   });
@@ -7821,7 +7939,11 @@
       var status = null;
       try { status = fish() && fish().status ? fish().status() : null; } catch (e) {}
       // Read the detector before re-entering tick(). A throwing tick must not be able to starve
-      // the blind repair; this is the whole reason the repair lives on the guard timer.
+      // the blind repair; this is the whole reason the repair lives on the guard timer. A dial
+      // found too large for the fixed band is repaired in place, never by a reload.
+      try {
+        if (typeof maybeRecalibrateDial === 'function' && maybeRecalibrateDial(status, now)) return;
+      } catch (e) {}
       if (maybeAutoReloadBlind(status, now)) return;
       // Keep the health read non-essential: an older/console-only extraction or a throwing health
       // projection must not stop the blind repair or the silent-tick re-entry below.

@@ -97,7 +97,7 @@ test('the core spots an open profile from its buttons, not pixels', () => {
 
 test('the dial lock records whether tap or Space summoned it', () => {
   // The tail is too short to prove the cause later, so it persists on status.
-  assert.match(LOOP_SRC, /F\.lastBubbleCause = \{ tap: tapOk, space: !!rec\.space, glyph: b\.glyph === true, at: t \};/);
+  assert.match(LOOP_SRC, /F\.lastBubbleCause = \{ tap: tapOk, space: false, glyph: b\.glyph === true, at: t \};/);
   assert.match(LOOP_SRC, /F\.lastDialCause = \{ tap: /);
   assert.match(LOOP_SRC, /cause: dcCause/);
   assert.match(CORE, /lastDialCause: F\.lastDialCause \|\| null,/);

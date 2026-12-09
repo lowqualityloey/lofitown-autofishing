@@ -174,6 +174,25 @@ test('health: a dial-only failure names dial, not the whole detector', function 
   assert.equal(out.findings[0].evidence.lastReason, 'jump');
 });
 
+test('health: a dial-recovery failure carries fixed radius, view scale and actionable copy', function () {
+  const out = health(facts({
+    viewScale: 3,
+    dial: { attempts: 20, hits: 0, memoHits: 0, samples: 20, invalid: 0, lastInvalid: null,
+      anywhereTries: 4, anywhereFails: 4, lastR: 200, lastAt: 900 },
+    doctor: { verdict: 'fishing', severity: 'none' },
+  }));
+  assert.equal(out.state, 'degraded');
+  assert.equal(out.reason, 'dial-recovery-failed');
+  assert.equal(out.viewScale, 3, 'the view scale rides the report');
+  assert.equal(out.channels.dial.lastR, 200, 'the last good radius is fixed evidence');
+  assert.equal(out.channels.dial.lastAt, 900);
+  const finding = out.findings.find(function (f) { return f.code === 'dial-recovery-failed'; });
+  assert.ok(finding);
+  assert.equal(finding.action, 'the dial was not found at this view size; recalibrate or reset the game view');
+  assert.equal(finding.evidence.lastR, 200);
+  assert.equal(finding.evidence.viewScale, 3);
+});
+
 test('health: recovered branch failures return to healthy', function () {
   const out = health(facts({
     prompt: { hits: 200, confirmed: 100, refused: 4, glyphRefused: 4, tagBlocked: 4, lastPath: 'box' },

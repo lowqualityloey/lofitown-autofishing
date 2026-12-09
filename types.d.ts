@@ -55,6 +55,7 @@ interface Rect {
     | 'gift-blocked'
     | 'core-crash'
     | 'detector-blind'
+    | 'detector'
     | 'panel-error';
 
   interface ScheduleWindow {
@@ -255,6 +256,7 @@ interface Rect {
     geo: { cx: number; cy: number; R: number; width?: number } | null;
     hint?: Point | null;
     pxScale?: number | null;
+    viewScale?: number | null;
     needsSeat: boolean;
     gift?: {
       open: boolean; stage: string; tries: number; openTries?: number; boxTries?: number; actionTries?: number; claimTries?: number;
@@ -440,6 +442,7 @@ interface Rect {
     silenceMs?: number | null;
     pauseMs?: number;
     phase?: string | null;
+    viewScale?: number | null;
     findings: Array<{ channel: string; severity: string; code: string; action: string; evidence: any }>;
     channels: Record<string, DetectorChannelHealth>;
     calibration?: DetectorPaletteReport | null;
@@ -468,6 +471,8 @@ interface Rect {
     accuracy(): Record<string, unknown>;
     perf(): Record<string, any>;
     detectorHealth?(opts?: { phase?: string | null; pauseReason?: string | null; pauseMs?: number | null }): DetectorHealthReport;
+    dialRecovery?(): { failed: boolean; fails: number; tries: number; lastR: number | null; lastInvalid: string | null };
+    recalibrateDial?(): { ok: boolean; geo: GeoLock | null; failed?: boolean; fails?: number; tries?: number; lastR?: number | null; lastInvalid?: string | null; error?: string };
     log(n?: number): LogSummary;
     logCsv?(): string;
     logProfile(name?: string): string;
@@ -705,7 +710,7 @@ interface Rect {
     findBubble(): any;
     sample(geo: GeoLock): any;
     lockDial(hx: number, hy: number, span?: number): GeoLock | null;
-    dialAnywhere(t: number): GeoLock | null;
+    dialAnywhere(t: number, force?: boolean): GeoLock | null;
     recordCatch(card: any): string;
     captureTextCursor(): void;
     tap(x: number, y: number): boolean;

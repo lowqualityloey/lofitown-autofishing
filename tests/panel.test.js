@@ -1617,7 +1617,8 @@ function autoReloadHarness(mode, durationMs, opts) {
         returnToSpot: function (spot) { travel.push({ type: 'start', spot: spot }); return true; },
         travelCancel: function (reason) { travel.push({ type: 'cancel', reason: reason }); return true; },
         seatState: function () { return sandbox.seated ? true : null; },
-        findBubble: function () { return null; }
+        findBubble: function () { return null; },
+        recalibrateDial: function () { return (opts && opts.recalResult) || { ok: false }; }
       },
       AutoFishSession: {
         MAX_RETRIES: 3,
@@ -1642,6 +1643,11 @@ function autoReloadHarness(mode, durationMs, opts) {
     showInlinePrompt: function (cfg) { prompts.push(cfg); },
     showTempBanner: function (msg, tone) { banners.push({ msg: msg, tone: tone }); },
     postSessionRow: postSessionRow,
+    // The real dialRecoveryFinding() is in the AUTO_RELOAD_AUTO slice; it reads this projection.
+    detectorHealthNow: function () {
+      return (opts && opts.dialFinding) ? { state: 'degraded', findings: [opts.dialFinding] } : null;
+    },
+    guardDiag: function () { return {}; },
     dispatch: dispatch,
     recordReceiptReload: function () {},
     amendReceiptReload: function () {},
@@ -1956,6 +1962,32 @@ test('a cast stall that never recovers hands the last attempt to the panel', () 
   assert.ok(live.fishingMs >= 106_000, 'and its exact elapsed time');
 });
 
+test('a spent cast stall recalibrates a dial-recovery failure instead of reloading', () => {
+  const run = autoReloadHarness('flow', 600_000, {
+    dialFinding: { code: 'dial-recovery-failed', channel: 'dial' },
+    recalResult: { ok: true, lastR: 200 }
+  });
+  run.stall();
+  assert.equal(run.reloads.length, 0, 'a view-scale mismatch must not navigate');
+  assert.equal(run.state.phase, 'running', 'the same run resumes after a successful recalibration');
+  assert.equal(run.banner, 'dial found at this view size — fishing resumes');
+  assert.deepEqual(run.rows, [], 'a resumed run is not the end of the session');
+});
+
+test('a failed dial recalibration at a spent cast stall stops with detector', () => {
+  const run = autoReloadHarness('flow', 600_000, {
+    dialFinding: { code: 'dial-recovery-failed', channel: 'dial' },
+    recalResult: { ok: false, lastR: 200 }
+  });
+  run.stall();
+  assert.equal(run.reloads.length, 0, 'no page navigation');
+  assert.equal(run.state.phase, 'idle');
+  assert.equal(run.state.stopReason, 'detector');
+  assert.equal(run.rows.length, 1, 'the stop posts its one row');
+  assert.equal(run.rows[0].reason, 'detector');
+  assert.match(run.banner, /dial not found at this view size/);
+});
+
 test('the reloaded page continues a stuck-cast run with the cast copy', () => {
   const run = autoReloadHarness();
   run.stall();
@@ -2058,6 +2090,7 @@ test('every stop reason reads in words, and a stalled stop carries its silence',
   assert.equal(box.stopWhy['daily-cap'], 'the daily cap was reached');
   assert.equal(box.stopWhy.window, 'the clock window closed');
   assert.equal(box.stopWhy['core-crash'], 'the fishing core kept stopping');
+  assert.equal(box.stopWhy.detector, 'the dial could not be found at this view size');
   Object.keys(box.pauseWhy).forEach(function (reason) {
     assert.equal(box.stopWhy[reason], box.pauseWhy[reason], 'pause and stop copy agree for ' + reason);
   });

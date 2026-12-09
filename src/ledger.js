@@ -14,10 +14,25 @@
   'use strict';
 
   const DIAL_KEY = 'autofish:dial:v1';
-  const DIAL_R_MIN = 60, DIAL_R_MAX = 140;
 
   const finite = (n) => typeof n === 'number' && isFinite(n);
   const finitePositive = (n) => finite(n) && n > 0;
+
+  /**
+   * The plausible dial radius for a canvas. The canvas dimensions already carry DPR (a 3360×2062
+   * backing store for a 1680×1031 view), so the band is canvas-relative and is not multiplied by
+   * DPR again. The 3× live view puts a ~200 px dial in a 1285×822 canvas; the old fixed 60–140 px
+   * band could never accept it.
+   * @param {number} cw
+   * @param {number} ch
+   * @returns {{ min: number, max: number } | null}
+   */
+  function dialRadiusBand(cw, ch) {
+    if (!finitePositive(cw) || !finitePositive(ch)) return null;
+    const small = Math.min(cw, ch);
+    const min = Math.max(24, Math.round(0.05 * small));
+    return { min, max: Math.max(min, Math.round(0.38 * small)) };
+  }
 
   /**
    * Validate a stored circle against the canvas it will be used on. Same canvas -> unchanged; a
@@ -25,7 +40,7 @@
    * @param {any} stored
    * @param {number} cw
    * @param {number} ch
-   * @param {number} [dpr]
+   * @param {number} [dpr] kept for callers; cw/ch already include it
    */
   function dialGeoFit(stored, cw, ch, dpr) {
     if (!stored || !finitePositive(cw) || !finitePositive(ch)) return null;
@@ -37,9 +52,10 @@
       k = cw / sw0;
       if (Math.abs(ch / sh0 - k) > 0.02) return null;          // not the same camera, just a resize
     }
-    const scale = finitePositive(dpr) ? Number(dpr) : 1;
+    const band = dialRadiusBand(cw, ch);
+    if (!band) return null;
     const out = { cx: Math.round(cx * k), cy: Math.round(cy * k), R: Math.round(R * k) };
-    if (out.R < Math.round(DIAL_R_MIN * scale) || out.R > Math.round(DIAL_R_MAX * scale)) return null;
+    if (out.R < band.min || out.R > band.max) return null;
     if (out.cx < 0 || out.cy < 0) return null;
     return out;
   }
@@ -553,7 +569,7 @@ const SPECIES = [
   }
 
   return {
-    DIAL_KEY, DIAL_R_MIN, DIAL_R_MAX, dialGeoFit, sameDial, createDialMemory,
+    DIAL_KEY, dialRadiusBand, dialGeoFit, sameDial, createDialMemory,
     SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, TIER_BY_LOWER, SPECIES_BY_NAME,
     tidyName, normTier, parseWeightKg, splitVariant, speciesInfo, describeCatch,
     logDay, emptyLog, addToLog, trimLog, logSummary, unknownWorklist, csvCell, logCsv,

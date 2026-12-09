@@ -47,7 +47,27 @@ test('a remembered circle scales with a proportionally resized canvas', () => {
   assert.deepEqual(
     T.dialGeoFit({ cx: 1680, cy: 822, R: 192, cw: 3360, ch: 2062 }, 3360, 2062, 2),
     { cx: 1680, cy: 822, R: 192 },
-    'scales dial radius range by devicePixelRatio on HiDPI canvases'
+    'a HiDPI backing store already carries the scale; the band is canvas-relative'
+  );
+});
+
+test('the remembered radius band follows the 3x canvas and still rejects a huge circle', () => {
+  const band = T.dialRadiusBand(1285, 822);
+  assert.deepEqual(band, { min: 41, max: 312 }, '1285x822 accepts the live ~200 px dial');
+  assert.deepEqual(
+    T.dialGeoFit({ cx: 642, cy: 411, R: 200, cw: 1285, ch: 822 }, 1285, 822),
+    { cx: 642, cy: 411, R: 200 },
+    'the 3x dial is remembered across a reload'
+  );
+  assert.equal(
+    T.dialGeoFit({ cx: 840, cy: 411, R: 400, cw: 1680, ch: 1031 }, 1680, 1031),
+    null,
+    'a 400 px circle is not the dial at 1680x1031'
+  );
+  assert.deepEqual(
+    T.dialGeoFit({ cx: 840, cy: 411, R: 96, cw: 1680, ch: 1031 }, 1680, 1031),
+    { cx: 840, cy: 411, R: 96 },
+    'the old 1x dial still passes'
   );
 });
 
@@ -95,7 +115,7 @@ test('a fresh start seeds the hint from memory or the play area, never a literal
 
 test('the dial search can widen, and a blind run has a whole-surface recovery', () => {
   assert.match(SRC, /F\.lockDial = function \(hintX, hintY, span\)/);
-  assert.match(SRC, /function dialAnywhere\(\)/);
+  assert.match(SRC, /function dialAnywhere\(force\)/);
   assert.match(SRC, /dialFallbackMs: \d+/, 'the fallback needs a default');
   const at = LOOP_SRC.indexOf('o.lockDial ? o.lockDial(F.hint.x, F.hint.y)');
   assert.ok(at > 0, 'the hinted search is missing');
@@ -134,15 +154,16 @@ test('a new dial opens the press gate, and a proven new triangle re-arms at once
   assert.match(LOOP_SRC, /F\.attempt\.dialLog\.push/, 'a dial that passed untouched must be visible per attempt');
 });
 
-test('a prompt found anywhere is a hint, never a click target', () => {
-  // Live 2026-11-02: the whole-surface scan matched players' name tags - the same white blob, text
-  // included - and tapping one opened that player's profile in the middle of a session.
+test('a prompt is tapped once and Space is not also sent at the new dial', () => {
+  // Live 2026-12-09: the tap-only prompt path sustained the 7-catch run. A prompt must not also
+  // send Space, because that blind-presses the dial the tap just opened.
   assert.match(SRC, /via: 'anywhere'/);
   assert.match(SRC, /via: 'box'/);
+  assert.match(SRC, /spaceTarget: \['window', 'document'\]/);
   assert.match(LOOP_SRC, /var confirmed = bubbleConfirmed\(b, t\);/);
-  assert.match(LOOP_SRC, /var tapOk = !!\(rec\.tap && confirmed\);/);
-  assert.match(LOOP_SRC, /if \(tapOk\) tap\(b\.cx, b\.cy\);/);
-  assert.match(LOOP_SRC, /if \(tapOk\) noteBubbleTap\(t\);/);
+  assert.match(LOOP_SRC, /var tapOk = !!\(confirmed && b\.glyph !== false\);/);
+  assert.match(LOOP_SRC, /if \(tapOk\) \{ tap\(b\.cx, b\.cy\); noteBubbleTap\(t\); \}/);
+  assert.doesNotMatch(LOOP_SRC, /fireSpace\(\)/, 'a prompt must not also send Space');
   // Boxed prompts steer the hint; an `anywhere` name tag must not drag the dial search.
   assert.match(LOOP_SRC, /var isBox = b\.via !== 'anywhere';/);
   assert.match(LOOP_SRC, /if \(isBox\) \{[\s\S]*?F\.hint = \{ x: b\.cx, y: b\.cy \+ 53 \};/);
@@ -181,6 +202,66 @@ test('the whole-surface wedge finder accepts the real sector and rejects specks 
   assert.equal(ok(12, 12), false, 'antialiasing speckle is not a wedge');
   assert.equal(ok(1000, 800), false, 'a green wash over the layer is not a wedge');
   assert.equal(ok(60, 4), false, 'a thin horizontal streak is not a wedge');
+  assert.equal(ok(360, 360, 575), true, 'a 3x wedge passes the 1285x822 limit');
+  assert.equal(ok(1000, 800, 575), false, 'the larger cap still rejects a green wash');
+});
+
+test('the whole-surface recovery finds a synthetic R=200 dial at 3x', () => {
+  const at = SRC.indexOf('function dialAnywhere(force)');
+  const end = SRC.indexOf('/** Current recovery evidence', at);
+  assert.ok(at > 0 && end > at, 'the recovery block has stable boundaries');
+  const source = SRC.slice(at, end);
+  const seen = [];
+  const reads = [];
+  const saved = [];
+  const stats = {
+    attempts: 1, hits: 0, memoHits: 0, samples: 0, invalid: 0,
+    lastInvalid: 'no-pin', anywhereTries: 0, anywhereFails: 2, lastR: null, lastAt: null,
+  };
+  const F = { opts: {}, dialAnyAt: 1000, dialAnyFail: 2, ghostGeo: null };
+  const api = new Function(
+    'now', 'F', 'dialFallbackWait', 'greenBlobs', 'detectorStats', 'SDOWN', 'readUI',
+    'rimMask', 'rimHits', 'ANNULUS', 'RIM_C20', 'RIM_S20', 'finishLock', 'ghostBlocked',
+    'L', 'noteDialHit', 'saveDialMemory',
+    source + '\nreturn dialAnywhere;'
+  )(
+    () => 1001,
+    F,
+    () => 900,
+    () => [{ x0: 0, y0: 0, x1: 359, y1: 359 }],
+    { dial: stats },
+    1,
+    (x, y, w, h) => { reads.push({ x, y, w, h }); return { w, h, x: 0, y: 0, d: new Uint8Array(0) }; },
+    () => ({}),
+    (mask, r, cx, cy, R) => { seen.push(R); return Math.abs(R - 200) <= 4 ? 20 : 1; },
+    [{ dx: 0, dy: 0 }],
+    [], [],
+    (r, mask, best) => ({ cx: best.cx, cy: best.cy, R: 200, width: 55 }),
+    () => false,
+    () => {},
+    (geo, t) => {
+      stats.hits++;
+      stats.anywhereTries = 0;
+      stats.anywhereFails = 0;
+      stats.lastInvalid = null;
+      stats.lastR = geo.R;
+      stats.lastAt = t;
+    },
+    (geo) => saved.push(geo.R)
+  );
+  const geo = api(true);
+  assert.equal(geo.R, 200, 'the forced recovery locks the large dial');
+  assert.equal(reads[0].w, 720, 'the read covers the dial and the annulus offset');
+  assert.ok(seen.some((R) => R > 116), 'the search scans above the old 80-116 px band');
+  assert.ok(seen.some((R) => R >= 80 && R <= 116), 'the old band remains as a fallback');
+  assert.deepEqual(F.lastGeo, { cx: 180, cy: 180, R: 200 }, 'the lock becomes the next hint');
+  assert.deepEqual(F.hint, { x: 180, y: 180 });
+  assert.deepEqual(saved, [200], 'the large dial is remembered across a reload');
+  assert.equal(stats.anywhereTries, 0, 'a hit is not a recovery failure');
+  assert.equal(stats.anywhereFails, 0, 'the current failure counters reset on a lock');
+  assert.equal(stats.lastInvalid, null, 'the old invalid reason is history');
+  assert.equal(stats.lastR, 200);
+  assert.equal(stats.lastAt, 1001);
 });
 
 test('off-center seats anchor a prompt box from the locked dial and update F.hint', () => {

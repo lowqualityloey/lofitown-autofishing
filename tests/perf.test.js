@@ -78,14 +78,14 @@ test('the dial search counts a rim mask instead of test-allocating per sample', 
   assert.match(fn, /rimMask\(r\)/, 'lockDial must mark the rim once');
   // The scan is its own function since 3.8.3: inside lockDial it cost 30.28 ms a call while the same
   // loop standalone cost 1.4 ms, so the split is the point and must not be quietly inlined again.
-  assert.match(fn, /const best = scanDial\(mask, rw, rh, ox, oy, hintX, hintY, half, step, RIM_C20, RIM_S20\)/, 'lockDial must hand the scan to the compiled scan');
+  assert.match(fn, /const best = scanDial\(mask, rw, rh, ox, oy, hintX, hintY, half, step, RIM_C20, RIM_S20, rMin, rMax\)/, 'lockDial must hand the scan to the compiled scan with its radius band');
   const coarse = slice('function coarseScan(', 'F.lockDial = function');
   assert.match(coarse, /for \(let k = 0; k < 20; k\+\+\)/, 'the coarse scan counts mask hits inline');
   assert.match(coarse, /mask\[y \* rw \+ x\]/, 'and reads the mask by index, not through a helper');
   assert.ok(!/rimHits\(/.test(coarse), 'a helper call per candidate circle came back');
   assert.match(coarse, /hit >= 15/, '15/20 is the measured gate; 17 misses a real dial');
   // Compiled with new Function, so its source must stand alone: no RIM_ table or PX() from the closure.
-  assert.match(coarse, /function coarseScan\(mask, rw, rh, ox, oy, hintX, hintY, half, step, C, S\)/, 'the tables must be parameters, or the compiled copy would see undefined');
+  assert.match(coarse, /function coarseScan\(mask, rw, rh, ox, oy, hintX, hintY, half, step, C, S, rMin, rMax\)/, 'the tables and radius band must be parameters, or the compiled copy would see undefined');
   assert.ok(!/RIM_C20\[|RIM_S20\[/.test(coarse), 'the scan must not reach for the closure tables');
   assert.match(CORE, /scanCompiled = new Function\('"use strict"; return \(' \+ coarseScan\.toString\(\) \+ '\);'\)\(\)/, 'the standalone compile is missing');
   assert.match(CORE, /catch \(e\) \{\r?\n\s+scanCompileError = String/, 'a CSP that refuses eval must fall back to the literal scan, not throw');
@@ -270,32 +270,25 @@ test('a window resize re-resolves the UI surface instead of keeping a cached wor
 // tapped every ~0.9 s for 60+ s with no cast, because the bubble branch returns before the cast
 // retry. These guards keep the bounded recovery ladder (click -> keybind -> stand up) wired in.
 
-test('the bubble branch escalates instead of tapping the same blob forever', () => {
+test('the bubble branch taps a confirmed prompt and does not also send Space', () => {
   const btn = LOOP_SRC.indexOf('// 1. a bubble');
   assert.ok(btn > 0, 'the bubble branch is missing');
   const branch = LOOP_SRC.slice(btn, LOOP_SRC.indexOf('// 2. a locked dial', btn));
   assert.match(branch, /const rung = \(F\.bubbleMiss = \(F\.bubbleMiss \|\| 0\) \+ 1\);/);
-  assert.match(branch, /castRecovery\(rung\)/);
-  assert.match(branch, /var tapOk = !!\(rec\.tap && confirmed\);/);
-  assert.match(branch, /if \(tapOk\) tap\(b\.cx, b\.cy\);/);
-  assert.match(branch, /if \(rec\.space\)/);
-  // a plain unconditional tap() that ignored the ladder is what caused the first stall
-  assert.doesNotMatch(branch, /\n\s{8}tap\(b\.cx, b\.cy\);/);
-  // ... but the ladder must never give the click up either. Measured live 2026-10-29: rungs 14-36
-  // were all `tap:false`, so the bot pressed a key the game ignored for twenty minutes while a
-  // REEL! prompt sat on screen. The click is the one input that has ever started the minigame.
-  // The confirmation gate only delays the first sighting; a repeated boxed prompt still taps.
   assert.match(branch, /bubbleConfirmed\(b, t\)/);
-  assert.doesNotMatch(TIMING_SRC, /return \{ tap: false, space: true/);
+  assert.match(branch, /if \(tapOk\) \{ tap\(b\.cx, b\.cy\); noteBubbleTap\(t\); \}/);
+  assert.doesNotMatch(branch, /fireSpace\(\)/, 'a prompt must not also send Space');
+  assert.doesNotMatch(branch, /castRecovery\(rung\)/, 'the click ladder is no longer a prompt path');
 });
 
-test('the dial hint follows the prompt it can see, not only the prompt it clicked', () => {
+test('the dial hint follows the prompt it can see, before the prompt is tapped', () => {
   const btn = LOOP_SRC.indexOf('// 1. a bubble');
   const branch = LOOP_SRC.slice(btn, LOOP_SRC.indexOf('// 2. a locked dial', btn));
   const hint = branch.indexOf('F.hint = { x: b.cx, y: b.cy + 53 };');
-  const tap = branch.indexOf('if (tapOk) tap(b.cx, b.cy);');
+  const send = branch.indexOf('if (tapOk) { tap(b.cx, b.cy); noteBubbleTap(t); }');
   assert.ok(hint > 0, 'the bubble branch must set the dial hint');
-  assert.ok(tap > hint, 'the hint belongs before the tap gate, or a rung that stops tapping freezes it');
+  assert.ok(send > hint, 'the hint belongs before the tap, or a recovery path freezes it');
+  assert.doesNotMatch(branch, /fireSpace\(\)/, 'the prompt tap is the only prompt input');
   // an `anywhere` name tag must not move the hint: only a boxed prompt steers recovery
   assert.match(branch, /var isBox = b\.via !== 'anywhere';/);
   assert.match(branch, /if \(isBox\) \{[\s\S]*?F\.hint = \{ x: b\.cx, y: b\.cy \+ 53 \};/);

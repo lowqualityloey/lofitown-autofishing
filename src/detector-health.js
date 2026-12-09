@@ -205,6 +205,7 @@
     const snapReadback = readback.snapshot && typeof readback.snapshot === 'object' ? readback.snapshot : {};
     const doctor = f.doctor && typeof f.doctor === 'object' ? f.doctor : {};
     const calibration = f.calibration && typeof f.calibration === 'object' ? f.calibration : null;
+    const viewScale = finite(f.viewScale);
 
     const sincePrompt = age(f.sincePromptMs);
     const sinceDial = age(f.sinceDialMs);
@@ -296,8 +297,9 @@
       const anywhereFails = finite(dial.anywhereFails) || 0;
       const anywhereTries = Math.max(finite(dial.anywhereTries) || 0, anywhereFails);
       if (anywhereFails >= 3 && anywhereFails / anywhereTries >= 0.5) {
-        finding('dial', 'medium', 'dial-recovery-failed', 'the dial was not found; sit at the water and try again',
-          { fails: anywhereFails, tries: anywhereTries });
+        finding('dial', 'medium', 'dial-recovery-failed',
+          'the dial was not found at this view size; recalibrate or reset the game view',
+          { fails: anywhereFails, tries: anywhereTries, lastR: finite(dial.lastR), viewScale: viewScale });
       }
       const parseStreak = finite(card.parseFailStreak) || 0;
       if (parseStreak >= 2) {
@@ -415,6 +417,7 @@
       silenceMs: silenceMs,
       pauseMs: pauseMs,
       phase: phase,
+      viewScale: viewScale,
       findings: findings,
       channels: {
         prompt: {
@@ -440,6 +443,8 @@
           lastInvalid: dial.lastInvalid || null,
           anywhereTries: finite(dial.anywhereTries) || 0,
           anywhereFails: finite(dial.anywhereFails) || 0,
+          lastR: finite(dial.lastR),
+          lastAt: finite(dial.lastAt),
         },
         card: {
           // A cumulative hit means the card detector worked at some point, not that it is seeing

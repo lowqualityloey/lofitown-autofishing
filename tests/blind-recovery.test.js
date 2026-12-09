@@ -39,7 +39,8 @@ function eligibleSandbox(over) {
     document: { visibilityState: 'visible' },
     state: { phase: 'running', pauseReason: null, stallExhausted: false },
     focusOn: false,
-    inFocusSession: function () { return false; }
+    inFocusSession: function () { return false; },
+    detectorHealthNow: function () { return null; }
   };
   Object.assign(sandbox, over || {});
   vm.runInNewContext(ELIGIBLE + '\nthis.hold = repairHold; this.blind = blindRepairEligible; this.panel = panelErrorEligible;', sandbox);
@@ -59,6 +60,57 @@ test('blind repair eligibility is visible, active, seated and hold-free', () => 
   assert.equal(s.blind(Object.assign({}, running, { gift: { open: true } })), false, 'an open gift is a hold');
   assert.equal(eligibleSandbox({ focusOn: true }).blind(running), false, 'focus mode is a hold');
   assert.equal(eligibleSandbox({ inFocusSession: function () { return true; } }).blind(running), false, 'a focus session is a hold');
+});
+
+test('a dial-recovery finding blocks the blind reload at any active phase', () => {
+  const finding = { code: 'dial-recovery-failed', channel: 'dial' };
+  const s = eligibleSandbox({
+    detectorHealthNow: function () { return { state: 'degraded', findings: [finding] }; }
+  });
+  const running = { running: true, stalled: false, needsSeat: false, typing: false, profileOpen: false, playerBlocked: false, gift: { open: false } };
+  assert.equal(s.blind(running), false, 'a view-scale failure must not reload the page');
+  s.state = { phase: 'paused', pauseReason: 'no-catch', stallExhausted: false };
+  assert.equal(s.blind(running), false, 'the no-catch repair must not reload on the same finding');
+  s.state = { phase: 'paused', pauseReason: 'cast-stall', stallExhausted: false };
+  assert.equal(s.blind(running), false, 'the cast-stall repair must not reload on the same finding');
+});
+
+test('three failed dial recalibrations stop with detector and never navigate', () => {
+  const calls = { reloads: 0, stops: [], banners: [] };
+  const sandbox = {
+    state: { phase: 'running', pauseReason: null },
+    document: { visibilityState: 'visible' },
+    gameReadable: function () { return true; },
+    repairHold: function () { return false; },
+    detectorHealthNow: function () {
+      return { state: 'degraded', findings: [{ code: 'dial-recovery-failed', channel: 'dial' }] };
+    },
+    fish: function () { return { recalibrateDial: function () { return { ok: false, fails: 4, tries: 4, lastR: 200 }; } }; },
+    dialRecalAt: 0,
+    dialRecalFails: 0,
+    banner: '',
+    markPanelDirty: function () {},
+    dispatch: function (fact) { calls.stops.push(fact); },
+    guardDiag: function () { return {}; },
+    Date: { now: function () { return T; } },
+    window: { location: { reload: function () { calls.reloads += 1; } } }
+  };
+  const source = slice('function promptOnScreen(status)', '/** Running with a live detector');
+  vm.runInNewContext(source + '\nthis.run = maybeRecalibrateDial;', sandbox);
+  const status = { running: true, stalled: false, needsSeat: false, typing: false, profileOpen: false, playerBlocked: false, gift: { open: false } };
+  assert.equal(sandbox.run(status, T), true, 'the first failed attempt is handled');
+  assert.equal(sandbox.run(status, T + 9_999), false, 'the 10 s throttle suppresses a second attempt');
+  assert.equal(sandbox.run(status, T + 10_000), true, 'the second attempt runs');
+  assert.equal(sandbox.run(status, T + 20_000), true, 'the third attempt runs');
+  assert.equal(calls.stops.length, 1, 'the third failure stops the run once');
+  assert.equal(calls.stops[0].reason, 'detector');
+  assert.match(sandbox.banner, /dial not found at this view size/);
+  assert.equal(calls.reloads, 0, 'no page navigation for a view-scale mismatch');
+  // A prompt on screen is not a missing dial: the failure count resets and the stop is dropped.
+  const promptStatus = Object.assign({}, status, { sinceBubbleMs: 1200 });
+  assert.equal(sandbox.run(promptStatus, T + 30_000), false, 'a prompt suppresses recalibration');
+  assert.equal(calls.stops.length, 1, 'a prompt must not add a detector stop');
+  assert.equal(sandbox.dialRecalFails, 0, 'the prompt resets the failure count');
 });
 
 test('a page with no readable game is not a blind detector', () => {
@@ -513,6 +565,8 @@ test('health wiring keeps the blind check first and the panel check last', () =>
   const tickAt = health.indexOf('tick();', blindAt);
   assert.ok(blindAt > 0, 'health owns the blind check');
   assert.ok(tickAt > blindAt, 'the blind check runs first');
+  const recalAt = health.indexOf('maybeRecalibrateDial(status, now)');
+  assert.ok(recalAt > 0 && recalAt < blindAt, 'the dial recalibration runs before the blind repair');
   assert.ok(health.indexOf('maybeAutoReloadPanelError') > tickAt, 'the panel-error arm sees the tick errors');
   assert.match(PANEL, /autoReloadWhy: why/, 'the repair heartbeat names its reason');
   assert.match(PANEL, /returnSpot: returnSpotPref/, 'the repair heartbeat returns to the selected seat');

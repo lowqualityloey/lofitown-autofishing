@@ -89,6 +89,19 @@ test('status reports the last bubble cause the stall evidence quotes', () => {
   assert.equal(mkStatus({ running: false, stats: {}, events: [], widthReport: () => [] })().lastBubbleCause, null);
 });
 
+test('status exposes the game stage scale as fixed evidence', () => {
+  const F = { stats: {}, events: [], widthReport: () => [] };
+  const prior = global.window;
+  global.window = { __PIXI_DEVTOOLS__: { app: { stage: { scale: { x: 3 } } } } };
+  try {
+    assert.equal(mkStatus(F)().viewScale, 3, 'the 3x view is reported');
+  } finally {
+    if (prior === undefined) delete global.window;
+    else global.window = prior;
+  }
+  assert.equal(mkStatus(F)().viewScale, null, 'no stage is null, not a guessed scale');
+});
+
 test('status exposes the current core run age for the blind warning', () => {
   const F = {
     running: true, startedAt: 4000,

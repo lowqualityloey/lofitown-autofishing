@@ -55,7 +55,7 @@
   const {
     SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, tidyName, normTier, parseWeightKg, splitVariant,
     speciesInfo, describeCatch, logDay, emptyLog, addToLog, trimLog, logSummary, unknownWorklist,
-    speciesCompletion, csvCell, logCsv, DIAL_KEY, DIAL_R_MIN, DIAL_R_MAX,
+    speciesCompletion, csvCell, logCsv, DIAL_KEY,
     dialGeoFit, sameDial, createDialMemory, createLedger,
   } = /** @type {any} */ (window.AutoFishLedger);
   const {
@@ -153,7 +153,8 @@
   function emptyDetectorStats() {
     return {
       prompt: { hits: 0, confirmed: 0, refused: 0, glyphRefused: 0, tagBlocked: 0, lastPath: null },
-      dial: { attempts: 0, hits: 0, memoHits: 0, samples: 0, invalid: 0, lastInvalid: null, anywhereTries: 0, anywhereFails: 0 },
+      dial: { attempts: 0, hits: 0, memoHits: 0, samples: 0, invalid: 0, lastInvalid: null, anywhereTries: 0, anywhereFails: 0,
+        lastR: /** @type {number | null} */ (null), lastAt: /** @type {number | null} */ (null) },
       card: { checks: 0, gateHits: 0, boxHits: 0, shapeHits: 0, parseFails: 0, parseFailStreak: 0, lastParseWhy: null, textFallbacks: 0 },
     };
   }
@@ -177,6 +178,24 @@
     const s = detectorStats.dial;
     s.invalid++;
     s.lastInvalid = reason || 'invalid';
+  }
+  /**
+   * A real dial lock makes every earlier recovery failure history. Without this reset the health
+   * report kept a cumulative `dial-recovery-failed` after a successful lock, which made a healthy
+   * run look broken and hid the current failure.
+   */
+  function noteDialHit(geo, at) {
+    const s = detectorStats.dial;
+    s.hits++;
+    s.anywhereTries = 0;
+    s.anywhereFails = 0;
+    s.lastInvalid = null;
+    s.lastR = geo && geo.R > 0 ? Math.round(geo.R) : null;
+    s.lastAt = finiteNumber(at) ? Math.round(at) : null;
+  }
+  /** @param {any} n */
+  function finiteNumber(n) {
+    return typeof n === 'number' && isFinite(n);
   }
 
   /* ---- timing core -----------------------------------------------------
@@ -1434,6 +1453,16 @@
     } catch (e) { return null; }
   }
 
+  /** The game stage scale, read safely. Null means the page did not expose its stage. */
+  function viewScaleNow() {
+    try {
+      const app = window.__PIXI_DEVTOOLS__ && window.__PIXI_DEVTOOLS__.app;
+      const stage = app && app.stage;
+      const s = stage && stage.scale && stage.scale.x;
+      return typeof s === 'number' && isFinite(s) && s > 0 ? Math.round(s * 1000) / 1000 : null;
+    } catch (e) { return null; }
+  }
+
   /** Real frame deltas from the page itself, for the two cases the cheaper readings cannot cover: a
    * core that is not running (no perf.gaps yet, e.g. the tick before the repair run resumes) and a
    * game object that findGame() cannot read. One rAF callback per frame, started with the route and
@@ -2626,8 +2655,10 @@
   // much closer than 0.7R) - sweeping every ring is what makes the guess independent of where the
   // wedge happens to be. Each ring is sampled every ~6 px of arc, so the nearest candidate is at
   // most 3 px from the true centre at any distance. Built once, like the rim tables.
+  // A 3× dial can put the bbox centre far from the widget centre, so the recovery checks rings
+  // out to 160 px; the normal 1× case still starts at 0 and costs the same early candidates.
   const ANNULUS = [];
-  for (let dist = 0; dist <= 100; dist += 4) {
+  for (let dist = 0; dist <= 160; dist += 4) {
     const n = dist === 0 ? 1 : Math.max(12, Math.ceil(2 * Math.PI * dist / 6));
     for (let k = 0; k < n; k++) {
       const rad = (k / n) * Math.PI * 2;
@@ -2706,7 +2737,7 @@
    */
   function finishLock(r, mask, best) {
     let bestR = best.R, bestN = -1;
-    for (let R = Math.max(74, best.R - 8); R <= best.R + 8; R++) {
+    for (let R = Math.max(24, best.R - 8); R <= best.R + 8; R++) {
       const n = rimHits(mask, r, best.cx, best.cy, R, RIM_C40, RIM_S40, 40);
       if (n > bestN) { bestN = n; bestR = R; }
     }
@@ -2727,13 +2758,15 @@
    * helper calls cost more than the whole search (31-33 ms against 8-11 ms, same answer, measured
    * 2026-10-29). 15/20, not 17 - see the note on the gate below.
    */
-  function coarseScan(mask, rw, rh, ox, oy, hintX, hintY, half, step, C, S) {
+  function coarseScan(mask, rw, rh, ox, oy, hintX, hintY, half, step, C, S, rMin, rMax) {
     /** @type {{ cx: number, cy: number, R: number, score: number } | null} */
     let best = null;
+    const lo = rMin == null ? 78 : Math.max(24, Math.round(rMin));
+    const hi = rMax == null ? 120 : Math.max(lo, Math.round(rMax));
     for (let dy = -half; dy <= half; dy += step) {
       for (let dx = -half; dx <= half; dx += step) {
         const cx = Math.round(hintX + dx), cy = Math.round(hintY + dy);
-        for (let R = 78; R <= 120; R += 2) {
+        for (let R = lo; R <= hi; R += 2) {
           let hit = 0;
           for (let k = 0; k < 20; k++) {
             const x = Math.round(cx + R * C[k]) - ox, y = Math.round(cy + R * S[k]) - oy;
@@ -2797,7 +2830,8 @@
         g.width = s.width;
         if (!ghostBlocked(g, g.width, tNow, F.ghostGeo, F.opts)) {
           perf.lockMemoN++; F.lastLockAt = tNow;
-          detectorStats.dial.memoHits++; detectorStats.dial.hits++;
+          detectorStats.dial.memoHits++;
+          noteDialHit(g, tNow);
           return g;
         }
       }
@@ -2816,7 +2850,13 @@
     perf.lockMask += now() - tMask;
     const rw = r.w, rh = r.h, ox = r.x, oy = r.y;
     const tScan = now();
-    const best = scanDial(mask, rw, rh, ox, oy, hintX, hintY, half, step, RIM_C20, RIM_S20);
+    // A remembered radius is the strongest prior the hinted search has: the 3× live dial is
+    // ~200 px, while the old 78–120 px band never contains it. ±25% keeps the search cheap and
+    // still tolerates the fade-in/scale-in wobble.
+    const lastR = Number(F.lastGeo && F.lastGeo.R) || Number(detectorStats.dial.lastR) || 0;
+    const rMin = lastR > 0 ? Math.max(24, Math.round(lastR * 0.75)) : 78;
+    const rMax = lastR > 0 ? Math.max(rMin, Math.round(lastR * 1.25)) : 120;
+    const best = scanDial(mask, rw, rh, ox, oy, hintX, hintY, half, step, RIM_C20, RIM_S20, rMin, rMax);
     perf.lockScan += now() - tScan;
     if (!best) return null;
     const tRefine = now();
@@ -2824,7 +2864,7 @@
     perf.lockRefine += now() - tRefine;
     if (locked && ghostBlocked(locked, locked.width, tNow, F.ghostGeo, F.opts)) return null;
     if (locked) F.lastLockAt = tNow;                // a dial is up: the memo is worth a read again
-    if (locked) detectorStats.dial.hits++;
+    if (locked) noteDialHit(locked, tNow);
     return locked;
   };
 
@@ -2837,17 +2877,29 @@
    * The first version of this window capped H at 90 px from a guess, which rejects the real widget;
    * only specks and whole-surface washes are filtered here, and finishLock proves the circle.
    */
-  function wedgeBoxOk(W, H) {
-    return W >= 24 && H >= 24 && W <= 340 && H <= 340;
+  function wedgeBoxOk(W, H, limit) {
+    const cap = limit == null ? 340 : Math.max(24, Math.min(640, Math.round(limit)));
+    return W >= 24 && H >= 24 && W <= cap && H <= cap;
+  }
+
+  /**
+   * The 3× game view makes the wedge itself larger than the old 340 px cap. Scale the cap with the
+   * visible canvas (575 px at 1285×822) but keep a ceiling: a full-layer green wash must still fail.
+   */
+  function wedgeLimit() {
+    const css = uiCssSize();
+    if (!css || !(css.w > 0) || !(css.h > 0)) return 340;
+    return Math.max(340, Math.min(640, Math.round(0.7 * Math.min(css.w, css.h))));
   }
 
   function greenBlobs() {
     if (!snapshot()) return [];
     const out = [];
+    const limit = wedgeLimit();
     // 6 quarter-scale pixels = 96 full-resolution ones. A 30-degree arc at the smallest dial is
     // still ~45 after the downscale; this only drops anti-aliasing speckle and thin fragments.
     for (const b of blobs(GREEN_LOOSE, 6)) {
-      if (!wedgeBoxOk((b.x1 - b.x0 + 1) * SDOWN, (b.y1 - b.y0 + 1) * SDOWN)) continue;
+      if (!wedgeBoxOk((b.x1 - b.x0 + 1) * SDOWN, (b.y1 - b.y0 + 1) * SDOWN, limit)) continue;
       out.push(b);
       if (out.length >= 3) break;
     }
@@ -2863,11 +2915,11 @@
    * only: the caller gates it on a long stretch with no dial, and the throttle keeps it off the
    * per-frame path.
    */
-  function dialAnywhere() {
+  function dialAnywhere(force) {
     const t = now();
-    // Backed off, not a fixed 900 ms: see dialFallbackWait. The pass itself is unchanged, so the
-    // recovery still works whenever a dial really is somewhere off the hint.
-    if (t - (F.dialAnyAt || 0) < dialFallbackWait(F.dialAnyFail, F.opts)) return null;
+    // Backed off, not a fixed 900 ms: see dialFallbackWait. A panel recalibration passes force so
+    // its own 10 s throttle owns the attempt instead of the per-frame fallback clock.
+    if (!force && t - (F.dialAnyAt || 0) < dialFallbackWait(F.dialAnyFail, F.opts)) return null;
     F.dialAnyAt = t;
     detectorStats.dial.anywhereTries++;
     const greens = greenBlobs();
@@ -2876,19 +2928,31 @@
       detectorStats.dial.anywhereFails++;
       return null;
     }
-    const S = 420, hw = S / 2;
     for (const b of greens) {
+      const bw = (b.x1 - b.x0 + 1) * SDOWN;
+      const bh = (b.y1 - b.y0 + 1) * SDOWN;
       const gx = Math.round((b.x0 + b.x1 + 1) * SDOWN / 2);
       const gy = Math.round((b.y0 + b.y1 + 1) * SDOWN / 2);
+      // The wedge bbox is ~1.8R per side. A 3× dial needs a much larger read and radius band
+      // than the old 420 px / 80–116 px recovery; keep the old band as a fallback for 1× views.
+      const rGuess = Math.max(bw, bh) / 1.8;
+      const S = Math.max(420, Math.min(900, Math.round(2 * (1.7 * rGuess + 20))));
+      const hw = S / 2;
       const r = readUI(gx - hw, gy - hw, S, S);
       if (!r) continue;
       const mask = rimMask(r);
+      const rLo = Math.max(24, Math.round(rGuess * 0.55));
+      const rHi = Math.max(rLo, Math.round(rGuess * 1.25));
+      /** @type {number[]} */
+      const radii = [];
+      for (let R = rLo; R <= rHi; R += 4) radii.push(R);
+      for (let R = 80; R <= 116; R += 4) if (radii.indexOf(R) < 0) radii.push(R);
       /** @type {{ cx: number, cy: number, R: number, score: number } | null} */
       let best = null;
       for (const off of ANNULUS) {
         const cx = Math.round(gx + off.dx);
         const cy = Math.round(gy + off.dy);
-        for (let R = 80; R <= 116; R += 4) {
+        for (const R of radii) {
           const hit = rimHits(mask, r, cx, cy, R, RIM_C20, RIM_S20, 20);
           if (hit >= 15 && (!best || hit > best.score)) best = { cx, cy, R, score: hit };
         }
@@ -2898,7 +2962,7 @@
       let fine = best;
       for (let dy = -4; dy <= 4; dy += 2) {
         for (let dx = -4; dx <= 4; dx += 2) {
-          for (let R = Math.max(78, best.R - 4); R <= best.R + 4; R += 2) {
+          for (let R = Math.max(24, best.R - 4); R <= best.R + 4; R += 2) {
             const hit = rimHits(mask, r, best.cx + dx, best.cy + dy, R, RIM_C20, RIM_S20, 20);
             if (hit > fine.score) fine = { cx: best.cx + dx, cy: best.cy + dy, R, score: hit };
           }
@@ -2908,6 +2972,11 @@
       if (geo) {
         if (ghostBlocked(geo, geo.width, t, F.ghostGeo, F.opts)) continue;
         F.dialAnyFail = 0;
+        F.lastLockAt = t;
+        noteDialHit(geo, t);
+        F.lastGeo = { cx: geo.cx, cy: geo.cy, R: geo.R };
+        F.hint = { x: geo.cx, y: geo.cy };
+        try { saveDialMemory(geo); } catch (e) {}
         L('dial found anywhere', { cx: geo.cx, cy: geo.cy, R: geo.R, width: Math.round(geo.width) });
         return geo;
       }
@@ -2916,6 +2985,33 @@
     detectorStats.dial.anywhereFails++;
     return null;
   }
+
+  /** Current recovery evidence, not a lifetime total: a real lock clears the counters above. */
+  F.dialRecovery = function () {
+    const s = detectorStats.dial;
+    const fails = s.anywhereFails || 0;
+    const tries = Math.max(s.anywhereTries || 0, fails);
+    return {
+      failed: fails >= 3 && fails / Math.max(tries, 1) >= 0.5,
+      fails: fails,
+      tries: tries,
+      lastR: s.lastR == null ? null : s.lastR,
+      lastInvalid: s.lastInvalid || null,
+    };
+  };
+
+  /** Forced whole-surface recalibration for the panel. It never presses. */
+  F.recalibrateDial = function () {
+    try {
+      const geo = dialAnywhere(true);
+      const r = F.dialRecovery();
+      return { ok: !!geo, geo: geo || null, failed: r.failed, fails: r.fails, tries: r.tries, lastR: r.lastR, lastInvalid: r.lastInvalid };
+    } catch (e) {
+      const r = F.dialRecovery();
+      return { ok: false, geo: null, failed: r.failed, fails: r.fails, tries: r.tries, lastR: r.lastR, lastInvalid: r.lastInvalid,
+        error: String((e && e.message) || e) };
+    }
+  };
 
   /**
    * One frame of dial state. Re-tests the rim over a small radius band so the dial's
@@ -3138,18 +3234,41 @@
 
   function space(where) {
     const app = window.__PIXI_DEVTOOLS__ && window.__PIXI_DEVTOOLS__.app;
-    const tgt = where === 'canvas' ? (app ? app.renderer.canvas : gameCanvas)
-      : where === 'document' ? document
-      : where === 'body' ? document.body
-      : window;
+    const list = Array.isArray(where) ? where : [where];
+    const target = function (w) {
+      return w === 'canvas' ? (app ? app.renderer.canvas : gameCanvas)
+        : w === 'document' ? document
+        : w === 'body' ? document.body
+        : window;
+    };
     const init = {
       key: ' ', code: 'Space', keyCode: 32, which: 32, charCode: 32,
       bubbles: true, cancelable: true, composed: true,
     };
-    const kd = new KeyboardEvent('keydown', init);
-    tgt.dispatchEvent(kd);
-    tgt.dispatchEvent(new KeyboardEvent('keyup', init));
-    return !kd.defaultPrevented;
+    // The game ignores a synthetic Space while the post-render hook is still on the stack. Send the
+    // key pair from a normal task instead, so the post-catch REEL! prompt advances. A synthetic
+    // event cannot report cancellation synchronously; return true like the old unprevented path.
+    const key = function (type) {
+      const ev = new KeyboardEvent(type, init);
+      // Chrome ignores keyCode/which in the init dictionary. The game's input layer still reads
+      // them, so define the legacy fields the same way travelKey() does.
+      try {
+        Object.defineProperty(ev, 'keyCode', { get: function () { return 32; } });
+        Object.defineProperty(ev, 'which', { get: function () { return 32; } });
+      } catch (e) { /* the init already carried both where the browser accepts them */ }
+      return ev;
+    };
+    const fire = function () {
+      for (let i = 0; i < list.length; i++) {
+        try {
+          const tgt = target(list[i]);
+          tgt.dispatchEvent(key('keydown'));
+          tgt.dispatchEvent(key('keyup'));
+        } catch (e) { /* the target can disappear during a reload */ }
+      }
+    };
+    try { setTimeout(fire, 0); } catch (e) { fire(); }
+    return true;
   }
 
   /**
@@ -3795,7 +3914,8 @@
     F.opts = Object.assign({
       press: true,
       pressWith: 'pointer',         // 'pointer' | 'space' - the pointer path is the proven one
-      spaceTarget: 'window',
+      spaceTarget: ['window', 'document'], // cast retries; dial presses stay pointer
+      spaceTargetDial: 'document',  // dial presses listen on document
       trigger: 'contain',           // 'contain' = pin anywhere inside the arc | 'angle' = midpoint only
       midDeg: 6,                    // 'angle' window: press when the midpoint is this close to the pin
       marginDeg: 4,                 // 'contain' stays this far inside the drawn arc
@@ -4608,6 +4728,15 @@
       geo: F.geo ? { cx: F.geo.cx, cy: F.geo.cy, R: F.geo.R, width: F.geo.width && Math.round(F.geo.width) } : null,
       hint: F.hint,
       pxScale: frame && frame.cw ? +(frame.w / frame.cw).toFixed(3) : null,
+      // Inlined (not a helper): status.test.js compiles this function with only F/now in scope.
+      viewScale: (function () {
+        try {
+          const app = window.__PIXI_DEVTOOLS__ && window.__PIXI_DEVTOOLS__.app;
+          const stage = app && app.stage;
+          const s = stage && stage.scale && stage.scale.x;
+          return typeof s === 'number' && isFinite(s) && s > 0 ? Math.round(s * 1000) / 1000 : null;
+        } catch (e) { return null; }
+      })(),
       needsSeat: !!F.needsSeat,
       typing: !!F.typing,
       resultMissing: !!F.resultMissing,
@@ -4865,6 +4994,7 @@
         sincePromptMs: F.lastBubbleAt ? Math.round(t - F.lastBubbleAt) : null,
         sinceDialMs: F.geoAt ? Math.round(t - F.geoAt) : null,
         pauseMs: Number(o.pauseMs) > 0 ? Math.round(Number(o.pauseMs)) : 0,
+        viewScale: typeof viewScaleNow === 'function' ? viewScaleNow() : null,
         prompt: Object.assign({}, detectorStats.prompt),
         dial: Object.assign({}, detectorStats.dial),
         card: Object.assign({ pending: !!F.cardWait }, detectorStats.card),

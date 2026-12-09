@@ -169,7 +169,7 @@
     const tap = (io && io.tap) || function () { return false; };
     probePressStart(F, s, t);
     const via = F.opts.pressWith === 'space' ? 'space' : 'pointer';
-    if (via === 'space') space(F.opts.spaceTarget);
+    if (via === 'space') space(F.opts.spaceTargetDial || F.opts.spaceTarget);
     else tap(F.geo.cx, F.geo.cy);
     F.armed = false;
     // The game answers a press by spawning a fresh triangle in the same widget, so the wedge
@@ -533,24 +533,21 @@
         F.needsSeat = false;                                  // a prompt is up: the character is seated
         F.faceTries = 0; F.faceTried = [];                   // the facing is right again
         F.seatProbeAt = 0; F.seatProofLogged = false;         // evidence resets the probe window
-        const rec = castRecovery(rung);
         var isBox = b.via !== 'anywhere';
         if (isBox) {
           F.hint = { x: b.cx, y: b.cy + 53 };
           F.dialAnyFail = 0; F.dialAnyAt = 0;    // a cast is new evidence: recover promptly again
         }
         var confirmed = bubbleConfirmed(b, t);
-        var tapOk = !!(rec.tap && confirmed);
-        if (tapOk) tap(b.cx, b.cy);
-        if (tapOk) noteBubbleTap(t);
+        // Prompt input is tap-only. This is the path that sustained the 7-catch run; a tap on REEL!
+        // opens the dial and the pointer presses play it. Space stays the cast-retry fallback.
+        var tapOk = !!(confirmed && b.glyph !== false);
+        if (tapOk) { tap(b.cx, b.cy); noteBubbleTap(t); }
         if (!tapOk && b.glyph === false) noteRefusedBubble(b, t);
-        F.lastBubbleCause = { tap: tapOk, space: !!rec.space, glyph: b.glyph === true, at: t };
+        F.lastBubbleCause = { tap: tapOk, space: false, glyph: b.glyph === true, at: t };
         F.lastPress = t;
         F.stats.bubbles++;
-        L('bubble', { cx: b.cx, cy: b.cy, n: b.n, hint: F.hint.y, rung, via: b.via || 'box', tap: tapOk, space: rec.space, confirmed: confirmed, glyph: b.glyph === true, gdark: typeof b.gdark === 'number' ? b.gdark : null, gsoft: typeof b.gsoft === 'number' ? b.gsoft : null });
-        const fireSpace = () => { F.lastSpaceTry = t; space(F.opts.spaceTarget); };
-        if (rec.space) fireSpace();
-        else if (!tapOk && b.via === 'anywhere' && b.glyph === true) fireSpace();
+        L('bubble', { cx: b.cx, cy: b.cy, n: b.n, hint: F.hint.y, rung, via: b.via || 'box', tap: tapOk, space: false, confirmed: confirmed, glyph: b.glyph === true, gdark: typeof b.gdark === 'number' ? b.gdark : null, gsoft: typeof b.gsoft === 'number' ? b.gsoft : null });
       }
       return;
     }
