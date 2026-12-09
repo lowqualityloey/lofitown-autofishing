@@ -4,7 +4,7 @@
 ## 1. Executive Summary & Current Position
 - **Project**: lofitown-autofishing (autofish 3.9.108 **LOCAL CANDIDATE, LIVE-CHECKED, 20+ ACHIEVED (23), NOT PUBLISHED 2026-12-09** — scale-aware dial radius and whole-surface recovery, prompt-owns-loop guard, pointer prompt tap and both-target cast retry, no reload on a dial-recovery failure; 914/914 tests; build 997,536 / `a0361bbd…`; live at 1285×822, DPR 1, viewScale 3; final run **23 catches** (23 dials, 125/125 presses, 0 rejected, 0 reloads, stop `user`, no prompt on screen); live dial R=83, not 200; 3.9.107 remains published 2026-12-08 at 984,455 / `ab06f72b…`; W1/W2 remain open from 3.9.106). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.108 LOCAL CANDIDATE, NOT PUBLISHED, 2026-12-09**; the working tree adds the scale-aware dial recovery. 3.9.107 remains published 2026-12-08, and its release facts are in the block below and [the release note](releases/3.9.107.md). 3.9.106 is the prior published release (984,455 / `88d16f8b…`). The 3.9.107 change is the GC retention probe and release records only; no runtime behavior change. W1 (signed-in Firefox) and W2 (live gift) remain **open from 3.9.106** and are deferred to the next release. The [3.9.108 publication plan](releases/3.9.108-publication-plan.md) is **prepared and unapproved**, and the candidate commit `13a0823` is on `origin/main`. CI enforces the owner-block validator, manifest vs `package.json`/`dist/`, and mirror size/SHA-256 on every push; candidate/approved manifests get ordinary doctor checks, and `doctor --release` runs only for tagged/published manifests (§8).
+- **Status**: **3.9.108 LOCAL CANDIDATE, NOT PUBLISHED, 2026-12-09**; the working tree adds the scale-aware dial recovery. 3.9.107 remains published 2026-12-08, and its release facts are in the block below and [the release note](releases/3.9.107.md). 3.9.106 is the prior published release (984,455 / `88d16f8b…`). The 3.9.107 change is the GC retention probe and release records only; no runtime behavior change. W1 (signed-in Firefox) and W2 (live gift) remain **open from 3.9.106** and are deferred to the next release. The [3.9.108 publication plan](releases/3.9.108-publication-plan.md) is **APPROVED 2026-12-09 and executing**; W1/W2/W4 are waived, not passed. The candidate commit `13a0823` is on `origin/main`. CI enforces the owner-block validator, manifest vs `package.json`/`dist/`, and mirror size/SHA-256 on every push; candidate/approved manifests get ordinary doctor checks, and `doctor --release` runs only for tagged/published manifests (§8).
 - **Branch**: `main`; **Updated**: 2026-12-09.
 - **Engine Version**: v2.11.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
@@ -12,7 +12,7 @@
 version: 3.9.108
 tag: v3.9.108
 commit: 13a0823fca49e10077061ed662183afea03791b8
-status: candidate
+status: approved
 asset_size_bytes: 0
 asset_sha256:
 <!-- RELEASE-STATUS:END -->
@@ -41,7 +41,7 @@ asset_sha256:
 - **Specification**: `docs/specs/2026-12-09-3.9.108-dial-scale.md`
 - **Execution Scope**: `src/ledger.js`, `autofish.js`, `panel.js`, `src/detector-health.js`, `src/loop.js`, `types.d.ts`, `tests/dial.test.js`, `tests/detector-health.test.js`, `tests/detector-health-core.test.js`, `tests/blind-recovery.test.js`, `tests/panel.test.js`, `tests/key-defer.test.js`, `tests/perf.test.js`, `tests/profile-guard.test.js`, `tests/status.test.js`, `tests/prompt-owns.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/specs/2026-12-09-3.9.108-dial-scale.md`, `docs/releases/3.9.108.md`, `docs/releases/3.9.108.json`, `docs/releases/3.9.108-publication-plan.md`, `docs/releases/archive/3.9.107.json`, `docs/README.md`, `docs/STATE.md`, `AUTOFISH.md`
 - **Execution State**: `3.9.108 LOCAL CANDIDATE, LIVE-CHECKED 2026-12-09: scale-aware dial radius and whole-surface recovery, prompt-owns-loop guard, pointer prompt tap, both-target cast retry and pointer dial presses; 914/914, typecheck 0, build 997,536 / a0361bbd…; live at 1285x822, DPR 1, viewScale 3; final run 23 catches, 23 dials, 125/125 presses accepted, 0 rejected, 0 reloads, stop user with no prompt; candidate 13a0823 on origin/main; no tag or release.`
-- **Next Action**: `Owner approval for Gate 1 per docs/releases/3.9.108-publication-plan.md; no tag or publish before that; W1/W2/W4 are open in plan section 5.`
+- **Next Action**: `Gate 1 publication per docs/releases/3.9.108-publication-plan.md: tag v3.9.108, exact-SHA CI, source release, mirror, fresh-profile, published manifest closeout; W1/W2/W4 waived by owner.`
 - **Mapped `pk:tasks` Status**: `3.9.108 local candidate 2026-12-09; 914/914; build 997,536 / a0361bbd…; candidate 13a0823 pushed; publication plan prepared and unapproved; no tag/release.`
 - **Active Task Pointer**: `TASK-2026-12-09-3.9.108-dial-scale`
 - **Owner / Current Actor**: `Buffy`
