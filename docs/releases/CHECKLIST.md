@@ -4,6 +4,8 @@ The stable install URL is the only public install path:
 
 `https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js`
 
+**3.9.109 status (2026-12-10) — PUBLISHED.** Tag `v3.9.109` → `bfd4eff`; CI run `48448130942` green at the exact SHA; source and mirror both **1,012,204 / `67dd2c6c…`**; `release.js --check` 0; fresh-profile PASS 11.5 s (3.9.109, mounted, guard 0, 266×589 px); `releases/latest` resolves to v3.9.109. Gate 0: **934/934**, WSL typecheck 0, two byte-identical builds, docs 4/4, validator `VALID|candidate`, clean tree. The fast update fixes false `dial-recovery-failed` stops after a normal bite wait; the exact friend viewport was not live-tested. Tag `v3.9.109` must not move.
+
 **3.9.108 status (2026-12-09) — PUBLISHED.** Tag `v3.9.108` → `9e278d9`; CI run `48358075762` green at the exact SHA; source `17:09:56Z`, mirror `17:10:29Z`; both assets **997,536 / `a0361bbd…`**; `release.js --check` 0; fresh-profile PASS 13.9 s (3.9.108, mounted, guard 0, 266×589 px); `releases/latest` resolves to v3.9.108. Gate 0: **914/914**, WSL typecheck 0, two byte-identical builds, docs 4/4, doctor `docs-drift OK(10/10)` and state OK, validator `VALID|candidate`, clean tree. The owner approved Gate 1 and waived W1 (signed-in Firefox), W2 (live gift) and W4 (other view scales) as in 3.9.107; all three are waived, not passed. The live pass covers 1285×822, DPR 1, viewScale 3, `portable-up` seat only. Tag `v3.9.108` must not move.
 
 Copy this list into the release task and tick every item before and after publishing.
