@@ -159,7 +159,7 @@ The fresh-profile check provisions Chrome for Testing and Tampermonkey 5.5.1 in 
 
 ### Milestone hook (optional)
 
-`.githooks/post-commit` records a `HeyLoey-Milestone:` trailer in the loey_space vault. It is the `loey-space-mcp` hook with one local fix: on Windows, Git Bash ignores `TZ` and silently returns UTC, so the vault time is read through WSL's `Pacific/Auckland` clock instead. Install it once per clone:
+`.githooks/post-commit` records a `HeyLoey-Milestone:` trailer in the loey_space vault. It mirrors `hooks/post-commit` in `loey-space-mcp` at merge `c46cf98`. Install it once per clone:
 
 ```bash
 cp .githooks/post-commit .git/hooks/post-commit
@@ -167,7 +167,7 @@ chmod +x .git/hooks/post-commit
 git config --local heyloey.vault /path/to/loey_space   # only when LOEY_SPACE_DIR is not set
 ```
 
-Copy the file instead of setting `core.hooksPath`: this repo also uses a personal `commit-msg` hook, and `core.hooksPath` would replace the whole hook directory. Re-sync the copy when `loey-space-mcp` fixes the timestamp upstream.
+Copy the file instead of setting `core.hooksPath`: this repo also uses a personal `commit-msg` hook, and `core.hooksPath` would replace the whole hook directory. Re-sync the copy when the upstream hook changes.
 
 The committed `dist/autofish.user.js` is checked against `package.json`; rebuild it before committing browser changes. Shared domain logic lives under `src/` (`diagnostics.js`, `ledger.js`, `vision.js`, `timing.js`, `loop.js`) and is assembled alongside `autofish.js`, `session.js`, `layout.js`, and `panel.js`. The design record, measurements and every fix are in [AUTOFISH.md](AUTOFISH.md). Current position, specs and verification history are in [docs/STATE.md](docs/STATE.md).
 
