@@ -31,6 +31,16 @@
  *
  *   node scripts/fresh-profile-check.js --update-from 3.9.108
  *
+ * By default that update is driven through Tampermonkey's install page for the stable URL. To
+ * instead fire Tampermonkey's own background update alarm in its service worker, and wait for the
+ * extension to install the new build on its own:
+ *
+ *   node scripts/fresh-profile-check.js --update-from 3.9.108 --background
+ *
+ * The background mode moves the `suc` alarm's next run to now; the download, version compare and
+ * automatic install are still Tampermonkey's. It shows what an hourly alarm tick does, not a
+ * 24-hour wait.
+ *
  * Requirements: Node 18+ (global fetch and WebSocket) and `unzip` on PATH (Git Bash provides it on
  * Windows; pass --chrome and --extension to skip provisioning entirely). The first run downloads
  * Chrome for Testing (~215 MB) and Tampermonkey (~2 MB) into the cache; later runs reuse them.
@@ -68,6 +78,8 @@ const EXTENSION = args.extension ? path.resolve(String(args.extension)) : null;
 const KEEP = !!args.keep;
 const HEADED = !!args.headed;
 const JSON_OUT = !!args.json;
+const BACKGROUND = !!args.background;
+if (BACKGROUND && !UPDATE_FROM) throw new Error('--background needs --update-from x.y.z');
 
 if (args.help) {
   process.stdout.write(`Usage: node scripts/fresh-profile-check.js [options]
@@ -77,6 +89,8 @@ if (args.help) {
                       (default: package.json version, ${PKG.version})
   --update-from <x.y.z>  install that older build first, then update it from the stable URL
   --old-url <url>     where to install the older build from (default: its versioned mirror URL)
+  --background        fire Tampermonkey's own update alarm instead of its install page
+                      (needs --update-from)
   --chrome <path>     Chrome/Chromium binary to use instead of the cached Chrome for Testing
   --extension <dir>   unpacked Tampermonkey directory instead of the cached store CRX
   --cache <dir>       artifact/profile cache (default: ${defaultCache()})
@@ -383,8 +397,9 @@ async function main() {
     profile,
     userScriptsEnabled: false,
     installPage: { version: '', updateUrlStable: false },
-    update: UPDATE_FROM ? { from: UPDATE_FROM, url: OLD_URL, promptVersion: '', stableUpdateUrl: false,
-      installedVersion: '', updatePromptVersion: '' } : null,
+    update: UPDATE_FROM ? { from: UPDATE_FROM, url: OLD_URL, via: BACKGROUND ? 'background-alarm' : 'install-page',
+      promptVersion: '', stableUpdateUrl: false, installedVersion: '', updatePromptVersion: '',
+      alarm: null, installedVersionAfter: '' } : null,
     app: { url: '', version: '', mounted: false, guard: null, panel: null },
     ok: false,
     elapsedMs: 0,
@@ -446,20 +461,27 @@ async function main() {
         const list = await targets(cdp);
         return list.find((t) => t.type === 'page' && t.url.includes('/ask.html') && t.url.includes(tmInfo.id));
       }, TIMEOUT_MS, 'the Tampermonkey install prompt');
+      if (!ask) throw new Error('Tampermonkey did not open an install prompt');
       const askPage = await attach(cdp, ask.targetId, true);
-      const prompt = await waitFor(async () => {
+      await waitFor(async () => {
         return evaluate(cdp, askPage, () => {
-          const button = /** @type {any} */ (document.querySelector('input.button.install'));
-          if (!button) return null;
-          return { text: document.body.innerText || '' };
+          return !!document.querySelector('input.button.install');
         });
       }, TIMEOUT_MS, 'the install button');
+      // The page paints the button before it finishes the metadata block; reading innerText too
+      // early loses the @updateURL line and looks like a build without a stable update URL.
+      const readPrompt = () => evaluate(cdp, askPage, () => document.body.innerText || '');
+      const detailed = await waitFor(async () => {
+        const text = await readPrompt();
+        return text.includes(STABLE_URL) ? text : null;
+      }, 10000, 'the install prompt to show its update URL').catch(() => null);
+      const prompt = { text: detailed || await readPrompt() };
       // The prompt also prints Tampermonkey's own version, so key off the script name / @version.
       const versionMatch = prompt.text.match(/(?:AutoFish|@version)\s*v?(\d+\.\d+\.\d+)/i);
       const advertised = versionMatch ? versionMatch[1] : '';
       const stableUpdateUrl = prompt.text.includes(STABLE_URL);
       if (!JSON_OUT) {
-        log('  ' + label.padEnd(10) + url);
+        log('  ' + label.padEnd(12) + url);
         log('              prompt advertises ' + (advertised || '?') + '; stable @updateURL ' + (stableUpdateUrl ? 'present' : 'MISSING'));
       }
       if (advertised !== expected) throw new Error('install prompt advertises ' + (advertised || 'no version') + ', expected ' + expected);
@@ -508,19 +530,83 @@ async function main() {
 
     if (UPDATE_FROM) {
       // A normal install as it stood on that release: the versioned asset it shipped with.
+      const update = /** @type {any} */ (report.update);
       const old = await installFrom(OLD_URL, UPDATE_FROM, 'old install');
-      report.update.promptVersion = old.advertised;
-      report.update.stableUpdateUrl = old.stableUpdateUrl;
+      update.promptVersion = old.advertised;
+      update.stableUpdateUrl = old.stableUpdateUrl;
       if (!old.stableUpdateUrl) throw new Error(UPDATE_FROM + ' does not carry the stable @updateURL, so it cannot update from it');
       const before = await openApp(UPDATE_FROM);
-      report.update.installedVersion = before.version;
+      update.installedVersion = before.version;
       if (!JSON_OUT) log('              ' + before.version + ' runs on the page with a mounted panel');
-      // The same profile now takes the stable URL, which serves the current build.
-      const updated = await installFrom(INSTALL_URL, EXPECTED, 'update');
-      report.update.updatePromptVersion = updated.advertised;
-      if (!JSON_OUT) log('              update accepted; reloading the page');
-      await cdp.send('Page.navigate', { url: 'about:blank' }, page);
-      await sleep(500);
+
+      /** Find and attach Tampermonkey's service worker (it can restart, so never cache this). */
+      const worker = async () => {
+        const target = await waitFor(async () => {
+          const list = await targets(cdp);
+          return list.find((t) => t.type === 'service_worker' && t.url.includes(tmInfo.id));
+        }, TIMEOUT_MS, 'the Tampermonkey service worker');
+        if (!target) throw new Error('Tampermonkey service worker not found');
+        return attach(cdp, target.targetId);
+      };
+      /** Version of the installed AutoFish source in Tampermonkey's storage, or null. */
+      const storedVersion = async () => {
+        const session = await worker();
+        return evaluate(cdp, session, () => {
+          const area = /** @type {any} */ (chrome).storage.local;
+          return area.get(null).then((items) => {
+            for (const value of Object.values(items)) {
+              const v = /** @type {any} */ (value);
+              const src = v && v.value;
+              if (typeof src === 'string' && src.includes('@name') && src.includes('AutoFish')) {
+                const match = src.match(/@version\s+(\d+\.\d+\.\d+)/);
+                if (match) return match[1];
+              }
+            }
+            return null;
+          });
+        });
+      };
+
+      if (BACKGROUND) {
+        // Tampermonkey schedules its updater as a periodic `suc` alarm. Its state storage names the
+        // alarm; move that alarm's next run to now and let the worker do the rest.
+        const session = await worker();
+        const state = await evaluate(cdp, session, () => {
+          const area = /** @type {any} */ (chrome).storage.session;
+          return area.get(null);
+        });
+        const entry = Object.entries(state || {}).find(([key, value]) => {
+          const v = /** @type {any} */ (value);
+          return key.startsWith('alarms.stateStorage.') && v && v.type === 'suc';
+        });
+        if (!entry) throw new Error('Tampermonkey has no suc update alarm to fire');
+        const name = entry[0].replace('alarms.stateStorage.', '');
+        const idle = await evaluate(cdp, session, () => new Promise((resolve) => {
+          /** @type {any} */ (chrome).idle.queryState(15, resolve);
+        }));
+        if (idle === 'active') throw new Error('the browser is in use, so Tampermonkey defers its background update');
+        const firedAt = Date.now();
+        await cdp.send('Runtime.evaluate', {
+          expression: 'chrome.alarms.create(' + JSON.stringify(name) + ', { when: ' + (firedAt + 1000) + ' })',
+          returnByValue: true,
+        }, session);
+        update.alarm = { name, type: 'suc', idle, firedAt: new Date(firedAt).toISOString() };
+        if (!JSON_OUT) log('              fired Tampermonkey alarm ' + name + ' (suc, browser ' + idle + ')');
+        const installed = await waitFor(async () => {
+          const version = await storedVersion();
+          return version === EXPECTED ? version : null;
+        }, TIMEOUT_MS, 'Tampermonkey to install ' + EXPECTED + ' from its own update alarm');
+        update.installedVersionAfter = installed;
+        if (!JSON_OUT) log('              Tampermonkey storage now holds ' + installed + '; no install page was opened');
+      } else {
+        // The same profile now takes the stable URL, which serves the current build.
+        const updated = await installFrom(INSTALL_URL, EXPECTED, 'update');
+        update.updatePromptVersion = updated.advertised;
+        update.installedVersionAfter = EXPECTED;
+        if (!JSON_OUT) log('              update accepted; reloading the page');
+        await cdp.send('Page.navigate', { url: 'about:blank' }, page);
+        await sleep(500);
+      }
     } else {
       const first = await installFrom(INSTALL_URL, EXPECTED, 'install');
       report.installPage.version = first.advertised;
