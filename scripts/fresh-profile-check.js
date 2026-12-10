@@ -26,6 +26,11 @@
  *   node scripts/fresh-profile-check.js --version 3.9.83 \
  *     --url https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/download/v3.9.83/autofish.user.js
  *
+ * To prove an installed build updates itself from the stable URL, install that build first and let
+ * the same profile take the stable URL as an update:
+ *
+ *   node scripts/fresh-profile-check.js --update-from 3.9.108
+ *
  * Requirements: Node 18+ (global fetch and WebSocket) and `unzip` on PATH (Git Bash provides it on
  * Windows; pass --chrome and --extension to skip provisioning entirely). The first run downloads
  * Chrome for Testing (~215 MB) and Tampermonkey (~2 MB) into the cache; later runs reuse them.
@@ -52,6 +57,10 @@ const TM_CRX_ID = 'dhdgffkkebhmkfjojejmpbldmpobfkfo';
 const args = parseArgs(process.argv.slice(2));
 const EXPECTED = String(args.version || PKG.version);
 const INSTALL_URL = String(args.url || STABLE_URL);
+const UPDATE_FROM = args['update-from'] ? String(args['update-from']) : '';
+const OLD_URL = String(args['old-url'] ||
+  'https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/download/v' + UPDATE_FROM + '/autofish.user.js');
+if (UPDATE_FROM && !/^\d+\.\d+\.\d+$/.test(UPDATE_FROM)) throw new Error('--update-from must be x.y.z');
 const TIMEOUT_MS = Number(args.timeout || 60) * 1000;
 const CACHE = path.resolve(String(args.cache || defaultCache()));
 const CHROME = args.chrome ? path.resolve(String(args.chrome)) : null;
@@ -66,6 +75,8 @@ if (args.help) {
   --url <url>         userscript URL to install (default: the stable mirror URL)
   --version <x.y.z>   version the install page and the page runtime must report
                       (default: package.json version, ${PKG.version})
+  --update-from <x.y.z>  install that older build first, then update it from the stable URL
+  --old-url <url>     where to install the older build from (default: its versioned mirror URL)
   --chrome <path>     Chrome/Chromium binary to use instead of the cached Chrome for Testing
   --extension <dir>   unpacked Tampermonkey directory instead of the cached store CRX
   --cache <dir>       artifact/profile cache (default: ${defaultCache()})
@@ -82,7 +93,7 @@ if (args.help) {
 function parseArgs(argv) {
   /** @type {Record<string, string|boolean>} */
   const out = {};
-  const takesValue = new Set(['url', 'version', 'chrome', 'extension', 'cache', 'timeout']);
+  const takesValue = new Set(['url', 'version', 'update-from', 'old-url', 'chrome', 'extension', 'cache', 'timeout']);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '-h' || arg === '--help') { out.help = true; continue; }
@@ -372,6 +383,8 @@ async function main() {
     profile,
     userScriptsEnabled: false,
     installPage: { version: '', updateUrlStable: false },
+    update: UPDATE_FROM ? { from: UPDATE_FROM, url: OLD_URL, promptVersion: '', stableUpdateUrl: false,
+      installedVersion: '', updatePromptVersion: '' } : null,
     app: { url: '', version: '', mounted: false, guard: null, panel: null },
     ok: false,
     elapsedMs: 0,
@@ -421,40 +434,48 @@ async function main() {
     // and lands on the generic tampermonkey.net placeholder instead of the prompt.
     await sleep(3000);
 
-    await cdp.send('Target.createTarget', { url: INSTALL_URL });
-    const ask = await waitFor(async () => {
-      const list = await targets(cdp);
-      return list.find((t) => t.type === 'page' && t.url.includes('/ask.html') && t.url.includes(tmInfo.id));
-    }, TIMEOUT_MS, 'the Tampermonkey install prompt');
-    if (!ask) throw new Error('the Tampermonkey install prompt did not open');
-    const askPage = await attach(cdp, ask.targetId, true);
-    const prompt = await waitFor(async () => {
-      return evaluate(cdp, askPage, () => {
+    /**
+     * Open one userscript URL, read Tampermonkey's prompt, accept it, and close its tab.
+     * @param {string} url
+     * @param {string} expected
+     * @param {string} label
+     */
+    async function installFrom(url, expected, label) {
+      await cdp.send('Target.createTarget', { url });
+      const ask = await waitFor(async () => {
+        const list = await targets(cdp);
+        return list.find((t) => t.type === 'page' && t.url.includes('/ask.html') && t.url.includes(tmInfo.id));
+      }, TIMEOUT_MS, 'the Tampermonkey install prompt');
+      const askPage = await attach(cdp, ask.targetId, true);
+      const prompt = await waitFor(async () => {
+        return evaluate(cdp, askPage, () => {
+          const button = /** @type {any} */ (document.querySelector('input.button.install'));
+          if (!button) return null;
+          return { text: document.body.innerText || '' };
+        });
+      }, TIMEOUT_MS, 'the install button');
+      // The prompt also prints Tampermonkey's own version, so key off the script name / @version.
+      const versionMatch = prompt.text.match(/(?:AutoFish|@version)\s*v?(\d+\.\d+\.\d+)/i);
+      const advertised = versionMatch ? versionMatch[1] : '';
+      const stableUpdateUrl = prompt.text.includes(STABLE_URL);
+      if (!JSON_OUT) {
+        log('  ' + label.padEnd(10) + url);
+        log('              prompt advertises ' + (advertised || '?') + '; stable @updateURL ' + (stableUpdateUrl ? 'present' : 'MISSING'));
+      }
+      if (advertised !== expected) throw new Error('install prompt advertises ' + (advertised || 'no version') + ', expected ' + expected);
+      await evaluate(cdp, askPage, () => {
         const button = /** @type {any} */ (document.querySelector('input.button.install'));
-        if (!button) return null;
-        return { text: document.body.innerText || '' };
+        button.click();
       });
-    }, TIMEOUT_MS, 'the install button');
-    // The prompt also prints Tampermonkey's own version, so key off the script name / @version.
-    const versionMatch = prompt.text.match(/(?:AutoFish|@version)\s*v?(\d+\.\d+\.\d+)/i);
-    report.installPage.version = versionMatch ? versionMatch[1] : '';
-    report.installPage.updateUrlStable = prompt.text.includes(INSTALL_URL);
-    if (!JSON_OUT) {
-      log('  install     ' + INSTALL_URL);
-      log('              prompt advertises ' + (report.installPage.version || '?') + '; stable @updateURL ' + (report.installPage.updateUrlStable ? 'present' : 'MISSING'));
+
+      await waitFor(async () => {
+        const list = await targets(cdp);
+        return !list.some((t) => t.targetId === ask.targetId && t.url.includes('/ask.html'));
+      }, 30000, 'the install prompt to close').catch(() => null);
+      await cdp.send('Target.closeTarget', { targetId: ask.targetId }).catch(() => null);
+      return { advertised, stableUpdateUrl };
     }
-    if (report.installPage.version !== EXPECTED) throw new Error('install prompt advertises ' + (report.installPage.version || 'no version') + ', expected ' + EXPECTED);
-    await evaluate(cdp, askPage, () => {
-      const button = /** @type {any} */ (document.querySelector('input.button.install'));
-      button.click();
-    });
 
-    await waitFor(async () => {
-      const list = await targets(cdp);
-      return !list.some((t) => t.targetId === ask.targetId && t.url.includes('/ask.html'));
-    }, 30000, 'the install prompt to close').catch(() => null);
-
-    await cdp.send('Page.navigate', { url: 'https://app.lofi.town/' }, page);
     const readApp = () => evaluate(cdp, page, () => {
       const w = /** @type {any} */ (window);
       const host = document.querySelector('#autofish-panel');
@@ -467,19 +488,48 @@ async function main() {
         panel: rect ? { width: Math.round(rect.width), height: Math.round(rect.height) } : null,
       };
     });
-    // app.lofi.town can finish a client-side redirect after the userscript first mounts; require the
-    // same version and mount across a short window so a reload cannot hand us a half-initialized page.
-    const state = await waitFor(async () => {
-      const before = await readApp();
-      if (!before.version || !before.mounted) return null;
-      await sleep(1200);
-      const after = await readApp();
-      return after.version === before.version && after.mounted ? after : null;
-    }, TIMEOUT_MS, 'app.lofi.town to run and mount the userscript');
-    report.app = state;
+
+    /** Load app.lofi.town and wait until it runs `expected` with a mounted panel. */
+    async function openApp(expected) {
+      await cdp.send('Page.navigate', { url: 'https://app.lofi.town/' }, page);
+      // app.lofi.town can finish a client-side redirect after the userscript first mounts; require the
+      // same version and mount across a short window so a reload cannot hand us a half-initialized page.
+      const live = await waitFor(async () => {
+        const before = await readApp();
+        if (!before.version || !before.mounted) return null;
+        await sleep(1200);
+        const after = await readApp();
+        return after.version === before.version && after.mounted ? after : null;
+      }, TIMEOUT_MS, 'app.lofi.town to run and mount the userscript');
+      report.app = live;
+      if (live.version !== expected) throw new Error('page reports ' + live.version + ', expected ' + expected);
+      return live;
+    }
+
+    if (UPDATE_FROM) {
+      // A normal install as it stood on that release: the versioned asset it shipped with.
+      const old = await installFrom(OLD_URL, UPDATE_FROM, 'old install');
+      report.update.promptVersion = old.advertised;
+      report.update.stableUpdateUrl = old.stableUpdateUrl;
+      if (!old.stableUpdateUrl) throw new Error(UPDATE_FROM + ' does not carry the stable @updateURL, so it cannot update from it');
+      const before = await openApp(UPDATE_FROM);
+      report.update.installedVersion = before.version;
+      if (!JSON_OUT) log('              ' + before.version + ' runs on the page with a mounted panel');
+      // The same profile now takes the stable URL, which serves the current build.
+      const updated = await installFrom(INSTALL_URL, EXPECTED, 'update');
+      report.update.updatePromptVersion = updated.advertised;
+      if (!JSON_OUT) log('              update accepted; reloading the page');
+      await cdp.send('Page.navigate', { url: 'about:blank' }, page);
+      await sleep(500);
+    } else {
+      const first = await installFrom(INSTALL_URL, EXPECTED, 'install');
+      report.installPage.version = first.advertised;
+      report.installPage.updateUrlStable = first.stableUpdateUrl;
+    }
+
+    const state = await openApp(EXPECTED);
 
     const tickErrors = state.guard && typeof state.guard.tickErrors === 'number' ? state.guard.tickErrors : null;
-    if (state.version !== EXPECTED) throw new Error('page reports ' + state.version + ', expected ' + EXPECTED);
     if (!state.mounted) throw new Error('the panel did not mount on app.lofi.town');
     if (tickErrors !== 0) throw new Error('__panel.guard() reports ' + tickErrors + ' tick error(s)');
     report.ok = true;
