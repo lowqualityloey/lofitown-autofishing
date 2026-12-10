@@ -1548,11 +1548,12 @@ const STALL_REPAIR = (function () {
   const end = src.indexOf('wakeLock: function ()', at);
   return src.slice(at, end).replace(/,\s*$/, '');
 })();
+const DAY_KEY = src.slice(src.indexOf('function dayKey(d)'), src.indexOf('async function loadToday()')).trim();
 const AUTO_RELOAD_HEARTBEAT = src.slice(src.indexOf('function liveHeartbeat()'), src.indexOf('function checkInterrupted()'));
 const AUTO_RELOAD_CHECK = src.slice(src.indexOf('function checkInterrupted()'), src.indexOf('/* -------------------------------------------------------------- DOM'));
 
 function autoReloadHarness(mode, durationMs, opts) {
-  const T0 = 1_800_000_000_000;
+  const T0 = (opts && typeof opts.t0 === 'number') ? opts.t0 : 1_800_000_000_000;
   const runMode = mode || 'flow';
   const runMs = durationMs || 600_000;
   let now = T0 + runMs;
@@ -1563,6 +1564,25 @@ function autoReloadHarness(mode, durationMs, opts) {
   const reloads = [];
   const travel = [];
   const store = new Map();
+  const receiptReloads = [];
+  const tabStore = new Map();
+  if (!(opts && opts.tabId === null)) tabStore.set('autofish.tab.v1', (opts && opts.tabId) || 'tab-test');
+  const RealDate = Date;
+  function FakeDate(value) {
+    return arguments.length ? new RealDate(value) : new RealDate(now);
+  }
+  FakeDate.now = function () { return now; };
+  FakeDate.prototype = RealDate.prototype;
+  const fakeSessionStorage = {
+    getItem: function (key) { if (opts && opts.storageBlocked) throw new Error('blocked'); return tabStore.has(key) ? tabStore.get(key) : null; },
+    setItem: function (key, value) { if (opts && opts.storageBlocked) throw new Error('blocked'); tabStore.set(key, value); },
+    removeItem: function (key) { if (opts && opts.storageBlocked) throw new Error('blocked'); tabStore.delete(key); }
+  };
+  const fakePerformance = {
+    getEntriesByType: function (type) {
+      return type === 'navigation' ? [{ type: (opts && opts.navType) || 'navigate' }] : [];
+    }
+  };
 
   function replaceState(next) {
     Object.keys(state).forEach(function (key) { delete state[key]; });
@@ -1611,8 +1631,17 @@ function autoReloadHarness(mode, durationMs, opts) {
     RELOAD_GUARD_KEY: 'autofish.reloads',
     RESULT_MISSING_RELOAD_GRACE_MS: 60_000,
     FLOW_RESUME_WINDOW_MS: 15 * 60_000,
+    TAB_KEY: 'autofish.tab.v1',
+    STORM_KEY: 'autofish.reloads.v1',
+    EXTERNAL_RELOAD_WINDOW_MS: 10 * 60_000,
+    EXTERNAL_RELOAD_CAP: 3,
+    resumeOn: true,
+    lastExternalReload: null,
+    pageWasReload: null,
     window: {
       __panel: { resumeAfterReload: true, autoRecover: true },
+      performance: fakePerformance,
+      sessionStorage: fakeSessionStorage,
       __fish: {
         returnToSpot: function (spot) { travel.push({ type: 'start', spot: spot }); return true; },
         travelCancel: function (reason) { travel.push({ type: 'cancel', reason: reason }); return true; },
@@ -1632,12 +1661,12 @@ function autoReloadHarness(mode, durationMs, opts) {
         if (opts && opts.throwReload) throw new Error('reload refused');
       } }
     },
-    Date: { now: function () { return now; } },
+    Date: FakeDate,
     fish: function () { return sandbox.window.__fish; },
     localStorage: { removeItem: function (key) { store.delete(key); } },
     readJSON: readJSON,
     writeJSON: writeJSON,
-    loadPrefs: function () { return { resumeAfterReload: true, autoRecover: true }; },
+    loadPrefs: function () { return { resumeAfterReload: sandbox.resumeOn, autoRecover: true }; },
     minutesText: function (ms) { return Math.floor(ms / 60_000) + 'm'; },
     todaySessionMs: function () { return Math.max(0, (state.fishingMs || 0) - (state.carriedMs || 0)); },
     showInlinePrompt: function (cfg) { prompts.push(cfg); },
@@ -1649,14 +1678,16 @@ function autoReloadHarness(mode, durationMs, opts) {
     },
     guardDiag: function () { return {}; },
     dispatch: dispatch,
-    recordReceiptReload: function () {},
+    recordReceiptReload: function (reason, outcome, continued, at) {
+      receiptReloads.push({ at: at, reason: reason, outcome: outcome, continued: continued !== false });
+    },
     amendReceiptReload: function () {},
     persistReceiptDraft: function () {}
   };
   vm.runInNewContext(
-    [AUTO_RELOAD_NOW, AUTO_RELOAD_AUTO, AUTO_RELOAD_HEARTBEAT, AUTO_RELOAD_CHECK,
+    [AUTO_RELOAD_NOW, DAY_KEY, AUTO_RELOAD_AUTO, AUTO_RELOAD_HEARTBEAT, AUTO_RELOAD_CHECK,
       'this.repair = { ' + STALL_REPAIR + ' };',
-      'this.api = { auto: maybeAutoReloadResultMissing, stall: this.repair.stallExhausted, check: checkInterrupted };'].join('\n'),
+      'this.api = { auto: maybeAutoReloadResultMissing, stall: this.repair.stallExhausted, check: checkInterrupted, tabId: tabId, pageHide: onPageHide };'].join('\n'),
     sandbox
   );
   persistNow = function () { sandbox.writeHeartbeat(); };
@@ -1682,6 +1713,14 @@ function autoReloadHarness(mode, durationMs, opts) {
     store: store,
     setReturnSpot: function (id) { sandbox.returnSpotPref = id; },
     setSeated: function (on) { sandbox.seated = !!on; },
+    setResume: function (on) { sandbox.resumeOn = !!on; },
+    lastExternal: function () { return sandbox.lastExternalReload; },
+    storm: function () {
+      try { return JSON.parse(tabStore.get('autofish.reloads.v1') || '[]').length; } catch (e) { return 0; }
+    },
+    tabId: function () { return sandbox.api.tabId(); },
+    pageHide: function () { return sandbox.api.pageHide(); },
+    receiptReloads: receiptReloads,
     // The latch stamps two clocks: resultMissingAt is the core's performance.now(), and
     // resultMissingWallAt is Date.now() at the same instant. The panel's grace may only read the
     // wall stamp, so the default fixture carries both and a test may override either.
@@ -2068,6 +2107,241 @@ test('a denied cast repair states the measured silence in its stop banner', () =
   assert.equal(run.reloads.length, 0);
   assert.equal(run.banner, 'cast stalled — 3 retries and still no prompt for 14 min; reload the game tab');
   assert.equal(run.rows.length, 1);
+});
+
+function externalHeartbeat(run, over) {
+  return JSON.stringify(Object.assign({
+    startedAt: run.T0,
+    phase: 'running',
+    mode: 'flow',
+    minutes: 10,
+    fishingMs: 600_000,
+    catches: 7,
+    catchCount: 7,
+    todayMs: 600_000,
+    tabId: 'tab-test',
+    returnSpot: 'vivid-swamp-marlins-rear',
+    at: run.now()
+  }, over || {}));
+}
+
+test('an external Timed reload continues the same run with no row', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  const notice = run.check();
+  assert.equal(notice, 'page reloaded externally · run continued');
+  assert.equal(run.rows.length, 0, 'the run is not over');
+  assert.equal(run.prompts.length, 0, 'Timed never gets the Flow prompt');
+  assert.equal(run.state.mode, 'timed');
+  assert.equal(run.state.phase, 'running');
+  assert.equal(run.state.startedAt, run.T0);
+  assert.equal(run.state.fishingMs, 600_000);
+  assert.equal(run.state.catchCount, 7);
+  assert.equal(run.state.todayMs, 600_000, 'same-day budget is restored');
+  assert.match(run.banners[0].msg, /page reloaded externally · run continued/);
+  assert.ok(run.travel.length >= 1 && run.travel[0].type === 'start', 'the return walk is armed before the core');
+  assert.equal(run.lastExternal().reason, 'resumed');
+  assert.equal(run.receiptReloads.length, 1);
+  assert.equal(run.receiptReloads[0].reason, 'external');
+  assert.equal(run.receiptReloads[0].continued, true);
+  assert.equal(run.reloads.length, 0, 'the external branch never reloads');
+  assert.equal(run.lastExternal().navType, 'reload');
+
+  run.dispatch({ type: 'tick', at: run.T0 + 601_000, visible: true, catches: 0, errors: 0, todayMs: 0 });
+  assert.equal(run.state.catchCount, 7, 'the fresh core cannot erase the restored count');
+  run.dispatch({ type: 'stop', at: run.T0 + 601_000, reason: 'user' });
+  assert.equal(run.rows.length, 1);
+  assert.equal(run.rows[0].startedAt, run.T0);
+  assert.equal(run.rows[0].catches, 7);
+});
+
+test('an external Flow reload continues automatically; a legacy Flow heartbeat still asks', () => {
+  const run = autoReloadHarness('flow', 600_000, { navType: 'reload' });
+  run.store.set('autofish.live', externalHeartbeat(run));
+  run.reset();
+  assert.equal(run.check(), 'page reloaded externally · run continued');
+  assert.equal(run.prompts.length, 0);
+  assert.equal(run.rows.length, 0);
+  assert.equal(run.state.phase, 'running');
+  assert.equal(run.state.catchCount, 7);
+
+  const legacy = autoReloadHarness('flow', 600_000, { navType: 'reload' });
+  legacy.store.set('autofish.live', JSON.stringify({
+    startedAt: legacy.T0, phase: 'running', mode: 'flow', minutes: 10,
+    fishingMs: 600_000, catches: 7, catchCount: 7, todayMs: 600_000, at: legacy.now()
+  }));
+  legacy.reset();
+  assert.equal(legacy.check(), 'flow interrupted — continue or start fresh');
+  assert.equal(legacy.prompts.length, 1);
+  assert.equal(legacy.rows.length, 0);
+});
+
+test('a fresh heartbeat from another tab is left in place', () => {
+  const run = autoReloadHarness('flow', 600_000, { navType: 'reload' });
+  run.store.set('autofish.live', externalHeartbeat(run, { tabId: 'tab-other' }));
+  run.reset();
+  assert.equal(run.check(), 'a saved run belongs to another tab — this tab stays idle');
+  assert.equal(run.store.has('autofish.live'), true, 'the other tab still owns the record');
+  assert.equal(run.rows.length, 0);
+  assert.equal(run.prompts.length, 0);
+  assert.equal(run.state.phase, 'idle');
+  assert.equal(run.lastExternal().reason, 'other-tab');
+});
+
+test('a stale other-tab heartbeat ends with one row and no start', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.store.set('autofish.live', externalHeartbeat(run, { tabId: 'tab-other', at: run.now() - 16 * 60_000 }));
+  run.reset();
+  assert.equal(run.check(), 'a saved run from another tab ended — this tab did not start');
+  assert.equal(run.store.has('autofish.live'), false);
+  assert.equal(run.rows.length, 1);
+  assert.equal(run.state.phase, 'idle');
+  assert.equal(run.lastExternal().reason, 'other-tab-stale');
+});
+
+test('a tagged heartbeat is never consumed when the tab id is unreadable', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload', storageBlocked: true });
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  assert.equal(run.check(), 'tab identity unavailable — saved run not resumed');
+  assert.equal(run.store.has('autofish.live'), true, 'the tagged record is left in place');
+  const kept = JSON.parse(run.store.get('autofish.live'));
+  assert.equal(kept.startedAt, run.T0, 'the same tagged record is untouched');
+  assert.equal(kept.tabId, 'tab-test', 'the record keeps its tab id');
+  assert.equal(run.reloads.length, 0, 'the null-tab path never reloads');
+  assert.equal(run.rows.length, 0);
+  assert.equal(run.prompts.length, 0);
+  assert.equal(run.state.phase, 'idle');
+  assert.equal(run.lastExternal().reason, 'unverifiable');
+
+  const legacy = autoReloadHarness('timed', 600_000, { navType: 'reload', storageBlocked: true });
+  legacy.store.set('autofish.live', JSON.stringify({
+    startedAt: legacy.T0, phase: 'running', mode: 'timed', minutes: 10,
+    fishingMs: 600_000, catches: 7, catchCount: 7, todayMs: 0, at: legacy.now()
+  }));
+  legacy.reset();
+  legacy.check();
+  assert.equal(legacy.rows.length, 1, 'an untagged record still uses the legacy row');
+  assert.equal(legacy.state.phase, 'running', 'the legacy path starts a fresh run');
+  const legacyLive = JSON.parse(legacy.store.get('autofish.live'));
+  assert.equal(legacyLive.startedAt, legacy.now(), 'the new heartbeat is the new run, not the old one');
+});
+
+test('a normal navigation does not use the external branch', () => {
+  const run = autoReloadHarness('flow', 600_000, { navType: 'navigate' });
+  run.store.set('autofish.live', externalHeartbeat(run));
+  run.reset();
+  assert.equal(run.check(), 'flow interrupted — continue or start fresh');
+  assert.equal(run.prompts.length, 1, 'Flow falls back to the prompt');
+  assert.equal(run.rows.length, 0);
+});
+
+test('Resume after reload off posts one row and starts nothing', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  run.setResume(false);
+  assert.equal(run.check(), 'session interrupted by a reload — not resumed');
+  assert.equal(run.rows.length, 1);
+  assert.equal(run.state.phase, 'idle');
+});
+
+test('a proven external reload at the daily cap posts one row and does not start', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  run.state.todayMs = run.state.dailyCapMs;
+  assert.equal(run.check(), 'session ended by the reload — daily cap reached');
+  assert.equal(run.rows.length, 1);
+  assert.equal(run.state.phase, 'idle');
+  assert.equal(run.state.fishingMs, 0);
+  assert.ok(run.travel.some(function (t) { return t.type === 'cancel'; }), 'the armed walk is cancelled');
+  assert.equal(run.lastExternal().reason, 'refused');
+  assert.equal(run.storm(), 0, 'a refused start does not spend a storm slot');
+});
+
+test('a proven external reload outside the clock window continues into waiting', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  const d = new Date(run.now());
+  const h = d.getHours();
+  const start = String((h + 2) % 24).padStart(2, '0') + ':00';
+  const stop = String((h + 3) % 24).padStart(2, '0') + ':00';
+  run.reset();
+  run.state.window = { on: true, start: start, stop: stop };
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  const notice = run.check();
+  assert.equal(notice, 'page reloaded externally · run continued — waiting for the clock window');
+  assert.equal(run.state.phase, 'waiting');
+  assert.equal(run.rows.length, 0);
+  assert.equal(run.state.startedAt, run.T0);
+});
+
+test('three external continuations are allowed; the fourth stops without starting', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  for (let i = 0; i < 3; i++) {
+    run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+    run.reset();
+    assert.equal(run.check(), 'page reloaded externally · run continued');
+    assert.equal(run.rows.length, 0);
+    run.heartbeat();
+  }
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  assert.equal(run.check(), 'the page reloaded repeatedly — run stopped; reload manually');
+  assert.equal(run.rows.length, 1);
+  assert.equal(run.state.phase, 'idle');
+  assert.equal(run.lastExternal().reason, 'storm');
+});
+
+test('pagehide writes the latest heartbeat and preserves a repair marker', () => {
+  const run = autoReloadHarness('flow', 600_000, { navType: 'reload' });
+  run.reset();
+  run.state.phase = 'running';
+  run.state.startedAt = run.T0;
+  run.state.fishingMs = 1000;
+  run.state.catchCount = 2;
+  run.state.lastTickAt = run.now();
+  run.pageHide();
+  const live = JSON.parse(run.store.get('autofish.live'));
+  assert.equal(live.phase, 'running');
+  assert.equal(live.tabId, 'tab-test');
+  assert.equal(live.returnSpot, 'vivid-swamp-marlins-rear');
+
+  run.reset();
+  run.stall();
+  run.pageHide();
+  const repair = JSON.parse(run.store.get('autofish.live'));
+  assert.equal(repair.autoReload, true, 'the repair marker survives the pagehide write');
+  assert.match(src, /window\.addEventListener\('pagehide', onPageHide\)/);
+  assert.match(src, /window\.removeEventListener\('pagehide', onPageHide\)/);
+});
+
+test('the tab id is created once and is null when sessionStorage is blocked', () => {
+  const run = autoReloadHarness('timed', 600_000, { tabId: null });
+  const first = run.tabId();
+  assert.ok(first && first.indexOf('tab-') === 0);
+  assert.equal(run.tabId(), first, 'the same tab keeps its id');
+  const blocked = autoReloadHarness('timed', 600_000, { storageBlocked: true });
+  assert.equal(blocked.tabId(), null);
+});
+
+test('a reload across midnight keeps the new day budget', () => {
+  const midnight = new Date(2026, 0, 1, 0, 0, 0).getTime();
+  const run = autoReloadHarness('timed', 15 * 60_000, { navType: 'reload', t0: midnight - 10 * 60_000 });
+  run.store.set('autofish.live', externalHeartbeat(run, {
+    mode: 'timed',
+    at: midnight - 60_000,
+    todayMs: 3 * 60 * 60_000
+  }));
+  run.reset();
+  assert.equal(run.check(), 'page reloaded externally · run continued');
+  assert.equal(run.state.todayMs, 0, 'yesterday is not charged to today');
+  assert.equal(run.state.fishingMs, 600_000, 'the run keeps its carried time');
+});
+
+test('the external reload reason has its own receipt copy', () => {
+  assert.match(src, /external: 'external reload'/);
 });
 
 test('a cast stall says how long the silence was and which retry is next', () => {

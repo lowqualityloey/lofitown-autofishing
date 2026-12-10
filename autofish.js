@@ -93,7 +93,7 @@
    * average cost of each detector, so a change can be justified by numbers rather than a guess.
    */
   /** @type {FishPerf} */
-  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
+  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
   /* lockDial is one timer around five different kinds of work - a remembered circle, a GPU readback,
    * a rim mask, a 4,950-circle scan and the 40-sample refinement - and the sum of the parts that had
    * been measured separately (readback 7-9 ms, mask 0.38 ms, coarse scan 0.75 ms) did not reach the
@@ -137,7 +137,7 @@
     perf.gaps.length = 0; perf.n = 0; perf.last = 0; perf.startedAt = now(); perf.stoppedAt = 0;
     perf.snap = 0; perf.snapN = 0; perf.bubble = 0; perf.bubbleN = 0;
     perf.bubbleFinds = 0; perf.bubbleSnapCalls = 0; perf.bubbleBandHits = 0; perf.bubbleBandMisses = 0; perf.bubbleRotations = 0;
-    perf.bubbleCastHits = 0; perf.bubbleBoxHits = 0; perf.bubbleAltHits = 0; perf.bubbleAnywhereHits = 0; perf.bubbleMisses = 0;
+    perf.bubbleCastHits = 0; perf.bubbleReelHits = 0; perf.bubbleBoxHits = 0; perf.bubbleAltHits = 0; perf.bubbleAnywhereHits = 0; perf.bubbleMisses = 0;
     perf.lock = 0; perf.lockN = 0; perf.sample = 0; perf.sampleN = 0;
     perf.card = 0; perf.cardN = 0;
     perf.readN = 0; perf.readGL = 0; perf.read2d = 0; perf.readMB = 0; perf.allocMB = 0;
@@ -154,7 +154,8 @@
     return {
       prompt: { hits: 0, confirmed: 0, refused: 0, glyphRefused: 0, tagBlocked: 0, lastPath: null },
       dial: { attempts: 0, hits: 0, memoHits: 0, samples: 0, invalid: 0, lastInvalid: null, anywhereTries: 0, anywhereFails: 0,
-        lastR: /** @type {number | null} */ (null), lastAt: /** @type {number | null} */ (null) },
+        lastR: /** @type {number | null} */ (null), lastAt: /** @type {number | null} */ (null),
+        lastFailAt: /** @type {number | null} */ (null) },
       card: { checks: 0, gateHits: 0, boxHits: 0, shapeHits: 0, parseFails: 0, parseFailStreak: 0, lastParseWhy: null, textFallbacks: 0 },
     };
   }
@@ -190,6 +191,7 @@
     s.anywhereTries = 0;
     s.anywhereFails = 0;
     s.lastInvalid = null;
+    s.lastFailAt = null;
     s.lastR = geo && geo.R > 0 ? Math.round(geo.R) : null;
     s.lastAt = finiteNumber(at) ? Math.round(at) : null;
   }
@@ -1924,9 +1926,45 @@
       const sx = r.width / canvas.width, sy = r.height / canvas.height;
       const x = r.left + b.x * sx, y = r.top + b.y * sy, w = b.width * sx, h = b.height * sy;
       if (w < 8 || h < 8 || x + w < 0 || y + h < 0 || x > r.right || y > r.bottom) return null;
-      return { cx: x + w / 2, cy: y + h / 2, w: w, h: h, x: x, y: y, via: 'cast-ui', glyph: true, kind: 'cast' };
+            return { cx: x + w / 2, cy: y + h / 2, w: w, h: h, x: x, y: y, via: 'cast-ui', glyph: true, kind: 'cast' };
     } catch (e) { return null; }
   }
+
+  /**
+   * The REEL! prompt is FishingManager's own `reelButton`, a separate Pixi sprite from the cast
+   * button. Live 2026-12-10 at view scale 3 the cast UI was hidden during the minigame and the
+   * whole-screen scan was the only pixel path that saw the REEL bubble; that path is refused by
+   * the nearby-player rule, so the core tapped nothing and caught nothing. Reading the game's own
+   * visible sprite is exact, scale-independent evidence and keeps the anywhere rule closed.
+   */
+  function reelPromptBubble() {
+    try {
+      const game = castGame();
+      if (!game) return null;
+      let fm = F.fishingMgr;
+      if (!fm || fm.destroyed || (game.gameObjects || []).indexOf(fm) < 0) {
+        fm = (game.gameObjects || []).find((o) => o && o.name === 'FishingManager') || null;
+        F.fishingMgr = fm;
+      }
+      const sp = fm && fm.reelButton && fm.reelButton.sprite;
+      if (!sp || !sp.visible) return null;
+      const tex = sp.texture && (sp.texture.label || (sp.texture.textureCacheIds && sp.texture.textureCacheIds[0]));
+      if (!/reel_button/i.test(String(tex || ''))) return null;
+      let p = sp;
+      while (p) { if (!p.visible) return null; p = p.parent; }
+      const b = sp.getBounds && sp.getBounds();
+      if (!b || !(b.width >= 8) || !(b.height >= 8)) return null;
+      const canvas = uiCanvas || gameCanvas || (game.app && game.app.renderer && game.app.renderer.canvas);
+      if (!canvas) return null;
+      const r = canvas.getBoundingClientRect();
+      if (!r || !(r.width > 0) || !(r.height > 0) || !(canvas.width > 0) || !(canvas.height > 0)) return null;
+      const sx = r.width / canvas.width, sy = r.height / canvas.height;
+      const x = r.left + b.x * sx, y = r.top + b.y * sy, w = b.width * sx, h = b.height * sy;
+      if (w < 8 || h < 8 || x + w < 0 || y + h < 0 || x > r.right || y > r.bottom) return null;
+      return { cx: x + w / 2, cy: y + h / 2, w: w, h: h, x: x, y: y, via: 'reel-ui', glyph: true, kind: 'reel' };
+    } catch (e) { return null; }
+  }
+
 
   F.findBubble = function () {
     const t = now();
@@ -1937,6 +1975,8 @@
     // hidden prompt fall through to the pixel path without paying for a snapshot it does not need.
     const cast = castPromptBubble();
     if (cast) { perf.bubbleCastHits++; return cast; }
+    const reel = reelPromptBubble();
+    if (reel) { perf.bubbleReelHits++; return reel; }
     if (!snapshot()) { perf.bubbleMisses++; return null; }
     perf.bubbleSnapCalls++;
     if (bubbleGate()) {
@@ -2922,10 +2962,13 @@
     if (!force && t - (F.dialAnyAt || 0) < dialFallbackWait(F.dialAnyFail, F.opts)) return null;
     F.dialAnyAt = t;
     detectorStats.dial.anywhereTries++;
+    F.dialAnyNoTarget = false;
     const greens = greenBlobs();
     if (!greens.length) {
+      // No green dial means there is nothing to find yet (a normal bite wait). This is not a
+      // view-scale failure: counting it made three panel recalibrations stop a healthy run.
+      F.dialAnyNoTarget = true;
       F.dialAnyFail = (F.dialAnyFail || 0) + 1;
-      detectorStats.dial.anywhereFails++;
       return null;
     }
     for (const b of greens) {
@@ -2972,6 +3015,7 @@
       if (geo) {
         if (ghostBlocked(geo, geo.width, t, F.ghostGeo, F.opts)) continue;
         F.dialAnyFail = 0;
+        F.dialAnyNoTarget = false;
         F.lastLockAt = t;
         noteDialHit(geo, t);
         F.lastGeo = { cx: geo.cx, cy: geo.cy, R: geo.R };
@@ -2983,6 +3027,7 @@
     }
     F.dialAnyFail = (F.dialAnyFail || 0) + 1;
     detectorStats.dial.anywhereFails++;
+    detectorStats.dial.lastFailAt = Math.round(t);
     return null;
   }
 
@@ -2997,6 +3042,7 @@
       tries: tries,
       lastR: s.lastR == null ? null : s.lastR,
       lastInvalid: s.lastInvalid || null,
+      lastFailAt: s.lastFailAt == null ? null : s.lastFailAt,
     };
   };
 
@@ -3005,10 +3051,10 @@
     try {
       const geo = dialAnywhere(true);
       const r = F.dialRecovery();
-      return { ok: !!geo, geo: geo || null, failed: r.failed, fails: r.fails, tries: r.tries, lastR: r.lastR, lastInvalid: r.lastInvalid };
+      return { ok: !!geo, noTarget: !!F.dialAnyNoTarget, geo: geo || null, failed: r.failed, fails: r.fails, tries: r.tries, lastR: r.lastR, lastInvalid: r.lastInvalid, lastFailAt: r.lastFailAt };
     } catch (e) {
       const r = F.dialRecovery();
-      return { ok: false, geo: null, failed: r.failed, fails: r.fails, tries: r.tries, lastR: r.lastR, lastInvalid: r.lastInvalid,
+      return { ok: false, noTarget: false, geo: null, failed: r.failed, fails: r.fails, tries: r.tries, lastR: r.lastR, lastInvalid: r.lastInvalid, lastFailAt: r.lastFailAt,
         error: String((e && e.message) || e) };
     }
   };
@@ -5484,6 +5530,7 @@
         // accounts for every non-throttled findBubble call.
         reasons: {
           cast: perf.bubbleCastHits,
+          reel: perf.bubbleReelHits,
           box: perf.bubbleBoxHits,
           band: perf.bubbleBandHits,
           alt: perf.bubbleAltHits,

@@ -217,6 +217,7 @@ test('the whole-surface recovery finds a synthetic R=200 dial at 3x', () => {
   const stats = {
     attempts: 1, hits: 0, memoHits: 0, samples: 0, invalid: 0,
     lastInvalid: 'no-pin', anywhereTries: 0, anywhereFails: 2, lastR: null, lastAt: null,
+    lastFailAt: 900,
   };
   const F = { opts: {}, dialAnyAt: 1000, dialAnyFail: 2, ghostGeo: null };
   const api = new Function(
@@ -244,6 +245,7 @@ test('the whole-surface recovery finds a synthetic R=200 dial at 3x', () => {
       stats.anywhereTries = 0;
       stats.anywhereFails = 0;
       stats.lastInvalid = null;
+      stats.lastFailAt = null;
       stats.lastR = geo.R;
       stats.lastAt = t;
     },
@@ -262,6 +264,79 @@ test('the whole-surface recovery finds a synthetic R=200 dial at 3x', () => {
   assert.equal(stats.lastInvalid, null, 'the old invalid reason is history');
   assert.equal(stats.lastR, 200);
   assert.equal(stats.lastAt, 1001);
+  assert.equal(stats.lastFailAt, null, 'a hit clears the last real recovery failure');
+});
+
+test('a recovery with no green dial is a bite wait, not a view-size failure', () => {
+  const source = SRC.slice(SRC.indexOf('function dialAnywhere(force)'), SRC.indexOf('/** Current recovery evidence'));
+  const stats = {
+    attempts: 1, hits: 0, memoHits: 0, samples: 0, invalid: 0,
+    lastInvalid: null, anywhereTries: 0, anywhereFails: 0, lastR: null, lastAt: null, lastFailAt: null,
+  };
+  const F = { opts: {}, dialAnyAt: 0, dialAnyFail: 0, ghostGeo: null };
+  const api = new Function(
+    'now', 'F', 'dialFallbackWait', 'greenBlobs', 'detectorStats', 'SDOWN', 'readUI',
+    'rimMask', 'rimHits', 'ANNULUS', 'RIM_C20', 'RIM_S20', 'finishLock', 'ghostBlocked',
+    'L', 'noteDialHit', 'saveDialMemory',
+    source + '\nreturn dialAnywhere;'
+  )(
+    () => 1001,
+    F,
+    () => 900,
+    () => [],
+    { dial: stats },
+    1,
+    () => { throw new Error('a no-dial wait must not read the canvas'); },
+    () => ({}),
+    () => 0,
+    [], [], [],
+    () => null,
+    () => false,
+    () => {},
+    () => {},
+    () => {}
+  );
+  assert.equal(api(true), null, 'there is no dial to lock');
+  assert.equal(stats.anywhereTries, 1, 'the attempt is still counted');
+  assert.equal(stats.anywhereFails, 0, 'a missing dial is not a recovery failure');
+  assert.equal(stats.lastFailAt, null, 'no failure timestamp is written');
+  assert.equal(F.dialAnyNoTarget, true, 'the panel can see that no dial was present');
+  assert.equal(F.dialAnyFail, 1, 'the retry backoff still advances');
+});
+
+test('a green dial that cannot lock records a current failure', () => {
+  const source = SRC.slice(SRC.indexOf('function dialAnywhere(force)'), SRC.indexOf('/** Current recovery evidence'));
+  const stats = {
+    attempts: 1, hits: 0, memoHits: 0, samples: 0, invalid: 0,
+    lastInvalid: null, anywhereTries: 0, anywhereFails: 0, lastR: null, lastAt: null, lastFailAt: null,
+  };
+  const F = { opts: {}, dialAnyAt: 0, dialAnyFail: 0, ghostGeo: null };
+  const api = new Function(
+    'now', 'F', 'dialFallbackWait', 'greenBlobs', 'detectorStats', 'SDOWN', 'readUI',
+    'rimMask', 'rimHits', 'ANNULUS', 'RIM_C20', 'RIM_S20', 'finishLock', 'ghostBlocked',
+    'L', 'noteDialHit', 'saveDialMemory',
+    source + '\nreturn dialAnywhere;'
+  )(
+    () => 1001,
+    F,
+    () => 900,
+    () => [{ x0: 0, y0: 0, x1: 359, y1: 359 }],
+    { dial: stats },
+    1,
+    (x, y, w, h) => ({ w, h, x: 0, y: 0, d: new Uint8Array(0) }),
+    () => ({}),
+    () => 1,
+    [{ dx: 0, dy: 0 }], [], [],
+    () => null,
+    () => false,
+    () => {},
+    () => {},
+    () => {}
+  );
+  assert.equal(api(true), null, 'the green wedge did not produce a lock');
+  assert.equal(stats.anywhereFails, 1, 'a dial that is on screen but unfindable is a failure');
+  assert.equal(stats.lastFailAt, 1001, 'the failure is stamped for the current health finding');
+  assert.equal(F.dialAnyNoTarget, false, 'this is not a no-dial wait');
 });
 
 test('off-center seats anchor a prompt box from the locked dial and update F.hint', () => {

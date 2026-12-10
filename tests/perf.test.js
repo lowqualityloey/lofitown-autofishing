@@ -633,12 +633,12 @@ test('findBubble tries the measured prompt band before the rotated fallback', ()
 
 test('findBubble reports a reason for every non-throttled scan', () => {
   const fn = fnBody('F.findBubble = function ()');
-  for (const reason of ['bubbleCastHits', 'bubbleBoxHits', 'bubbleAltHits', 'bubbleAnywhereHits', 'bubbleMisses']) {
+  for (const reason of ['bubbleCastHits', 'bubbleReelHits', 'bubbleBoxHits', 'bubbleAltHits', 'bubbleAnywhereHits', 'bubbleMisses']) {
     assert.match(fn, new RegExp('perf\\.' + reason + '\\+\\+'), reason + ' is counted on its path');
   }
   const report = slice('F.perf = function ()', '\n  };');
   assert.match(report, /reasons: \{/, 'perf() exposes the reason breakdown');
-  for (const key of ['cast', 'box', 'band', 'alt', 'anywhere', 'miss']) {
+  for (const key of ['cast', 'reel', 'box', 'band', 'alt', 'anywhere', 'miss']) {
     assert.match(report, new RegExp('\\b' + key + ': perf\\.bubble'), key + ' is in the reason report');
   }
   assert.match(CORE, /snapCache: 0, snapReal: 0/, 'the snapshot split is initialized before the first start');
@@ -650,13 +650,14 @@ test('findBubble reason counters account for each returned path exactly once', (
   function probe(overrides) {
     const perf = {
       bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0,
-      bubbleCastHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0,
+      bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0,
     };
     const F = { bubbleScanAt: 0, altAt: 0, geo: null };
-    const stubs = Object.assign({ cast: null, snapshot: true, gate: true, box: null, band: null, alt: null, anywhere: null }, overrides);
+    const stubs = Object.assign({ cast: null, reel: null, snapshot: true, gate: true, box: null, band: null, alt: null, anywhere: null }, overrides);
     const context = {
       F, perf, now: () => 2000,
       castPromptBubble: () => stubs.cast,
+      reelPromptBubble: () => stubs.reel,
       snapshot: () => stubs.snapshot,
       bubbleGate: () => stubs.gate,
       bubbleInBox: () => stubs.box,
@@ -666,13 +667,14 @@ test('findBubble reason counters account for each returned path exactly once', (
     };
     vm.runInNewContext(fn, context);
     const result = F.findBubble();
-    const sum = perf.bubbleCastHits + perf.bubbleBoxHits + perf.bubbleBandHits + perf.bubbleAltHits + perf.bubbleAnywhereHits + perf.bubbleMisses;
+    const sum = perf.bubbleCastHits + perf.bubbleReelHits + perf.bubbleBoxHits + perf.bubbleBandHits + perf.bubbleAltHits + perf.bubbleAnywhereHits + perf.bubbleMisses;
     assert.equal(sum, perf.bubbleFinds, 'the reasons must add up to the scans');
     return { result, perf };
   }
 
   const cases = [
     { name: 'cast', override: { cast: { via: 'cast-ui' } }, counter: 'bubbleCastHits', snap: 0 },
+    { name: 'reel', override: { reel: { via: 'reel-ui' } }, counter: 'bubbleReelHits', snap: 0 },
     { name: 'box', override: { box: { via: 'box' } }, counter: 'bubbleBoxHits', snap: 1 },
     { name: 'band', override: { band: { via: 'band' } }, counter: 'bubbleBandHits', snap: 1 },
     { name: 'alt', override: { alt: { via: 'alt' } }, counter: 'bubbleAltHits', snap: 1 },

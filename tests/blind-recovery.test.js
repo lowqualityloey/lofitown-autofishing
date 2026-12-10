@@ -113,6 +113,37 @@ test('three failed dial recalibrations stop with detector and never navigate', (
   assert.equal(sandbox.dialRecalFails, 0, 'the prompt resets the failure count');
 });
 
+test('a recalibration with no dial on screen is a wait, not a third strike', () => {
+  const calls = { stops: [] };
+  const sandbox = {
+    state: { phase: 'running', pauseReason: null },
+    document: { visibilityState: 'visible' },
+    gameReadable: function () { return true; },
+    repairHold: function () { return false; },
+    detectorHealthNow: function () {
+      return { state: 'degraded', findings: [{ code: 'dial-recovery-failed', channel: 'dial' }] };
+    },
+    fish: function () { return { recalibrateDial: function () { return { ok: false, noTarget: true, fails: 4, tries: 4, lastR: 200 }; } }; },
+    dialRecalAt: 0,
+    dialRecalFails: 0,
+    banner: '',
+    markPanelDirty: function () {},
+    dispatch: function (fact) { calls.stops.push(fact); },
+    guardDiag: function () { return {}; },
+    Date: { now: function () { return T; } },
+    window: { location: { reload: function () {} } }
+  };
+  const source = slice('function promptOnScreen(status)', '/** Running with a live detector');
+  vm.runInNewContext(source + '\nthis.run = maybeRecalibrateDial;', sandbox);
+  const status = { running: true, stalled: false, needsSeat: false, typing: false, profileOpen: false, playerBlocked: false, gift: { open: false } };
+  assert.equal(sandbox.run(status, T), false, 'a no-target read is not a handled failure');
+  assert.equal(sandbox.run(status, T + 10_000), false);
+  assert.equal(sandbox.run(status, T + 20_000), false);
+  assert.equal(calls.stops.length, 0, 'a normal bite wait must never stop the run');
+  assert.equal(sandbox.dialRecalFails, 0, 'no strike is spent when no dial is present');
+  assert.equal(sandbox.banner, '', 'no false view-size banner');
+});
+
 test('a page with no readable game is not a blind detector', () => {
   // Live 2026-12-07: an instance mounted while the game was still loading read nothing for three
   // minutes, repaired the page, and the reloaded page walked the character to the return seat. A

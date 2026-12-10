@@ -296,10 +296,15 @@
       }
       const anywhereFails = finite(dial.anywhereFails) || 0;
       const anywhereTries = Math.max(finite(dial.anywhereTries) || 0, anywhereFails);
-      if (anywhereFails >= 3 && anywhereFails / anywhereTries >= 0.5) {
+      const lastFailAt = finite(dial.lastFailAt);
+      // A failure is current, not a lifetime total. The panel and the core share the same now()
+      // clock, so an old failure must age out instead of stopping a later bite wait.
+      const failAge = lastFailAt != null && finite(f.at) != null ? Math.max(0, f.at - lastFailAt) : null;
+      if (anywhereFails >= 3 && anywhereFails / anywhereTries >= 0.5 &&
+          (failAge == null || failAge <= 30000)) {
         finding('dial', 'medium', 'dial-recovery-failed',
           'the dial was not found at this view size; recalibrate or reset the game view',
-          { fails: anywhereFails, tries: anywhereTries, lastR: finite(dial.lastR), viewScale: viewScale });
+          { fails: anywhereFails, tries: anywhereTries, lastR: finite(dial.lastR), viewScale: viewScale, lastFailAt: lastFailAt, failAgeMs: failAge });
       }
       const parseStreak = finite(card.parseFailStreak) || 0;
       if (parseStreak >= 2) {
@@ -445,6 +450,7 @@
           anywhereFails: finite(dial.anywhereFails) || 0,
           lastR: finite(dial.lastR),
           lastAt: finite(dial.lastAt),
+          lastFailAt: finite(dial.lastFailAt),
         },
         card: {
           // A cumulative hit means the card detector worked at some point, not that it is seeing

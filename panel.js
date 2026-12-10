@@ -74,6 +74,10 @@
   var LB_IDLE_MS = 3000;
   var LB_BLUR_MS = 1500;
   var FLOW_RESUME_WINDOW_MS = 15 * 60 * 1000;
+  var EXTERNAL_RELOAD_WINDOW_MS = 10 * 60 * 1000;
+  var EXTERNAL_RELOAD_CAP = 3;
+  var TAB_KEY = 'autofish.tab.v1';
+  var STORM_KEY = 'autofish.reloads.v1';
   var DEFAULT_CAPTURE_BASE = 'http://127.0.0.1:8731';
 
   /** @type {SessionState} */
@@ -190,6 +194,10 @@
   var dialRecalFails = 0;       // consecutive recalibration failures in the current finding
   /** @type {any} */
   var lastBlindReload = null;
+  /** @type {any} */
+  var lastExternalReload = null;
+  /** @type {boolean | null} */
+  var pageWasReload = null;
   var healthTickErrors = -1;   // tickErrors seen by the previous health check
   var panelErrorChecks = 0;    // consecutive health checks with a growing error count / dead tick
   /** @type {number[]} */
@@ -3574,8 +3582,9 @@
   }
 
   /**
-   * One forced whole-surface dial recalibration, throttled to 10 s. Success keeps the run; three
-   * failures stop with `detector` because a reload cannot change the view scale.
+   * One forced whole-surface dial recalibration, throttled to 10 s. Success keeps the run. Three
+   * failures with a green dial on screen stop with `detector` because a reload cannot change the
+   * view scale. A no-target read is a bite wait, not a view-scale failure.
    */
   function maybeRecalibrateDial(status, now) {
     var finding = dialRecoveryFinding();
@@ -3595,6 +3604,12 @@
       var f = fish();
       if (f && typeof f.recalibrateDial === 'function') r = f.recalibrateDial();
     } catch (e) { r = null; }
+    if (r && r.noTarget) {
+      // No green dial was on screen. There is no view-scale evidence, and stopping here turned a
+      // normal wait into a false stop. Do not spend a strike; the next dial is the real test.
+      dialRecalFails = 0;
+      return false;
+    }
     if (r && r.ok) {
       dialRecalFails = 0;
       banner = 'dial found at this view size — fishing resumes';
@@ -4039,6 +4054,7 @@
   function liveHeartbeat() {
     // The exact run travels with the heartbeat, not just rounded minutes: a Flow reload offers
     // to continue the same run, and "2h 14m" has to mean 2h 14m rather than the nearest hour.
+    var tab = tabId();
     return {
       startedAt: state.startedAt,
       phase: state.phase,
@@ -4050,6 +4066,10 @@
       // The day's total including this run. A continued run spends the same budget, and the reloaded
       // page must not restart the day from the last 10 s budget write.
       todayMs: (state.todayMs || 0) + todaySessionMs(),
+      // The tab id proves ownership across a reload. undefined is dropped by JSON.stringify, so a
+      // blocked store writes no field and the page falls back to the legacy path.
+      tabId: tab || undefined,
+      returnSpot: returnSpotPref || undefined,
       at: Date.now()
     };
   }
@@ -4068,14 +4088,209 @@
     }
   }
 
+  /** One stable id per tab. It survives a reload but not a new tab; no localStorage. */
+  function makeTabId() {
+    var id = '';
+    try {
+      if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        var a = new Uint8Array(8);
+        crypto.getRandomValues(a);
+        for (var i = 0; i < a.length; i++) id += (a[i] < 16 ? '0' : '') + a[i].toString(16);
+        return 'tab-' + id;
+      }
+    } catch (e) {}
+    return 'tab-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  /** The current tab's id, or null when sessionStorage is unavailable. @returns {string | null} */
+  function tabId() {
+    try {
+      var s = window.sessionStorage;
+      if (!s) return null;
+      var v = s.getItem(TAB_KEY);
+      if (v) return v;
+      v = makeTabId();
+      s.setItem(TAB_KEY, v);
+      return v;
+    } catch (e) { return null; }
+  }
+
+  /** True only for a browser reload, not a new tab or a normal navigation. */
+  function isReloadNavigation() {
+    if (pageWasReload !== null) return pageWasReload;
+    pageWasReload = false;
+    try {
+      var perf = window.performance;
+      var navs = perf && perf.getEntriesByType ? perf.getEntriesByType('navigation') : [];
+      var nav = navs && navs.length ? /** @type {any} */ (navs[0]) : null;
+      if (nav && typeof nav.type === 'string') pageWasReload = nav.type === 'reload';
+      else if (perf && perf.navigation && typeof perf.navigation.type === 'number') pageWasReload = perf.navigation.type === 1;
+    } catch (e) { pageWasReload = false; }
+    return pageWasReload;
+  }
+
+  /** A heartbeat recent enough to resume. @param {any} live */
+  function freshHeartbeat(live) {
+    return !!(live && typeof live.at === 'number' && Date.now() - live.at <= FLOW_RESUME_WINDOW_MS);
+  }
+
+  /** The last external-reload decision; read-only and memory-only. @param {any} rec */
+  function noteExternalReload(rec) {
+    lastExternalReload = Object.assign({
+      at: Date.now(),
+      navType: isReloadNavigation() ? 'reload' : 'navigate',
+      owned: false,
+      resumed: false,
+      reason: 'unknown'
+    }, rec || {});
+    return lastExternalReload;
+  }
+
+  /** The same-day part of the day's budget. Never charges yesterday to today. @param {any} live */
+  function restoreTodayMs(live) {
+    if (!live || typeof live.at !== 'number') return;
+    if (dayKey(new Date(live.at)) !== dayKey(new Date())) return;
+    if (typeof live.todayMs !== 'number' || live.todayMs <= state.todayMs) return;
+    state.todayMs = live.todayMs;
+    baseTodayMs = Math.max(baseTodayMs, live.todayMs);
+  }
+
+  /** Resolve and arm the return walk once; the repair and external branches share it. @param {any} live */
+  function armReturnSpot(live) {
+    var spotId = live && typeof live.returnSpot === 'string' && live.returnSpot ? live.returnSpot : null;
+    var spot = spotId ? resolveReturnSpot(spotId) : null;
+    var seated = false;
+    try {
+      var core = fish();
+      seated = !!(core && ((core.seatState && core.seatState() === true) || (core.findBubble && core.findBubble())));
+    } catch (e) { seated = false; }
+    var armed = false;
+    if (spot && !seated) { try { armed = !!(fish() && fish().returnToSpot && fish().returnToSpot(spot.id)); } catch (e) { armed = false; } }
+    return { spotId: spotId, spot: spot, seated: seated, armed: armed };
+  }
+
+  /** A proven external reload, or null. The tab id is the ownership proof. */
+  function externalRun(live, resumeOn) {
+    if (!live || live.autoReload === true || !resumeOn) return null;
+    if (!isReloadNavigation()) return null;
+    var tab = tabId();
+    if (!tab || !live.tabId || live.tabId !== tab) return null;
+    if (!freshHeartbeat(live)) return null;
+    if (live.phase !== 'running' && live.phase !== 'waiting') return null;
+    if (typeof live.startedAt !== 'number') return null;
+    var fishingMs = typeof live.fishingMs === 'number' ? live.fishingMs
+      : (typeof live.minutes === 'number' ? live.minutes * 60000 : null);
+    var catchCount = typeof live.catchCount === 'number' ? live.catchCount
+      : (typeof live.catches === 'number' ? live.catches : null);
+    if (fishingMs == null || catchCount == null) return null;
+    return {
+      mode: live.mode === 'flow' || live.mode === 'timed' ? live.mode : null,
+      startedAt: live.startedAt,
+      fishingMs: Math.max(0, fishingMs),
+      catchCount: Math.max(0, catchCount),
+      todayMs: typeof live.todayMs === 'number' ? live.todayMs : null,
+      returnSpot: typeof live.returnSpot === 'string' && live.returnSpot ? live.returnSpot : null,
+      at: live.at
+    };
+  }
+
+  /** Three continuations per ten minutes in this tab. */
+  function externalReloadAllowed(now) {
+    try {
+      var s = window.sessionStorage;
+      if (!s) return { allow: false, reason: 'storage', times: [] };
+      var raw = s.getItem(STORM_KEY);
+      var times = [];
+      try { times = raw ? JSON.parse(raw) : []; } catch (e) { times = []; }
+      if (!Array.isArray(times)) times = [];
+      times = times.filter(function (t) { return typeof t === 'number' && now - t < EXTERNAL_RELOAD_WINDOW_MS; });
+      if (times.length >= EXTERNAL_RELOAD_CAP) {
+        s.setItem(STORM_KEY, JSON.stringify(times));
+        return { allow: false, reason: 'storm', times: times };
+      }
+      s.setItem(STORM_KEY, JSON.stringify(times));
+      return { allow: true, times: times };
+    } catch (e) { return { allow: false, reason: 'storage', times: [] }; }
+  }
+
+  /** Count one accepted external continuation. A refused start is not a continuation. */
+  function noteExternalContinuation(now) {
+    try {
+      var s = window.sessionStorage;
+      if (!s) return;
+      var raw = s.getItem(STORM_KEY);
+      var times = [];
+      try { times = raw ? JSON.parse(raw) : []; } catch (e) { times = []; }
+      if (!Array.isArray(times)) times = [];
+      times = times.filter(function (t) { return typeof t === 'number' && now - t < EXTERNAL_RELOAD_WINDOW_MS; });
+      times.push(now);
+      s.setItem(STORM_KEY, JSON.stringify(times));
+    } catch (e) {}
+  }
+
+  /** Continue a proven external reload. It never presses and never navigates. */
+  function continueExternalRun(live, ext) {
+    if (ext.mode) state.mode = ext.mode;
+    restoreTodayMs(live);
+    var ret = armReturnSpot(live);
+    var cont = dispatch({ type: 'start', at: Date.now(), restore: { fishingMs: ext.fishingMs, catchCount: ext.catchCount, startedAt: ext.startedAt } });
+    var started = (cont.actions || []).some(function (a) { return a.type === 'startCore'; });
+    var accepted = started || state.phase === 'waiting';
+    if (!accepted) {
+      if (ret.armed) { try { if (fish() && fish().travelCancel) fish().travelCancel('run not continued'); } catch (e) {} }
+      postSessionRow('reload', Math.round(ext.fishingMs / 60000), ext.catchCount, ext.startedAt);
+      noteExternalReload({ at: ext.at, owned: true, resumed: false, reason: state.phase === 'cooldown' ? 'cooldown' : 'refused' });
+      if (state.phase === 'cooldown') return 'session ended by the reload — cooling down';
+      if (state.mode !== 'flow' && state.todayMs >= state.dailyCapMs) return 'session ended by the reload — daily cap reached';
+      return 'session interrupted by a reload — not resumed';
+    }
+    noteExternalContinuation(Date.now());
+    recordReceiptReload('external', 'reloaded', true, ext.at);
+    persistReceiptDraft(Date.now());
+    noteExternalReload({ at: ext.at, owned: true, resumed: true, reason: 'resumed' });
+    var done = 'page reloaded externally · run continued';
+    if (ret.armed && ret.spot) showTempBanner(done + ' · returning to the ' + ret.spot.label, '', 12000);
+    else if (ret.spot && ret.seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
+    else if (ret.spotId) showTempBanner(done + ' · unknown return seat "' + ret.spotId + '" — not travelling; sit manually', 'warn', 12000);
+    else showTempBanner(done, 'success', 8000);
+    return state.phase === 'waiting' ? 'page reloaded externally · run continued — waiting for the clock window' : done;
+  }
+
+  /** The page is leaving; save the latest state. A repair marker wins for 5 s. */
+  function onPageHide() {
+    try { writeHeartbeat(); } catch (e) {}
+  }
+
   function checkInterrupted() {
     var live = readJSON(LIVE_KEY, null);
     if (!live) return '';
-    try { localStorage.removeItem(LIVE_KEY); } catch (e) {}
     var minutes = typeof live.minutes === 'number' ? live.minutes : 0;
     var catches = typeof live.catches === 'number' ? live.catches : 0;
     var startedAt = typeof live.startedAt === 'number' ? live.startedAt : null;
     var resumeOn = loadPrefs().resumeAfterReload;
+    var tab = tabId();
+    var tagged = !!(live.tabId && typeof live.tabId === 'string');
+    var other = !!(tagged && tab && live.tabId !== tab);
+    var held = live.phase === 'running' || live.phase === 'waiting' || live.phase === 'paused';
+
+    // A tagged record is never consumed as legacy. Without a readable tab id we cannot prove
+    // ownership, so leave it for the tab that can. This is the null-tab ownership rule.
+    if (tagged && !tab) {
+      noteExternalReload({ at: Date.now(), owned: false, resumed: false, reason: 'unverifiable' });
+      return 'tab identity unavailable — saved run not resumed';
+    }
+    // A fresh record from another tab is live evidence, not an interruption. Leave it alone.
+    if (other && held && freshHeartbeat(live)) {
+      noteExternalReload({ at: Date.now(), owned: false, resumed: false, reason: 'other-tab' });
+      return 'a saved run belongs to another tab — this tab stays idle';
+    }
+    try { localStorage.removeItem(LIVE_KEY); } catch (e) {}
+    // A stale other-tab record is ended honestly, but this tab must not start from it.
+    if (other) {
+      postSessionRow('reload', minutes, catches, startedAt);
+      noteExternalReload({ at: Date.now(), owned: false, resumed: false, reason: 'other-tab-stale' });
+      return 'a saved run from another tab ended — this tab did not start';
+    }
 
     // An auto-reload is a repair, not an interruption: it is the same run, so it continues without a
     // question and without a row, in both modes. The reload exists so a stuck catch cannot cost the
@@ -4093,19 +4308,11 @@
       }
       // Arm the walk back before the core starts: the first frame after a reload is Main Town,
       // and a cast there is a wasted line plus a 45 s seat watchdog.
-      var spotId = (typeof live.returnSpot === 'string' && live.returnSpot) ? live.returnSpot : null;
-      var spot = spotId ? resolveReturnSpot(spotId) : null;
-      // A seated character is already fishing. A repair reload never leaves one seated, so this is
-      // the re-mounted page case: walking it across the world to the calibrated seat would stand it
-      // up out of a chair the owner chose (live 2026-12-07: the walk was mistaken for the bot
-      // fishing in the wrong zone).
-      var seated = false;
-      try {
-        var core = fish();
-        seated = !!(core && ((core.seatState && core.seatState() === true) || (core.findBubble && core.findBubble())));
-      } catch (e) { seated = false; }
-      var armed = false;
-      if (spot && !seated) { try { armed = !!(fish() && fish().returnToSpot && fish().returnToSpot(spot.id)); } catch (e) { armed = false; } }
+      var ret = armReturnSpot(live);
+      var spotId = ret.spotId;
+      var spot = ret.spot;
+      var seated = ret.seated;
+      var armed = ret.armed;
       var cont = dispatch({ type: 'start', at: Date.now(), restore: { fishingMs: heldMs, catchCount: heldCatches, startedAt: startedAt } });
       var continued = (cont.actions || []).some(function (a) { return a.type === 'startCore'; });
       if (continued && (state.phase === 'running' || state.phase === 'waiting')) {
@@ -4125,6 +4332,21 @@
         return done;
       }
       if (!continued && armed) { try { if (fish() && fish().travelCancel) fish().travelCancel('run not continued'); } catch (e) {} }
+    }
+
+    // A browser reload of a proven active run is the same run, not an interruption. It must carry
+    // a matching tab id and a fresh heartbeat; a new tab or a navigation falls through.
+    var ext = externalRun(live, resumeOn);
+    if (ext) {
+      var storm = externalReloadAllowed(Date.now());
+      if (!storm.allow) {
+        postSessionRow('reload', Math.round(ext.fishingMs / 60000), ext.catchCount, ext.startedAt);
+        noteExternalReload({ at: ext.at, owned: true, resumed: false, reason: storm.reason || 'storm' });
+        return storm.reason === 'storage'
+          ? 'tab identity unavailable — saved run not resumed'
+          : 'the page reloaded repeatedly — run stopped; reload manually';
+      }
+      return continueExternalRun(live, ext);
     }
 
     // Flow has no duration limit, so a reload can cost a multi-hour run. Offer the same run back
@@ -4853,7 +5075,7 @@
     var reloadLabel = el('div', 'label', 'Resume after reload');
     var reloadToggle = el('button', 'icon', (window.__panel && window.__panel.resumeAfterReload) ? 'on' : 'off');
     reloadToggle.type = 'button';
-    reloadToggle.title = 'start a session again after a page reload; a stuck catch has its own guard below';
+    reloadToggle.title = 'continue the same run after a page reload in either mode; off ends the run with one reload row';
     reloadRow.append(reloadLabel, reloadToggle);
     setSec.body.appendChild(reloadRow);
 
@@ -6546,7 +6768,8 @@
     'panel-error': 'panel error',
     'cast-stall': 'stuck cast',
     manual: 'manual',
-    reload: 'page reload'
+    reload: 'page reload',
+    external: 'external reload'
   };
 
   function receiptStopText(reason) {
@@ -8099,7 +8322,24 @@
     }
   }
 
+  /**
+   * On an external reload the userscript runs at document start, before the parser has created
+   * <html> and <head>. build() appends the host to documentElement, so an early mount used to
+   * throw "Cannot read properties of null (reading 'appendChild')" and the continuation never ran.
+   * Wait for the document shell first; the panel is still mounted before the game is ready.
+   */
+  function waitForDocument() {
+    return new Promise(function (resolve) {
+      var tries = 0;
+      (function check() {
+        if ((document.documentElement && document.head) || ++tries > 200) return resolve(undefined);
+        setTimeout(check, 50);
+      })();
+    });
+  }
+
   async function mountInner() {
+    await waitForDocument();
     try { await deps(); } catch (e) {
       alert('AutoFish: start fishserve first (node fishserve.js), then click the bookmarklet again.');
       throw e;
@@ -8190,14 +8430,16 @@
     window.addEventListener('focus', onPanelFocus);
     hiddenAt = document.visibilityState === 'hidden' ? Date.now() : null;
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pagehide', onPageHide);
 
     window.__panel.mounted = true;
     window.__panel.rareChime = rareChimePref;
     window.__panel.rareChimeTiers = Object.assign({}, rareChimeTiers);
     window.__panel.auditionChime = auditionChime;
     window.__panel.state = function () { return state; };
-        window.__panel.lastStall = lastStall;
+    window.__panel.lastStall = lastStall;
     window.__panel.lastBlindReload = function () { return lastBlindReload; };
+    window.__panel.lastExternalReload = function () { return lastExternalReload; };
     window.__panel.receipts = function () { return receiptRows.slice(); };
     window.__panel.lastReceipt = function () { return receiptLatest; };
     window.__panel.species = function () { return (currentLog() || {}).completion || null; };
@@ -8293,6 +8535,7 @@
     window.removeEventListener('blur', onPanelBlur);
     window.removeEventListener('focus', onPanelFocus);
     document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('pagehide', onPageHide);
     hiddenAt = null;
     releaseWakeLock();
     if (host && host.parentNode) host.parentNode.removeChild(host);

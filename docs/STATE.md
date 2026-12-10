@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing (autofish 3.9.108 **PUBLISHED 2026-12-09** — scale-aware dial radius and whole-surface recovery, prompt-owns-loop guard, pointer prompt tap and both-target cast retry, no reload on a dial-recovery failure; 914/914 tests; build 997,536 / `a0361bbd…`; live at 1285×822, DPR 1, viewScale 3; final run **23 catches** (23 dials, 125/125 presses, 0 rejected, 0 reloads, stop `user`, no prompt on screen); tag `v3.9.108` → `9e278d9`; source/mirror 997,536 / `a0361bbd…`; CI `48358075762`; fresh-profile PASS 13.9 s; W1/W2/W4 waived, not passed; 3.9.107 was published 2026-12-08 at 984,455 / `ab06f72b…`). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing (autofish 3.9.109 **FAST-UPDATE CANDIDATE 2026-12-10, NOT PUBLISHED** — external reload continuation, tab ownership, null-tab safety, return seat and storm cap; 934/934 tests; build 1,012,204 / `67dd2c6c…`; AC-15 live pass in Timed and Flow; no tag, push or publish. 3.9.108 remains published 2026-12-09 at 997,536 / `a0361bbd…` (tag `v3.9.108` → `9e278d9`; CI `48358075762`; fresh-profile PASS 13.9 s; W1/W2/W4 waived, not passed); 3.9.107 was published 2026-12-08 at 984,455 / `ab06f72b…`). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **PUBLISHED 3.9.108, 2026-12-09**; the tag, commit and asset hash are in the Release status block below, and the CI run, publish times, fresh-profile result and live evidence are in [the release note](releases/3.9.108.md). `scripts/release.js` verified source and mirror identical and `releases/latest` resolves to v3.9.108. 3.9.107 was the prior published release (984,455 / `ab06f72b…`). The [3.9.108 publication plan](releases/3.9.108-publication-plan.md) is **EXECUTED**; W1 (signed-in Firefox), W2 (live gift) and W4 (other view scales) were **waived for this release, not passed**. CI enforces the owner-block validator, manifest vs `package.json`/`dist/`, and mirror size/SHA-256 on every push; candidate/approved manifests get ordinary doctor checks, and `doctor --release` runs only for tagged/published manifests (§8).
-- **Branch**: `main`; **Updated**: 2026-12-09.
+- **Status**: **FAST-UPDATE CANDIDATE 3.9.109, 2026-12-10 — NOT PUBLISHED.** External reload continuation is implemented, including the null-tab ownership rule; 934/934 tests, typecheck 0, build 1,012,204 / `67dd2c6c…`; AC-15 live verification passed in Timed and Flow. No tag, push, PR, merge or publish. 3.9.108 remains published 2026-12-09 (997,536 / `a0361bbd…`; tag `v3.9.108` → `9e278d9`; CI `48358075762`; fresh-profile PASS 13.9 s; W1/W2/W4 waived, not passed), and the Release status block below still points to it. The [3.9.108 publication plan](releases/3.9.108-publication-plan.md) is **EXECUTED**. CI enforces the owner-block validator, manifest vs `package.json`/`dist/`, and mirror size/SHA-256 on every push; candidate/approved manifests get ordinary doctor checks, and `doctor --release` runs only for tagged/published manifests (§8).
+- **Branch**: `main`; **Updated**: 2026-12-10.
 - **Engine Version**: v2.11.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.108
-tag: v3.9.108
-commit: 9e278d981cd58b6d4886185adf6326c141ec637f
-status: published
-asset_size_bytes: 997536
-asset_sha256: a0361bbdf63cc0cac6ceffbf89f9e43c967f6bf48790e5f4d92bc5569c22fdc8
+version: 3.9.109
+tag: v3.9.109
+commit: 1fc84e7869b9075eeb1a0eed14feb8819da4d15e
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 ---
 
@@ -26,27 +26,27 @@ asset_sha256: a0361bbdf63cc0cac6ceffbf89f9e43c967f6bf48790e5f4d92bc5569c22fdc8
 
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
-- **Active RFC / Spec**: `docs/specs/2026-12-09-3.9.108-dial-scale.md` (local candidate 2026-12-09; prompt-owns-loop guard, pointer prompt tap and both-target cast retry; no reload on dial-recovery failure; build 997,536 / `a0361bbd…`); `docs/releases/3.9.107-publication-plan.md` was executed 2026-12-08. `docs/releases/CHECKLIST.md` remains the release gate; 3.9.107 is the current published release at 984,455 / `ab06f72b…`.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-09-3.9.108-dial-scale.md` (3.9.108 local candidate 2026-12-09; scale-aware dial geometry, prompt-owns-loop guard, pointer prompt tap and both-target cast retry, recovery and no-reload; 914/914; build 997,536 / `a0361bbd…`; live at viewScale 3; final run 23 catches, 23 dials, 125/125 presses, 0 rejected, stop `user` with no prompt; 0 reloads; 20+ achieved; live dial R=83, not 200). `docs/tasks/TASK-2026-12-08-3.9.107-retention-proof-release.md` is the last published task (3.9.107 published 2026-12-08; tag `v3.9.107` → `ae43cb5`; 900/900). 3.9.102/3.9.103 are historical records; 3.9.99, 3.9.98 and 3.9.97 remain local candidates with their live/browser gates held. Prior 3.9.100 (`v3.9.100` → `9e8b899`; 952,755 / `94104831…`); prior 3.9.95 (`v3.9.95` → `93919be`; 843,461 / `b87214c5…`); earlier in `docs/STATE-ARCHIVE.md`.
+- **Active RFC / Spec**: `docs/specs/2026-12-09-3.9.109-external-reload-continuation.md` (IMPLEMENTED 2026-12-09; LIVE-VERIFIED 2026-12-10 — local build, not published; continue the same Timed or Flow run after an external page reload; tab ownership, null-tab safety, no reload row, return seat, receipt and storm cap; 934/934; AC-15 live pass in Timed and Flow); `docs/specs/2026-12-09-3.9.108-dial-scale.md` is the published 3.9.108 spec (build 997,536 / `a0361bbd…`). `docs/releases/CHECKLIST.md` remains the release gate; 3.9.108 is the current published release at 997,536 / `a0361bbd…`.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-09-3.9.109-external-reload-continuation.md` (3.9.109 local build 2026-12-10, not published; AC-01..AC-16; null-tab ownership fixed; 114/114 panel tests; 934/934 full suite; typecheck 0; build 1,012,204 / `67dd2c6c…` twice; AC-15 live pass in Timed and Flow). `docs/tasks/TASK-2026-12-09-3.9.108-dial-scale.md` is the prior published task (3.9.108 published 2026-12-09; 914/914; build 997,536 / `a0361bbd…`; live at viewScale 3; final run 23 catches, 23 dials, 125/125 presses, 0 rejected, 0 reloads). 3.9.102/3.9.103 are historical records; 3.9.99, 3.9.98 and 3.9.97 remain local candidates with their live/browser gates held. Prior 3.9.100 (`v3.9.100` → `9e8b899`; 952,755 / `94104831…`); prior 3.9.95 (`v3.9.95` → `93919be`; 843,461 / `b87214c5…`); earlier in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files (working tree)**: `autofish.js`, `src/detector-health.js`, `src/diagnostics.js`, `src/vision.js`, `src/receipt.js`, `src/ledger.js`, `panel.js`, `src/loop.js`, `tests/detector-health.test.js`, `tests/detector-health-guards.test.js`, `tests/doctor.test.js`, `tests/panel-render.test.js`, `build-userscript.js`, `dist/autofish.user.js`, `docs/*`.
 - **Prior release file inventories (3.9.88–3.9.93)**: archived byte-for-byte in `docs/STATE-ARCHIVE.md` § Archived 2026-12-06.
-- **Verification Commands (Scoped)**: WSL `npm run typecheck`, `node --test`, `node build-userscript.js`, `bash .promptkit/scripts/check-doctor.sh`; `node scripts/release.js --check` only after a tagged source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.108.json` is the current candidate manifest; `docs/releases/archive/3.9.107.json` is the last published manifest.
+- **Verification Commands (Scoped)**: WSL `npm run typecheck`, `node --test`, `node build-userscript.js`, `bash .promptkit/scripts/check-doctor.sh`; `node scripts/release.js --check` only after a tagged source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.108.json` is the current published manifest; `docs/releases/archive/3.9.107.json` is the prior archived manifest.
 
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-12-09-3.9.108-dial-scale`
-- **Task Record**: `docs/tasks/TASK-2026-12-09-3.9.108-dial-scale.md`
+- **Task ID**: `TASK-2026-12-09-3.9.109-external-reload-continuation`
+- **Task Record**: `docs/tasks/TASK-2026-12-09-3.9.109-external-reload-continuation.md`
 - **Ceremony Level**: `2`
-- **Specification**: `docs/specs/2026-12-09-3.9.108-dial-scale.md`
-- **Execution Scope**: `src/ledger.js`, `autofish.js`, `panel.js`, `src/detector-health.js`, `src/loop.js`, `types.d.ts`, `tests/dial.test.js`, `tests/detector-health.test.js`, `tests/detector-health-core.test.js`, `tests/blind-recovery.test.js`, `tests/panel.test.js`, `tests/key-defer.test.js`, `tests/perf.test.js`, `tests/profile-guard.test.js`, `tests/status.test.js`, `tests/prompt-owns.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/specs/2026-12-09-3.9.108-dial-scale.md`, `docs/releases/3.9.108.md`, `docs/releases/3.9.108.json`, `docs/releases/3.9.108-publication-plan.md`, `docs/releases/archive/3.9.107.json`, `docs/README.md`, `docs/STATE.md`, `AUTOFISH.md`
-- **Execution State**: `3.9.108 PUBLISHED 2026-12-09: scale-aware dial radius and whole-surface recovery, prompt-owns-loop guard, pointer prompt tap, both-target cast retry and pointer dial presses; 914/914, typecheck 0, build 997,536 / a0361bbd…; live at 1285x822, DPR 1, viewScale 3, 23 catches, 23 dials, 125/125 presses, 0 reloads, stop user; tag v3.9.108 → 9e278d9; source/mirror 997,536 / a0361bbd…; CI 48358075762; fresh-profile PASS 13.9 s; W1/W2/W4 waived.`
-- **Next Action**: `Published 2026-12-09; tag v3.9.108 → 9e278d9; source/mirror 997,536 / a0361bbd…; fresh-profile PASS 13.9 s; W1/W2/W4 waived, not passed.`
-- **Mapped `pk:tasks` Status**: `3.9.108 published 2026-12-09; 914/914; build 997,536 / a0361bbd…; tag 9e278d9; CI 48358075762; fresh-profile PASS 13.9 s; W1/W2/W4 waived.`
-- **Active Task Pointer**: `TASK-2026-12-09-3.9.108-dial-scale`
+- **Specification**: `docs/specs/2026-12-09-3.9.109-external-reload-continuation.md`
+- **Execution Scope**: `panel.js`, `types.d.ts`, `tests/panel.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js`, `docs/specs/2026-12-09-3.9.109-external-reload-continuation.md`, `docs/tasks/TASK-2026-12-09-3.9.109-external-reload-continuation.md`, `docs/releases/3.9.109.md`, `docs/README.md`, `docs/STATE.md`, `AUTOFISH.md`
+- **Execution State**: `3.9.109 LOCAL BUILD 2026-12-10: external reload continuation in both modes, tab ownership, null-tab safety, no reload row, return seat, same-day budget, receipt and 3/10-minute storm cap; 934/934, typecheck 0, build 1,012,204 / 67dd2c6c… twice; AC-15 live pass in Timed and Flow; no tag, push or release.`
+- **Next Action**: `Publication is a separate Level 3 decision; AC-15 live verification passed 2026-12-10 in Timed and Flow. 3.9.108 remains published.`
+- **Mapped `pk:tasks` Status**: `3.9.109 local build 2026-12-10; 934/934; build 1,012,204 / 67dd2c6c…; null-tab ownership fixed; AC-15 live pass in Timed and Flow; not published.`
+- **Active Task Pointer**: `TASK-2026-12-09-3.9.109-external-reload-continuation`
 - **Owner / Current Actor**: `Buffy`
 - **Start Time**: `2026-12-09`
-- **Current Revision**: 3.9.108 LOCAL CANDIDATE 2026-12-09 (914/914; typecheck 0; 997,536 / `a0361bbd…`; scale-aware dial recovery; prompt-owns-loop guard; pointer prompt tap and both-target cast retry; no reload on dial-recovery-failed; live at viewScale 3; final run 23 catches, 23 dials, 125/125 presses, 0 rejected, 0 reloads, stop user with no prompt; live dial R=83); 3.9.107 remains published (984,455 / `ab06f72b…`); W1/W2 open.
+- **Current Revision**: 3.9.109 LOCAL BUILD 2026-12-10 (934/934; typecheck 0; 1,012,204 / `67dd2c6c…` twice; external reload continuation; tab ownership; null-tab rule; no reload row; return seat; storm cap; AC-15 live pass in Timed and Flow); 3.9.108 remains published (997,536 / `a0361bbd…`); W1/W2/W4 waived.
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
@@ -108,6 +108,7 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 10. 3.9.105 is **published 2026-12-07** (tag `v3.9.105` → `de4c43c`; CI `47794456061`; both assets 970,895 / `72a3a5f5…`; `release.js --check` 0; fresh-profile PASS 22.0 s; `releases/latest` v3.9.105); the [publication plan](releases/3.9.105-publication-plan.md) is EXECUTED and the tag must not move.
 11. The push gate on `main` runs the validator, manifest vs `package.json`/`dist/` and the mirror size/SHA-256 with the courier and `node_modules` cached; a candidate/approved manifest gets ordinary doctor checks, while a tagged/published one gets full `doctor --release`. 3.9.106 has an [EXECUTED Gate 1 publication plan](releases/3.9.106-publication-plan.md); tag `v3.9.106` → `d2937c1`, and the 2026-12-08 checks are recorded there (W1 blocked, W2 not observed; both waived for this release to 3.9.107; W3 PASS).
 12. 3.9.108 is **published 2026-12-09**: 23 live catches at 1285×822, DPR 1, viewScale 3, 125/125 presses, 0 reloads; tag `v3.9.108` → `9e278d9`; CI `48358075762`; source/mirror 997,536 / `a0361bbd…`; fresh-profile PASS 13.9 s; `releases/latest` v3.9.108. W1/W2/W4 were waived, not passed. The 3.9.107 manifest is archived at `docs/releases/archive/3.9.107.json`.
+13. The 3.9.109 external-reload continuation is a **LOCAL BUILD** (2026-12-10, not published): the same Timed or Flow run continues after a browser reload from the `autofish.live` heartbeat, with tab ownership, a reload-navigation proof, the null-tab rule, no reload row, the return-seat walk, a receipt `external` event, a 3/10-minute storm cap and honest fallbacks; 934/934, typecheck 0, 1,012,204 / `67dd2c6c…` twice; AC-15 live pass in Timed and Flow; no tag, push or release.
 
 ---
 

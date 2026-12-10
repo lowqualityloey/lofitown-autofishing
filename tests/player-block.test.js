@@ -35,6 +35,21 @@ test('an `anywhere` blob never taps and never moves the dial hint', () => {
   assert.match(branch, /var isBox = b\.via !== 'anywhere';/);
 });
 
+test('the panel waits for the document shell before it builds', () => {
+  assert.match(PANEL, /function waitForDocument\(\)/);
+  assert.match(PANEL, /document\.documentElement && document\.head/);
+  assert.match(PANEL, /async function mountInner\(\) \{\s*await waitForDocument\(\);/);
+});
+
+test('the game reel button is read exactly before the pixel fallback', () => {
+  assert.match(CORE, /function reelPromptBubble\(\)/);
+  assert.match(CORE, /reel_button/);
+  assert.match(CORE, /via: 'reel-ui'/);
+  assert.match(CORE, /const reel = reelPromptBubble\(\);/);
+  assert.match(CORE, /if \(reel\) \{ perf\.bubbleReelHits\+\+; return reel; \}/);
+  assert.match(CORE, /if \(!b \|\| b\.via === 'anywhere'\) return false;/);
+});
+
 test('three fruitless taps on one spot suppress it and raise playerBlocked', () => {
   assert.match(CORE, /function noteBubbleTap\(t\)/);
   assert.match(CORE, /PLAYER_TAPS = 3/);

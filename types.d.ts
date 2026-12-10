@@ -329,6 +329,15 @@ interface Rect {
     [key: string]: unknown;
   }
 
+  /** One external-reload decision. It is a plan, not proof that the run continued. */
+  interface ExternalReloadEvidence {
+    at: number;
+    navType: 'reload' | 'navigate';
+    owned: boolean;
+    resumed: boolean;
+    reason: string;
+  }
+
   interface StallEvidence {
     at: number;
     sinceBubbleMs: number | null;
@@ -516,6 +525,8 @@ interface Rect {
     lastStall?: StallEvidence | null;
     /** The last blind/panel-error repair decision; a function so external reads are live. */
     lastBlindReload?: (() => BlindReloadEvidence | null) | BlindReloadEvidence | null;
+    /** The last external-reload decision; a function so external reads are live. */
+    lastExternalReload?: (() => ExternalReloadEvidence | null) | ExternalReloadEvidence | null;
     state?: (() => SessionState | null) | SessionState | null;
     resumeAfterReload?: boolean;
     localCapture?: boolean;
@@ -672,6 +683,7 @@ interface Rect {
     bubbleBandMisses: number;
     bubbleRotations: number;
     bubbleCastHits: number;
+    bubbleReelHits: number;
     bubbleBoxHits: number;
     bubbleAltHits: number;
     bubbleAnywhereHits: number;

@@ -174,6 +174,26 @@ test('health: a dial-only failure names dial, not the whole detector', function 
   assert.equal(out.findings[0].evidence.lastReason, 'jump');
 });
 
+test('health: an old dial-recovery failure expires instead of stopping a bite wait', function () {
+  const stale = health(facts({
+    at: 200000,
+    dial: { attempts: 20, hits: 0, memoHits: 0, samples: 20, invalid: 0, lastInvalid: null,
+      anywhereTries: 4, anywhereFails: 4, lastR: 200, lastAt: 900, lastFailAt: 100000 },
+    doctor: { verdict: 'fishing', severity: 'none' },
+  }));
+  assert.equal(stale.findings.some(function (f) { return f.code === 'dial-recovery-failed'; }), false,
+    'a failure older than 30 s is history, not a current view-size problem');
+  assert.equal(stale.state, 'healthy');
+  const recent = health(facts({
+    at: 200000,
+    dial: { attempts: 20, hits: 0, memoHits: 0, samples: 20, invalid: 0, lastInvalid: null,
+      anywhereTries: 4, anywhereFails: 4, lastR: 200, lastAt: 900, lastFailAt: 195000 },
+    doctor: { verdict: 'fishing', severity: 'none' },
+  }));
+  assert.ok(recent.findings.some(function (f) { return f.code === 'dial-recovery-failed'; }),
+    'a failure inside 30 s is still current');
+});
+
 test('health: a dial-recovery failure carries fixed radius, view scale and actionable copy', function () {
   const out = health(facts({
     viewScale: 3,
