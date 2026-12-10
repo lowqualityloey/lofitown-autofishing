@@ -3,13 +3,13 @@
 - **Task ID**: TASK-2026-12-10-held-gate-r1-h1
 - **Ceremony Level**: 2 (Controlled)
 - **Owner / Current Actor**: Buffy; R1 + H1 authorized by the owner's choice of the held-gate pass on 2026-12-10.
-- **Status**: **INCLUDED IN THE 3.9.110 RELEASE — 2026-12-10, GATE 1 APPROVED; PUBLISHING.** Base is published 3.9.109 (`v3.9.109` → `bfd4eff`). Build 1,035,361 / `f75ef74d…`; 953/953. No separate release.
+- **Status**: **INCLUDED IN THE PUBLISHED 3.9.110 — 2026-12-10.** Tag `v3.9.110` → `6fb4a06`. Base is published 3.9.109 (`v3.9.109` → `bfd4eff`). Build 1,035,361 / `f75ef74d…`; 953/953. No separate release.
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md` (R1 + H1 only; the 3.9.101 filename is historical)
 - **Active Task Pointer**: `TASK-2026-12-10-held-gate-r1-h1`
 - **Start Time**: `2026-12-10`
 - **Execution Scope**: `src/receipt.js`, `src/detector-health.js`, `tests/receipt.test.js`, `tests/detector-health.test.js`, this record, the spec status, `docs/README.md`
-- **Execution State**: R1 and H1 implemented and verified; included in 3.9.110; 953/953, typecheck 0, build 1,035,361 / `f75ef74d…`; Gate 1 approved; publishing.
+- **Execution State**: R1 and H1 implemented and verified; included in 3.9.110; 953/953, typecheck 0, build 1,035,361 / `f75ef74d…`; published 2026-12-10 (`v3.9.110` → `6fb4a06`).
 - **Next Action**: Gate 1 review of 3.9.110; no separate release, tag or publish.
 - **Mapped `pk:tasks` Status**: R1 receipt `t` alias and H1 current-failure gate implemented; gates pending.
 
