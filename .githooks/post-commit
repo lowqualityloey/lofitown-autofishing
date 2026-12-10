@@ -1,0 +1,1055 @@
+#!/usr/bin/env bash
+
+
+# Installed by loey-space-mcp tools/install-hook.mjs
+# Source: hooks/post-commit in lowqualityloey/loey-space-mcp. Edit that file, not this one.
+#
+# post-commit — records an opted-in milestone in today's daily note and in handoff.md.
+#
+# Why this hook exists: the outcome of a session is worth keeping, and the moment it is known is
+# usually the moment it is committed. Those two records are what a later session reads, so this is
+# where an entry belongs.
+#
+# Activate once per clone — git hooks are inactive until you do:
+#     git config --local core.hooksPath .githooks
+#
+# Opting in is deliberate. A commit is logged ONLY when its message carries this trailer:
+#
+#     HeyLoey-Milestone: <one-line summary>
+#
+# Nothing else is ever logged. A commit without the trailer is a silent no-op here, which is what
+# keeps the daily log a record of milestones rather than a copy of 'git log' (AGENTS.md,
+# "Milestone-Only Logging Policy"). The trailer body is the logged summary; the commit subject is
+# deliberately NOT used, because a subject describes work in progress and the log records outcomes.
+# An empty trailer is not an opt-in.
+#
+# Eligibility is the trailer and nothing else. A model-based classifier was prototyped in this file
+# during Milestone 3 and removed at the owner's direction: measured against daily-log summaries it
+# ranked chores above milestones as often as below, and the same text scored differently per run
+# (docs/tests/2026-10-12-test-post-commit-hook.md keeps the table). A gate that can withhold a real
+# milestone at random is worse than no gate — so nothing here consults a model, and the only tools
+# this hook needs are 'git', 'node' and the repository's own bundle.
+#
+# Fail-open, always. This hook never changes a commit's outcome:
+#   - no Node and no 'heyloey' on PATH -> silent skip
+#   - today's daily note or handoff absent -> the logger refuses; reported, never fatal
+#   - the logger errors, hangs, or refuses to die -> reported, never fatal
+#   - coordination or a bound cannot be arranged -> the entry is skipped with a notice
+# 'git commit' has already written the commit object by the time this runs, so a non-zero exit here
+# could only produce a confusing failure after the fact. Every step is guarded individually; the
+# hook exits 0 on every path except an explicit SIGINT/SIGTERM, where it exits 128+signal after
+# cleaning up (git ignores a post-commit exit status, so the commit still stands). The pre-commit
+# hook is the opposite — it blocks, and it stays that way.
+#
+# The tool it prefers is the repository-local bundle ('06-Resources/scripts/heyloey.js'), reached
+# through 'node'. A global 'heyloey' on PATH is the fallback, and when neither exists the hook does
+# nothing. The vault is named explicitly with '--root', never guessed, so the entry lands in the
+# named vault's records and not in whichever vault happens to be current.
+#
+# THE VAULT IS NAMED EXPLICITLY, IN ONE PLACE. VAULT_ROOT is resolved once, in this order:
+# LOEY_SPACE_DIR, then 'git config heyloey.vault', then this repository's own root. A portable clone
+# therefore logs into itself, and a code repository that commits into a separate vault says so once
+# with 'git config heyloey.vault <path>' rather than relying on an environment variable being set.
+# Nothing is ever guessed from the machine: no home directory, no default vault path.
+#
+# WINDOWS. From Git Bash the repository bundle is reachable through a Windows 'node', and
+# '--dry-run' renders the rows, but every write is refused with exit 8: the CLI serialises with
+# 'flock', which native Windows does not have. The route that can write is the CLI inside WSL,
+# addressed directly ('wsl.exe -e env LOEY_SPACE_DIR=<vault> ... done'), because 'wsl.exe -e' starts
+# a fresh environment and would otherwise drop the vault name. Without 'wsl.exe' the hook falls back
+# to the documented order, and a refused write is reported rather than absorbed.
+#
+# PATH IS NEVER MODIFIED. An earlier version prefixed '~/.local/bin' and '~/.cargo/bin' onto PATH,
+# which can shadow the caller's own tools for the duration of the hook. Tools are looked up with
+# 'command -v' and used as the caller's environment defines them. The logger is started directly,
+# never wrapped in an 'env PATH=...' shim, so the child sees exactly the PATH the committer had.
+#
+# BOUNDED EXECUTION, ONE PATH. Every logger run — the live one and every replay — is started as a
+# child of this shell and bounded here, with a hard escalation ladder: at the bound it is sent TERM,
+# given TERM_GRACE_SECS, then KILLed, and always 'wait'ed for so it is reaped and cannot outlive the
+# hook. The effective bound is therefore bound + grace (+ the one-second poll). 'timeout(1)' is
+# deliberately NOT used: a TERM-only 'timeout' hangs forever on a logger that ignores TERM, and
+# 'timeout -k' is GNU-only, so relying on it would make the hard bound platform-dependent. The only
+# tool needed is 'sleep(1)'; where that is missing there is no way to bound the run, so logging is
+# skipped with a notice — a hung logger must never be able to hold a commit open. The logger's
+# output goes to a file inside the Git directory rather than a pipe, so a process killed mid-write
+# cannot keep the hook waiting.
+#
+# INTERRUPTION IS ORDERED. INT and TERM are trapped. The logger is terminated and reaped FIRST, and
+# only then is coordination state released, so an interrupted hook can never leave a live writer
+# behind holding a freed lock. After the cleanup the hook exits explicitly with 128+signal.
+#
+# SERIALIZATION. The duplicate check, the logging run and the ledger update are one critical section,
+# guarded by a 'mkdir' lock beside the ledger ('git rev-parse --git-path heyloey-milestones.lock').
+# 'mkdir' is atomic on every filesystem this vault runs on, including Git Bash, and needs no
+# dependency. Scope is the working tree, which is the same scope as the records being protected: a
+# working tree is the vault 'done' writes into, while two clones keep separate trees and separate
+# daily notes. Git's index lock is deliberately NOT relied on: it does not cover two hooks started
+# from one commit loop, and it says nothing about a second checkout of the same vault.
+#
+# A LIVE HOLDER IS NEVER STOLEN, AND NEVER BY AGE. A lock is reclaimed only for a holder that is
+# provably gone, established by its recorded pid: 'kill -0' on that pid has to fail. An unreadable or
+# alive pid means safety cannot be established, so the entry is skipped with a notice rather than
+# guessed at — age is reported in that notice (against the longest a bounded run can hold the lock,
+# derived from the configured bounds, not a fixed 120s) to make manual recovery possible, but age
+# alone never removes a lock. That is what keeps a long configured bound safe from a short sweep.
+#
+# THE WRITER OUTLIVES THE HOOK, SO ITS DEATH IS NOT THE TEST. A hook killed with SIGKILL runs no
+# cleanup at all, which means its logger can still be alive and writing to the daily note while the
+# hook's own pid is provably dead. Reclaiming on the hook's death alone would hand the lock to a
+# second writer while the first was mid-write. The lock therefore records the writer as well, in three
+# states: 'none', written the moment the lock is taken and before any fork; 'pending', written
+# immediately before the fork; and the writer's pid, written immediately after it. A reclaim needs the
+# hook AND the writer to be provably gone. A 'pending', missing or unrecognised writer record means
+# recovery cannot be established, so the entry is skipped with a notice naming the lock and the
+# recovery: stop the surviving writer, look for a partial entry, then re-run. Both critical writes are
+# preconditions, never best-effort — a run that cannot record the writer does not start one, because a
+# lock that hides a live writer is the failure this whole mechanism exists to prevent.
+#
+# RECLAIMING IS CLAIMED, NOT ASSUMED. Removing the stale lock is serialized by an atomically created
+# sibling directory ('.../heyloey-milestones.lock.reclaim'). Only its holder may remove the lock, it
+# re-verifies the same dead holder under the claim, and it re-attempts acquisition itself. A second
+# reclaimer — or an invocation that finds a fresh lock — therefore cannot delete a lock someone else
+# just took; it skips with a notice instead.
+#
+# A skipped entry is recoverable, not lost silently: re-run the commit
+# ('git commit --amend --no-edit' re-triggers this hook) or log it directly with
+# 'npm run heyloey -- done "<summary>"'.
+#
+# DUPLICATE AVOIDANCE, STATED EXACTLY. After a run that exits 0, the hook appends a hash of
+# (day, summary) to '.git/heyloey-milestones', and a later invocation with a key already present
+# skips. The day in that key is Pacific/Auckland's, the same day the note is named after, so a commit
+# at 00:30 Auckland time is not filed under yesterday. A replayed queue record records its key the
+# same way, on the day it actually landed in. So the guarantee is: **a summary that has already been
+# logged successfully is not logged again for that day by this clone.** It is not a guarantee that a
+# partly-written entry cannot be completed twice: a run that is killed or fails after writing one of
+# the two records exits non-zero, records no key (so the entry stays retryable), and a retry that
+# lands in a later minute writes a second, differently-timestamped line. See the maintenance guide
+# for the recovery procedure.
+#
+# THE PENDING QUEUE IS THE LAST-RESORT GUARANTEE. A milestone that cannot be written from this shell
+# is not dropped: it is appended to '.git/heyloey-milestones.pending' with three tab-separated fields
+# — the UTC stamp, the Pacific/Auckland stamp and the summary — and the next commit that can write
+# replays it. The Auckland stamp is the one that decides the day, because that is the day the vault's
+# daily notes are named after. Replay passes the recorded day and time to the CLI as '--date' and
+# '--time', so a record queued at 23:50 lands in the note for the day it happened rather than in the
+# note for the day it was replayed. A two-field record from before the vault stamp existed replays
+# with its literal stamp prefixed and no date invented. A record whose summary is already in its own
+# day's note is retired instead of duplicated. A failed replay stays queued, in order, for the next
+# commit. The queue is drained under its own 'mkdir' lock ('<queue>.lock'), always taken after the
+# coordination lock and never before it, so the two can never deadlock. Losing a milestone is the one
+# unrecoverable outcome, so a queue lock that cannot be taken does not drop the record: it is
+# appended without the lock and the operator is told.
+#
+# THE PRE-FLIGHT GATE ONLY RUNS FOR A VAULT WE WERE TOLD ABOUT. Writability is probed for real — a
+# create-and-remove in the directory, an append to the file — because a permission bit misses
+# virtiofs and network mounts, which is exactly where this vault lives. The gate applies when
+# LOEY_SPACE_DIR or 'git config heyloey.vault' names a vault, or when this repository owns the GitHub
+# reconciler; a template hook inherited by an unrelated repository therefore never queues anything.
+# When the vault is not even visible from this shell the gate stands aside and lets the CLI report,
+# because writability cannot be judged from a path that is not there.
+#
+# THE RUN LOG IS DURABLE BY CONSTRUCTION. Each run appends its own record to
+# '.git/heyloey-post-commit.log', located with 'git rev-parse --git-path' so it lives with the
+# repository and survives the call. A temporary directory is only the fallback, and only after a
+# real append has proved the in-repo path unwritable: a tmpfs path passes a writability test and is
+# then destroyed with the sandbox that created it, which is how an earlier version came to report a
+# failure into a file that could never be read. The log is rotated in place at LOG_MAX_BYTES,
+# keeping the newest LOG_KEEP_LINES lines, with 'tail' and a truncating 'cat' rather than a rename,
+# because a rotation that renamed the file would send the running hook's own output into the archive.
+#
+# Per-clone configuration (all optional):
+#   heyloey.log           (bool)  default true — false disables this hook
+#   heyloey.timeout       (secs)  default 10   — hard bound on ONE logger run
+#   heyloey.drain-budget  (secs)  default 20   — total wall clock for replaying the queue
+#   heyloey.vault         (path)  default this repository's root — the vault to write into
+#   HEYLOEY_LOG=off       (env)                — one-off disable, e.g. 'HEYLOEY_LOG=off git commit'
+#   LOEY_SPACE_DIR        (env)                — names the vault explicitly, overriding the config
+#   LOEY_WSL_CLI          (env)                — the CLI path inside WSL, when it is not on the login
+#                                                shell's PATH
+#   LOEY_HOOK_OS          (env)                — forces unix/windows dispatch, for tests
+#
+
+set -u
+
+# After the bound, the logger gets this long to exit on TERM before it is KILLed. The hook's widest
+# possible hold on the lock is therefore 'heyloey.timeout' + 'heyloey.drain-budget' + this, plus one
+# poll per bounded run.
+TERM_GRACE_SECS=2
+
+# The repository root comes from git, never from this file's own location, so a clone can move
+# anywhere and a hook run from a subdirectory still behaves identically.
+repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+[ -n "${repo_root:-}" ] || exit 0
+
+note() { printf 'post-commit: %s\n' "$*" >&2; }
+
+# LOEY_HOOK_OS forces the dispatch, which is what lets the suite exercise both platforms from one
+# machine. Otherwise the platform is read from uname: a hook should not have to be told where it runs.
+hook_os=unix
+case "$(uname -s 2>/dev/null || echo unknown)" in
+  MINGW*|MSYS*|CYGWIN*) hook_os=windows ;;
+esac
+case "${LOEY_HOOK_OS:-}" in
+  windows) hook_os=windows ;;
+  unix) hook_os=unix ;;
+esac
+
+# /c/Users/jonel/... -> /mnt/c/Users/jonel/... (the spelling the WSL-side CLI expects)
+to_wsl_path() {
+  case "$1" in
+    /mnt/*) printf '%s' "$1" ;;
+    /[a-zA-Z]/*) printf '/mnt%s' "$1" ;;
+    [a-zA-Z]:/*)
+      _drive=$(printf '%s' "${1:0:1}" | tr 'A-Z' 'a-z')
+      printf '/mnt/%s%s' "$_drive" "${1:2}" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# /mnt/c/Users/jonel/... -> /c/Users/jonel/... (the spelling this shell uses for the same directory)
+to_msys_path() {
+  case "$1" in
+    /mnt/[a-zA-Z]/*) printf '/%s%s' "$(printf '%s' "${1:5:1}")" "${1:6}" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# The WSL-side CLI. LOEY_WSL_CLI names it explicitly; otherwise the login shell resolves the
+# installed one, so this tracked hook carries no machine-specific home path.
+wsl_cli="${LOEY_WSL_CLI:-}"
+repo_root_wsl=""
+if [ "$hook_os" = windows ] && command -v wsl.exe >/dev/null 2>&1; then
+  repo_root_wsl=$(to_wsl_path "$repo_root")
+  if [ -z "$wsl_cli" ]; then
+    wsl_cli=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' \
+      wsl.exe -e bash -lc 'command -v heyloey 2>/dev/null' 2>/dev/null) || wsl_cli=""
+  fi
+fi
+
+# The vault's wall clock is Pacific/Auckland. Git Bash on Windows does not honour TZ: it returns UTC
+# without an error, which stamps every queued record 13 hours early in summer. On Windows the time
+# is therefore read through WSL, where the zone database exists; a commit made inside WSL or on a
+# Unix host reads the zone natively. If WSL cannot answer, the machine's local clock is the last
+# resort - never the silently-wrong UTC fallback.
+vault_now() { # <date format> -> the vault clock in that format, or nothing
+  local fmt="$1" value=""
+  if [ "${hook_os:-}" = windows ]; then
+    if command -v wsl.exe >/dev/null 2>&1; then
+      value=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' \
+        wsl.exe -e bash -lc "TZ=Pacific/Auckland date '+$fmt'" 2>/dev/null | tr -d '\r') || value=""
+    fi
+    [ -n "$value" ] || value=$(date "+$fmt" 2>/dev/null) || value=""
+  else
+    value=$(TZ=Pacific/Auckland date "+$fmt" 2>/dev/null) || value=""
+    [ -n "$value" ] || value=$(date "+$fmt" 2>/dev/null) || value=""
+  fi
+  printf '%s' "$value"
+}
+
+# --- configuration ---------------------------------------------------------------
+config_bool() { # <key> <default> → true|false. A missing or malformed value falls back.
+  local value
+  value=$(git config --bool --get "$1" 2>/dev/null) || value=""
+  case "$value" in
+    true|false) printf '%s' "$value" ;;
+    *) printf '%s' "$2" ;;
+  esac
+}
+
+config_secs() { # <key> <default> → a positive integer
+  local value
+  value=$(git config --int --get "$1" 2>/dev/null) || value=""
+  case "$value" in
+    ''|*[!0-9]*|0) printf '%s' "$2" ;;
+    *) printf '%s' "$value" ;;
+  esac
+}
+
+case "${HEYLOEY_LOG:-}" in
+  off|0|false) exit 0 ;;
+esac
+
+[ "$(config_bool heyloey.log true)" = "true" ] || exit 0
+
+timeout_secs=$(config_secs heyloey.timeout 10)
+# Replaying the pending queue is bounded too: a long backlog must not hold a commit open any longer
+# than the live run would. Each individual replay still gets its own 'heyloey.timeout'.
+drain_budget_secs=$(config_secs heyloey.drain-budget 20)
+
+# The longest a legitimate invocation can hold the lock, used only to make a skip notice actionable.
+# It is derived from the configured bounds, never hard-coded: a fixed 120s would be shorter than a
+# single 'heyloey.timeout 300' run and would invite stealing a live holder's lock by age alone.
+max_hold_secs=$(( timeout_secs + drain_budget_secs + TERM_GRACE_SECS + 30 ))
+[ "$max_hold_secs" -lt 120 ] && max_hold_secs=120
+
+# --- the opt-in -----------------------------------------------------------------
+message=$(git log -1 --pretty=%B 2>/dev/null) || exit 0
+[ -n "${message:-}" ] || exit 0
+
+summary=$(printf '%s\n' "$message" | awk '
+  /^HeyLoey-Milestone:/ {
+    value = substr($0, length("HeyLoey-Milestone:") + 1)
+    sub(/^[ \t]+/, "", value)
+    sub(/[ \t\r]+$/, "", value)
+    print value
+    exit
+  }') || exit 0
+
+# A leading hyphen or whitespace would be read as an option by the CLI's argument parser, so it is
+# stripped rather than passed through (there is no `--` end-of-options form to use here).
+summary=$(printf '%s' "${summary:-}" | sed -e 's/^[-[:space:]]*//') || exit 0
+[ -n "$summary" ] || exit 0
+
+# --- the logger: WSL on Windows, repository-local then global, skip third ---------
+node_bin=$(command -v node 2>/dev/null) || node_bin=""
+bundle="$repo_root/06-Resources/scripts/heyloey.js"
+# A vault that owns the GitHub reconciler has a writer even when the portable bundle is absent: the
+# reconciler runs the installed CLI itself. Counting it here keeps the early skip below from
+# reporting "no tooling" for a vault that can perfectly well log its milestone.
+reconciler="$repo_root/06-Resources/scripts/reconcile-github-milestones.mjs"
+owns_reconciler=false
+if [ -f "$repo_root/.github-milestone-repositories.json" ] && [ -f "$reconciler" ]; then
+  owns_reconciler=true
+fi
+logger=""
+if [ -n "${repo_root_wsl:-}" ] && [ -n "${wsl_cli:-}" ]; then
+  logger="heyloey in WSL"
+elif [ -n "${node_bin:-}" ] && [ -f "$bundle" ]; then
+  logger="repo-local bundle"
+elif command -v heyloey >/dev/null 2>&1; then
+  logger="heyloey on PATH"
+fi
+
+if [ -z "$logger" ] && [ "$owns_reconciler" != true ]; then
+  # Missing tooling is an expected state in a fresh clone, not an error worth reporting on every
+  # commit. Say nothing and leave the commit alone.
+  exit 0
+fi
+
+# The reconciler is the writer for a vault that owns it, and it needs node. Saying so here — before the
+# lock is taken and before anything is queued — keeps the refusal cheap and keeps a vault with no node
+# from collecting pending records it could never replay.
+if [ "$owns_reconciler" = true ] && [ -z "${repo_root_wsl:-}" ] && [ -z "${node_bin:-}" ]; then
+  note "milestone not logged: this vault owns the GitHub reconciler, but no node was found to run it"
+  exit 0
+fi
+
+# --- bounded execution is a precondition, not an optimisation --------------------
+# `sleep(1)` is the whole dependency: it is what the escalation ladder polls with. Without it there
+# is no bound, and the only honest option is to skip — an unbounded logger is exactly the failure
+# this hook must not have.
+if ! command -v sleep >/dev/null 2>&1; then
+  note "milestone not logged: sleep(1) is unavailable, so the logger cannot be bounded"
+  exit 0
+fi
+
+# Coordination is the other precondition. `mkdir` is how the lock (and a reclaim claim) is taken
+# atomically, and `rm`/`rmdir` are how they are released; without them two invocations could
+# interleave and one of them could be lost. The check is explicit so the notice says which
+# capability is missing rather than blaming a holder.
+if ! command -v mkdir >/dev/null 2>&1 || ! command -v rm >/dev/null 2>&1 || ! command -v rmdir >/dev/null 2>&1; then
+  note "milestone not logged: mkdir(1), rm(1) and rmdir(1) are needed to serialise invocations, and one is unavailable"
+  exit 0
+fi
+
+# --- the vault this hook writes into ---------------------------------------------
+# The hook can be installed in a repository that is not the vault, so the vault is named rather than
+# assumed: LOEY_SPACE_DIR wins, then 'git config heyloey.vault', and only then this repository. The
+# distinction matters because the pre-flight gate below must not run for a template hook dropped into
+# an unrelated repository — there it would queue a record on every commit and never replay it.
+VAULT_ROOT=""
+vault_is_explicit=false
+if [ -n "${LOEY_SPACE_DIR:-}" ]; then
+  VAULT_ROOT="$LOEY_SPACE_DIR"
+  vault_is_explicit=true
+else
+  configured_vault=$(git config --get heyloey.vault 2>/dev/null) || configured_vault=""
+  if [ -n "$configured_vault" ]; then
+    VAULT_ROOT="$configured_vault"
+    vault_is_explicit=true
+  else
+    VAULT_ROOT="$repo_root"
+  fi
+fi
+vault_root_wsl=""
+if [ "$hook_os" = windows ] && [ -n "${repo_root_wsl:-}" ]; then
+  vault_root_wsl=$(to_wsl_path "$VAULT_ROOT")
+fi
+
+# --- paths under the Git directory: ledger, lock, capture ------------------------
+git_path() { # <name> → an absolute path inside this checkout's Git directory, or nothing
+  local value
+  value=$(git rev-parse --git-path "$1" 2>/dev/null) || return 0
+  case "$value" in
+    '') : ;;
+    /*) printf '%s' "$value" ;;
+    *) printf '%s/%s' "$repo_root" "$value" ;;
+  esac
+}
+
+# The day the entry belongs to is the vault's day, not this machine's: the daily note is written in
+# Pacific/Auckland, so a commit made at 11pm in another timezone must not land in tomorrow's note.
+vault_day=$(vault_now '%Y-%m-%d')
+case "$vault_day" in
+  ????-??-??) : ;;
+  *) vault_day=$(date +%Y-%m-%d 2>/dev/null) || vault_day="" ;;
+esac
+
+ledger=$(git_path heyloey-milestones)
+lock_dir=$(git_path heyloey-milestones.lock)
+# The lock is removed with 'rm -rf' and the claim with 'rmdir', so both are only ever acted on when
+# they are exactly the paths this hook constructed. Anything else — an empty result, a different
+# basename — disables coordination rather than risking an unrelated directory.
+case "$lock_dir" in
+  */heyloey-milestones.lock) : ;;
+  *) lock_dir="" ;;
+esac
+claim_dir=""
+if [ -n "$lock_dir" ]; then
+  claim_dir="$lock_dir.reclaim"
+  case "$claim_dir" in
+    */heyloey-milestones.lock.reclaim) : ;;
+    *) claim_dir="" ;;
+  esac
+fi
+
+key=$(printf '%s|%s' "$vault_day" "$summary" | git hash-object --stdin 2>/dev/null) || key=""
+
+# --- the pending queue ------------------------------------------------------------
+# A record is three tab-separated fields: the UTC stamp the commit was made, the vault stamp that
+# decides which daily note it belongs to, and the summary. A two-field record from an older hook is
+# still understood: its second column is the message, and no date is invented for it.
+queue=$(git_path heyloey-milestones.pending)
+queue_lock_dir=""
+if [ -n "$queue" ]; then
+  case "$queue" in
+    */heyloey-milestones.pending) queue_lock_dir="$queue.lock" ;;
+    *) queue="" ;;
+  esac
+fi
+
+stamp_utc=$(date -u "+%Y-%m-%d %H:%M" 2>/dev/null) || stamp_utc=""
+stamp_vault=$(vault_now '%Y-%m-%d %H:%M')
+case "$stamp_vault" in
+  ????-??-??\ ??:??) : ;;
+  *) stamp_vault=$(date "+%Y-%m-%d %H:%M" 2>/dev/null) || stamp_vault="" ;;
+esac
+
+# --- the run log ------------------------------------------------------------------
+# The logger's own output is the only record of why a run failed, so it is written somewhere durable
+# when the repository offers one, and only falls back to a temporary directory when it does not.
+out_log=$(git_path heyloey-post-commit.log)
+if [ -n "$out_log" ] && ! { : >>"$out_log"; } 2>/dev/null; then
+  out_log=""
+fi
+if [ -z "$out_log" ]; then
+  out_log="${TMPDIR:-/tmp}/heyloey-post-commit.log"
+fi
+
+# Rotation happens in place, by truncation, never by renaming: a rename would send the output of a
+# hook that is still running into the archive file and leave the live log empty.
+LOG_MAX_BYTES=262144
+LOG_KEEP_LINES=500
+rotate_log() {
+  [ -f "$out_log" ] || return 0
+  local size keep
+  size=$(wc -c <"$out_log" 2>/dev/null) || return 0
+  case "$size" in
+    ''|*[!0-9]*) return 0 ;;
+  esac
+  [ "$size" -gt "$LOG_MAX_BYTES" ] || return 0
+  keep="$out_log.$$.keep"
+  tail -n "$LOG_KEEP_LINES" "$out_log" >"$keep" 2>/dev/null || { rm -f "$keep"; return 0; }
+  cat "$keep" >"$out_log" 2>/dev/null || true
+  rm -f "$keep"
+  return 0
+}
+rotate_log
+
+# --- the pre-flight gate ----------------------------------------------------------
+# The CLI is the writer, and it reports precisely why it could not write. The hook's own gate exists
+# for the one case the CLI cannot help with: a vault this shell cannot write to at all, where running
+# the CLI would fail for a reason that will still be true at the next commit. Only a vault that was
+# named to us is checked — otherwise a template hook in an unrelated repository would queue records
+# it could never replay.
+NOTE_REL="01-Daily/${vault_day%-*}/${vault_day}.md"
+HANDOFF_REL="handoff.md"
+CHECK_ROOT="$VAULT_ROOT"
+if [ "$hook_os" = windows ] && [ -n "${vault_root_wsl:-}" ]; then
+  CHECK_ROOT=$(to_msys_path "$VAULT_ROOT")
+fi
+
+probe_dir_writable() {
+  [ -d "$1" ] || return 1
+  [ -w "$1" ] || return 1
+  local probe="$1/.heyloey-write-probe.$$"
+  { : >"$probe"; } 2>/dev/null || return 1
+  rm -f "$probe" || return 1
+  return 0
+}
+
+probe_file_writable() {
+  [ -f "$1" ] || return 1
+  [ -w "$1" ] || return 1
+  { : >>"$1"; } 2>/dev/null || return 1
+  return 0
+}
+
+# --- the pending queue ------------------------------------------------------------
+queue_lock() {
+  [ -n "$queue_lock_dir" ] || return 1
+  local waited=0
+  while ! mkdir "$queue_lock_dir" 2>/dev/null; do
+    waited=$((waited + 1))
+    [ "$waited" -ge 20 ] && return 1
+    sleep 0.05 2>/dev/null || sleep 1
+  done
+  return 0
+}
+
+queue_unlock() {
+  [ -n "$queue_lock_dir" ] || return 0
+  rmdir "$queue_lock_dir" 2>/dev/null || true
+}
+
+# Appending a record is the hook's last-resort guarantee, so a locked or unwritable queue still gets
+# the record when the write itself is possible: losing the lock costs ordering, losing the record
+# costs the milestone.
+enqueue_record() {
+  [ -n "$queue" ] || return 0
+  local record="$1"
+  if queue_lock; then
+    if printf '%s\n' "$record" >>"$queue" 2>/dev/null; then
+      queue_unlock
+      return 0
+    fi
+    queue_unlock
+    note "milestone NOT queued: cannot write $queue"
+    return 0
+  fi
+  if printf '%s\n' "$record" >>"$queue" 2>/dev/null; then
+    note "pending queue locked ($queue_lock_dir); milestone recorded without the lock"
+  else
+    note "milestone NOT queued: cannot write $queue"
+  fi
+  return 0
+}
+
+# Removing exactly one record, without 'mv' or 'cp': the queue is rewritten in place from a filtered
+# copy. A grep that matched every line (exit 1) is a success here, not a failure.
+dequeue_record() {
+  [ -n "$queue" ] && [ -f "$queue" ] || return 0
+  local want="$1" listed tmp status
+  queue_lock || return 0
+  listed="$queue.$$.want"
+  tmp="$queue.$$.tmp"
+  printf '%s\n' "$want" >"$listed" 2>/dev/null || { queue_unlock; return 0; }
+  grep -vxF -f "$listed" "$queue" >"$tmp" 2>/dev/null
+  status=$?
+  case "$status" in
+    0|1) cat "$tmp" >"$queue" 2>/dev/null || true ;;
+    *) : ;;
+  esac
+  rm -f "$tmp" "$listed"
+  queue_unlock
+  return 0
+}
+
+# --- the logger's process lifecycle ----------------------------------------------
+logger_pid=""
+capture=""
+
+terminate_logger() { # TERM → grace → KILL, then reap. Idempotent and safe with no logger.
+  [ -n "${logger_pid:-}" ] || return 0
+  local pid="$logger_pid" waited=0
+  logger_pid=""
+  kill -0 "$pid" 2>/dev/null || return 0
+  kill -TERM "$pid" 2>/dev/null || true
+  while kill -0 "$pid" 2>/dev/null; do
+    [ "$waited" -lt "$TERM_GRACE_SECS" ] || break
+    sleep 1 || true
+    waited=$((waited + 1))
+  done
+  kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null || true
+  # Reaping is the point of this function: a KILLed child stays a zombie until it is waited for.
+  wait "$pid" 2>/dev/null || true
+  return 0
+}
+
+# --- coordination ----------------------------------------------------------------
+lock_held=""
+skip_reason=""
+
+read_lock_field() { # <name> → the field's contents, or nothing
+  cat "$lock_dir/$1" 2>/dev/null || true
+}
+
+record_writer() { # <none|pending|pid> → this lock's writer record; never written outside a lock
+  [ -n "$lock_dir" ] || return 1
+  printf '%s\n' "$1" >"$lock_dir/logger" 2>/dev/null
+}
+
+writer_field() { # → the raw writer record, so an unexpected value can be quoted back to the operator
+  read_lock_field logger
+}
+
+writer_pid() { # → the writer's pid, or nothing when the record is not one
+  local value
+  value=$(writer_field)
+  case "$value" in
+    ''|none|pending|*[!0-9]*) printf '' ;;
+    *) printf '%s' "$value" ;;
+  esac
+}
+
+writer_is_gone() { # 0 = no writer of this lock can still be running
+  # Only one of the three states is silent about a writer that might exist:
+  #   none      — recorded before any fork, so no writer was ever started
+  #   <pid>     — a writer was started, and it is gone when that pid is
+  #   anything else (pending, missing, unrecognised) — the writer cannot be accounted for. A killed
+  #   hook may have left one running, so this lock must not be reclaimed.
+  local raw
+  raw=$(writer_field)
+  case "$raw" in
+    none) return 0 ;;
+    ''|pending|*[!0-9]*) return 1 ;;
+  esac
+  ! kill -0 "$raw" 2>/dev/null
+}
+
+reclaim_is_safe() { # 0 = the hook and its writer are both provably gone
+  holder_is_dead || return 1
+  writer_is_gone || return 1
+  return 0
+}
+
+holder_pid() { # → the recorded holder pid, or nothing when it is not a plain number
+  local value
+  value=$(read_lock_field pid)
+  case "$value" in
+    ''|*[!0-9]*) printf '' ;;
+    *) printf '%s' "$value" ;;
+  esac
+}
+
+holder_is_dead() { # 0 = the recorded holder is provably gone
+  local value
+  value=$(holder_pid)
+  [ -n "$value" ] || return 1
+  ! kill -0 "$value" 2>/dev/null
+}
+
+holder_age_secs() { # → whole seconds since the lock was taken, or nothing
+  local at now
+  at=$(read_lock_field at)
+  case "$at" in
+    ''|*[!0-9]*) printf '' ;;
+    *)
+      now=$(date +%s)
+      case "$now" in
+        ''|*[!0-9]*) printf '' ;;
+        *) printf '%s' "$((now - at))" ;;
+      esac
+      ;;
+  esac
+}
+
+stale_lock_notice() { # why this lock is not being reclaimed; the age is reported only so a human can
+  # act, never to authorise a reclaim.
+  local pid age suffix raw wpid
+  pid=$(holder_pid)
+  if [ -z "$pid" ]; then
+    printf 'the coordination lock has no readable holder (%s), so it cannot be reclaimed safely' "$lock_dir"
+    return 0
+  fi
+  if kill -0 "$pid" 2>/dev/null; then
+    age=$(holder_age_secs)
+    suffix=""
+    if [ -n "$age" ] && [ "$age" -gt "$max_hold_secs" ]; then
+      suffix=" (held for ${age}s, longer than the ${max_hold_secs}s a bounded run can hold it — if pid ${pid} is not this hook, remove $lock_dir by hand)"
+    fi
+    printf 'another invocation is already logging to this vault%s' "$suffix"
+    return 0
+  fi
+  # The hook is gone, which is deliberately NOT enough to reclaim: its writer may still be alive and
+  # able to change the records.
+  wpid=$(writer_pid)
+  if [ -n "$wpid" ]; then
+    printf 'a milestone writer (pid %s) from a killed hook is still running — not logged; stop that process, check the daily note and handoff.md for a partial entry, then re-run the commit or run the CLI directly: npm run heyloey -- done' "$wpid"
+    return 0
+  fi
+  raw=$(writer_field)
+  printf "the coordination lock cannot be reclaimed safely: its writer is unaccounted for (%s records '%s', and a writer can exist between being started and being identified) — not logged; if no logging run is active, remove %s by hand" "$lock_dir/logger" "${raw:-empty}" "$lock_dir"
+}
+
+reclaim_stale_lock() { # 0 = the way may be clear now; 1 = give up, with skip_reason set
+  local seen
+  [ -n "$claim_dir" ] || {
+    skip_reason="a stale coordination lock cannot be reclaimed here ($lock_dir)"
+    return 1
+  }
+  seen=$(holder_pid)
+  [ -n "$seen" ] || {
+    skip_reason="the coordination lock has no readable holder ($lock_dir), so it cannot be reclaimed safely"
+    return 1
+  }
+  if ! mkdir "$claim_dir" 2>/dev/null; then
+    # Another invocation is already reclaiming, or a previous reclaimer died inside its claim.
+    # Stealing the claim could put two reclaimers on the lock, so this one stands down.
+    skip_reason="another invocation is reclaiming a stale coordination lock — not logged; re-run the commit or run the CLI directly: npm run heyloey -- done"
+    return 1
+  fi
+  # Under the claim, re-verify. Only the same provably-dead holder may be removed: if the lock has
+  # been released and re-taken in the meantime, its pid differs and it is left alone.
+  if [ "$(holder_pid)" != "$seen" ] || ! holder_is_dead; then
+    rmdir "$claim_dir" 2>/dev/null || true
+    return 0
+  fi
+  if ! rm -rf "$lock_dir" 2>/dev/null; then
+    rmdir "$claim_dir" 2>/dev/null || true
+    skip_reason="the stale coordination lock could not be removed ($lock_dir)"
+    return 1
+  fi
+  rmdir "$claim_dir" 2>/dev/null || true
+  note "reclaimed a stale coordination lock left by an interrupted run"
+  return 0
+}
+
+acquire_lock() { # 0 = the lock is held by this invocation; 1 = skip with skip_reason set
+  skip_reason=""
+  if [ -z "$lock_dir" ]; then
+    skip_reason="coordination is unavailable (no lock path)"
+    return 1
+  fi
+  local attempt
+  for attempt in 1 2 3; do
+    if mkdir "$lock_dir" 2>/dev/null; then
+      lock_held="yes"
+      printf '%s\n' "$$" >"$lock_dir/pid" 2>/dev/null || true
+      printf '%s\n' "$(date +%s)" >"$lock_dir/at" 2>/dev/null || true
+      # The writer record starts as `none`, and a reclaimer will not remove a lock without a record it
+      # can trust: a lock that cannot say whether a writer exists must never come into existence. If
+      # this write fails, the run gives the lock up instead of logging behind a blind spot.
+      if ! record_writer none; then
+        skip_reason="the coordination lock's writer record could not be written ($lock_dir)"
+        release_lock
+        return 1
+      fi
+      return 0
+    fi
+    # Reclaiming needs the hook AND its writer to be provably gone: a SIGKILLed hook leaves its
+    # logger alive, and that logger can still write.
+    if reclaim_is_safe; then
+      reclaim_stale_lock || return 1
+      continue
+    fi
+    skip_reason=$(stale_lock_notice)
+    return 1
+  done
+  if [ -z "$skip_reason" ]; then
+    skip_reason="another invocation is already logging to this vault"
+  fi
+  return 1
+}
+
+release_lock() {
+  [ -n "$lock_held" ] || return 0
+  lock_held=""
+  # Only ever release a lock this invocation owns: a takeover by another process must not be undone.
+  if [ "$(read_lock_field pid)" = "$$" ]; then
+    rm -rf "$lock_dir" 2>/dev/null || true
+  fi
+}
+
+cleanup() {
+  # The logger goes first: releasing coordination state while a writer is still alive is exactly how
+  # two writers end up in one vault.
+  terminate_logger
+  [ -n "${capture:-}" ] && rm -f "$capture" 2>/dev/null
+  release_lock
+  :
+}
+
+on_signal() { # <signal number>: stop the writer, reap it, drop coordination, then exit
+  local sig="$1"
+  terminate_logger
+  note "interrupted (signal $sig): the logger was stopped and the entry was not completed"
+  cleanup
+  exit $((128 + sig))
+}
+
+# A tab inside the summary would forge a field boundary in the queue record, so the record carries a
+# tab-free copy. The CLI is given the same copy on replay, so a replay cannot write something the
+# dedupe below would then fail to find.
+queue_msg=$(printf '%s' "$summary" | tr '\t' ' ')
+
+# --- the pre-flight gate -----------------------------------------------------------
+# The CLI is the writer, and it reports precisely why it could not write. This gate exists for the
+# one case the CLI cannot help with: a vault this shell cannot write to at all, where running the CLI
+# would fail for a reason that will still be true at the next commit. It only runs for a vault that
+# was named to us (LOEY_SPACE_DIR, then 'git config heyloey.vault') or one that owns the GitHub
+# reconciler — a template hook dropped into an unrelated repository would otherwise queue a record
+# on every commit and never replay it.
+if [ "$vault_is_explicit" = true ] || [ "$owns_reconciler" = true ]; then
+  gate_problem=""
+  if ! probe_dir_writable "$CHECK_ROOT"; then
+    gate_problem="the vault root $CHECK_ROOT is not writable from this shell"
+  elif [ -d "$CHECK_ROOT/01-Daily/${vault_day%-*}" ] && ! probe_dir_writable "$CHECK_ROOT/01-Daily/${vault_day%-*}"; then
+    gate_problem="the daily-note directory 01-Daily/${vault_day%-*} is not writable from this shell"
+  elif [ -f "$CHECK_ROOT/$NOTE_REL" ] && ! probe_file_writable "$CHECK_ROOT/$NOTE_REL"; then
+    gate_problem="$NOTE_REL is not writable from this shell"
+  elif [ -f "$CHECK_ROOT/$HANDOFF_REL" ] && ! probe_file_writable "$CHECK_ROOT/$HANDOFF_REL"; then
+    gate_problem="$HANDOFF_REL is not writable from this shell"
+  fi
+  if [ -n "$gate_problem" ]; then
+    if [ -z "$queue" ]; then
+      note "milestone not logged: $gate_problem, and this repository offers no pending queue to hold it"
+      exit 0
+    fi
+    enqueue_record "$(printf '%s\t%s\t%s' "$stamp_utc" "$stamp_vault" "$queue_msg")"
+    note "milestone queued, not logged now: $gate_problem. The next commit that can write replays it from $queue."
+    exit 0
+  fi
+fi
+
+trap 'on_signal 2' INT
+trap 'on_signal 15' TERM
+trap cleanup EXIT
+
+if ! acquire_lock; then
+  note "$skip_reason"
+  exit 0
+fi
+
+# --- duplicate avoidance (inside the critical section) ---------------------------
+if [ -n "${ledger:-}" ] && [ -n "${key:-}" ] && [ -f "$ledger" ] && grep -qxF -- "$key" "$ledger" 2>/dev/null; then
+  note "milestone already logged today — skipped"
+  exit 0
+fi
+
+# --- run the logger under the bound ----------------------------------------------
+capture=$(git_path "heyloey-postcommit.$$.out")
+if [ -z "$capture" ]; then
+  note "milestone not logged: no writable location for the logger's output"
+  exit 0
+fi
+
+# --- record the writer's identity BEFORE the writer exists ------------------------
+# The interval between forking and recording the pid is exactly the interval in which a SIGKILL
+# would leave an unaccountable writer, so the intent is recorded first and the pid immediately after
+# the fork. If the intent cannot be written, no writer is started at all.
+if ! record_writer pending; then
+  note "milestone not logged: the writer's identity could not be recorded before starting it"
+  exit 0
+fi
+
+run_bounded() { # <seconds> <output file> <command…>
+  # The output redirection belongs to the logger, never to this function: `f() { … } ; f >file`
+  # would redirect the shell's own fd 2 for the duration of the call, which would send a trap
+  # handler's notice into a file that cleanup then deletes.
+  local secs="$1"
+  local out="$2"
+  shift 2
+  local waited=0
+  "$@" >"$out" 2>&1 &
+  logger_pid=$!
+  # From here a reclaimer can prove the writer is gone from this record alone.
+  record_writer "$logger_pid" || true
+  while kill -0 "$logger_pid" 2>/dev/null; do
+    if [ "$waited" -ge "$secs" ]; then
+      terminate_logger
+      return 124
+    fi
+    sleep 1 || true
+    waited=$((waited + 1))
+  done
+  wait "$logger_pid" 2>/dev/null
+  local status=$?
+  logger_pid=""
+  return "$status"
+}
+
+# --- running the logger -----------------------------------------------------------
+# One dispatch, used by both the live run and every replay, so a replayed record takes exactly the
+# path a live one would. Extra arguments are the replay's --date/--time.
+run_wsl_reconciler() {
+  local msg="$1"; shift
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' wsl.exe -e env "LOEY_SPACE_DIR=$repo_root_wsl" \
+    bash -lc 'exec node "$1" --root "$2" --record "$3" "${@:4}"' _ \
+    "$repo_root_wsl/06-Resources/scripts/reconcile-github-milestones.mjs" \
+    "$repo_root_wsl" "$msg" "$@"
+}
+
+run_wsl_logger() {
+  local msg="$1"; shift
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' wsl.exe -e env "LOEY_SPACE_DIR=$vault_root_wsl" \
+    "$wsl_cli" done "$msg" "$@"
+}
+
+run_logger() { # <summary> [--date <day> [--time <HH:MM>]]
+  local msg="$1"; shift
+  # The reconciler owns its allowlist and verification files in the repository, so its --root stays
+  # the repo even when heyloey.vault names a separate logging vault.
+  if [ "$owns_reconciler" = true ]; then
+    if [ -n "${repo_root_wsl:-}" ]; then
+      logger="GitHub reconciler in WSL"
+      run_bounded "$timeout_secs" "$capture" run_wsl_reconciler "$msg" "$@"
+      return $?
+    fi
+    logger="GitHub reconciler"
+    run_bounded "$timeout_secs" "$capture" "$node_bin" "$reconciler" --root "$repo_root" --record "$msg" "$@"
+    return $?
+  fi
+  if [ -n "${repo_root_wsl:-}" ] && [ -n "${wsl_cli:-}" ]; then
+    run_bounded "$timeout_secs" "$capture" run_wsl_logger "$msg" "$@"
+    return $?
+  fi
+  if [ "$logger" = "repo-local bundle" ]; then
+    run_bounded "$timeout_secs" "$capture" "$node_bin" "$bundle" --root "$VAULT_ROOT" done "$msg" "$@"
+    return $?
+  fi
+  run_bounded "$timeout_secs" "$capture" heyloey --root "$VAULT_ROOT" done "$msg" "$@"
+}
+
+# --- replaying the pending queue --------------------------------------------------
+# The queue is drained only after a run that succeeded, so a vault that cannot write does not spend
+# its budget replaying into the same wall. Each record is replayed into the day note it was stamped
+# for, and a record whose summary is already in that note is retired rather than written twice.
+drain_queue() {
+  [ -n "$queue" ] && [ -s "$queue" ] || return 0
+  queue_lock || return 0
+
+  local work="$queue.$$.work"
+  if ! cat "$queue" >"$work" 2>/dev/null; then
+    rm -f "$work"
+    queue_unlock
+    return 0
+  fi
+  if ! : >"$queue" 2>/dev/null; then
+    rm -f "$work"
+    queue_unlock
+    return 0
+  fi
+
+  local started now elapsed seen=0 replayed=0 left=0
+  local r_stamp r_vault r_msg r_day r_time r_note r_key push
+  started=$(date +%s 2>/dev/null) || started=0
+
+  while IFS="$(printf '\t')" read -r r_stamp r_vault r_msg; do
+    [ -n "$r_stamp" ] || continue
+
+    # A two-field record from an older hook carries the message in its second column. A second
+    # column that is stamp-shaped is a three-field record whose message is empty, which is not one.
+    if [ -z "$r_msg" ]; then
+      case "$r_vault" in
+        ????-??-??\ ??:??) continue ;;
+      esac
+      r_msg="$r_vault"
+      r_vault=""
+    fi
+    [ -n "$r_msg" ] || continue
+
+    push=$(printf '%s\t%s\t%s' "$r_stamp" "$r_vault" "$r_msg")
+
+    now=$(date +%s 2>/dev/null) || now=0
+    elapsed=$((now - started))
+    if [ "$elapsed" -ge "$drain_budget_secs" ]; then
+      printf '%s\n' "$push" >>"$queue" 2>/dev/null || true
+      left=$((left + 1))
+      continue
+    fi
+
+    seen=$((seen + 1))
+    r_day=""
+    r_time=""
+    if [ -n "$r_vault" ]; then
+      r_day="${r_vault%% *}"
+      r_time="${r_vault#* }"
+      [ "$r_time" = "$r_vault" ] && r_time=""
+    fi
+
+    if [ -n "$r_day" ]; then
+      r_note="01-Daily/${r_day%-*}/${r_day}.md"
+    else
+      r_note="$NOTE_REL"
+    fi
+
+    if [ -f "$CHECK_ROOT/$r_note" ] && grep -Fq -e "$r_msg" "$CHECK_ROOT/$r_note" 2>/dev/null; then
+      replayed=$((replayed + 1))
+      continue
+    fi
+
+    if [ -n "$r_day" ] && [ -n "$r_time" ]; then
+      run_logger "$r_msg" --date "$r_day" --time "$r_time"
+    elif [ -n "$r_day" ]; then
+      run_logger "$r_msg" --date "$r_day"
+    else
+      # No day was ever recorded for this one, so none is invented: the literal prefix is kept.
+      run_logger "[$r_stamp] $r_msg"
+    fi
+
+    if [ "$?" -eq 0 ]; then
+      r_key=$(printf '%s|%s' "${r_day:-$vault_day}" "$r_msg" | git hash-object --stdin 2>/dev/null) || r_key=""
+      if [ -n "$ledger" ] && [ -n "$r_key" ]; then
+        printf '%s\n' "$r_key" >>"$ledger" 2>/dev/null || true
+      fi
+      replayed=$((replayed + 1))
+    else
+      printf '%s\n' "$push" >>"$queue" 2>/dev/null || true
+      left=$((left + 1))
+    fi
+  done <"$work"
+
+  rm -f "$work"
+  queue_unlock
+
+  if [ "$seen" -gt 0 ]; then
+    note "pending queue: $replayed replayed, $left still queued ($queue)"
+  fi
+  return 0
+}
+
+# --- the live run, then the queue -------------------------------------------------
+# The record is queued BEFORE the run: a hook that is interrupted mid-logger still leaves the
+# milestone on record, and a successful run simply removes it again. The queue is drained only after
+# a run that succeeded, so a vault that cannot write is never asked to replay into the same wall.
+record=$(printf '%s\t%s\t%s' "$stamp_utc" "$stamp_vault" "$queue_msg")
+enqueue_record "$record"
+
+printf '\n[%s] commit %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" >>"$out_log" 2>/dev/null || true
+
+run_logger "$summary"
+logger_status=$?
+# Kept because a replay may run a logger of its own and overwrite the name above.
+logger_name="$logger"
+
+if [ "$logger_status" -eq 0 ]; then
+  dequeue_record "$record"
+  drain_queue
+  if [ -n "${ledger:-}" ] && [ -n "${key:-}" ]; then
+    printf '%s\n' "$key" >>"$ledger" 2>/dev/null || true
+  fi
+  note "logged milestone to today's daily note and handoff.md ($logger_name)"
+else
+  # The commonest cause is a vault that is not set up yet (no daily note for today, no handoff.md),
+  # and the next is the bound above cutting off a logger that would not exit. The logger's own
+  # message names the first, so pass it through — trimmed, to the terminal only, never into a record.
+  note "milestone not logged (logger exit $logger_status) — the commit is unaffected"
+  case "$logger_status" in
+    3) dequeue_record "$record"
+       note "the CLI declined this milestone (exit 3), so it is not kept for replay" ;;
+    4) note "a record the CLI needs is absent (exit 4); the entry is kept in $queue for the next commit that can write" ;;
+    5|6) note "the write failed (exit $logger_status); the entry is kept in $queue for the next commit that can write" ;;
+    124) note "the logger exceeded heyloey.timeout (${timeout_secs}s) and was stopped" ;;
+    *) : ;;
+  esac
+  sed -e '/^[[:space:]]*$/d' -e 's/^/  /' "$capture" 2>/dev/null | head -n 3 >&2 || true
+fi
+
+# The logger's own words are appended to the durable log so a failure can be read back later.
+if [ -f "$capture" ]; then
+  sed -e '/^[[:space:]]*$/d' "$capture" 2>/dev/null >>"$out_log" 2>/dev/null || true
+fi
+
+exit 0
