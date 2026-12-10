@@ -471,6 +471,8 @@ test('a userscript catch POST uses the capture address fallback, not BASE', () =
     const sandbox = {
       BASE: BASE,
       state: state,
+      cancelSoftRepair: function () {},
+      clearPendingContinue: function () {},
       captureServer: function () { return server; },
       loadBudget: function () { return { ms: 0 }; },
       fish: function () { return { start: function (o) { started = o; } }; },
@@ -1329,7 +1331,7 @@ test('Lucide static paths are inlined and used without a CDN, icon font or runti
 test('missing and clipped trophy cards fall back to species art; the placeholder is the last resort', () => {
   assert.match(src, /var clipped = !!\(meta && meta\.clipped\);/, 'the clipped state is resolved before storage');
   assert.match(src, /blob: clipped \? null : \(blob \|\| null\)/, 'a clipped capture does not store its cut PNG');
-  assert.match(src, /captureError: clipped \? 'edge-clipped' : \(blob \? null : String\(reason \|\| 'no-png'\)\)/, 'the clipped reason is recorded without pretending a PNG exists');
+  assert.match(src, /captureError: clipped \? 'edge-clipped' : \(\(blob \|\| artClipped\) \? null : String\(reason \|\| 'no-png'\)\)/, 'the clipped reason is recorded without pretending a PNG exists, and an art-trimmed frame is not an error');
   assert.ok(src.includes('if (!rec.blob && !rec.captureClipped) missing++'), 'clipped cards are not counted as missing screenshots');
   assert.ok(src.includes('captureMeta: meta ?'), 'clipped capture diagnostics are still stored');
   assert.ok(src.includes('captureClipped'), 'the viewer can identify a clipped record');
@@ -1521,6 +1523,7 @@ test('a recent Flow reload offers Continue Flow without posting a second row', (
   assert.match(hb, /fishingMs: state\.fishingMs/, 'the heartbeat records exact elapsed fishing time');
   assert.match(hb, /catchCount: state\.catchCount/, 'the heartbeat records the exact catch count');
   assert.match(hb, /startedAt: state\.startedAt/, 'the heartbeat records the original start');
+  assert.match(hb, /pauseReason: state\.pauseReason/, 'the heartbeat records why a paused run is paused, so a result-missing hold survives an external reload');
   assert.match(hb, /at: Date\.now\(\)/, 'and when it was written');
 
   const check = src.slice(src.indexOf('function checkInterrupted()'), src.indexOf('/* -------------------------------------------------------------- DOM'));
@@ -1612,6 +1615,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     banner: '',
     lastStall: null,
     autoReloadAt: 0,
+    pendingContinue: null,
     LIVE_KEY: 'autofish.live',
     returnSpotPref: 'vivid-swamp-marlins-rear',
     seated: false,
@@ -1629,6 +1633,16 @@ function autoReloadHarness(mode, durationMs, opts) {
       return id === 'vivid-swamp-marlins-rear' ? sandbox.travelSpots()[id] : null;
     },
     RELOAD_GUARD_KEY: 'autofish.reloads',
+    REPAIR_BREAKER_KEY: 'autofish:repair-breaker:v1',
+    REPAIR_BREAKER_MS: 10 * 60_000,
+    SOFT_REPAIR_WAIT_MS: 2000,
+    softRepair: null,
+    continueMode: 'ask',
+    document: { visibilityState: 'visible' },
+    markPanelDirty: function () {},
+    gameReadable: function () { return true; },
+    promptOnScreen: function () { return false; },
+    repairHold: function () { return false; },
     RESULT_MISSING_RELOAD_GRACE_MS: 60_000,
     FLOW_RESUME_WINDOW_MS: 15 * 60_000,
     TAB_KEY: 'autofish.tab.v1',
@@ -1666,7 +1680,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     localStorage: { removeItem: function (key) { store.delete(key); } },
     readJSON: readJSON,
     writeJSON: writeJSON,
-    loadPrefs: function () { return { resumeAfterReload: sandbox.resumeOn, autoRecover: true }; },
+    loadPrefs: function () { return { continueAfterReload: sandbox.continueMode, resumeAfterReload: sandbox.continueMode !== 'off', autoRecover: true }; },
     minutesText: function (ms) { return Math.floor(ms / 60_000) + 'm'; },
     todaySessionMs: function () { return Math.max(0, (state.fishingMs || 0) - (state.carriedMs || 0)); },
     showInlinePrompt: function (cfg) { prompts.push(cfg); },
@@ -1687,7 +1701,7 @@ function autoReloadHarness(mode, durationMs, opts) {
   vm.runInNewContext(
     [AUTO_RELOAD_NOW, DAY_KEY, AUTO_RELOAD_AUTO, AUTO_RELOAD_HEARTBEAT, AUTO_RELOAD_CHECK,
       'this.repair = { ' + STALL_REPAIR + ' };',
-      'this.api = { auto: maybeAutoReloadResultMissing, stall: this.repair.stallExhausted, check: checkInterrupted, tabId: tabId, pageHide: onPageHide };'].join('\n'),
+      'this.api = { auto: maybeAutoReloadResultMissing, stall: this.repair.stallExhausted, check: checkInterrupted, tabId: tabId, pageHide: onPageHide, soft: softRepairTick };'].join('\n'),
     sandbox
   );
   persistNow = function () { sandbox.writeHeartbeat(); };
@@ -1713,7 +1727,8 @@ function autoReloadHarness(mode, durationMs, opts) {
     store: store,
     setReturnSpot: function (id) { sandbox.returnSpotPref = id; },
     setSeated: function (on) { sandbox.seated = !!on; },
-    setResume: function (on) { sandbox.resumeOn = !!on; },
+    setResume: function (on) { sandbox.continueMode = on ? 'ask' : 'off'; },
+    setContinue: function (mode) { sandbox.continueMode = mode; },
     lastExternal: function () { return sandbox.lastExternalReload; },
     storm: function () {
       try { return JSON.parse(tabStore.get('autofish.reloads.v1') || '[]').length; } catch (e) { return 0; }
@@ -1759,7 +1774,13 @@ function autoReloadHarness(mode, durationMs, opts) {
       });
       replaceState(out.state);
       const fired = (out.actions || []).filter(function (a) { return a.type === 'stallExhausted'; });
-      if (fired.length) sandbox.api.stall();
+      if (fired.length) {
+        sandbox.api.stall();
+        if (sandbox.softRepair) {
+          now += 2001;
+          sandbox.api.soft(sandbox.window.__fish.status ? sandbox.window.__fish.status() : null);
+        }
+      }
       return fired.length;
     }
   };
@@ -2059,8 +2080,10 @@ test('at the 2/hour cap a stuck cast stops instead of reloading forever', () => 
 
 test('a stuck-cast reload is labeled for the reloaded page', () => {
   assert.ok(STALL_REPAIR.length > 0, 'the repair path has a stable boundary');
-  assert.match(STALL_REPAIR, /autoReloadWhy: 'cast-stall'/);
-  assert.match(STALL_REPAIR, /reloadGate/);
+  assert.match(STALL_REPAIR, /queueRepairReload\('cast-stall'/);
+  const stallReload = src.slice(src.indexOf('function stallRepairReload('), src.indexOf('function manualReloadGame('));
+  assert.match(stallReload, /autoReloadWhy: 'cast-stall'/);
+  assert.match(stallReload, /reloadGate/);
   assert.match(AUTO_RELOAD_CHECK, /live\.autoReloadWhy === 'cast-stall'/);
   assert.match(AUTO_RELOAD_CHECK, /game reloaded after a stuck cast · run continued/);
 });
@@ -2096,7 +2119,8 @@ test('the periodic heartbeat cannot overwrite the repair heartbeat in the same t
   assert.match(AUTO_RELOAD_HEARTBEAT, /localStorage\.removeItem\(LIVE_KEY\)/);
   assert.ok(AUTO_RELOAD_HEARTBEAT.indexOf("state.phase === 'running'") < AUTO_RELOAD_HEARTBEAT.indexOf('autoReloadAt < 5000'),
     'the suppression sits inside the live branch, so a cooldown stop still clears');
-  assert.match(STALL_REPAIR, /autoReloadAt = at;/);
+  const stallReload = src.slice(src.indexOf('function stallRepairReload('), src.indexOf('function manualReloadGame('));
+  assert.match(stallReload, /autoReloadAt = at;/);
   assert.match(AUTO_RELOAD_AUTO, /autoReloadAt = now;/);
 });
 
@@ -2127,6 +2151,7 @@ function externalHeartbeat(run, over) {
 
 test('an external Timed reload continues the same run with no row', () => {
   const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.setContinue('auto');
   run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
   run.reset();
   const notice = run.check();
@@ -2158,6 +2183,7 @@ test('an external Timed reload continues the same run with no row', () => {
 
 test('an external Flow reload continues automatically; a legacy Flow heartbeat still asks', () => {
   const run = autoReloadHarness('flow', 600_000, { navType: 'reload' });
+  run.setContinue('auto');
   run.store.set('autofish.live', externalHeartbeat(run));
   run.reset();
   assert.equal(run.check(), 'page reloaded externally · run continued');
@@ -2175,6 +2201,115 @@ test('an external Flow reload continues automatically; a legacy Flow heartbeat s
   assert.equal(legacy.check(), 'flow interrupted — continue or start fresh');
   assert.equal(legacy.prompts.length, 1);
   assert.equal(legacy.rows.length, 0);
+});
+
+test('Ask is the default and offers a Timed run back without starting it', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  assert.equal(run.check(), 'reload interrupted — continue or start fresh');
+  assert.equal(run.prompts.length, 1, 'the owner gets the choice');
+  assert.match(run.prompts[0].msg, /Timed was interrupted by a reload/);
+  assert.equal(run.rows.length, 0, 'no row before the choice');
+  assert.equal(run.state.phase, 'idle', 'nothing starts until Continue');
+  run.prompts[0].onOk();
+  assert.equal(run.state.phase, 'running');
+  assert.equal(run.state.fishingMs, 600_000, 'Continue restores the same run');
+  assert.equal(run.rows.length, 0, 'Continue posts no reload row');
+
+  const fresh = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  fresh.store.set('autofish.live', externalHeartbeat(fresh, { mode: 'timed' }));
+  fresh.reset();
+  fresh.check();
+  fresh.prompts[0].onCancel();
+  assert.equal(fresh.rows.length, 1, 'Start fresh posts exactly one reload row');
+  assert.deepEqual(fresh.rows[0], { reason: 'reload', minutes: 10, catches: 7, startedAt: fresh.T0 });
+  assert.equal(fresh.state.fishingMs, 0, 'Start fresh begins a clean run');
+});
+
+test('a second reload while Ask is open offers the same run again', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  assert.equal(run.check(), 'reload interrupted — continue or start fresh');
+  assert.equal(run.prompts.length, 1, 'the first reload offers the run');
+  assert.ok(run.store.has('autofish.live'), 'the offer is saved for a later reload');
+  const pending = JSON.parse(run.store.get('autofish.live'));
+  assert.equal(pending.fishingMs, 600_000, 'the pending offer keeps the elapsed time');
+  assert.equal(pending.catchCount, 7, 'the pending offer keeps the catches');
+  assert.equal(pending.startedAt, run.T0, 'the pending offer keeps the start');
+
+  run.pageHide();
+  assert.ok(run.store.has('autofish.live'), 'a page hide keeps the pending offer');
+  run.reset();
+  assert.equal(run.check(), 'reload interrupted — continue or start fresh');
+  assert.equal(run.prompts.length, 2, 'the second reload asks again');
+  assert.equal(run.rows.length, 0, 'no row before a choice');
+
+  run.prompts[1].onOk();
+  assert.equal(run.state.phase, 'running', 'Continue starts the same run');
+  assert.equal(run.state.fishingMs, 600_000, 'elapsed time survives the second reload');
+  assert.equal(run.state.catchCount, 7, 'catches survive the second reload');
+  assert.equal(run.state.startedAt, run.T0, 'the start survives the second reload');
+  assert.equal(run.rows.length, 0, 'Continue posts no row');
+});
+
+test('a result-missing hold is offered back like a running run', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.store.set('autofish.live', externalHeartbeat(run, {
+    mode: 'timed', phase: 'paused', pauseReason: 'result-missing'
+  }));
+  run.reset();
+  assert.equal(run.check(), 'reload interrupted — continue or start fresh');
+  assert.match(run.prompts[0].msg, /waiting for a result/);
+  run.prompts[0].onOk();
+  assert.equal(run.state.phase, 'running');
+  assert.equal(run.state.catchCount, 7);
+});
+
+test('Auto never continues a user pause or a stale heartbeat', () => {
+  const paused = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  paused.setContinue('auto');
+  paused.store.set('autofish.live', externalHeartbeat(paused, {
+    mode: 'timed', phase: 'paused', pauseReason: 'user'
+  }));
+  paused.reset();
+  assert.equal(paused.check(), 'paused session ended by the reload — start again when ready');
+  assert.equal(paused.state.phase, 'idle', 'a user pause is never auto-continued');
+  assert.equal(paused.rows.length, 1);
+
+  const stale = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  stale.setContinue('auto');
+  stale.store.set('autofish.live', externalHeartbeat(stale, { mode: 'timed', at: stale.now() - 16 * 60_000 }));
+  stale.reset();
+  stale.check();
+  assert.equal(stale.state.fishingMs, 0, 'a heartbeat older than 15 minutes is not continued');
+  assert.equal(stale.state.catchCount, 0, 'its catches are not carried into a fresh run');
+  assert.equal(stale.rows.length, 1, 'the stale run ends with one reload row');
+});
+
+test('the Continue control defaults to Ask and maps the old on/off setting', () => {
+  assert.match(src, /var cont = p\.continueAfterReload;/, 'the three-way preference is read');
+  assert.match(src, /p\.resumeAfterReload \? 'ask' : 'off'/, 'the old on maps to Ask, off maps to Off');
+  assert.match(src, /: 'ask';/, 'a fresh profile defaults to Ask');
+  assert.match(src, /var reloadSelect = \/\*\* @type \{HTMLSelectElement\} \*\/ \(el\('select', 'seat-select'\)\)/, 'the control is a real select');
+  assert.match(src, /\['off', 'Off — end the run'\], \['ask', 'Ask — offer the run back'\], \['auto', 'Auto — continue at once'\]/, 'Off, Ask and Auto are the choices');
+});
+
+test('the repair breaker stops the second same-cause reload inside ten minutes', () => {
+  const run = autoReloadHarness('flow', 600_000, {});
+  run.stall();
+  assert.equal(run.reloads.length, 1, 'the first cast-stall repair reloads');
+  const rec = JSON.parse(run.store.get('autofish:repair-breaker:v1'));
+  assert.equal(rec.why, 'cast-stall');
+
+  run.stall();
+  assert.equal(run.reloads.length, 1, 'the second same-cause repair does not spend a reload');
+  assert.equal(run.state.stopReason, 'repair-loop');
+  assert.match(run.banner, /repair failed twice; check the game view/);
+  assert.equal(run.rows.length, 1, 'the stop posts its one row');
+  assert.equal(run.rows[0].reason, 'repair-loop');
+  assert.match(src, /'repair-loop': 'the repair failed twice; check the game view'/, 'the stop reads in words');
 });
 
 test('a fresh heartbeat from another tab is left in place', () => {
@@ -2249,6 +2384,7 @@ test('Resume after reload off posts one row and starts nothing', () => {
 
 test('a proven external reload at the daily cap posts one row and does not start', () => {
   const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.setContinue('auto');
   run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
   run.reset();
   run.state.todayMs = run.state.dailyCapMs;
@@ -2263,6 +2399,7 @@ test('a proven external reload at the daily cap posts one row and does not start
 
 test('a proven external reload outside the clock window continues into waiting', () => {
   const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.setContinue('auto');
   const d = new Date(run.now());
   const h = d.getHours();
   const start = String((h + 2) % 24).padStart(2, '0') + ':00';
@@ -2279,6 +2416,7 @@ test('a proven external reload outside the clock window continues into waiting',
 
 test('three external continuations are allowed; the fourth stops without starting', () => {
   const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.setContinue('auto');
   for (let i = 0; i < 3; i++) {
     run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
     run.reset();
@@ -2329,6 +2467,7 @@ test('the tab id is created once and is null when sessionStorage is blocked', ()
 test('a reload across midnight keeps the new day budget', () => {
   const midnight = new Date(2026, 0, 1, 0, 0, 0).getTime();
   const run = autoReloadHarness('timed', 15 * 60_000, { navType: 'reload', t0: midnight - 10 * 60_000 });
+  run.setContinue('auto');
   run.store.set('autofish.live', externalHeartbeat(run, {
     mode: 'timed',
     at: midnight - 60_000,

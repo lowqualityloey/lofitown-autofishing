@@ -31,7 +31,21 @@ function slice(startMarker, endMarker) {
 }
 
 const ELIGIBLE = slice('function repairHold(status)', '/** The bounded reload gate');
+const LADDER = slice('function softEscape()', '/** The bounded reload gate');
 const REPAIR = slice('function runRepairReload(', 'function manualReloadGame(');
+const BREAKER = {
+  REPAIR_BREAKER_KEY: 'autofish:repair-breaker:v1',
+  REPAIR_BREAKER_MS: 10 * 60 * 1000,
+  SOFT_REPAIR_WAIT_MS: 2000,
+  softRepair: null,
+  document: { visibilityState: 'visible' },
+  gameReadable: function () { return true; },
+  promptOnScreen: function () { return false; },
+  repairHold: function () { return false; },
+  dialRecoveryFinding: function () { return null; },
+  markPanelDirty: function () {},
+  fish: function () { return null; }
+};
 
 function eligibleSandbox(over) {
   const sandbox = {
@@ -173,7 +187,8 @@ test('the health timer repairs a paused no-catch run with a live or stopped core
       playerBlocked: false, gift: { open: false }, sinceBubbleMs: c.sinceBubbleMs, sinceDialMs: c.sinceDialMs,
       runAgeMs: c.runAgeMs
     };
-    const sandbox = {
+          let clock = T;
+      const sandbox = {
       ...receiptHooks,
       window: {
         AutoFishSession: SESSION,
@@ -203,7 +218,11 @@ test('the health timer repairs a paused no-catch run with a live or stopped core
       recordBlindReload: function (why, outcome, statusArg, ms) { calls.records.push({ why: why, outcome: outcome, ms: ms }); },
       dispatch: function (fact) { calls.stops.push(fact); },
       guardDiag: function () { return {}; },
-      Date: { now: function () { return T; } },
+      Date: { now: function () { return clock; } },
+      softRepair: null,
+      REPAIR_BREAKER_KEY: 'autofish:repair-breaker:v1',
+      REPAIR_BREAKER_MS: 10 * 60 * 1000,
+      SOFT_REPAIR_WAIT_MS: 2000,
       RELOAD_GUARD_KEY: 'autofish:reload-guard:v1'
     };
     vm.runInNewContext(
@@ -217,6 +236,9 @@ test('the health timer repairs a paused no-catch run with a live or stopped core
     assert.equal(sandbox.facts(status).running, c.running, c.label + ' running is reported honestly');
     assert.equal(sandbox.facts(status).runAgeMs, c.runAgeMs, c.label + ' run-age is reported honestly');
     assert.doesNotThrow(() => sandbox.health(), 'the guard timer owns the repair');
+    assert.equal(calls.reloads, 0, c.label + ' arms the soft ladder first');
+    clock = T + 2001;
+    assert.doesNotThrow(() => sandbox.health(), 'the ladder finishes on the next guard tick');
     assert.equal(calls.reloads, 1, c.label + ' reloads once');
     assert.deepEqual(calls.beats, ['detector-blind'], c.label + ' asks for a detector-blind continuation');
     assert.deepEqual(calls.records, [{ why: 'detector-blind', outcome: 'reloaded', ms: 240_000 }]);
@@ -242,6 +264,7 @@ function blindHarness(over) {
   const calls = { reloads: 0, stops: [], beats: [], records: [], writes: [] };
   const sandbox = {
       ...receiptHooks,
+    ...BREAKER,
     window: {
       AutoFishSession: {
         blindWarning: function () { return 180_000; },
@@ -271,12 +294,22 @@ function blindHarness(over) {
   };
   Object.assign(sandbox, over || {});
   vm.runInNewContext(
-    slice('function maybeAutoReloadBlind(', 'function maybeAutoReloadPanelError(') +
+    LADDER + '\n' +
+      slice('function maybeAutoReloadBlind(', 'function maybeAutoReloadPanelError(') +
       '\n' + REPAIR +
-      '\nthis.run = maybeAutoReloadBlind;',
+      '\nthis.run = maybeAutoReloadBlind; this.soft = softRepairTick; this.queue = queueRepairReload; this.cancel = cancelSoftRepair;',
     sandbox
   );
-  return { calls: calls, sandbox: sandbox, run: function () { return sandbox.run(sandbox.state && sandbox.state.status || { running: true, stalled: false, needsSeat: false, typing: false, profileOpen: false, playerBlocked: false, gift: { open: false } }, T); } };
+  return {
+    calls: calls,
+    sandbox: sandbox,
+    run: function () {
+      const status = sandbox.state && sandbox.state.status || { running: true, stalled: false, needsSeat: false, typing: false, profileOpen: false, playerBlocked: false, gift: { open: false } };
+      const handled = sandbox.run(status, T);
+      if (handled && sandbox.soft) sandbox.soft(status, T + 2001);
+      return handled;
+    }
+  };
 }
 
 test('the 3-minute blind repair reloads once and writes the continuation heartbeat', () => {
@@ -286,10 +319,85 @@ test('the 3-minute blind repair reloads once and writes the continuation heartbe
   assert.deepEqual(h.calls.beats, ['detector-blind'], 'the heartbeat names the repair');
   assert.equal(h.sandbox.banner, '', 'a successful request does not leave a warning banner');
   assert.deepEqual(h.calls.records, [{ why: 'detector-blind', outcome: 'reloaded', ms: 180_000 }]);
-  assert.equal(h.calls.writes.length, 1, 'the gate ledger is written once');
-  assert.equal(h.calls.writes[0].key, 'autofish:reload-guard:v1');
+  const gateWrites = h.calls.writes.filter((w) => w.key === 'autofish:reload-guard:v1');
+  assert.equal(gateWrites.length, 1, 'the gate ledger is written once');
+  assert.equal(h.calls.writes.filter((w) => w.key === 'autofish:reload-guard:v1').length, 1);
   assert.equal(h.calls.stops.length, 0, 'a reload is not a stop');
   assert.equal(h.sandbox.blindReloadBlocked, true, 'a second health tick cannot double-reload');
+});
+
+test('the soft ladder waits, presses Escape, recalibrates and only then reloads', () => {
+  const seen = { escape: 0, recal: 0 };
+  const h = blindHarness({
+    fish: function () {
+      return {
+        softEscape: function () { seen.escape += 1; return true; },
+        recalibrateDial: function () { seen.recal += 1; return { ok: false, lastR: 200 }; }
+      };
+    }
+  });
+  const status = { running: true, stalled: false, needsSeat: false, typing: false, profileOpen: false, playerBlocked: false, gift: { open: false } };
+  assert.equal(h.sandbox.run(status, T), true, 'the repair is queued');
+  assert.equal(seen.escape, 0, 'nothing is pressed during the short wait');
+  assert.equal(seen.recal, 0, 'no recalibration runs during the short wait');
+  h.sandbox.soft(status, T + 1500);
+  assert.equal(seen.escape, 0, 'the ladder is still waiting at 1.5 s');
+  h.sandbox.soft(status, T + 2001);
+  assert.equal(seen.escape, 1, 'Escape is pressed after the wait and before any reload');
+  assert.equal(seen.recal, 1, 'one forced dial recalibration runs after Escape');
+  assert.equal(h.calls.reloads, 1, 'the still-blind page then reloads');
+});
+
+test('the soft ladder aborts on a prompt, a seat hold or a successful recalibration', () => {
+  const prompt = blindHarness({ promptOnScreen: function () { return true; } });
+  prompt.run();
+  assert.equal(prompt.calls.reloads, 0, 'a visible prompt is not a reload');
+  assert.equal(prompt.calls.stops.length, 0);
+
+  const seated = blindHarness({ repairHold: function () { return true; } });
+  seated.run();
+  assert.equal(seated.calls.reloads, 0, 'a seat hold is not a reload');
+
+  const fixed = blindHarness({
+    fish: function () {
+      return { softEscape: function () {}, recalibrateDial: function () { return { ok: true, lastR: 200 }; } };
+    }
+  });
+  fixed.run();
+  assert.equal(fixed.calls.reloads, 0, 'a dial found by the ladder keeps the page');
+  assert.match(fixed.sandbox.banner, /dial found at this view size/);
+});
+
+test('the ladder does not reload when the detector recovers during the wait', () => {
+  let blind = 180_000;
+  const h = blindHarness({
+    window: {
+      AutoFishSession: { blindWarning: () => blind, reloadGate: () => ({ allow: true, times: [T] }) },
+      location: { reload: function () { h.calls.reloads += 1; } }
+    },
+    blindFacts: function () { return { phase: 'running' }; }
+  });
+  const status = { running: true, stalled: false, needsSeat: false, typing: false, profileOpen: false, playerBlocked: false, gift: { open: false } };
+  assert.equal(h.sandbox.run(status, T), true, 'the blind repair is queued');
+  blind = null;
+  h.sandbox.soft(status, T + 2001);
+  assert.equal(h.calls.reloads, 0, 'a detector that recovered keeps the page');
+  assert.match(h.sandbox.banner, /detector recovered/);
+});
+
+test('the repair breaker expires after ten minutes', () => {
+  const box = {
+    readJSON: function () { return { why: 'detector-blind', at: T }; },
+    writeJSON: function () {},
+    REPAIR_BREAKER_KEY: 'autofish:repair-breaker:v1',
+    REPAIR_BREAKER_MS: 10 * 60 * 1000,
+    localStorage: { removeItem: function () {} },
+    SOFT_REPAIR_WAIT_MS: 2000
+  };
+  vm.runInNewContext(LADDER + '\nthis.tripped = repairBreakerTripped;', box);
+  assert.equal(box.tripped('detector-blind', T + 600_000), true, 'the same cause inside ten minutes trips');
+  assert.equal(box.tripped('detector-blind', T + 600_001), false, 'the record expires after ten minutes');
+  assert.equal(box.tripped('panel-error', T + 1000), false, 'a different cause does not trip');
 });
 
 test('a reload that cannot navigate puts the gate back', () => {
@@ -304,9 +412,10 @@ test('a reload that cannot navigate puts the gate back', () => {
   });
   assert.equal(h.run(), true, 'the failed navigation is handled');
   assert.deepEqual(h.calls.records.map((r) => r.outcome), ['reloaded', 'reload-failed']);
-  assert.equal(h.calls.writes.length, 2, 'the gate is written and then restored');
-  assert.deepEqual(h.calls.writes[0].value, [T]);
-  assert.deepEqual(h.calls.writes[1].value, [], 'the failed reload did not spend a gate slot');
+  const gateWrites = h.calls.writes.filter((w) => w.key === 'autofish:reload-guard:v1');
+  assert.equal(gateWrites.length, 2, 'the gate is written and then restored');
+  assert.deepEqual(gateWrites[0].value, [T]);
+  assert.deepEqual(gateWrites[1].value, [], 'the failed reload did not spend a gate slot');
   assert.equal(h.calls.stops.length, 1, 'the run still stops when the page cannot reload');
   assert.equal(h.calls.stops[0].reason, 'detector-blind');
 });
@@ -351,12 +460,43 @@ test('auto-recover off and a hold suppress the blind repair without stopping', (
   assert.equal(held.calls.reloads + held.calls.stops.length, 0, 'a hold keeps the run');
 });
 
+test('a stop, a new start, or Auto-off cancels a queued soft repair', () => {
+  const h = blindHarness();
+  assert.equal(h.sandbox.queue('detector-blind', {}, T, 180_000, function () {}), 'wait', 'the repair queues');
+  assert.ok(h.sandbox.softRepair, 'the queue is armed');
+  assert.equal(h.sandbox.cancel(), true, 'the cancel reports that it removed the queue');
+  assert.equal(h.sandbox.softRepair, null, 'the queue is gone');
+  assert.equal(h.sandbox.banner, '', 'the checking banner is cleared');
+  assert.equal(h.sandbox.soft({}, T + 2001), false, 'the ladder has nothing to run');
+  assert.equal(h.calls.reloads, 0, 'no reload after a cancel');
+
+  const off = blindHarness();
+  off.sandbox.queue('panel-error', {}, T, null, null);
+  off.sandbox.autoRecoverOn = function () { return false; };
+  assert.equal(off.sandbox.soft({}, T + 2001), false, 'Auto-off stops the ladder');
+  assert.equal(off.sandbox.softRepair, null, 'Auto-off drops the queue');
+  assert.equal(off.calls.reloads, 0, 'Auto-off never reloads');
+});
+
+test('the stop, start and Auto-recover paths call the queue cancel', () => {
+  const start = slice('startCore: function (a) {', 'stopCore:');
+  assert.match(start, /cancelSoftRepair\(\)/, 'a new core cancels the old page repair');
+  const stop = slice('stopCore: function () {', 'pauseCore:');
+  assert.match(stop, /cancelSoftRepair\(\)/, 'a stop cancels the repair before the core stops');
+  const dispatch = slice('function dispatch(fact)', '/* -------------------------------------------------------- wake lock');
+  assert.match(dispatch, /fact\.type === 'start'[\s\S]*?cancelSoftRepair\(\)/, 'an accepted waiting start cancels it');
+  const toggle = slice('recoverToggle.addEventListener', 'seatSelect.addEventListener');
+  assert.match(toggle, /cancelSoftRepair\(\)/, 'turning Auto-recover off cancels it');
+  const tick = slice('function softRepairTick(', 'function repairBreakerTripped(');
+  assert.match(tick, /!autoRecoverOn\(\)/, 'the ladder also refuses to run with Auto-recover off');
+});
+
 const PANEL_ERROR = slice('function maybeAutoReloadPanelError(', 'function manualReloadGame(');
 
 test('both repair arms share one reload transaction', () => {
   assert.equal((PANEL.match(/function runRepairReload\(/g) || []).length, 1, 'one shared helper');
-  assert.match(slice('function maybeAutoReloadBlind(', 'function maybeAutoReloadPanelError('), /runRepairReload\('detector-blind'/, 'the blind arm uses it');
-  assert.match(PANEL_ERROR, /runRepairReload\('panel-error'/, 'the panel-error arm uses it');
+  assert.match(slice('function maybeAutoReloadBlind(', 'function maybeAutoReloadPanelError('), /queueRepairReload\('detector-blind'/, 'the blind arm queues it behind the soft ladder');
+  assert.match(PANEL_ERROR, /queueRepairReload\('panel-error'/, 'the panel-error arm queues it behind the soft ladder');
   assert.equal((PANEL.match(/var priorGateTimes/g) || []).length, 1, 'the gate rollback lives in one place');
 });
 
@@ -364,6 +504,10 @@ function panelHarness(over) {
   const calls = { reloads: 0, stops: [], beats: [], records: [], writes: [] };
   const sandbox = {
       ...receiptHooks,
+    ...BREAKER,
+    gameReadable: function () { return true; },
+    repairHold: function () { return false; },
+    dialRecoveryFinding: function () { return null; },
     window: {
       AutoFishSession: { reloadGate: function () { return { allow: true, times: [T] }; } },
       location: { reload: function () { calls.reloads += 1; } }
@@ -389,20 +533,28 @@ function panelHarness(over) {
     RELOAD_GUARD_KEY: 'autofish:reload-guard:v1'
   };
   Object.assign(sandbox, over || {});
-  vm.runInNewContext(PANEL_ERROR + '\nthis.run = maybeAutoReloadPanelError;', sandbox);
-  return { calls: calls, sandbox: sandbox };
+  vm.runInNewContext(LADDER + '\n' + PANEL_ERROR + '\nthis.run = maybeAutoReloadPanelError; this.soft = softRepairTick;', sandbox);
+  return {
+    calls: calls,
+    sandbox: sandbox,
+    run: function (status, at) {
+      const handled = sandbox.run(status, at);
+      if (handled && sandbox.soft) sandbox.soft(status, (at || T) + 2001);
+      return handled;
+    }
+  };
 }
 
 test('a transient panel error does not reload; three failing checks do', () => {
   const h = panelHarness();
   const status = {};
-  assert.equal(h.sandbox.run(status, T), false, 'the first growing check only counts');
+  assert.equal(h.run(status, T), false, 'the first growing check only counts');
   assert.equal(h.calls.reloads, 0);
   h.sandbox.tickErrors = 2;
-  assert.equal(h.sandbox.run(status, T), false, 'the second growing check only counts');
+  assert.equal(h.run(status, T), false, 'the second growing check only counts');
   assert.equal(h.calls.reloads, 0);
   h.sandbox.tickErrors = 3;
-  assert.equal(h.sandbox.run(status, T), true, 'the third consecutive failure repairs');
+  assert.equal(h.run(status, T), true, 'the third consecutive failure repairs');
   assert.equal(h.calls.reloads, 1);
   assert.deepEqual(h.calls.beats, ['panel-error']);
   assert.deepEqual(h.calls.records, [{ why: 'panel-error', outcome: 'reloaded' }]);
@@ -411,24 +563,24 @@ test('a transient panel error does not reload; three failing checks do', () => {
 
 test('one transient throw followed by the same error count does not reload', () => {
   const h = panelHarness({ tickErrors: 1, healthTickErrors: 0 });
-  assert.equal(h.sandbox.run({}, T), false, 'the first growth only counts');
-  assert.equal(h.sandbox.run({}, T), false, 'the same count is not still growing');
-  assert.equal(h.sandbox.run({}, T), false, 'three constant checks are not a repair');
+  assert.equal(h.run({}, T), false, 'the first growth only counts');
+  assert.equal(h.run({}, T), false, 'the same count is not still growing');
+  assert.equal(h.run({}, T), false, 'three constant checks are not a repair');
   assert.equal(h.calls.reloads, 0, 'a transient throw never reloads a healthy run');
 });
 
 test('a quiet tick resets the panel-error count; a dead tick loop reloads after three checks', () => {
   const quiet = panelHarness();
-  quiet.sandbox.run({}, T);
+  quiet.run({}, T);
   quiet.sandbox.tickErrors = 0;
   quiet.sandbox.healthTickErrors = 0;
-  quiet.sandbox.run({}, T);
+  quiet.run({}, T);
   assert.equal(quiet.sandbox.panelErrorChecks, 0, 'a clean check clears the consecutive count');
 
   const dead = panelHarness({ tickErrors: 0, healthTickErrors: 0, lastTickAt: T - 16_000 });
-  assert.equal(dead.sandbox.run({}, T), false);
-  assert.equal(dead.sandbox.run({}, T), false);
-  assert.equal(dead.sandbox.run({}, T), true, 'a tick loop dead for three guard intervals reopens the page');
+  assert.equal(dead.run({}, T), false);
+  assert.equal(dead.run({}, T), false);
+  assert.equal(dead.run({}, T), true, 'a tick loop dead for three guard intervals reopens the page');
   assert.equal(dead.calls.reloads, 1);
 });
 
@@ -440,13 +592,14 @@ test('a panel-error reload that cannot navigate puts the gate back', () => {
     }
   });
   h.sandbox.tickErrors = 1;
-  h.sandbox.run({}, T);
+  h.run({}, T);
   h.sandbox.tickErrors = 2;
-  h.sandbox.run({}, T);
+  h.run({}, T);
   h.sandbox.tickErrors = 3;
-  assert.equal(h.sandbox.run({}, T), true);
+  assert.equal(h.run({}, T), true);
   assert.deepEqual(h.calls.records.map((r) => r.outcome), ['reloaded', 'reload-failed']);
-  assert.deepEqual(h.calls.writes.map((w) => w.value), [[T], []], 'the failed navigation returns the gate slot');
+  const gateWrites = h.calls.writes.filter((w) => w.key === 'autofish:reload-guard:v1');
+  assert.deepEqual(gateWrites.map((w) => w.value), [[T], []], 'the failed navigation returns the gate slot');
   assert.equal(h.calls.stops.length, 1);
   assert.equal(h.calls.stops[0].reason, 'panel-error');
 });
@@ -456,11 +609,11 @@ test('a refused panel-error gate stops with panel-error', () => {
     repairGate: function () { return { allow: false, times: [] }; }
   });
   h.sandbox.tickErrors = 1;
-  h.sandbox.run({}, T);
+  h.run({}, T);
   h.sandbox.tickErrors = 2;
-  h.sandbox.run({}, T);
+  h.run({}, T);
   h.sandbox.tickErrors = 3;
-  assert.equal(h.sandbox.run({}, T), true);
+  assert.equal(h.run({}, T), true);
   assert.equal(h.calls.reloads, 0);
   assert.equal(h.calls.stops.length, 1);
   assert.equal(h.calls.stops[0].reason, 'panel-error');

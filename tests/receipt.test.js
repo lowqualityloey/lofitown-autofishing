@@ -118,6 +118,50 @@ test('counts are scoped to the current run, not the profile history', () => {
   assert.equal(r.bestCatch.weightKg, 9.5);
 });
 
+test('compact exportRun rows use t as the wall clock', () => {
+  const runStart = T0 + 100000;
+  const exportRun = {
+    version: '3.9.109', profile: 'default',
+    startedAt: iso(runStart), endedAt: iso(runStart + 3000),
+    // The export's aggregate covers the whole 250-row store, not this run.
+    run: { attempts: 250, caught: 200, lost: 50, catchRate: 0.8 },
+    attempts: [
+      { verdict: 'caught', species: 'Old Fish', rarity: 'Legendary', weightKg: 99, t: T0 + 1000 },
+      { verdict: 'lost', t: T0 + 2000 },
+      { verdict: 'caught', species: 'Tuna', rarity: 'Rare', weightKg: 9.5, t: runStart + 1000 },
+      { verdict: 'caught', species: 'Cod', rarity: 'Common', weightKg: 2, t: runStart + 2000 },
+      { verdict: 'lost', t: runStart + 3000 },
+    ],
+  };
+  const r = Receipt.summarize({ export: exportRun });
+  assert.equal(r.attempts, 3, 'compact rows scope to the run, not the 250-row aggregate');
+  assert.equal(r.catches, 2);
+  assert.equal(r.losses, 1);
+  assert.equal(r.bestCatch.species, 'Tuna', 'the best catch comes from this run');
+  assert.equal(r.bestCatch.at, runStart + 1000);
+  // The panel passes its own session start; the same compact rows must scope identically.
+  const withSession = Receipt.summarize({
+    export: exportRun,
+    session: { startedAt: runStart, fishingMs: 3000, mode: 'timed', stopReason: 'duration' },
+  });
+  assert.equal(withSession.attempts, 3);
+  assert.equal(withSession.catches, 2);
+});
+
+test('untimed legacy rows still fall back to the export summary', () => {
+  const r = Receipt.summarize({
+    export: {
+      startedAt: iso(T0), endedAt: iso(T0 + 2000),
+      run: { attempts: 6, caught: 4, lost: 2, catchRate: 4 / 6 },
+      attempts: [{ verdict: 'caught' }, { verdict: 'caught' }],
+    },
+    session: { startedAt: T0, fishingMs: 2000 },
+  });
+  assert.equal(r.attempts, 6, 'no wall clock on any row: keep the export summary');
+  assert.equal(r.catches, 4);
+  assert.equal(r.losses, 2);
+});
+
 test('a failed reload does not claim continuation when one record omits the flag', () => {
   const at = T0 + 5000;
   const explicit = Receipt.summarize(sample({

@@ -56,7 +56,8 @@ interface Rect {
     | 'core-crash'
     | 'detector-blind'
     | 'detector'
-    | 'panel-error';
+    | 'panel-error'
+    | 'repair-loop';
 
   interface ScheduleWindow {
     on: boolean;

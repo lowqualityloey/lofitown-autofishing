@@ -38,6 +38,9 @@
   var UPDATE_TTL_MS = 6 * 3600 * 1000;
   var RELOAD_GUARD_KEY = 'autofish:reload-guard:v1';
   var BLIND_RELOAD_KEY = 'autofish:blind-reload:v1';
+  var REPAIR_BREAKER_KEY = 'autofish:repair-breaker:v1';
+  var REPAIR_BREAKER_MS = 10 * 60 * 1000;
+  var SOFT_REPAIR_WAIT_MS = 2000;
   // The Last run row is an aggregate store, not a second attempt log. Five receipts per profile,
   // written on pause/resume/stop/auto-reload transitions only. Same startedAt is one run across
   // any number of repairs, so a reload can never create a duplicate row.
@@ -159,6 +162,8 @@
   var trophyLightboxRenderSeq = 0;
   /** @type {string | null} */
   var trophyLightboxUrl = null;
+  /** @type {{ fig: HTMLElement, img: HTMLImageElement, stage: HTMLElement } | null} */
+  var trophyFit = null;
   /** @type {HTMLElement | null} */
   var trophyLightboxReturnEl = null;
   /** @type {number | null} */
@@ -192,10 +197,15 @@
   var blindReloadBlocked = false;
   var dialRecalAt = 0;          // last forced dial recalibration (10 s throttle)
   var dialRecalFails = 0;       // consecutive recalibration failures in the current finding
+  var continueAfterReload = 'ask';   // Off / Ask / Auto; Ask is the default
+  /** @type {any} */
+  var softRepair = null;        // the queued repair reload, waiting on the soft ladder
   /** @type {any} */
   var lastBlindReload = null;
   /** @type {any} */
   var lastExternalReload = null;
+  /** @type {any} */
+  var pendingContinue = null;   // an Ask offer that must survive a second reload
   /** @type {boolean | null} */
   var pageWasReload = null;
   var healthTickErrors = -1;   // tickErrors seen by the previous health check
@@ -284,7 +294,16 @@
     if (p.window && p.window.start && p.window.stop) {
       prefs.window = { on: !!p.window.on, start: p.window.start, stop: p.window.stop };
     }
-    prefs.resumeAfterReload = !!p.resumeAfterReload;
+    // Continue after reload: Off / Ask / Auto. A stored three-way value wins; an older profile
+    // maps its on/off toggle to Ask/Off; a fresh profile starts at Ask.
+    var cont = p.continueAfterReload;
+    if (cont !== 'off' && cont !== 'ask' && cont !== 'auto') {
+      cont = Object.prototype.hasOwnProperty.call(p, 'resumeAfterReload')
+        ? (p.resumeAfterReload ? 'ask' : 'off')
+        : 'ask';
+    }
+    prefs.continueAfterReload = cont;
+    prefs.resumeAfterReload = cont !== 'off';
     prefs.autoRecover = p.autoRecover !== false;   // on by default: a stuck catch has no other exit
     // '' is a real choice (Off). Any other id must name a spot this build knows; an unknown value
     // is dropped back to the default here rather than walking the character to another zone.
@@ -319,7 +338,8 @@
       hiddenStopMs: state.hiddenStopMs,
       chain: !!state.chain,
       window: state.window,
-      resumeAfterReload: !!window.__panel.resumeAfterReload,
+      continueAfterReload: continueAfterReload,
+      resumeAfterReload: continueAfterReload !== 'off',
       autoRecover: autoRecoverOn(),
       returnSpot: returnSpotPref,
       localCapture: capOn,
@@ -1919,6 +1939,9 @@
       var at = typeof row.t === 'number' ? row.t : Date.now();
       var prof = String(row.profile || profileName() || 'default');
       var clipped = !!(meta && meta.clipped);
+      // artClipped means only art outside the card frame was cut; the stored PNG is a complete
+      // card and must not be treated as a clipped record.
+      var artClipped = !clipped && !!(meta && meta.artClipped);
       // A late capture that passed the plausibility gate keeps its PNG and is flagged so the UI
       // can say the card may be mid-animation. It is not an error: captureError stays null.
       var fallback = meta && meta.fallback ? String(meta.fallback) : null;
@@ -1938,6 +1961,7 @@
         // lightbox use the species-art fallback, and the cleanup pass has no cut image to keep.
         blob: clipped ? null : (blob || null),
         captureClipped: clipped,
+        captureArtClipped: artClipped,
         captureFallback: clipped ? null : fallback,
         captureClean: meta && meta.scrubbed ? {
           scrimPixels: Number(meta.scrimPixels) || 0,
@@ -1954,8 +1978,9 @@
           fallback: fallback,
           extra: Number(meta.extra) || 0,
           clipped: clipped,
+          artClipped: artClipped,
         } : null,
-        captureError: clipped ? 'edge-clipped' : (blob ? null : String(reason || 'no-png')),
+        captureError: clipped ? 'edge-clipped' : ((blob || artClipped) ? null : String(reason || 'no-png')),
       });
       await pruneTrophiesInStore(store, prof, Date.now(), id);
       await txDone;
@@ -2694,6 +2719,175 @@
     return cropAtlasStrip(cacheKey, hit);
   }
 
+  /** Size one saved card to the 4:5 stage, so a small legacy card is upscaled like the rest. */
+  function sizeTrophyShot(fig, img, stage) {
+    if (!fig || !img || !stage) return;
+    trophyFit = { fig: fig, img: img, stage: stage };
+    var apply = function () {
+      var nw = img.naturalWidth || img.width || 0;
+      var nh = img.naturalHeight || img.height || 0;
+      var r = stage.getBoundingClientRect ? stage.getBoundingClientRect() : null;
+      if (!nw || !nh || !r || !r.width || !r.height) return;
+      // The clipped-art note is a sibling in the same flex column. Reserve its height before the
+      // fit, or the card is squeezed below 4:5 when the note appears.
+      var shot = fig.parentNode;
+      var note = shot && shot.querySelector ? shot.querySelector('.trophy-lb-clipped-note') : null;
+      var availH = Math.max(1, r.height - (note ? (note.offsetHeight || 0) + 8 : 0));
+      var scale = Math.min(r.width / nw, availH / nh);
+      fig.style.width = Math.max(1, Math.round(nw * scale)) + 'px';
+      fig.style.height = Math.max(1, Math.round(nh * scale)) + 'px';
+    };
+    if (img.complete) apply();
+    else img.addEventListener('load', apply, { once: true });
+  }
+
+  /** Refit the open card after the window changes size; close clears the detached reference. */
+  function refitTrophyShot() {
+    if (!trophyFit || !trophyFit.fig || !trophyFit.fig.isConnected) { trophyFit = null; return; }
+    sizeTrophyShot(trophyFit.fig, trophyFit.img, trophyFit.stage);
+  }
+
+  /**
+   * Find one atlas frame inside a captured card. Pure array work so the simulator can prove a
+   * strong match and a weak one. Returns coordinates in card pixels.
+   */
+  function matchFrameInCard(card, frame, opts) {
+    if (!card || !frame) return null;
+    var cd = card.d, fd = frame.d;
+    var cw = Math.round(card.w), ch = Math.round(card.h);
+    var fw = Math.round(frame.w), fh = Math.round(frame.h);
+    if (!cd || !fd || !(cw > 0) || !(ch > 0) || !(fw > 0) || !(fh > 0)) return null;
+    var target = (opts && opts.maxW) || 220;
+    var step = Math.max(1, Math.ceil(cw / target));
+    var c2w = Math.ceil(cw / step), c2h = Math.ceil(ch / step);
+    var small = new Uint8ClampedArray(c2w * c2h * 4);
+    for (var y = 0; y < c2h; y++) {
+      for (var x = 0; x < c2w; x++) {
+        var si = ((y * step) * cw + (x * step)) * 4;
+        var di = (y * c2w + x) * 4;
+        small[di] = cd[si]; small[di + 1] = cd[si + 1]; small[di + 2] = cd[si + 2]; small[di + 3] = cd[si + 3];
+      }
+    }
+    var gap = Math.max(1, Math.round(step / 2));
+    var pts = [];
+    for (var ty = 0; ty < fh; ty += gap) {
+      for (var tx = 0; tx < fw; tx += gap) {
+        var fi = (ty * fw + tx) * 4;
+        if (fd[fi + 3] < 200) continue;
+        pts.push(tx, ty);
+        if (pts.length >= 600) break;
+      }
+      if (pts.length >= 600) break;
+    }
+    if (pts.length < 40) return null;
+    var scales = (opts && opts.scales) || [0.5, 0.75, 1, 1.25, 1.5, 2];
+    /** @type {{ x: number, y: number, w: number, h: number, score: number, cover: number, scale: number, strong?: boolean } | null} */
+    var best = null;
+    for (var s = 0; s < scales.length; s++) {
+      var sc = scales[s];
+      var tw = fw * sc, th = fh * sc;
+      if (tw > cw || th > ch) continue;
+      var maxX = cw - tw, maxY = ch - th;
+      for (var oy = 0; oy <= maxY; oy += step * 2) {
+        for (var ox = 0; ox <= maxX; ox += step * 2) {
+          var sum = 0, near = 0, n = 0;
+          for (var p = 0; p < pts.length; p += 2) {
+            var sx = Math.round((ox + pts[p] * sc) / step);
+            var sy = Math.round((oy + pts[p + 1] * sc) / step);
+            if (sx < 0 || sy < 0 || sx >= c2w || sy >= c2h) { sum += 255; n++; continue; }
+            var ci = (sy * c2w + sx) * 4;
+            var fj = ((pts[p + 1] * fw) + pts[p]) * 4;
+            var dd = (Math.abs(small[ci] - fd[fj]) + Math.abs(small[ci + 1] - fd[fj + 1]) + Math.abs(small[ci + 2] - fd[fj + 2])) / 3;
+            sum += dd;
+            if (dd <= 48) near++;
+            n++;
+          }
+          var mean = sum / n;
+          if (!best || mean < best.score) {
+            best = { x: Math.round(ox), y: Math.round(oy), w: Math.round(tw), h: Math.round(th), score: mean, cover: near / n, scale: sc };
+          }
+        }
+      }
+    }
+    if (!best) return null;
+    best.strong = best.score <= 24 && best.cover >= 0.9;
+    return best;
+  }
+
+  /** Read a saved card PNG into raw pixels for the Billy match. */
+  function readBlobPixels(blob) {
+    return new Promise(function (resolve) {
+      if (!blob || typeof document === 'undefined' || typeof Image === 'undefined' ||
+        typeof URL === 'undefined' || !URL.createObjectURL) return resolve(null);
+      var url = URL.createObjectURL(blob);
+      var done = function (out) { try { URL.revokeObjectURL(url); } catch (e) {} resolve(out); };
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var c = document.createElement('canvas');
+          c.width = img.naturalWidth || img.width || 0;
+          c.height = img.naturalHeight || img.height || 0;
+          var ctx = c.getContext('2d', { willReadFrequently: true });
+          if (!ctx || !c.width || !c.height) return done(null);
+          ctx.drawImage(img, 0, 0);
+          done({ d: ctx.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height });
+        } catch (e) { done(null); }
+      };
+      img.onerror = function () { done(null); };
+      img.src = url;
+    });
+  }
+
+  /** Read the first frame of the game's Billy strip. */
+  function readFirstFrame(anim) {
+    return new Promise(function (resolve) {
+      if (!anim || !anim.url || typeof Image === 'undefined') return resolve(null);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var c = document.createElement('canvas');
+          c.width = anim.frameW; c.height = anim.frameH;
+          var ctx = c.getContext('2d', { willReadFrequently: true });
+          if (!ctx) return resolve(null);
+          ctx.drawImage(img, 0, 0, anim.frameW, anim.frameH, 0, 0, anim.frameW, anim.frameH);
+          resolve({ d: ctx.getImageData(0, 0, anim.frameW, anim.frameH).data, w: anim.frameW, h: anim.frameH });
+        } catch (e) { resolve(null); }
+      };
+      img.onerror = function () { resolve(null); };
+      img.src = anim.url;
+    });
+  }
+
+  /**
+   * Overlay the 29-frame Billy strip only when the first frame matches the saved card strongly.
+   * A weak match leaves the static card alone; there is no blind overlay.
+   */
+  async function attachTrophyBillyOverlay(fig, img, rec, stage, renderSeq) {
+    if (!fig || !img || !rec || rec.species !== 'Billy Bass' || !rec.blob) return;
+    /** @type {any} */
+    var anim = null;
+    try { anim = await resolveTrophySpriteAnimation(rec); } catch (e) { anim = null; }
+    if (!anim || !anim.url || anim.count < 2 || !(anim.frameW > 0) || !(anim.frameH > 0)) return;
+    var cardPixels = await readBlobPixels(rec.blob);
+    if (!cardPixels) return;
+    var framePixels = await readFirstFrame(anim);
+    if (!framePixels) return;
+    var hit = matchFrameInCard(cardPixels, framePixels);
+    if (!hit || !hit.strong) return;
+    if (!trophyLightboxStageCurrent(stage, renderSeq) || !fig.isConnected) return;
+    var billy = el('span', 'trophy-lb-billy trophy-lb-billy-overlay');
+    billy.setAttribute('role', 'img');
+    billy.setAttribute('aria-label', rec.species + ' species art');
+    billy.style.left = ((hit.x / cardPixels.w) * 100).toFixed(3) + '%';
+    billy.style.top = ((hit.y / cardPixels.h) * 100).toFixed(3) + '%';
+    billy.style.width = ((hit.w / cardPixels.w) * 100).toFixed(3) + '%';
+    billy.style.height = ((hit.h / cardPixels.h) * 100).toFixed(3) + '%';
+    billy.style.backgroundImage = 'url("' + anim.url + '")';
+    billy.style.backgroundSize = (anim.count * 100) + '% 100%';
+    billy.style.setProperty('--billy-frames', String(anim.count));
+    fig.appendChild(billy);
+  }
+
   function clearTrophyLbIdle() {
     if (trophyLbIdleTimer) {
       clearTimeout(trophyLbIdleTimer);
@@ -2910,6 +3104,7 @@
     if (rec.golden) addBadge('Golden', '#ffd970');
     if (rec.keep) addBadge('Kept', '#5ad18b');
     if (rec.captureClipped) addBadge('Art cropped', '#f2c14e');
+    if (rec.captureArtClipped) addBadge('Art trimmed', '#f2c14e', 'Art beyond the card frame was cropped; the card frame is complete.');
     // A stored card whose settle gate missed but which is still a real frame. The PNG is shown as
     // normal; the badge explains why the card may look mid-animation.
     if (rec.captureFallback) addBadge('Late capture', '#f2c14e', 'Saved after the settle gate timed out; the card may be mid-animation.');
@@ -2979,8 +3174,10 @@
       trophySpriteFallback(rec, stage, renderSeq,
         'Card capture reached the screen edge; showing species art instead.', slide);
     } else if (rec.blob && typeof URL !== 'undefined' && URL.createObjectURL) {
+      var shot = el('div', 'trophy-lb-shot' + (slide ? ' slide-' + slide : ''));
+      var fig = el('div', 'trophy-lb-figure');
       var img = document.createElement('img');
-      img.className = 'trophy-lb-img' + (slide ? ' slide-' + slide : '');
+      img.className = 'trophy-lb-img';
       trophyLightboxUrl = URL.createObjectURL(rec.blob);
       img.src = trophyLightboxUrl;
       img.alt = rec.species + ' catch card';
@@ -2992,7 +3189,16 @@
         stage.textContent = '';
         stage.appendChild(trophyMissingNode(rec, 'Card screenshot could not be read.'));
       };
-      stage.appendChild(img);
+      fig.appendChild(img);
+      shot.appendChild(fig);
+      if (rec.captureArtClipped) {
+        shot.appendChild(el('div', 'trophy-lb-clipped-note', 'Art beyond the card frame was cropped; the card frame is complete.'));
+      }
+      stage.appendChild(shot);
+      if (typeof sizeTrophyShot === 'function') sizeTrophyShot(fig, img, stage);
+      if (rec.species === 'Billy Bass' && typeof attachTrophyBillyOverlay === 'function') {
+        attachTrophyBillyOverlay(fig, img, rec, stage, renderSeq);
+      }
       if (typeof mountTrophyStar === 'function') mountTrophyStar(img, rec, renderSeq);
     } else {
       // A missing screenshot (including a settle failure) still has species art to show.
@@ -3562,7 +3768,7 @@
   function promptBlocksStop(reason) {
     return reason === 'detector' || reason === 'cast-stall' || reason === 'no-catch' ||
       reason === 'core-crash' || reason === 'player-block' || reason === 'profile-open' ||
-      reason === 'result-missing';
+      reason === 'result-missing' || reason === 'repair-loop';
   }
 
   /**
@@ -3662,6 +3868,107 @@
     } catch (e) { return false; }
   }
 
+  /** One Escape press for the pre-reload ladder. It is a hint, never a pause. */
+  function softEscape() {
+    try {
+      var f = fish();
+      if (f && typeof f.softEscape === 'function') f.softEscape();
+    } catch (e) {}
+  }
+
+  /** Queue one repair behind the soft ladder. The first call only arms it. */
+  function queueRepairReload(why, status, now, blindMs, onLatch) {
+    if (!softRepair || softRepair.why !== why) {
+      softRepair = { why: why, at: now, blindMs: blindMs, onLatch: onLatch, tried: false };
+      banner = 'checking the game view before a reload';
+      try { markPanelDirty(); } catch (e) {}
+    }
+    return 'wait';
+  }
+
+  /** Drop a queued repair: a stop, a new run, or Auto-recover off owns the page again. */
+  function cancelSoftRepair() {
+    if (!softRepair) return false;
+    softRepair = null;
+    if (banner === 'checking the game view before a reload') {
+      banner = '';
+      try { markPanelDirty(); } catch (e) {}
+    }
+    return true;
+  }
+
+  /**
+   * The soft ladder before a repair reload: wait 2 s, press Escape, force one dial
+   * recalibration, then re-check the seat and prompt. Only a still-missing dial on a readable,
+   * visible, hold-free page reaches the reload. A dial-recovery failure never reloads.
+   */
+  function softRepairTick(status, now) {
+    if (!softRepair) return false;
+    if (!autoRecoverOn()) { cancelSoftRepair(); return false; }
+    now = now || Date.now();
+    if (now - softRepair.at < SOFT_REPAIR_WAIT_MS) return true;
+    var job = softRepair;
+    if (!job.tried) {
+      job.tried = true;
+      // The plan's order: a short wait, one Escape, then the forced recalibration. Escape is a
+      // hint that a dialog or a frozen card is not in the way; it is never a pause.
+      softEscape();
+      /** @type {any} */
+      var r = null;
+      try {
+        var f = fish();
+        if (f && typeof f.recalibrateDial === 'function') r = f.recalibrateDial();
+      } catch (e) { r = null; }
+      if (r && r.ok) {
+        softRepair = null;
+        banner = 'dial found at this view size — fishing resumes';
+        try { markPanelDirty(); } catch (e) {}
+        return true;
+      }
+    }
+    if (!gameReadable() || document.visibilityState !== 'visible' ||
+      promptOnScreen(status) || (status && repairHold(status)) || dialRecoveryFinding()) {
+      softRepair = null;
+      return true;
+    }
+    // Re-check the actual blind condition. A detector can recover during the wait; the ladder
+    // must not reload a page that is no longer blind.
+    if (job.why === 'detector-blind') {
+      /** @type {any} */
+      var session = window.AutoFishSession;
+      var hasWarning = !!(session && typeof session.blindWarning === 'function');
+      /** @type {number | null} */
+      var stillBlind = null;
+      try { if (hasWarning) stillBlind = session.blindWarning(blindFacts(status)); } catch (e) { stillBlind = null; }
+      if (hasWarning && stillBlind == null) {
+        softRepair = null;
+        banner = 'detector recovered — no reload';
+        try { markPanelDirty(); } catch (e) {}
+        return true;
+      }
+    }
+    softRepair = null;
+    if (job.why === 'cast-stall') stallRepairReload(now);
+    else runRepairReload(job.why, status, job.blindMs, now, job.onLatch);
+    return true;
+  }
+
+  /** The repair breaker: the same repair twice in ten minutes means the page is not the fault. */
+  function repairBreakerTripped(why, now) {
+    var rec = readJSON(REPAIR_BREAKER_KEY, null);
+    if (!rec || rec.why !== why || typeof rec.at !== 'number') return false;
+    return now - rec.at <= REPAIR_BREAKER_MS;
+  }
+  function noteRepairAttempt(why, now) {
+    writeJSON(REPAIR_BREAKER_KEY, { why: why, at: now });
+  }
+  function clearRepairAttempt(why) {
+    var rec = readJSON(REPAIR_BREAKER_KEY, null);
+    if (rec && rec.why === why) {
+      try { localStorage.removeItem(REPAIR_BREAKER_KEY); } catch (e) {}
+    }
+  }
+
   /** The bounded reload gate, with the one shape every repair path uses. */
   function repairGate(now) {
     var gateFn = window.AutoFishSession && window.AutoFishSession.reloadGate;
@@ -3722,7 +4029,7 @@
     if (blindMs == null) { blindReloadBlocked = false; return false; }
     if (!autoRecoverOn() || !blindRepairEligible(status) || blindReloadBlocked) return false;
     if (now - autoReloadAt < 5000) return false;
-    runRepairReload('detector-blind', status, blindMs, now, function () {
+    queueRepairReload('detector-blind', status, now, blindMs, function () {
       blindReloadBlocked = true;
     });
     return true;
@@ -3748,7 +4055,7 @@
     panelErrorChecks += 1;
     if (panelErrorChecks < 3) return false;
     panelErrorChecks = 0;
-    runRepairReload('panel-error', status, null, now);
+    queueRepairReload('panel-error', status, now);
     return true;
   }
 
@@ -3760,6 +4067,16 @@
    * or heartbeat; the panel arm passes none.
    */
   function runRepairReload(why, status, blindMs, now, onLatch) {
+    // The same repair twice inside ten minutes is not a page fault any more. Do not spend the
+    // second reload; name the outcome and stop.
+    if (repairBreakerTripped(why, now)) {
+      if (onLatch) onLatch();
+      recordBlindReload(why, 'repair-loop', status, blindMs);
+      banner = 'repair failed twice; check the game view';
+      recordReceiptReload(why, 'repair-loop', false, now);
+      dispatch({ type: 'stop', at: now, reason: 'repair-loop', diag: guardDiag() });
+      return 'repair-loop';
+    }
     var gate = repairGate(now);
     if (!gate.allow) {
       if (onLatch) onLatch();
@@ -3772,9 +4089,11 @@
       return 'refused';
     }
     var priorGateTimes = readJSON(RELOAD_GUARD_KEY, []);
+    noteRepairAttempt(why, now);
     writeJSON(RELOAD_GUARD_KEY, gate.times);
     recordBlindReload(why, 'reloaded', status, blindMs);
     if (onLatch) onLatch();
+    banner = '';
     autoReloadAt = now;
     heartbeatAt = now;
     writeRepairHeartbeat(why);
@@ -3785,7 +4104,9 @@
       return 'reloaded';
     } catch (e) {
       // A refused navigation did not spend a reload; put the gate back so repeated attempts
-      // cannot exhaust the 2/hour budget without a single page load.
+      // cannot exhaust the 2/hour budget without a single page load. It also did not count as a
+      // failed repair.
+      clearRepairAttempt(why);
       writeJSON(RELOAD_GUARD_KEY, priorGateTimes);
       recordBlindReload(why, 'reload-failed', status, blindMs);
       amendReceiptReload('reload-failed', false, now);
@@ -3796,6 +4117,42 @@
       dispatch({ type: 'stop', at: now, reason: why, diag: guardDiag() });
       return 'reload-failed';
     }
+  }
+
+  /** The spent cast-stall reload, after the soft ladder found a readable, hold-free page. */
+  function stallRepairReload(at) {
+    var gateFn = window.AutoFishSession && window.AutoFishSession.reloadGate;
+    var gate = gateFn ? gateFn(readJSON(RELOAD_GUARD_KEY, []), at) : { allow: false, times: [] };
+    if (gate.allow) {
+      noteRepairAttempt('cast-stall', at);
+      banner = '';
+      writeJSON(RELOAD_GUARD_KEY, gate.times);
+      // No row here: this is a repair, not the end of the run. The reloaded page continues the
+      // same run, and an interrupted row would count the run twice.
+      writeJSON(LIVE_KEY, Object.assign(liveHeartbeat(), {
+        pauseReason: 'cast-stall',
+        autoReload: true,
+        autoReloadWhy: 'cast-stall',
+        returnSpot: returnSpotPref || undefined
+      }));
+      autoReloadAt = at;
+      heartbeatAt = at;
+      recordReceiptReload('cast-stall', 'reloaded', true, at);
+      persistReceiptDraft(at);
+      try { window.location.reload(); return; } catch (e) {
+        clearRepairAttempt('cast-stall');
+        amendReceiptReload('reload-failed', false, at);
+        persistReceiptDraft(at);
+        /* a refused reload ends the run below */
+      }
+    }
+    // The stop has to carry its own fact: the banner outranks the worded last-stop line, and
+    // without the silence it would say "no prompt" while hiding how long that silence was.
+    var stalledFor = lastStall && typeof lastStall.sinceBubbleMs === 'number'
+      ? ' for ' + Math.max(1, Math.round(lastStall.sinceBubbleMs / 60000)) + ' min'
+      : '';
+    banner = 'cast stalled — ' + stallRetryMax() + ' retries and still no prompt' + stalledFor + '; reload the game tab';
+    dispatch({ type: 'stop', at: at, reason: 'cast-stall' });
   }
 
   /** The manual escape hatch for the blind/panel-error line. It never consumes the 2/hour gate. */
@@ -3895,6 +4252,10 @@
   /** @satisfies {Record<SessionAction['type'], (a: any) => void>} */
   var RUNNERS = {
     startCore: function (a) {
+      // A new run or a restarted core owns the page. A repair queued for the old page must not
+      // navigate under it, and an Ask offer must not outlive the choice.
+      cancelSoftRepair();
+      clearPendingContinue();
       // A new core has a fresh detector. The watchdog starts it without a reducer action, so clear
       // the old pause credit here rather than carrying it across the restart.
       if (window.AutoFishSession && state && window.AutoFishSession.clearBlindPause) {
@@ -3913,7 +4274,11 @@
         logUrl: post,
       });
     },
-    stopCore: function () { try { fish().stop(); } catch (e) {} },
+    stopCore: function () {
+      cancelSoftRepair();
+      clearPendingContinue();
+      try { fish().stop(); } catch (e) {}
+    },
     pauseCore: function () { try { fish().pause(); } catch (e) {} },
     resumeCore: function () { try { fish().resume(); } catch (e) {} },
     // A seat pause leaves the core running to watch for the prompt. This flag forbids the one act
@@ -3954,28 +4319,14 @@
         return;
       }
       if (autoRecoverOn()) {
-        var gateFn = window.AutoFishSession && window.AutoFishSession.reloadGate;
-        var gate = gateFn ? gateFn(readJSON(RELOAD_GUARD_KEY, []), at) : { allow: false, times: [] };
-        if (gate.allow) {
-          writeJSON(RELOAD_GUARD_KEY, gate.times);
-          // No row here: this is a repair, not the end of the run. The reloaded page continues the
-          // same run, and an interrupted row would count the run twice.
-          writeJSON(LIVE_KEY, Object.assign(liveHeartbeat(), {
-            pauseReason: 'cast-stall',
-            autoReload: true,
-            autoReloadWhy: 'cast-stall',
-            returnSpot: returnSpotPref || undefined
-          }));
-          autoReloadAt = at;
-          heartbeatAt = at;
-          recordReceiptReload('cast-stall', 'reloaded', true, at);
-          persistReceiptDraft(at);
-          try { window.location.reload(); return; } catch (e) {
-            amendReceiptReload('reload-failed', false, at);
-            persistReceiptDraft(at);
-            /* a refused reload ends the run below */
-          }
+        // A repeated cast-stall repair is not a page fault. Do not spend the second reload.
+        if (repairBreakerTripped('cast-stall', at)) {
+          banner = 'repair failed twice; check the game view';
+          dispatch({ type: 'stop', at: at, reason: 'repair-loop', diag: guardDiag() });
+          return;
         }
+        queueRepairReload('cast-stall', fish() && fish().status ? fish().status() : null, at);
+        return;
       }
       // The stop has to carry its own fact: the banner outranks the worded last-stop line, and
       // without the silence it would say "no prompt" while hiding how long that silence was.
@@ -4018,7 +4369,11 @@
     // to clear the window too, erasing the evidence of the loop that put the session there.
     var startedAt = state.startedAt;
     var out = /** @type {AutoFishSessionApi} */ (window.AutoFishSession).reduce(state, fact);
-    if (fact.type === 'start' && out.state.startedAt !== startedAt) reviveTimes = [];
+    // A start that enters waiting has no startCore action, so the dispatch owns this cancel too.
+    if (fact.type === 'start' && out.state.startedAt !== startedAt) {
+      cancelSoftRepair();
+      reviveTimes = [];
+    }
     // Clear stale pre-start/reload/info banners when a run explicitly starts, resumes, or is
     // manually stopped by the user; refused actions and programmatic stops keep their alerts.
     var clearsBanner = (fact.type === 'stop' && fact.reason === 'user') ||
@@ -4058,6 +4413,9 @@
     return {
       startedAt: state.startedAt,
       phase: state.phase,
+      // A result-missing hold is recognisable after an external reload only if the heartbeat keeps
+      // why the run paused. Every other paused reason stays refused by externalRun().
+      pauseReason: state.pauseReason || undefined,
       mode: state.mode,
       minutes: Math.round(state.fishingMs / 60000),
       fishingMs: state.fishingMs,
@@ -4075,6 +4433,9 @@
   }
 
   function writeHeartbeat() {
+    // The Ask prompt is an offer, not an idle page. Keep it across a second reload until the owner
+    // chooses; Continue or Start fresh clears it first.
+    if (pendingContinue) { writeJSON(LIVE_KEY, pendingContinue); return; }
     if (state.phase === 'running' || state.phase === 'paused' || state.phase === 'waiting') {
       // A repair reload is the one writer that must win. It is about to navigate, and a periodic or
       // persist heartbeat landing after it would strip autoReload from the saved run - the reloaded
@@ -4170,13 +4531,16 @@
   }
 
   /** A proven external reload, or null. The tab id is the ownership proof. */
-  function externalRun(live, resumeOn) {
-    if (!live || live.autoReload === true || !resumeOn) return null;
+  function externalRun(live, continueMode) {
+    if (!live || live.autoReload === true || continueMode === 'off') return null;
     if (!isReloadNavigation()) return null;
     var tab = tabId();
     if (!tab || !live.tabId || live.tabId !== tab) return null;
     if (!freshHeartbeat(live)) return null;
-    if (live.phase !== 'running' && live.phase !== 'waiting') return null;
+    // A result-missing hold is an active run waiting on the game, not a user pause. It may be
+    // offered back or continued like a running heartbeat.
+    var resultMissing = live.phase === 'paused' && live.pauseReason === 'result-missing';
+    if (live.phase !== 'running' && live.phase !== 'waiting' && !resultMissing) return null;
     if (typeof live.startedAt !== 'number') return null;
     var fishingMs = typeof live.fishingMs === 'number' ? live.fishingMs
       : (typeof live.minutes === 'number' ? live.minutes * 60000 : null);
@@ -4190,6 +4554,7 @@
       catchCount: Math.max(0, catchCount),
       todayMs: typeof live.todayMs === 'number' ? live.todayMs : null,
       returnSpot: typeof live.returnSpot === 'string' && live.returnSpot ? live.returnSpot : null,
+      resultMissing: resultMissing,
       at: live.at
     };
   }
@@ -4256,6 +4621,39 @@
     return state.phase === 'waiting' ? 'page reloaded externally · run continued — waiting for the clock window' : done;
   }
 
+  /** Keep the offered run in the heartbeat while Ask is open, so a later reload can offer it again. */
+  function armPendingContinue(live) {
+    pendingContinue = Object.assign({}, live, { at: Date.now() });
+    writeJSON(LIVE_KEY, pendingContinue);
+  }
+
+  function clearPendingContinue() {
+    pendingContinue = null;
+    try { localStorage.removeItem(LIVE_KEY); } catch (e) {}
+  }
+
+  /** Offer a proven external reload back to the owner without posting a row first. */
+  function showContinuePrompt(live, ext) {
+    var label = ext.mode === 'flow' ? 'Flow' : 'Timed';
+    armPendingContinue(live);
+    showInlinePrompt({
+      msg: label + ' was interrupted by a reload with ' + minutesText(ext.fishingMs) + ' and ' +
+        ext.catchCount + ' catches' + (ext.resultMissing ? ' (the game was waiting for a result)' : '') +
+        '. Continue where it left off, or start a fresh run?',
+      confirmLabel: 'Continue ' + label,
+      cancelLabel: 'Start fresh',
+      onOk: function () { clearPendingContinue(); continueExternalRun(live, ext); },
+      onCancel: function () {
+        clearPendingContinue();
+        postSessionRow('reload', Math.round(ext.fishingMs / 60000), ext.catchCount, ext.startedAt);
+        noteExternalReload({ at: ext.at, owned: true, resumed: false, reason: 'declined' });
+        if (state.phase === 'cooldown') return;
+        if (state.mode !== 'flow' && state.todayMs >= state.dailyCapMs) return;
+        dispatch({ type: 'start', at: Date.now() });
+      }
+    });
+  }
+
   /** The page is leaving; save the latest state. A repair marker wins for 5 s. */
   function onPageHide() {
     try { writeHeartbeat(); } catch (e) {}
@@ -4267,7 +4665,9 @@
     var minutes = typeof live.minutes === 'number' ? live.minutes : 0;
     var catches = typeof live.catches === 'number' ? live.catches : 0;
     var startedAt = typeof live.startedAt === 'number' ? live.startedAt : null;
-    var resumeOn = loadPrefs().resumeAfterReload;
+    var prefs = loadPrefs();
+    var continueMode = prefs.continueAfterReload || (prefs.resumeAfterReload ? 'ask' : 'off');
+    var resumeOn = continueMode !== 'off';
     var tab = tabId();
     var tagged = !!(live.tabId && typeof live.tabId === 'string');
     var other = !!(tagged && tab && live.tabId !== tab);
@@ -4336,7 +4736,7 @@
 
     // A browser reload of a proven active run is the same run, not an interruption. It must carry
     // a matching tab id and a fresh heartbeat; a new tab or a navigation falls through.
-    var ext = externalRun(live, resumeOn);
+    var ext = externalRun(live, continueMode);
     if (ext) {
       var storm = externalReloadAllowed(Date.now());
       if (!storm.allow) {
@@ -4346,7 +4746,9 @@
           ? 'tab identity unavailable — saved run not resumed'
           : 'the page reloaded repeatedly — run stopped; reload manually';
       }
-      return continueExternalRun(live, ext);
+      if (continueMode === 'auto') return continueExternalRun(live, ext);
+      showContinuePrompt(live, ext);
+      return 'reload interrupted — continue or start fresh';
     }
 
     // Flow has no duration limit, so a reload can cost a multi-hour run. Offer the same run back
@@ -4881,6 +5283,12 @@
     // so the lightbox does not resize or jump between records. 74vh*.8 is the width whose 4:5
     // height is exactly 74vh, so the aspect and the height cap bind together.
     '.trophy-lb-stage{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:min(82vw,calc(74vh*.8),520px,calc(100% - 96px));aspect-ratio:4/5;max-height:74vh;position:relative;z-index:0}',
+    '.trophy-lb-shot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;max-width:100%;max-height:100%;min-height:0}',
+    // One 4:5 stage for every saved card. The figure carries the fitted pixel box set by
+    // sizeTrophyShot(); the image fills it, so a 1.5x legacy upscale and a native card share
+    // the same stage. The overlay uses percentages of this box.
+    '.trophy-lb-figure{position:relative;display:block;flex:0 1 auto;max-width:100%;max-height:100%;min-height:0}',
+    '.trophy-lb-figure .trophy-lb-img{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}',
     '.trophy-lb-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}',
     '.trophy-lb-img.trophy-sprite{min-width:220px;min-height:220px;image-rendering:pixelated}',
     '.trophy-lb-nav{width:36px;height:36px;border-radius:99px;border:1px solid var(--af-stroke);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-text);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;opacity:1;position:relative;z-index:2;transition:opacity var(--af-base) var(--af-ease),background-color var(--af-fast) var(--af-ease),transform var(--af-fast) var(--af-ease),visibility 0s}',
@@ -4914,12 +5322,13 @@
     // Billy Bass only: one 50x28 frame at a time from a 29-frame strip, lightbox-only. The list
     // thumb keeps the first-frame sprite, so the animation never runs behind a closed lightbox.
     '.trophy-lb-billy{display:block;flex:none;width:220px;max-width:100%;aspect-ratio:50/28;background-repeat:no-repeat;background-position:0 0;background-size:2900% 100%;image-rendering:pixelated;animation:trophy-billy-move 1.2s steps(1,end) infinite}',
+    '.trophy-lb-billy-overlay{position:absolute;left:0;top:0;max-width:none;image-rendering:pixelated;pointer-events:none;z-index:1}',
     '@keyframes trophy-billy-move{' + BILLY_KEYFRAMES + '}',
     '.trophy-lb-clipped-note{max-width:min(76vw,340px);text-align:center;font-size:11px;color:#cfd6dd;background:var(--af-glass-control);border:1px solid var(--af-stroke);border-radius:10px;padding:5px 9px;box-shadow:var(--af-highlight);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}',
     '@keyframes trophy-lb-slide-next{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}',
     '@keyframes trophy-lb-slide-prev{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}',
-    '.trophy-lb-img.slide-next,.trophy-lb-fallback.slide-next{animation:trophy-lb-slide-next var(--af-base) var(--af-ease) both}',
-    '.trophy-lb-img.slide-prev,.trophy-lb-fallback.slide-prev{animation:trophy-lb-slide-prev var(--af-base) var(--af-ease) both}',
+    '.trophy-lb-img.slide-next,.trophy-lb-fallback.slide-next,.trophy-lb-shot.slide-next{animation:trophy-lb-slide-next var(--af-base) var(--af-ease) both}',
+    '.trophy-lb-img.slide-prev,.trophy-lb-fallback.slide-prev,.trophy-lb-shot.slide-prev{animation:trophy-lb-slide-prev var(--af-base) var(--af-ease) both}',
     // The game's own twinkle, seven frames at steps(7). The capture's flat star is scrubbed in
     // memory and this sits exactly over its rect; a low-confidence match never gets here.
     '.trophy-star{--star-w:20px;--star-rest:0px;position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated;background-repeat:no-repeat;background-size:700% 100%;filter:drop-shadow(0 0 3px rgba(255,217,112,.5));animation:trophy-star-twinkle .7s steps(7) infinite;z-index:1}',
@@ -5072,11 +5481,18 @@
     setSec.body.appendChild(claimRow);
 
     var reloadRow = el('div', 'row');
-    var reloadLabel = el('div', 'label', 'Resume after reload');
-    var reloadToggle = el('button', 'icon', (window.__panel && window.__panel.resumeAfterReload) ? 'on' : 'off');
-    reloadToggle.type = 'button';
-    reloadToggle.title = 'continue the same run after a page reload in either mode; off ends the run with one reload row';
-    reloadRow.append(reloadLabel, reloadToggle);
+    var reloadLabel = el('div', 'label', 'Continue after reload');
+    var reloadSelect = /** @type {HTMLSelectElement} */ (el('select', 'seat-select'));
+    reloadSelect.setAttribute('aria-label', 'Continue after reload');
+    reloadSelect.title = 'Off ends the run with one reload row; Ask offers the same run back; Auto continues it at once';
+    [['off', 'Off — end the run'], ['ask', 'Ask — offer the run back'], ['auto', 'Auto — continue at once']].forEach(function (pair) {
+      var opt = document.createElement('option');
+      opt.value = pair[0];
+      opt.textContent = pair[1];
+      reloadSelect.appendChild(opt);
+    });
+    reloadSelect.value = continueAfterReload;
+    reloadRow.append(reloadLabel, reloadSelect);
     setSec.body.appendChild(reloadRow);
 
     // The only exit from a game that never sends its fishing result is a reload, so it is a guard
@@ -5253,7 +5669,6 @@
     bindRowTap(upsellRow, upsellToggle);
     bindRowTap(focusRow, focusToggle);
     bindRowTap(claimRow, claimToggle);
-    bindRowTap(reloadRow, reloadToggle);
     bindRowTap(recoverRow, recoverToggle);
     bindRowTap(chimeRow, chimeToggle);
     [
@@ -5263,7 +5678,7 @@
       [upsellLabel, upsellToggle],
       [focusLabel, focusToggle],
       [claimLabel, claimToggle],
-      [reloadLabel, reloadToggle],
+      [reloadLabel, reloadSelect],
       [recoverLabel, recoverToggle],
       [chimeLabel, chimeToggle],
       [captureLabel, captureToggle]
@@ -5677,7 +6092,7 @@
       winToggle: winToggle, timeRow: timeRow, upsellToggle: upsellToggle,
       focusToggle: focusToggle, focusStatus: focusStatus,
       claimToggle: claimToggle,
-      chainToggle: chainToggle, reloadToggle: reloadToggle, recoverToggle: recoverToggle, chimeToggle: chimeToggle,
+      chainToggle: chainToggle, reloadSelect: reloadSelect, recoverToggle: recoverToggle, chimeToggle: chimeToggle,
       captureToggle: captureToggle, captureLine: captureLine,
       profile: profSel, profileAdd: profAdd, profileReset: profReset,
       primary: primary, secondary: secondary, banner: bannerEl, pill: pill,
@@ -5831,13 +6246,21 @@
       dispatch({ type: 'config', at: Date.now(), patch: { chain: !state.chain } });
       savePrefs();
     });
-    reloadToggle.addEventListener('click', function () {
-      if (window.__panel) window.__panel.resumeAfterReload = !window.__panel.resumeAfterReload;
+    reloadSelect.addEventListener('change', function () {
+      var next = String(reloadSelect.value || 'ask');
+      continueAfterReload = (next === 'off' || next === 'auto') ? next : 'ask';
+      reloadSelect.value = continueAfterReload;
+      if (window.__panel) {
+        window.__panel.continueAfterReload = continueAfterReload;
+        window.__panel.resumeAfterReload = continueAfterReload !== 'off';
+      }
       savePrefs();
       markPanelDirty();
     });
     recoverToggle.addEventListener('click', function () {
-      if (window.__panel) window.__panel.autoRecover = !autoRecoverOn();
+      var wasOn = autoRecoverOn();
+      if (window.__panel) window.__panel.autoRecover = !wasOn;
+      if (wasOn) cancelSoftRepair();
       savePrefs();
       markPanelDirty();
     });
@@ -7148,7 +7571,8 @@
     'core-crash': 'the fishing core kept stopping',
     detector: 'the dial could not be found at this view size',
     'detector-blind': 'the detector stayed blind and the reload limit was reached',
-    'panel-error': 'the panel kept failing and the reload limit was reached'
+    'panel-error': 'the panel kept failing and the reload limit was reached',
+    'repair-loop': 'the repair failed twice; check the game view'
   });
 
   function clockTime(at) {
@@ -7281,11 +7705,13 @@
     ui.chainToggle.textContent = state.chain ? 'on' : 'off';
     ui.chainToggle.style.color = state.chain ? '#5ad18b' : '#9aa4ae';
     ui.chainToggle.setAttribute('aria-pressed', state.chain ? 'true' : 'false');
-    if (ui.reloadToggle) {
-      var reloadOn = !!(window.__panel && window.__panel.resumeAfterReload);
-      ui.reloadToggle.textContent = reloadOn ? 'on' : 'off';
-      ui.reloadToggle.style.color = reloadOn ? '#5ad18b' : '#9aa4ae';
-      ui.reloadToggle.setAttribute('aria-pressed', reloadOn ? 'true' : 'false');
+    if (ui.reloadSelect) {
+      ui.reloadSelect.value = continueAfterReload;
+      ui.reloadSelect.title = continueAfterReload === 'off'
+        ? 'off: a page reload ends the run with one row'
+        : continueAfterReload === 'auto'
+          ? 'auto: a proven reload continues the run at once'
+          : 'ask: a proven reload offers the same run back';
     }
     if (ui.recoverToggle) {
       var recoverOn = autoRecoverOn();
@@ -8165,6 +8591,9 @@
       // the blind repair; this is the whole reason the repair lives on the guard timer. A dial
       // found too large for the fixed band is repaired in place, never by a reload.
       try {
+        if (typeof softRepairTick === 'function' && softRepairTick(status, now)) return;
+      } catch (e) {}
+      try {
         if (typeof maybeRecalibrateDial === 'function' && maybeRecalibrateDial(status, now)) return;
       } catch (e) {}
       if (maybeAutoReloadBlind(status, now)) return;
@@ -8373,7 +8802,9 @@
     baseTodayMs = budget.ms;
     budgetDay = budget.day;
     window.__panel = window.__panel || {};
-    window.__panel.resumeAfterReload = !!prefs.resumeAfterReload;
+    continueAfterReload = prefs.continueAfterReload || 'ask';
+    window.__panel.continueAfterReload = continueAfterReload;
+    window.__panel.resumeAfterReload = continueAfterReload !== 'off';
     window.__panel.autoRecover = prefs.autoRecover !== false;
     returnSpotPref = prefs.returnSpot;   // loadPrefs already validated it ('' is Off)
 
@@ -8426,6 +8857,7 @@
     guardTimer = setInterval(health, TICK_GUARD_MS);
     placeTimer = setInterval(place, 250);
     window.addEventListener('resize', place);
+    window.addEventListener('resize', refitTrophyShot);
     window.addEventListener('blur', onPanelBlur);
     window.addEventListener('focus', onPanelFocus);
     hiddenAt = document.visibilityState === 'hidden' ? Date.now() : null;

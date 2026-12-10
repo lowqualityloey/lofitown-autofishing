@@ -324,8 +324,12 @@ test('the viewer shows the whole saved capture in one image, with no card frame'
   );
 
   sandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
-  assert.equal(stage.children.length, 1, 'the viewer mounts one image');
-  const img = stage.children[0];
+  assert.equal(stage.children.length, 1, 'the viewer mounts one shot');
+  const shot = stage.children[0];
+  assert.equal(shot.className, 'trophy-lb-shot', 'the card sits in the 4:5 stage wrapper');
+  const fig = shot.children[0];
+  assert.equal(fig.className, 'trophy-lb-figure', 'the fitted pixel box owns the overlay coordinates');
+  const img = fig.children[0];
   assert.equal(img.className, 'trophy-lb-img', 'a plain image: no card frame and no slide class');
   assert.equal(img.src, 'blob:lightbox');
   assert.equal(img.alt, 'Megalodon catch card');
@@ -738,16 +742,28 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
     retry.meta.box.x + retry.meta.box.w <= 300 && retry.meta.box.y + retry.meta.box.h <= 200,
     'the retried box stays clamped to the canvas');
 
-  const clipped = runCaptureFixture({
+  const trimmed = runCaptureFixture({
     W: 250,
     H: 200,
     base: { x: 75, y: 50, w: 100, h: 100 },
     fishRight: 250,
   });
-  assert.equal(clipped.meta.clipped, true, 'art at the canvas edge cannot be silently accepted');
+  assert.equal(trimmed.meta.clipped, false, 'the card frame is complete even when the art is not');
+  assert.equal(trimmed.meta.artClipped, true, 'only art outside the frame was cut');
+  assert.ok(trimmed.blob && trimmed.blob.size > 0, 'the complete card frame is saved as a PNG');
+  assert.equal(trimmed.reads.length, 6, 'the ladder plus the frame-only retry');
+  assert.equal(trimmed.edgeChecks.length, 4, 'the frame retry is accepted by its on-screen frame rect, not another edge test');
+
+  const clipped = runCaptureFixture({
+    W: 250,
+    H: 200,
+    base: { x: 0, y: 50, w: 100, h: 100 },
+    fishRight: 250,
+  });
+  assert.equal(clipped.meta.clipped, true, 'a card frame at the canvas edge cannot be accepted');
   assert.equal(clipped.meta.extra, 0.65, 'the bounded ladder ends at its final growth step');
   assert.equal(clipped.meta.scrubbed, true, 'even a clipped capture reports the scrub it ran');
-  assert.deepEqual(clipped.meta.box, { x: 0, y: 0, w: 250, h: 200 }, 'the final retry is the clamped full canvas');
+  assert.deepEqual(clipped.meta.box, { x: 0, y: 0, w: 195, h: 200 }, 'the final retry is the widest box that growth can reach');
   assert.equal(clipped.reads.length, 5, 'one settle probe plus the four bounded capture reads');
   assert.equal(clipped.edgeChecks.length, 4);
   assert.ok(clipped.edgeChecks.every((check) => check.clipped), 'every scrim-stripped crop still touches the edge');
@@ -787,6 +803,19 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
   assert.equal(rec.captureError, 'edge-clipped');
   assert.equal(rec.captureMeta.clipped, true);
   assert.deepEqual(rec.captureMeta.box, clipped.meta.box, 'the capture box survives into the record');
+
+  await saveSandbox.api.saveTrophyCard(
+    { t: 1_800_000_000_001, species: 'Giant Squid', rarity: 'Legendary' },
+    trimmed.blob,
+    trimmed.reason,
+    trimmed.meta
+  );
+  const trimRec = saved[1];
+  assert.equal(trimRec.blob, trimmed.blob, 'the complete card frame keeps its PNG');
+  assert.equal(trimRec.captureClipped, false, 'a complete frame is not a clipped record');
+  assert.equal(trimRec.captureArtClipped, true, 'the art-only loss has its own state');
+  assert.equal(trimRec.captureError, null, 'art beyond the frame is a note, not an error');
+  assert.equal(trimRec.captureMeta.artClipped, true);
 
   const thumb = fakeElement('div');
   const item = fakeElement('button');
@@ -983,9 +1012,13 @@ test('a fallback record keeps its flag, stays downloadable, and paints without t
   );
   sandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
   await flush();
-  assert.equal(stage.children.length, 1, 'one image, no note');
-  assert.equal(stage.children[0].className, 'trophy-lb-img');
-  assert.equal(stage.children[0].src, 'blob:fallback');
+  assert.equal(stage.children.length, 1, 'one shot, no note');
+  const shot = stage.children[0];
+  assert.equal(shot.className, 'trophy-lb-shot');
+  assert.equal(shot.children.length, 1, 'a fallback card has no clipped note');
+  const img = shot.children[0].children[0];
+  assert.equal(img.className, 'trophy-lb-img');
+  assert.equal(img.src, 'blob:fallback');
   assert.ok(!stage.textContent.includes('No card screenshot saved'), 'no apology string for a stored fallback');
 });
 
@@ -1008,6 +1041,119 @@ test('the late-capture flag is a visible badge with an honest title', () => {
   const plain = fakeElement('div');
   sandbox.api.buildTrophyBadges({ rarity: 'Legendary' }, plain);
   assert.ok(!plain.children.some((child) => child.textContent === 'Late capture'), 'a normal capture has no late badge');
+});
+
+test('a small saved card is fitted to the 4:5 stage, and an art-trimmed card shows a note', () => {
+  assert.match(src, /\.trophy-lb-figure\{position:relative;display:block;flex:0 1 auto;max-width:100%;max-height:100%;min-height:0\}/, 'the fitted figure owns the image box');
+  assert.match(src, /\.trophy-lb-figure \.trophy-lb-img\{display:block;width:100%;height:100%/, 'the image fills the fitted figure');
+  assert.match(src, /\.trophy-lb-stage\{[^}]*aspect-ratio:4\/5/, 'the stage is still 4:5');
+  const scale = Math.min(433 / 289, 541 / 317);
+  assert.equal(Number(scale.toFixed(2)), 1.5, 'a 289x317 card in a 433x541 stage is upscaled 1.5x, like a 4:5 card');
+
+  const rec = Object.assign(clippedRecord(), {
+    blob: { size: 100, type: 'image/png' },
+    captureClipped: false,
+    captureArtClipped: true,
+    captureError: null,
+  });
+  const stage = fakeElement('div');
+  const sandbox = {
+    document: fakeDocument(),
+    URL: { createObjectURL() { return 'blob:trimmed'; }, revokeObjectURL() {} },
+    el,
+    trophyLightboxRenderSeq: 1,
+    trophyLightboxOpen: true,
+    trophyLightboxUrl: null,
+    ui: { trophyLbStage: stage },
+    resolveTrophySprite: async () => null,
+    trophyMissingNode: () => { throw new Error('a trimmed card still has its real PNG'); },
+    trophyLightboxImageCurrent: () => false,
+    revokeLightboxUrl() {},
+  };
+  vm.runInNewContext(
+    section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
+      '\nthis.api = { paintTrophyLightboxArt };',
+    sandbox
+  );
+  sandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
+  const shot = stage.children[0];
+  const fig = shot.children[0];
+  assert.equal(fig.className, 'trophy-lb-figure');
+  assert.equal(fig.children[0].src, 'blob:trimmed', 'the real card frame is shown');
+  assert.match(shot.children[1].textContent, /Art beyond the card frame was cropped; the card frame is complete\./);
+});
+
+test('the 4:5 fit refits on resize and leaves room for the art-trimmed note', () => {
+  assert.match(src, /window\.addEventListener\('resize', refitTrophyShot\)/, 'the open card is refitted on resize');
+  const fit = section('function sizeTrophyShot(', 'function matchFrameInCard(');
+  const sandbox = { Math };
+  vm.runInNewContext('var trophyFit = null;\n' + fit + '\nthis.api = { size: sizeTrophyShot, refit: refitTrophyShot };', sandbox);
+  const make = function (noteH) {
+    const shot = { querySelector: function () { return noteH ? { offsetHeight: noteH } : null; } };
+    const fig = { style: {}, parentNode: shot, isConnected: true };
+    const img = { naturalWidth: 400, naturalHeight: 541, complete: true };
+    const stage = { getBoundingClientRect: function () { return { width: 400, height: 541 }; } };
+    return { fig: fig, img: img, stage: stage };
+  };
+
+  const plain = make(0);
+  sandbox.api.size(plain.fig, plain.img, plain.stage);
+  assert.equal(plain.fig.style.width, '400px', 'a 4:5 card fills the stage width');
+  assert.equal(plain.fig.style.height, '541px', 'a 4:5 card fills the stage height');
+
+  const noted = make(30);
+  sandbox.api.size(noted.fig, noted.img, noted.stage);
+  assert.equal(noted.fig.style.width, '372px', 'the note leaves the card narrower');
+  assert.equal(noted.fig.style.height, '503px', 'the note leaves the card shorter');
+
+  sandbox.api.size(plain.fig, plain.img, plain.stage);
+  plain.stage.getBoundingClientRect = function () { return { width: 300, height: 406 }; };
+  sandbox.api.refit();
+  assert.equal(plain.fig.style.width, '300px', 'a resize refits the open card');
+  assert.equal(plain.fig.style.height, '406px', 'a resize keeps the 4:5 fit');
+});
+
+test('the Billy matcher finds a strong first-frame match and refuses a weak one', () => {
+  const box = { Uint8ClampedArray, Math };
+  vm.runInNewContext(
+    section('function matchFrameInCard(', 'function readBlobPixels(') +
+      '\nthis.match = matchFrameInCard;',
+    box
+  );
+  const cw = 120, ch = 150;
+  const card = { w: cw, h: ch, d: new Uint8ClampedArray(cw * ch * 4) };
+  for (let i = 0; i < cw * ch; i++) {
+    card.d[i * 4] = 250; card.d[i * 4 + 1] = 240; card.d[i * 4 + 2] = 220; card.d[i * 4 + 3] = 255;
+  }
+  const fw = 20, fh = 12;
+  const frame = { w: fw, h: fh, d: new Uint8ClampedArray(fw * fh * 4) };
+  for (let y = 4; y < 9; y++) {
+    for (let x = 5; x < 15; x++) {
+      const i = (y * fw + x) * 4;
+      frame.d[i] = 180; frame.d[i + 1] = 60; frame.d[i + 2] = 50; frame.d[i + 3] = 255;
+    }
+  }
+  for (let y = 0; y < fh; y++) {
+    for (let x = 0; x < fw; x++) {
+      const fi = (y * fw + x) * 4;
+      if (frame.d[fi + 3] < 128) continue;
+      const ci = ((60 + y) * cw + (30 + x)) * 4;
+      card.d[ci] = frame.d[fi]; card.d[ci + 1] = frame.d[fi + 1]; card.d[ci + 2] = frame.d[fi + 2]; card.d[ci + 3] = 255;
+    }
+  }
+  const hit = box.match(card, frame, { scales: [1] });
+  assert.ok(hit, 'the first frame is found');
+  assert.equal(hit.strong, true, 'an exact match is strong');
+  assert.equal(hit.x, 30);
+  assert.equal(hit.y, 60);
+
+  const blue = { w: cw, h: ch, d: new Uint8ClampedArray(cw * ch * 4) };
+  for (let i = 0; i < cw * ch; i++) {
+    blue.d[i * 4] = 20; blue.d[i * 4 + 1] = 40; blue.d[i * 4 + 2] = 200; blue.d[i * 4 + 3] = 255;
+  }
+  const miss = box.match(blue, frame, { scales: [1] });
+  assert.equal(miss.strong, false, 'a weak match never gets a blind overlay');
+  assert.match(src, /if \(!hit \|\| !hit\.strong\) return;/, 'the overlay refuses a weak match');
 });
 
 test('the renderer caps the catch list at 40 rows even when handed 60', async () => {

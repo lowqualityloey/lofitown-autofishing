@@ -196,9 +196,10 @@ test('health: an old dial-recovery failure expires instead of stopping a bite wa
 
 test('health: a dial-recovery failure carries fixed radius, view scale and actionable copy', function () {
   const out = health(facts({
+    at: 200000,
     viewScale: 3,
     dial: { attempts: 20, hits: 0, memoHits: 0, samples: 20, invalid: 0, lastInvalid: null,
-      anywhereTries: 4, anywhereFails: 4, lastR: 200, lastAt: 900 },
+      anywhereTries: 4, anywhereFails: 4, lastR: 200, lastAt: 900, lastFailAt: 195000 },
     doctor: { verdict: 'fishing', severity: 'none' },
   }));
   assert.equal(out.state, 'degraded');
@@ -211,6 +212,30 @@ test('health: a dial-recovery failure carries fixed radius, view scale and actio
   assert.equal(finding.action, 'the dial was not found at this view size; recalibrate or reset the game view');
   assert.equal(finding.evidence.lastR, 200);
   assert.equal(finding.evidence.viewScale, 3);
+});
+
+test('health: cumulative recovery counters without a timed failure do not degrade', function () {
+  const out = health(facts({
+    at: 200000,
+    dial: { attempts: 30, hits: 2, memoHits: 0, samples: 30, invalid: 0, lastInvalid: null,
+      anywhereTries: 10, anywhereFails: 10, lastR: 200, lastAt: 195000 },
+    doctor: { verdict: 'fishing', severity: 'none' },
+  }));
+  assert.equal(out.findings.some(function (f) { return f.code === 'dial-recovery-failed'; }), false,
+    'counts alone are history; a finding needs a timed, current failure');
+  assert.equal(out.state, 'healthy');
+});
+
+test('health: a failure older than a later dial lock does not degrade', function () {
+  const out = health(facts({
+    at: 200000,
+    dial: { attempts: 30, hits: 1, memoHits: 0, samples: 30, invalid: 0, lastInvalid: null,
+      anywhereTries: 6, anywhereFails: 4, lastR: 200, lastAt: 150000, lastFailAt: 100000 },
+    doctor: { verdict: 'fishing', severity: 'none' },
+  }));
+  assert.equal(out.findings.some(function (f) { return f.code === 'dial-recovery-failed'; }), false,
+    'a lock after the failure makes that failure history');
+  assert.equal(out.state, 'healthy');
 });
 
 test('health: recovered branch failures return to healthy', function () {

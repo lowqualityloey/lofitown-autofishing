@@ -297,14 +297,16 @@
       const anywhereFails = finite(dial.anywhereFails) || 0;
       const anywhereTries = Math.max(finite(dial.anywhereTries) || 0, anywhereFails);
       const lastFailAt = finite(dial.lastFailAt);
-      // A failure is current, not a lifetime total. The panel and the core share the same now()
-      // clock, so an old failure must age out instead of stopping a later bite wait.
+      const lastDialAt = finite(dial.lastAt);
+      // A failure is current only with a timestamp, inside 30 s, and not superseded by a later dial
+      // lock. Cumulative counters or a no-live-dial window alone are history, not a finding.
       const failAge = lastFailAt != null && finite(f.at) != null ? Math.max(0, f.at - lastFailAt) : null;
-      if (anywhereFails >= 3 && anywhereFails / anywhereTries >= 0.5 &&
-          (failAge == null || failAge <= 30000)) {
+      const currentFailure = lastFailAt != null && failAge != null && failAge <= 30000 &&
+        (lastDialAt == null || lastDialAt < lastFailAt);
+      if (anywhereFails >= 3 && anywhereFails / anywhereTries >= 0.5 && currentFailure) {
         finding('dial', 'medium', 'dial-recovery-failed',
           'the dial was not found at this view size; recalibrate or reset the game view',
-          { fails: anywhereFails, tries: anywhereTries, lastR: finite(dial.lastR), viewScale: viewScale, lastFailAt: lastFailAt, failAgeMs: failAge });
+          { fails: anywhereFails, tries: anywhereTries, lastR: finite(dial.lastR), viewScale: viewScale, lastFailAt: lastFailAt, failAgeMs: failAge, lastAt: lastDialAt });
       }
       const parseStreak = finite(card.parseFailStreak) || 0;
       if (parseStreak >= 2) {

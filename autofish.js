@@ -1783,6 +1783,18 @@
     L('escape profile', {});
   }
 
+  /** One Escape press for the panel's pre-reload ladder. It changes no run state. */
+  F.softEscape = function () {
+    try {
+      if (typeof document === 'undefined' || typeof KeyboardEvent === 'undefined') return false;
+      var escInit = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true, composed: true };
+      document.dispatchEvent(new KeyboardEvent('keydown', escInit));
+      document.dispatchEvent(new KeyboardEvent('keyup', escInit));
+      L('soft escape', {});
+      return true;
+    } catch (e) { return false; }
+  };
+
   function bubbleConfirmed(b, t) {
     if (!b || b.via === 'anywhere') return false;
     if (b.glyph === false) { detectorStats.prompt.refused++; detectorStats.prompt.glyphRefused++; }
@@ -2461,6 +2473,30 @@
       if (box.x <= 0 && box.y <= 0 && box.x + box.w >= c.width && box.y + box.h >= c.height) break;
     }
     if (!chosen) return cb(null, 'scrim-strip');
+    // The full-art crop is clipped. Retry with the card frame alone: art outside the frame may
+    // be off screen, but the card itself can still be complete. Keep a distinct artClipped state
+    // so the viewer can show the real card and say what was lost.
+    let artClipped = false;
+    if (chosen.clipped) {
+      const margin = 4;
+      const fx = Math.round(base.x);
+      const fy = Math.round(base.y);
+      const fw = Math.round(base.w);
+      const fh = Math.round(base.h);
+      const frameFits = fw > 0 && fh > 0 && fx >= margin && fy >= margin &&
+        fx + fw <= c.width - margin && fy + fh <= c.height - margin;
+      if (frameFits) {
+        const fb = { x: fx - margin, y: fy - margin, w: fw + margin * 2, h: fh + margin * 2 };
+        const fr = readCanvasPixels(c, fb.x, fb.y, fb.w, fb.h);
+        const fclean = fr ? stripCardScrim(fr, { pad: 8 }) : null;
+        // The frame itself is fully inside the canvas. Art that crosses the frame crop is
+        // outside the card, so this is the honest complete-card image even when the fish is cut.
+        if (fclean && fclean.d) {
+          chosen = { clean: fclean, r: fr, box: fb, extra: 0, clipped: false };
+          artClipped = true;
+        }
+      }
+    }
     const cleaned = stripCardSpecks(chosen.clean, { pad: 8, minFrac: 0.01 });
     if (!cleaned || !cleaned.d || !cleaned.w || !cleaned.h) return cb(null, 'speck-strip');
     const cleanInner = innerCardBox({ x: 0, y: 0, w: cleaned.w, h: cleaned.h }, 0.6);
@@ -2499,6 +2535,7 @@
           {
             source: base, box: chosen.box, crop: chosen.clean.crop,
             output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped,
+            artClipped: artClipped,
             encoded: { w: frame.w, h: frame.h, x: frame.x, y: frame.y },
             fallback: fallback ? 'inner-not-settled' : null,
             settled: !fallback,
@@ -2634,6 +2671,9 @@
         else if (meta && meta.clipped) L('trophy capture edge-clipped', {
           species: row.species, rarity: row.rarity, extra: meta.extra, source: meta.source,
           box: meta.box, crop: meta.crop, output: meta.output
+        });
+        else if (meta && meta.artClipped) L('trophy capture art-trimmed', {
+          species: row.species, rarity: row.rarity, source: meta.source
         });
         try { F.onTrophy(row, blob, why, meta); } catch (e) {}
       };

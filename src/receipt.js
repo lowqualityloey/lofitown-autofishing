@@ -57,6 +57,17 @@
     return n != null && n > 0 ? Math.round(n) : null;
   }
 
+  /**
+   * Attempt wall clock. `F.exportRun()` serializes compact rows with `t`; the run-summary map uses
+   * `startAt`. Prefer `startAt`, then `t`, so both documented shapes scope the same way.
+   * @param {any} a @returns {number | null}
+   */
+  function attemptAt(a) {
+    if (!a || typeof a !== 'object') return null;
+    var at = timestamp(a.startAt);
+    return at != null ? at : timestamp(a.t);
+  }
+
   /** A catch is "best" by weight when both have one; otherwise the rarer species wins. */
   function compareBest(a, b) {
     if (!a) return b || null;
@@ -96,7 +107,7 @@
       if (!a || a.verdict !== 'caught' || !a.species) continue;
       best = compareBest(best, normalizeBest({
         species: a.species, rarity: a.rarity, weightKg: a.weightKg,
-        weight: a.weight, at: a.startAt,
+        weight: a.weight, at: attemptAt(a),
       }));
     }
     return best;
@@ -246,13 +257,13 @@
     var scopedAttempts = attempts;
     var timedAttempts = [];
     for (var ai = 0; ai < attempts.length; ai++) {
-      if (attempts[ai] && timestamp(attempts[ai].startAt) != null) timedAttempts.push(attempts[ai]);
+      if (attemptAt(attempts[ai]) != null) timedAttempts.push(attempts[ai]);
     }
     var useAttempts = timedAttempts.length > 0;
     var runStart = /** @type {number} */ (startedAt);
     if (useAttempts) {
       scopedAttempts = timedAttempts.filter(function (a) {
-        var at = timestamp(a.startAt);
+        var at = attemptAt(a);
         return at != null && at >= runStart;
       });
     }

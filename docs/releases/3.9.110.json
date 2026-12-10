@@ -1,0 +1,22 @@
+{
+  "schema_version": "1",
+  "repository": "lowqualityloey/lofitown-autofishing",
+  "version": "3.9.110",
+  "tag": "v3.9.110",
+  "commit_sha": "d0600a7ac7201c16ded688ee6fc601ccf7e96985",
+  "status": "approved",
+  "created_at": "2026-12-10T04:05:03Z",
+  "approved_at": "2026-12-10T05:45:00Z",
+  "tagged_at": "",
+  "published_at": "",
+  "approval_ref": "owner message 2026-12-10: i approve (Gate 1; L-01..L-11 re-held, R-05/R-08 re-held, R-07/R-03/R-04 waived)",
+  "ci_run_url": "",
+  "asset_path": "",
+  "asset_size_bytes": 0,
+  "asset_sha256": "",
+  "source_url": "",
+  "mirror_url": "",
+  "status_owners": [
+    "docs/STATE.md"
+  ]
+}
