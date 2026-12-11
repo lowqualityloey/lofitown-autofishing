@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing (autofish 3.9.110 **PUBLISHED 2026-12-10** — reload ladder, Continue Off/Ask/Auto, repair breaker, art-trimmed cards, 4:5 fit, Billy overlay, plus R1/H1; 953/953; build 1,035,361 / `f75ef74d…`; tag `v3.9.110` → `6fb4a06`; CI `48483521264`; source/mirror 1,035,361 / `f75ef74d…`; fresh-profile PASS 11.8 s; live re-held; R-05/R-08 re-held, R-07/R-03/R-04 waived. 3.9.109 published 2026-12-10: external reload continuation plus the dial-recovery hotfix; 1,012,204 / `67dd2c6c…`; tag `v3.9.109` → `bfd4eff`; CI `48448130942`. 3.9.108 was published 2026-12-09 at 997,536 / `a0361bbd…` (tag `v3.9.108` → `9e278d9`). Earlier releases and their evidence are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.111 release authorized (2026-12-11). Viewer shows the saved PNG or a plain placeholder; 465px cards; shiny-star guard restored. Build 1,029,205 / `6bc2c678…`; 963/963; typecheck 0. A1 skipped by owner instruction. 3.9.110 is published (tag `v3.9.110` → `6fb4a06`; 1,035,361 / `f75ef74d…`; CI `48483521264`); earlier releases are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.110 PUBLISHED, 2026-12-10.** Tag `v3.9.110` → `6fb4a06`; CI `48483521264` green at the exact SHA; source and mirror both 1,035,361 / `f75ef74d…`; `release.js --check` 0; fresh-profile PASS 11.8 s; `releases/latest` v3.9.110. The build carries the soft ladder, Continue Off/Ask/Auto, result-missing continuation, repair breaker, art-trimmed cards, 4:5 fit, Billy overlay and R1/H1. 953/953; typecheck 0. R-01, R-02 and R-06 are fixed with focused tests. Live checks L-01..L-11 are unobserved/re-held; R-05 and R-08 are re-held; R-07, R-03 and R-04 are waived. 3.9.109 is the prior release (1,012,204 / `67dd2c6c…`; tag `v3.9.109` → `bfd4eff`).
-- **Branch**: `main`; **Updated**: 2026-12-10.
+- **Status**: **3.9.111 release authorized, 2026-12-11 — Gate 0 green; release in progress; A1 live evidence skipped by owner instruction.** Details are in `docs/releases/3.9.111.md`, the task record and `docs/releases/3.9.111-gate1-approval.md`. 3.9.110 remains the published release.
+- **Branch**: `main`; **Updated**: 2026-12-11.
 - **Engine Version**: v2.11.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.110
-tag: v3.9.110
-commit: 6fb4a060e0b6646e5063d68418d4513afa2ca6e4
-status: published
-asset_size_bytes: 1035361
-asset_sha256: f75ef74d1328b64cdc41cc7c11d93cf09365ed2f25d2be659cfe72bee57d6764
+version: 3.9.111
+tag: v3.9.111
+commit: a81915187be0471e37e21aa12ae834e8406fbddb
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 ---
 
@@ -26,28 +26,28 @@ asset_sha256: f75ef74d1328b64cdc41cc7c11d93cf09365ed2f25d2be659cfe72bee57d6764
 
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
-- **Active RFC / Spec**: `docs/specs/2026-12-10-3.9.110-reload-ladder-and-trophy-followups.md` (3.9.110 PUBLISHED 2026-12-10: reload ladder, Continue Off/Ask/Auto, result-missing continuation, repair breaker, art-trimmed cards, 4:5 fit, Billy overlay; 953/953; build 1,035,361 / `f75ef74d…`; tag `v3.9.110` → `6fb4a06`; live re-held). Prior: `docs/specs/2026-12-09-3.9.109-external-reload-continuation.md` (published 3.9.109) and `docs/specs/2026-12-09-3.9.108-dial-scale.md` (published 3.9.108). `docs/releases/CHECKLIST.md` remains the release gate.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-10-3.9.110-reload-ladder-and-trophy-followups.md` (PUBLISHED; AC-01..AC-08; 953/953; typecheck 0; build 1,035,361 / `f75ef74d…`; tag `v3.9.110` → `6fb4a06`; live re-held). Prior: `docs/tasks/TASK-2026-12-09-3.9.109-external-reload-continuation.md` (published 3.9.109) and `docs/tasks/TASK-2026-12-09-3.9.108-dial-scale.md` (published 3.9.108). 3.9.99/98/97 remain held candidates; earlier releases in `docs/STATE-ARCHIVE.md`.
+- **Active RFC / Spec**: the approved PromptKit L2 card-standard plan; release note `docs/releases/3.9.111.md` and publication plan `docs/releases/3.9.111-publication-plan.md`. Prior specs for 3.9.110/109/108 are published. `docs/releases/CHECKLIST.md` is the release gate.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-11-3.9.111-card-standard.md` (AC-01..AC-05; 963/963; 1,029,205 / `6bc2c678…`; release authorized; A1 skipped by owner). Prior 3.9.110/109/108 tasks are published; 3.9.99/98/97 remain held; earlier records in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files (working tree)**: `autofish.js`, `src/detector-health.js`, `src/diagnostics.js`, `src/vision.js`, `src/receipt.js`, `src/ledger.js`, `panel.js`, `src/loop.js`, `tests/detector-health.test.js`, `tests/detector-health-guards.test.js`, `tests/doctor.test.js`, `tests/panel-render.test.js`, `build-userscript.js`, `dist/autofish.user.js`, `docs/*`.
 - **Prior release file inventories (3.9.88–3.9.93)**: archived byte-for-byte in `docs/STATE-ARCHIVE.md` § Archived 2026-12-06.
-- **Verification Commands (Scoped)**: WSL `npm run typecheck`, `node --test`, `node build-userscript.js`, `bash .promptkit/scripts/check-doctor.sh`; `node scripts/release.js --check` only after a tagged source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.110.json` is the candidate manifest; `docs/releases/archive/3.9.109.json` is the prior published manifest.
+- **Verification Commands (Scoped)**: WSL `npm run typecheck`, `node --test`, `node build-userscript.js`, `bash .promptkit/scripts/check-doctor.sh`; `node scripts/release.js --check` only after a tagged source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.111.json` is the candidate manifest; `docs/releases/archive/3.9.110.json` is the prior published manifest.
 
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-12-10-3.9.110-reload-ladder-and-trophy-followups`
-- **Task Record**: `docs/tasks/TASK-2026-12-10-3.9.110-reload-ladder-and-trophy-followups.md`
+- **Task ID**: `TASK-2026-12-11-3.9.111-card-standard`
+- **Task Record**: `docs/tasks/TASK-2026-12-11-3.9.111-card-standard.md`
 - **Ceremony Level**: `2`
-- **Specification**: `docs/specs/2026-12-10-3.9.110-reload-ladder-and-trophy-followups.md`
-- **Execution Scope**: panel.js, autofish.js, types.d.ts, tests/blind-recovery.test.js, tests/panel.test.js, tests/trophy-render.test.js, docs, dist/autofish.user.js (local candidate only).
-- **Execution State**: 3.9.110 published 2026-12-10; tag v3.9.110 → 6fb4a06; CI 48483521264; source/mirror 1,035,361 / f75ef74d…; 953/953; typecheck 0; live checks re-held.
-- **Next Action**: None — 3.9.110 is published; live checks L-01..L-11 remain re-held for a future pass.
-- **Mapped `pk:tasks` Status**: 3.9.110 published; 953/953; live checks re-held.
-- **Active Task Pointer**: `TASK-2026-12-10-3.9.110-reload-ladder-and-trophy-followups`
+- **Specification**: the approved PromptKit L2 plan in this thread; release note `docs/releases/3.9.111.md`
+- **Execution Scope**: `panel.js`, `tests/trophy-render.test.js`, `tests/trophy-layout-browser.test.js`, `tests/panel.test.js`, deleted `tests/trophy-billy-browser.test.js`, `dist/autofish.user.js`, 3.9.111 docs and live images.
+- **Execution State**: implemented, rebuilt, release-packed; the prior 3.9.111 build was live-measured at 1173×840, 844×708 and 844×500; smallest real Barreleye 290×363 upscaled at both viewports; clipped placeholder 372×465; placeholder/Billy in-memory rows; synthetic store rows removed; 38 real records at close after one external catch; no run touched. The shiny-star guard fix is in the 1,029,205 build; A1 live evidence was skipped at the user's instruction because the game was paused with player-block; the current build was not installed for A1 and no evidence file exists; release authorized.
+- **Next Action**: Release 3.9.111: commit, tag, push, source release, mirror, fresh-profile and closeout. A1 is skipped, not passed.
+- **Mapped `pk:tasks` Status**: 3.9.111 release authorized; 963/963; A1 skipped by owner; no run changes.
+- **Active Task Pointer**: `TASK-2026-12-11-3.9.111-card-standard`
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Start Time**: `2026-12-10`
-- **Current Revision**: 3.9.110 PUBLISHED 2026-12-10 (tag `v3.9.110` → `6fb4a06`; CI `48483521264`; source/mirror 1,035,361 / `f75ef74d…`; fresh-profile PASS 11.8 s; 953/953; typecheck 0; live re-held; R-05/R-08 re-held, R-07/R-03/R-04 waived); 3.9.109 PUBLISHED 2026-12-10 (934/934; typecheck 0; 1,012,204 / `67dd2c6c…` twice; external reload continuation; tab ownership; null-tab rule; no reload row; return seat; storm cap; dial-recovery hotfix; AC-15 live pass in Timed and Flow; tag `v3.9.109` → `bfd4eff`; CI `48448130942`; fresh-profile PASS 11.5 s); 3.9.108 is prior (997,536 / `a0361bbd…`); W1/W2/W4 waived.
+- **Start Time**: `2026-12-11`
+- **Current Revision**: 3.9.111 RELEASE AUTHORIZED 2026-12-11; 963/963; build 1,029,205 / `6bc2c678…`; A1 skipped by owner; 3.9.110 published (`v3.9.110` → `6fb4a06`); 3.9.109/108 prior. Full evidence is in the release note and task record.
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
@@ -140,6 +140,7 @@ Rows 2026-11-29..2026-12-02 and the 2026-12-05/06 3.9.91–3.9.94 rows archived 
 | 2026-12-07 (3.9.105 publication) | not tracked | host telemetry unavailable | not measured | interventions=1 (Gate 1 approval); verification=CI `47794456061` success; both assets 970,895 bytes / `72a3a5f5…`; `release.js --check` 0; fresh-profile PASS 22.0 s; `releases/latest` v3.9.105; outcome=published |
 | 2026-12-10 (3.9.109 publication) | not tracked | host telemetry unavailable | not measured | interventions=1 (owner asked to investigate and release the fast update); verification=934/934, typecheck 0, two byte-identical builds 1,012,204 / `67dd2c6c…`, docs 4/4, CI `48448130942` green, source/mirror match, fresh-profile PASS 11.5 s; outcome=published |
 | 2026-12-10 (3.9.110 candidate) | not tracked | host telemetry unavailable | not measured | verification=953/953, typecheck 0, build 1,035,361 / `f75ef74d…` twice, docs/doctor/validator green; live L-01..L-11 unobserved; outcome=release-candidate-gate1-pending |
+| 2026-12-11 (3.9.111 release prep) | not tracked | host telemetry unavailable | not measured | verification=963/963, focused trophy/viewer 216/216, typecheck 0, build 1,029,205 / `6bc2c678…` twice, docs 4/4 and validator/manifest green, doctor 0, state 5,751 <= 6,000; shiny-star guard restored with red→green real-DOM test; A1 live evidence skipped at the user's instruction because the game was paused with player-block; current build not installed for A1; outcome=release-authorized-a1-skipped |
 | 2026-12-07 (release-gate CI) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=1 (a `sed -i` deleted docs/STATE.md and it was restored from HEAD; two compaction scripts aborted before writing); interventions=not tracked; verification=CI `47925103619` green on both attempts (3 jobs), doctor 0 at 5,477 tok, manifest `VALID`, typecheck 0, 878/878; outcome=accepted |
 
 - **Running total**: `not measured` on current session (host telemetry unavailable); 128k–240k heuristic context payload preserved on the 2026-11-22 historical row. Refreshed by `pk:checkpoint`; one row per real work session.

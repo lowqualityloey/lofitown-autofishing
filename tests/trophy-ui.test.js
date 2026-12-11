@@ -508,16 +508,19 @@ function lightboxImageHelper() {
   const start = src.indexOf('function trophyLightboxImageCurrent(');
   const end = src.indexOf('function renderTrophyLightbox(');
   assert.ok(start > 0 && end > start, 'lightbox image guard has a stable boundary');
-  const stage = {};
+  const members = new Set();
+  const stage = { contains(node) { return members.has(node); } };
   const sandbox = { trophyLightboxRenderSeq: 2, trophyLightboxOpen: true, ui: { trophyLbStage: stage } };
   vm.runInNewContext(src.slice(start, end) + '\nthis.api = trophyLightboxImageCurrent;', sandbox);
-  return { current: sandbox.api, sandbox, stage };
+  return { current: sandbox.api, sandbox, stage, members };
 }
 
-test('the lightbox image guard rejects stale and detached images', () => {
-  const { current, sandbox, stage } = lightboxImageHelper();
-  const img = { isConnected: true, parentNode: stage };
-  assert.equal(current(img, 2), true, 'the mounted image in the current render may repaint');
+test('the lightbox image guard accepts a figure image and rejects stale and detached images', () => {
+  const { current, sandbox, stage, members } = lightboxImageHelper();
+  const fig = { parentNode: stage };
+  const img = { isConnected: true, parentNode: fig };
+  members.add(img);
+  assert.equal(current(img, 2), true, 'an image inside the stage figure may repaint');
   assert.equal(current(img, 1), false, 'an older render is stale');
   assert.equal(current(img, 3), false, 'a future or unrelated render is not current');
   sandbox.trophyLightboxOpen = false;
@@ -526,8 +529,8 @@ test('the lightbox image guard rejects stale and detached images', () => {
   img.isConnected = false;
   assert.equal(current(img, 2), false, 'a detached image is not current');
   img.isConnected = true;
-  img.parentNode = {};
-  assert.equal(current(img, 2), false, 'only the mounted stage may be repainted');
+  members.delete(img);
+  assert.equal(current(img, 2), false, 'an image outside the mounted stage is not current');
 });
 
 test('the trophy list no longer decodes saved PNGs to detect a card rect', () => {

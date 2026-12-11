@@ -25,6 +25,10 @@
   var PREF_KEY = 'autofish.prefs';
   var POS_KEY = 'autofish.panel';
   var LIVE_KEY = 'autofish.live';
+  // The chip must survive a navigation after a safety stop. The live heartbeat is cleared on
+  // idle; this small record keeps the last named stop for the chip without resuming anything.
+  var LAST_STOP_KEY = 'autofish.laststop.v1';
+  var LAST_STOP_TTL_MS = 24 * 60 * 60 * 1000;
   // The seat an auto-reload returns to. The routine lives in src/travel.js + autofish.js. It is a
   // validated setting, not a constant: '' means Off (no walk), and an unknown id is refused at both
   // ends rather than silently walking to another zone.
@@ -75,6 +79,10 @@
   var TROPHY_GROUP_CAP = 3;
   var TICK_MS = 1000;
   var LB_IDLE_MS = 3000;
+  // The 3.9.100 reference card was 372x465 in the 4:5 stage. Every saved card uses that height as
+  // its minimum, so a small capture is scaled up instead of staying a postage stamp.
+  var TROPHY_CARD_REF_W = 372;
+  var TROPHY_CARD_REF_H = 465;
   var LB_BLUR_MS = 1500;
   var FLOW_RESUME_WINDOW_MS = 15 * 60 * 1000;
   var EXTERNAL_RELOAD_WINDOW_MS = 10 * 60 * 1000;
@@ -162,7 +170,7 @@
   var trophyLightboxRenderSeq = 0;
   /** @type {string | null} */
   var trophyLightboxUrl = null;
-  /** @type {{ fig: HTMLElement, img: HTMLImageElement, stage: HTMLElement } | null} */
+  /** @type {{ fig?: HTMLElement, img?: HTMLImageElement, missing?: HTMLElement, stage: HTMLElement, rec?: any } | null} */
   var trophyFit = null;
   /** @type {HTMLElement | null} */
   var trophyLightboxReturnEl = null;
@@ -206,8 +214,8 @@
   var lastExternalReload = null;
   /** @type {any} */
   var pendingContinue = null;   // an Ask offer that must survive a second reload
-  /** @type {boolean | null} */
-  var pageWasReload = null;
+  /** @type {string | null} */
+  var pageNavTypeCache = null;
   var healthTickErrors = -1;   // tickErrors seen by the previous health check
   var panelErrorChecks = 0;    // consecutive health checks with a growing error count / dead tick
   /** @type {number[]} */
@@ -617,7 +625,11 @@
       beginReceiptRun(after.startedAt, at);
       persistReceiptDraft(at);
     }
-    if (wasActive && !isActive) { finalizeReceipt(before, after, at); return; }
+    if (wasActive && !isActive) {
+      rememberStopReason(after.stopReason, at);
+      finalizeReceipt(before, after, at);
+      return;
+    }
     if (before.phase !== 'paused' && after.phase === 'paused') {
       recordReceiptPause(at, after.pauseReason);
       persistReceiptDraft(at);
@@ -2367,9 +2379,8 @@
           var frames = json && json.frames;
           if (!fileId || !frames) return;
           var pngUrl = 'https://utfs.io/a/3c8oj5o1o1/' + fileId;
-          // Natural key order keeps Billy-Bass-1..29 in animation order even when the JSON
-          // object is not authored that way. Every frame is retained; the first stays the static
-          // species sprite used by the list and by every single-frame species.
+          // Natural key order keeps numbered frames in order even when the JSON object is not
+          // authored that way. The first frame stays the static species sprite used by the list.
           Object.keys(frames).sort(function (a, b) {
             return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
           }).forEach(function (k) {
@@ -2440,52 +2451,6 @@
       var url = c.toDataURL('image/png');
       fishSpriteCache[cacheKey] = url;
       return url;
-    } catch (e) {
-      return null;
-    }
-  }
-
-  /** @type {Record<string, { url: string, count: number, w: number, h: number, frameW: number, frameH: number }>} */
-  var fishStripCache = {};
-
-  /**
-   * Composite every retained frame into one horizontal strip. Billy Bass is the only species with
-   * more than one frame, but both his base and shiny rows are built the same way, so the lightbox
-   * never depends on the pack's optional single strip asset.
-   */
-  async function cropAtlasStrip(cacheKey, hit) {
-    if (!hit || !hit.frames || hit.frames.length < 2) return null;
-    if (fishStripCache[cacheKey]) return fishStripCache[cacheKey];
-    var sheetImg = await loadAtlasImage(hit.pngUrl);
-    if (!sheetImg || typeof document === 'undefined') return null;
-    try {
-      var frames = hit.frames;
-      var frameW = frames[0].w;
-      var frameH = frames[0].h;
-      var totalW = 0;
-      var maxH = 0;
-      for (var i = 0; i < frames.length; i++) {
-        // Uniform frames are what the CSS steps() animation assumes; anything else stays still.
-        if (frames[i].w !== frameW || frames[i].h !== frameH) return null;
-        totalW += frames[i].w;
-        if (frames[i].h > maxH) maxH = frames[i].h;
-      }
-      if (!(totalW > 0) || !(maxH > 0)) return null;
-      var c = document.createElement('canvas');
-      c.width = totalW;
-      c.height = maxH;
-      var ctx = c.getContext('2d');
-      if (!ctx) return null;
-      var x = 0;
-      for (var j = 0; j < frames.length; j++) {
-        var fr = frames[j];
-        ctx.drawImage(sheetImg, fr.x, fr.y, fr.w, fr.h, x, 0, fr.w, fr.h);
-        x += fr.w;
-      }
-      var url = c.toDataURL('image/png');
-      var out = { url: url, count: frames.length, w: totalW, h: maxH, frameW: frameW, frameH: frameH };
-      fishStripCache[cacheKey] = out;
-      return out;
     } catch (e) {
       return null;
     }
@@ -2705,187 +2670,82 @@
   }
 
   /**
-   * The animated species art. Returns null unless the species has more than one atlas frame, so
-   * every still sprite keeps its existing path and only Billy Bass gets a strip.
+   * Contain-fit the saved PNG inside the available stage. The 3.9.100 reference card was
+   * 372x465, so a shorter card is scaled up to that height. A taller card keeps its natural
+   * size, and a short stage lowers the target. x/y are the equal margins on each axis.
    */
-  async function resolveTrophySpriteAnimation(rec) {
-    var query = trophySpriteQuery(rec);
-    if (!query) return null;
-    var cacheKey = 'strip:' + query.cacheKey;
-    if (fishStripCache[cacheKey]) return fishStripCache[cacheKey];
-    var atlas = await loadFishAtlas();
-    var hit = findTrophyAtlasHit(atlas, query);
-    if (!hit || !hit.frames || hit.frames.length < 2) return null;
-    return cropAtlasStrip(cacheKey, hit);
+  function trophyCardFit(stageW, stageH, nw, nh, targetH) {
+    if (!(stageW > 0) || !(stageH > 0) || !(nw > 0) || !(nh > 0)) return null;
+    var refH = targetH > 0 ? targetH : TROPHY_CARD_REF_H;
+    var scale = Math.min(stageW / nw, stageH / nh, refH / nh);
+    if (!(scale > 0)) return null;
+    var w = Math.max(1, Math.round(nw * scale));
+    var h = Math.max(1, Math.round(nh * scale));
+    var x = Math.max(0, (stageW - w) / 2);
+    var y = Math.max(0, (stageH - h) / 2);
+    return { w: w, h: h, scale: scale, x: x, y: y, left: x, right: x, top: y, bottom: y };
   }
 
-  /** Size one saved card to the 4:5 stage, so a small legacy card is upscaled like the rest. */
-  function sizeTrophyShot(fig, img, stage) {
+  /** Size the visible card box to the reference height, without a 1x ceiling. */
+  function sizeTrophyShot(fig, img, stage, rec) {
     if (!fig || !img || !stage) return;
-    trophyFit = { fig: fig, img: img, stage: stage };
+    trophyFit = { fig: fig, img: img, stage: stage, rec: rec || null };
     var apply = function () {
       var nw = img.naturalWidth || img.width || 0;
       var nh = img.naturalHeight || img.height || 0;
       var r = stage.getBoundingClientRect ? stage.getBoundingClientRect() : null;
       if (!nw || !nh || !r || !r.width || !r.height) return;
       // The clipped-art note is a sibling in the same flex column. Reserve its height before the
-      // fit, or the card is squeezed below 4:5 when the note appears.
+      // fit, or the card is squeezed below the target when the note appears.
       var shot = fig.parentNode;
       var note = shot && shot.querySelector ? shot.querySelector('.trophy-lb-clipped-note') : null;
       var availH = Math.max(1, r.height - (note ? (note.offsetHeight || 0) + 8 : 0));
-      var scale = Math.min(r.width / nw, availH / nh);
-      fig.style.width = Math.max(1, Math.round(nw * scale)) + 'px';
-      fig.style.height = Math.max(1, Math.round(nh * scale)) + 'px';
+      var targetH = Math.max(TROPHY_CARD_REF_H, Math.min(nh, availH));
+      var fit = trophyCardFit(r.width, availH, nw, nh, targetH);
+      if (!fit) return;
+      fig.style.width = fit.w + 'px';
+      fig.style.height = fit.h + 'px';
+      // Small read-only diagnostic for a live card-size check; no state and no storage.
+      try {
+        if (window.__panel) window.__panel.lastTrophyFit = {
+          id: rec && rec.id, nw: nw, nh: nh, targetH: targetH,
+          scale: +fit.scale.toFixed(3), w: fig.style.width, h: fig.style.height
+        };
+      } catch (e) {}
     };
     if (img.complete) apply();
     else img.addEventListener('load', apply, { once: true });
   }
 
+  /** Size the placeholder to the same 4:5, 465px card standard as a saved PNG. */
+  function sizeTrophyPlaceholder(node, stage) {
+    if (!node || !stage || !stage.getBoundingClientRect) return;
+    trophyFit = { missing: node, stage: stage };
+    var r = stage.getBoundingClientRect();
+    if (!r || !r.width || !r.height) return;
+    var targetH = Math.max(1, Math.min(TROPHY_CARD_REF_H, r.height));
+    var fit = trophyCardFit(r.width, r.height, TROPHY_CARD_REF_W, TROPHY_CARD_REF_H, targetH);
+    if (!fit) return;
+    node.style.width = fit.w + 'px';
+    node.style.height = fit.h + 'px';
+    try {
+      if (window.__panel) window.__panel.lastTrophyFit = {
+        id: 'missing', nw: 0, nh: 0, targetH: targetH,
+        scale: +fit.scale.toFixed(3), w: node.style.width, h: node.style.height, missing: true
+      };
+    } catch (e) {}
+  }
+
   /** Refit the open card after the window changes size; close clears the detached reference. */
   function refitTrophyShot() {
-    if (!trophyFit || !trophyFit.fig || !trophyFit.fig.isConnected) { trophyFit = null; return; }
-    sizeTrophyShot(trophyFit.fig, trophyFit.img, trophyFit.stage);
-  }
-
-  /**
-   * Find one atlas frame inside a captured card. Pure array work so the simulator can prove a
-   * strong match and a weak one. Returns coordinates in card pixels.
-   */
-  function matchFrameInCard(card, frame, opts) {
-    if (!card || !frame) return null;
-    var cd = card.d, fd = frame.d;
-    var cw = Math.round(card.w), ch = Math.round(card.h);
-    var fw = Math.round(frame.w), fh = Math.round(frame.h);
-    if (!cd || !fd || !(cw > 0) || !(ch > 0) || !(fw > 0) || !(fh > 0)) return null;
-    var target = (opts && opts.maxW) || 220;
-    var step = Math.max(1, Math.ceil(cw / target));
-    var c2w = Math.ceil(cw / step), c2h = Math.ceil(ch / step);
-    var small = new Uint8ClampedArray(c2w * c2h * 4);
-    for (var y = 0; y < c2h; y++) {
-      for (var x = 0; x < c2w; x++) {
-        var si = ((y * step) * cw + (x * step)) * 4;
-        var di = (y * c2w + x) * 4;
-        small[di] = cd[si]; small[di + 1] = cd[si + 1]; small[di + 2] = cd[si + 2]; small[di + 3] = cd[si + 3];
-      }
+    if (!trophyFit || !trophyFit.stage) { trophyFit = null; return; }
+    if (trophyFit.missing) {
+      if (!trophyFit.missing.isConnected) { trophyFit = null; return; }
+      sizeTrophyPlaceholder(trophyFit.missing, trophyFit.stage);
+      return;
     }
-    var gap = Math.max(1, Math.round(step / 2));
-    var pts = [];
-    for (var ty = 0; ty < fh; ty += gap) {
-      for (var tx = 0; tx < fw; tx += gap) {
-        var fi = (ty * fw + tx) * 4;
-        if (fd[fi + 3] < 200) continue;
-        pts.push(tx, ty);
-        if (pts.length >= 600) break;
-      }
-      if (pts.length >= 600) break;
-    }
-    if (pts.length < 40) return null;
-    var scales = (opts && opts.scales) || [0.5, 0.75, 1, 1.25, 1.5, 2];
-    /** @type {{ x: number, y: number, w: number, h: number, score: number, cover: number, scale: number, strong?: boolean } | null} */
-    var best = null;
-    for (var s = 0; s < scales.length; s++) {
-      var sc = scales[s];
-      var tw = fw * sc, th = fh * sc;
-      if (tw > cw || th > ch) continue;
-      var maxX = cw - tw, maxY = ch - th;
-      for (var oy = 0; oy <= maxY; oy += step * 2) {
-        for (var ox = 0; ox <= maxX; ox += step * 2) {
-          var sum = 0, near = 0, n = 0;
-          for (var p = 0; p < pts.length; p += 2) {
-            var sx = Math.round((ox + pts[p] * sc) / step);
-            var sy = Math.round((oy + pts[p + 1] * sc) / step);
-            if (sx < 0 || sy < 0 || sx >= c2w || sy >= c2h) { sum += 255; n++; continue; }
-            var ci = (sy * c2w + sx) * 4;
-            var fj = ((pts[p + 1] * fw) + pts[p]) * 4;
-            var dd = (Math.abs(small[ci] - fd[fj]) + Math.abs(small[ci + 1] - fd[fj + 1]) + Math.abs(small[ci + 2] - fd[fj + 2])) / 3;
-            sum += dd;
-            if (dd <= 48) near++;
-            n++;
-          }
-          var mean = sum / n;
-          if (!best || mean < best.score) {
-            best = { x: Math.round(ox), y: Math.round(oy), w: Math.round(tw), h: Math.round(th), score: mean, cover: near / n, scale: sc };
-          }
-        }
-      }
-    }
-    if (!best) return null;
-    best.strong = best.score <= 24 && best.cover >= 0.9;
-    return best;
-  }
-
-  /** Read a saved card PNG into raw pixels for the Billy match. */
-  function readBlobPixels(blob) {
-    return new Promise(function (resolve) {
-      if (!blob || typeof document === 'undefined' || typeof Image === 'undefined' ||
-        typeof URL === 'undefined' || !URL.createObjectURL) return resolve(null);
-      var url = URL.createObjectURL(blob);
-      var done = function (out) { try { URL.revokeObjectURL(url); } catch (e) {} resolve(out); };
-      var img = new Image();
-      img.onload = function () {
-        try {
-          var c = document.createElement('canvas');
-          c.width = img.naturalWidth || img.width || 0;
-          c.height = img.naturalHeight || img.height || 0;
-          var ctx = c.getContext('2d', { willReadFrequently: true });
-          if (!ctx || !c.width || !c.height) return done(null);
-          ctx.drawImage(img, 0, 0);
-          done({ d: ctx.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height });
-        } catch (e) { done(null); }
-      };
-      img.onerror = function () { done(null); };
-      img.src = url;
-    });
-  }
-
-  /** Read the first frame of the game's Billy strip. */
-  function readFirstFrame(anim) {
-    return new Promise(function (resolve) {
-      if (!anim || !anim.url || typeof Image === 'undefined') return resolve(null);
-      var img = new Image();
-      img.onload = function () {
-        try {
-          var c = document.createElement('canvas');
-          c.width = anim.frameW; c.height = anim.frameH;
-          var ctx = c.getContext('2d', { willReadFrequently: true });
-          if (!ctx) return resolve(null);
-          ctx.drawImage(img, 0, 0, anim.frameW, anim.frameH, 0, 0, anim.frameW, anim.frameH);
-          resolve({ d: ctx.getImageData(0, 0, anim.frameW, anim.frameH).data, w: anim.frameW, h: anim.frameH });
-        } catch (e) { resolve(null); }
-      };
-      img.onerror = function () { resolve(null); };
-      img.src = anim.url;
-    });
-  }
-
-  /**
-   * Overlay the 29-frame Billy strip only when the first frame matches the saved card strongly.
-   * A weak match leaves the static card alone; there is no blind overlay.
-   */
-  async function attachTrophyBillyOverlay(fig, img, rec, stage, renderSeq) {
-    if (!fig || !img || !rec || rec.species !== 'Billy Bass' || !rec.blob) return;
-    /** @type {any} */
-    var anim = null;
-    try { anim = await resolveTrophySpriteAnimation(rec); } catch (e) { anim = null; }
-    if (!anim || !anim.url || anim.count < 2 || !(anim.frameW > 0) || !(anim.frameH > 0)) return;
-    var cardPixels = await readBlobPixels(rec.blob);
-    if (!cardPixels) return;
-    var framePixels = await readFirstFrame(anim);
-    if (!framePixels) return;
-    var hit = matchFrameInCard(cardPixels, framePixels);
-    if (!hit || !hit.strong) return;
-    if (!trophyLightboxStageCurrent(stage, renderSeq) || !fig.isConnected) return;
-    var billy = el('span', 'trophy-lb-billy trophy-lb-billy-overlay');
-    billy.setAttribute('role', 'img');
-    billy.setAttribute('aria-label', rec.species + ' species art');
-    billy.style.left = ((hit.x / cardPixels.w) * 100).toFixed(3) + '%';
-    billy.style.top = ((hit.y / cardPixels.h) * 100).toFixed(3) + '%';
-    billy.style.width = ((hit.w / cardPixels.w) * 100).toFixed(3) + '%';
-    billy.style.height = ((hit.h / cardPixels.h) * 100).toFixed(3) + '%';
-    billy.style.backgroundImage = 'url("' + anim.url + '")';
-    billy.style.backgroundSize = (anim.count * 100) + '% 100%';
-    billy.style.setProperty('--billy-frames', String(anim.count));
-    fig.appendChild(billy);
+    if (!trophyFit.fig || !trophyFit.fig.isConnected) { trophyFit = null; return; }
+    sizeTrophyShot(trophyFit.fig, trophyFit.img, trophyFit.stage, trophyFit.rec);
   }
 
   function clearTrophyLbIdle() {
@@ -3029,6 +2889,7 @@
       if (trophyLightboxOpen) return;
       revokeLightboxUrl();
       if (ui.trophyLbStage) ui.trophyLbStage.textContent = '';
+      trophyFit = null;
       if (ui.trophyLightbox) {
         ui.trophyLightbox.classList.add('hide');
         ui.trophyLightbox.classList.remove('lb-closing', 'lb-opening');
@@ -3087,7 +2948,7 @@
       !!ui.trophyLbStage &&
       !!img &&
       img.isConnected &&
-      img.parentNode === ui.trophyLbStage;
+      ui.trophyLbStage.contains(img);
   }
 
   function buildTrophyBadges(rec, container) {
@@ -3110,102 +2971,39 @@
     if (rec.captureFallback) addBadge('Late capture', '#f2c14e', 'Saved after the settle gate timed out; the card may be mid-animation.');
   }
 
-  function trophyLightboxStageCurrent(stage, renderSeq) {
-    return renderSeq === trophyLightboxRenderSeq &&
-      trophyLightboxOpen &&
-      !!ui.trophyLbStage &&
-      !!stage &&
-      ui.trophyLbStage === stage &&
-      stage.isConnected;
-  }
-
-  function trophySpriteFallback(rec, stage, renderSeq, note, slide, unavailableNote) {
-    var unavailable = unavailableNote || 'Card art was clipped; species art unavailable.';
-    // Old harness slices do not define the animation resolver; keep the still path in that case.
-    var animPromise = Promise.resolve().then(function () {
-      return typeof resolveTrophySpriteAnimation === 'function'
-        ? resolveTrophySpriteAnimation(rec)
-        : null;
-    }).catch(function () { return null; });
-    Promise.all([resolveTrophySprite(rec), animPromise]).then(function (found) {
-      if (!trophyLightboxStageCurrent(stage, renderSeq)) return;
-      var url = found[0];
-      var anim = found[1];
-      var moving = !!(anim && anim.url && anim.count > 1);
-      if (!url && !moving) {
-        stage.appendChild(trophyMissingNode(rec, unavailable));
-        return;
-      }
-      var wrap = el('div', 'trophy-lb-fallback' + (slide ? ' slide-' + slide : ''));
-      if (anim && anim.url && anim.count > 1) {
-        // The strip is a data URL composited from the same atlas; the list thumb keeps using the
-        // static first frame, so only the open lightbox pays for the animation.
-        var billy = el('span', 'trophy-lb-billy');
-        billy.setAttribute('role', 'img');
-        billy.setAttribute('aria-label', rec.species + ' species art');
-        billy.style.backgroundImage = 'url("' + anim.url + '")';
-        billy.style.backgroundSize = (anim.count * 100) + '% 100%';
-        billy.style.setProperty('aspect-ratio', anim.frameW + ' / ' + anim.frameH);
-        billy.style.setProperty('--billy-frames', String(anim.count));
-        wrap.appendChild(billy);
-      } else {
-        var img = document.createElement('img');
-        img.className = 'trophy-lb-img trophy-sprite';
-        img.src = url || '';
-        img.alt = rec.species + ' species art';
-        img.onerror = function () {
-          if (!trophyLightboxStageCurrent(stage, renderSeq)) return;
-          stage.textContent = '';
-          stage.appendChild(trophyMissingNode(rec, unavailable));
-        };
-        wrap.appendChild(img);
-      }
-      wrap.appendChild(el('div', 'trophy-lb-clipped-note', note));
-      stage.appendChild(wrap);
-    }).catch(function () {
-      if (!trophyLightboxStageCurrent(stage, renderSeq)) return;
-      stage.appendChild(trophyMissingNode(rec, unavailable));
-    });
-  }
-
-  /** Paint the stage for one lightbox record; clipped/missing records never touch a blob URL. */
+  /** Paint the stage with the saved catch screenshot, or an honest empty card. */
   function paintTrophyLightboxArt(rec, stage, renderSeq, slide) {
-    if (rec.captureClipped) {
-      trophySpriteFallback(rec, stage, renderSeq,
-        'Card capture reached the screen edge; showing species art instead.', slide);
-    } else if (rec.blob && typeof URL !== 'undefined' && URL.createObjectURL) {
-      var shot = el('div', 'trophy-lb-shot' + (slide ? ' slide-' + slide : ''));
-      var fig = el('div', 'trophy-lb-figure');
-      var img = document.createElement('img');
-      img.className = 'trophy-lb-img';
-      trophyLightboxUrl = URL.createObjectURL(rec.blob);
-      img.src = trophyLightboxUrl;
-      img.alt = rec.species + ' catch card';
-      img.onerror = function () {
-        // A revoked image can report an error after the lightbox has moved on. Ignore any
-        // error that does not belong to the image currently mounted for this render.
-        if (!trophyLightboxImageCurrent(img, renderSeq)) return;
-        revokeLightboxUrl();
-        stage.textContent = '';
-        stage.appendChild(trophyMissingNode(rec, 'Card screenshot could not be read.'));
-      };
-      fig.appendChild(img);
-      shot.appendChild(fig);
-      if (rec.captureArtClipped) {
-        shot.appendChild(el('div', 'trophy-lb-clipped-note', 'Art beyond the card frame was cropped; the card frame is complete.'));
-      }
-      stage.appendChild(shot);
-      if (typeof sizeTrophyShot === 'function') sizeTrophyShot(fig, img, stage);
-      if (rec.species === 'Billy Bass' && typeof attachTrophyBillyOverlay === 'function') {
-        attachTrophyBillyOverlay(fig, img, rec, stage, renderSeq);
-      }
-      if (typeof mountTrophyStar === 'function') mountTrophyStar(img, rec, renderSeq);
-    } else {
-      // A missing screenshot (including a settle failure) still has species art to show.
-      trophySpriteFallback(rec, stage, renderSeq,
-        'No card screenshot saved; showing species art instead.', slide,
-        'No card screenshot saved; species art unavailable.');
+    if (rec.captureClipped || !rec.blob || typeof URL === 'undefined' || !URL.createObjectURL) {
+      var missing = trophyMissingNode(rec, rec.captureClipped
+        ? 'Card capture reached the screen edge; no screenshot saved.'
+        : 'No card screenshot saved.');
+      stage.appendChild(missing);
+      if (typeof sizeTrophyPlaceholder === 'function') sizeTrophyPlaceholder(missing, stage);
+      return;
     }
+    var shot = el('div', 'trophy-lb-shot' + (slide ? ' slide-' + slide : ''));
+    var fig = el('div', 'trophy-lb-figure');
+    var img = document.createElement('img');
+    img.className = 'trophy-lb-img';
+    trophyLightboxUrl = URL.createObjectURL(rec.blob);
+    img.src = trophyLightboxUrl;
+    img.alt = rec.species + ' catch card';
+    img.onerror = function () {
+      // A revoked image can report an error after the lightbox has moved on. Ignore any
+      // error that does not belong to the image currently mounted for this render.
+      if (!trophyLightboxImageCurrent(img, renderSeq)) return;
+      revokeLightboxUrl();
+      stage.textContent = '';
+      stage.appendChild(trophyMissingNode(rec, 'Card screenshot could not be read.'));
+    };
+    fig.appendChild(img);
+    shot.appendChild(fig);
+    if (rec.captureArtClipped) {
+      shot.appendChild(el('div', 'trophy-lb-clipped-note', 'Art beyond the card frame was cropped; the card frame is complete.'));
+    }
+    stage.appendChild(shot);
+    if (typeof sizeTrophyShot === 'function') sizeTrophyShot(fig, img, stage, rec);
+    if (typeof mountTrophyStar === 'function') mountTrophyStar(img, rec, renderSeq);
   }
 
   /** Update the Keep state, download state, badges and expiry without touching the card image. */
@@ -4238,6 +4036,7 @@
     state.pauseReason = null;
     state.startedAt = null;
     state.lastTickAt = null;
+    clearLastStop();
     banner = '';
     syncBudget();
     loadReceipts(profileName());
@@ -4264,6 +4063,8 @@
       // A second Start in the same page must see the minutes the first session just logged; the
       // reducer has already reset fishingMs, so the day's total has to come from the store.
       baseTodayMs = loadBudget().ms;
+      // A new core owns the next run; the previous stop reason is history, not this run's label.
+      clearLastStop();
       // A core restart (including the watchdog's) starts a fresh catch sequence. Pin the session
       // count as its base, or the first tick reports zero and wipes a continued Flow's catches.
       state.baseCatchCount = state.catchCount || 0;
@@ -4476,18 +4277,28 @@
     } catch (e) { return null; }
   }
 
-  /** True only for a browser reload, not a new tab or a normal navigation. */
-  function isReloadNavigation() {
-    if (pageWasReload !== null) return pageWasReload;
-    pageWasReload = false;
+  /** The navigation type for this page load, in words. */
+  function pageNavType() {
+    if (pageNavTypeCache !== null) return pageNavTypeCache;
+    pageNavTypeCache = 'navigate';
     try {
       var perf = window.performance;
       var navs = perf && perf.getEntriesByType ? perf.getEntriesByType('navigation') : [];
       var nav = navs && navs.length ? /** @type {any} */ (navs[0]) : null;
-      if (nav && typeof nav.type === 'string') pageWasReload = nav.type === 'reload';
-      else if (perf && perf.navigation && typeof perf.navigation.type === 'number') pageWasReload = perf.navigation.type === 1;
-    } catch (e) { pageWasReload = false; }
-    return pageWasReload;
+      if (nav && typeof nav.type === 'string') pageNavTypeCache = nav.type;
+      else if (perf && perf.navigation && typeof perf.navigation.type === 'number') {
+        pageNavTypeCache = ['navigate', 'reload', 'back_forward'][perf.navigation.type] || 'navigate';
+      }
+    } catch (e) { pageNavTypeCache = 'navigate'; }
+    return pageNavTypeCache;
+  }
+
+  /** True only for a browser reload. */
+  function isReloadNavigation() { return pageNavType() === 'reload'; }
+
+  /** A tab restore the browser reports as discarded (Ego Lite memory saver). */
+  function pageWasDiscarded() {
+    try { return !!((/** @type {any} */ (document)) && (/** @type {any} */ (document)).wasDiscarded === true); } catch (e) { return false; }
   }
 
   /** A heartbeat recent enough to resume. @param {any} live */
@@ -4499,7 +4310,8 @@
   function noteExternalReload(rec) {
     lastExternalReload = Object.assign({
       at: Date.now(),
-      navType: isReloadNavigation() ? 'reload' : 'navigate',
+      navType: pageNavType(),
+      discarded: pageWasDiscarded(),
       owned: false,
       resumed: false,
       reason: 'unknown'
@@ -4530,10 +4342,17 @@
     return { spotId: spotId, spot: spot, seated: seated, armed: armed };
   }
 
-  /** A proven external reload, or null. The tab id is the ownership proof. */
+  /** The run this tab owns across reload or restore, or null. The tab id is the ownership proof. */
   function externalRun(live, continueMode) {
     if (!live || live.autoReload === true || continueMode === 'off') return null;
-    if (!isReloadNavigation()) return null;
+    // Ego Lite reports restores as reload, back_forward or navigate (and some builds fall back to
+    // navigate). Any of them can follow an active run in this tab. A reload and a discarded restore
+    // are proven; every other restore is offered with Ask and never auto-continues. The tab id and
+    // the fresh heartbeat still own the run, so a random page gain cannot pick it up.
+    var navType = pageNavType();
+    var discarded = pageWasDiscarded();
+    var proven = navType === 'reload' || discarded;
+    var ask = !(continueMode === 'auto' && proven);
     var tab = tabId();
     if (!tab || !live.tabId || live.tabId !== tab) return null;
     if (!freshHeartbeat(live)) return null;
@@ -4555,6 +4374,9 @@
       todayMs: typeof live.todayMs === 'number' ? live.todayMs : null,
       returnSpot: typeof live.returnSpot === 'string' && live.returnSpot ? live.returnSpot : null,
       resultMissing: resultMissing,
+      navType: navType,
+      discarded: discarded,
+      ask: ask,
       at: live.at
     };
   }
@@ -4613,12 +4435,12 @@
     recordReceiptReload('external', 'reloaded', true, ext.at);
     persistReceiptDraft(Date.now());
     noteExternalReload({ at: ext.at, owned: true, resumed: true, reason: 'resumed' });
-    var done = 'page reloaded externally · run continued';
+    var done = ext.navType === 'reload' ? 'page reloaded externally · run continued' : 'page restored · run continued';
     if (ret.armed && ret.spot) showTempBanner(done + ' · returning to the ' + ret.spot.label, '', 12000);
     else if (ret.spot && ret.seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
     else if (ret.spotId) showTempBanner(done + ' · unknown return seat "' + ret.spotId + '" — not travelling; sit manually', 'warn', 12000);
     else showTempBanner(done, 'success', 8000);
-    return state.phase === 'waiting' ? 'page reloaded externally · run continued — waiting for the clock window' : done;
+    return state.phase === 'waiting' ? done + ' — waiting for the clock window' : done;
   }
 
   /** Keep the offered run in the heartbeat while Ask is open, so a later reload can offer it again. */
@@ -4635,9 +4457,10 @@
   /** Offer a proven external reload back to the owner without posting a row first. */
   function showContinuePrompt(live, ext) {
     var label = ext.mode === 'flow' ? 'Flow' : 'Timed';
+    var how = ext.navType === 'reload' ? 'a reload' : 'a page restore';
     armPendingContinue(live);
     showInlinePrompt({
-      msg: label + ' was interrupted by a reload with ' + minutesText(ext.fishingMs) + ' and ' +
+      msg: label + ' was interrupted by ' + how + ' with ' + minutesText(ext.fishingMs) + ' and ' +
         ext.catchCount + ' catches' + (ext.resultMissing ? ' (the game was waiting for a result)' : '') +
         '. Continue where it left off, or start a fresh run?',
       confirmLabel: 'Continue ' + label,
@@ -4746,9 +4569,9 @@
           ? 'tab identity unavailable — saved run not resumed'
           : 'the page reloaded repeatedly — run stopped; reload manually';
       }
-      if (continueMode === 'auto') return continueExternalRun(live, ext);
+      if (!ext.ask) return continueExternalRun(live, ext);
       showContinuePrompt(live, ext);
-      return 'reload interrupted — continue or start fresh';
+      return (ext.navType === 'reload' ? 'reload' : 'restore') + ' interrupted — continue or start fresh';
     }
 
     // Flow has no duration limit, so a reload can cost a multi-hour run. Offer the same run back
@@ -4940,20 +4763,6 @@
   function wireSpecular(node) {
     if (node) node.addEventListener('pointermove', specularMove, { passive: true });
   }
-
-  // 29 explicit stops: background-position percentages plus steps() drift by up to 1.79 frames
-  // across the loop; one stop per frame keeps every frame on screen for exactly 1/29 of the cycle.
-  var BILLY_FRAME_COUNT = 29;
-  var BILLY_KEYFRAMES = (function () {
-    var pct = function (value) {
-      return value.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
-    };
-    var out = [];
-    for (var i = 0; i < BILLY_FRAME_COUNT; i++) {
-      out.push(pct((i / BILLY_FRAME_COUNT) * 100) + '%{background-position-x:' + pct((i / (BILLY_FRAME_COUNT - 1)) * 100) + '%}');
-    }
-    return out.join('');
-  })();
 
   var CSS = [
     '/* motion: transitions animate paint properties only (opacity, transform, color, background-color, border-color); the measured accordion height and the animated card-view height are the sole layout exceptions, and visibility is a discrete focus gate */',
@@ -5277,7 +5086,7 @@
     '.trophy-lightbox.lb-closing{opacity:0;pointer-events:none;transition:opacity var(--af-base) var(--af-ease)}',
     // The lightbox geometry is fixed: the shell has one height, the row is centred, and a hidden nav
     // keeps its slot. Stage x/y therefore cannot move between one-record and many-record groups.
-    '.trophy-lb-shell{display:flex;flex-direction:column;align-items:center;gap:16px;width:min(94vw,660px);height:min(92vh,784px);cursor:default}',
+    '.trophy-lb-shell{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;width:min(94vw,660px);height:min(92vh,784px);cursor:default}',
     '.trophy-lb-row{display:flex;align-items:center;justify-content:center;gap:12px;width:100%}',
     // One fixed 4:5 stage for every record: a card, a padded card and a sprite all share the box,
     // so the lightbox does not resize or jump between records. 74vh*.8 is the width whose 4:5
@@ -5290,14 +5099,13 @@
     '.trophy-lb-figure{position:relative;display:block;flex:0 1 auto;max-width:100%;max-height:100%;min-height:0}',
     '.trophy-lb-figure .trophy-lb-img{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}',
     '.trophy-lb-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}',
-    '.trophy-lb-img.trophy-sprite{min-width:220px;min-height:220px;image-rendering:pixelated}',
     '.trophy-lb-nav{width:36px;height:36px;border-radius:99px;border:1px solid var(--af-stroke);background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-text);font:inherit;font-size:18px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;opacity:1;position:relative;z-index:2;transition:opacity var(--af-base) var(--af-ease),background-color var(--af-fast) var(--af-ease),transform var(--af-fast) var(--af-ease),visibility 0s}',
     '.trophy-lb-nav:hover{background:rgba(255,255,255,.18)}',
     '.trophy-lb-nav:active{transform:scale(.94)}',
     // Reserve the 36px button + 12px gap even when a group has one card; visibility keeps layout.
     '.trophy-lb-nav.hide{display:flex;visibility:hidden;pointer-events:none}',
     '.trophy-lb-dock{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;width:auto;max-width:calc(100% - 32px);min-width:0;box-sizing:border-box;padding:6px 10px;border-radius:16px;background:var(--af-glass-control);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);border:1px solid var(--af-stroke);opacity:1;position:relative;z-index:2;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s}',
-    '.trophy-lb-hint{align-self:center;font-size:11px;color:#cfd6dd;background:var(--af-glass-control);border:1px solid var(--af-stroke);border-radius:99px;padding:4px 10px;box-shadow:var(--af-highlight);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;animation:trophy-lb-in var(--af-base) var(--af-ease) both}',
+    '.trophy-lb-hint{position:absolute;top:8px;left:50%;transform:translateX(-50%);align-self:center;font-size:11px;color:#cfd6dd;background:var(--af-glass-control);border:1px solid var(--af-stroke);border-radius:99px;padding:4px 10px;box-shadow:var(--af-highlight);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;animation:trophy-lb-in var(--af-base) var(--af-ease) both}',
     '@media (max-height:720px){.trophy-lb-hint{display:none!important}}',
     '.trophy-lightbox.chrome-idle .trophy-lb-nav,.trophy-lightbox.chrome-idle .trophy-lb-dock{opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--af-base) var(--af-ease),transform var(--af-base) var(--af-ease),visibility 0s linear var(--af-base)}',
     '.trophy-lightbox.chrome-idle .trophy-lb-nav{transform:scale(.92)}',
@@ -5314,27 +5122,21 @@
     '.trophy-lb-close{border:0;background:var(--af-glass-strong);box-shadow:var(--af-highlight);backdrop-filter:blur(12px) saturate(1.1);-webkit-backdrop-filter:blur(12px) saturate(1.1);color:var(--af-muted);width:28px;height:28px;border-radius:99px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:2px;transition:var(--af-ctl)}',
     '.trophy-lb-close:active{transform:scale(.94)}',
     '.trophy-lb-close:hover{background:rgba(255,255,255,.22);color:var(--af-text)}',
-    '.trophy-lb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(76vw,300px);max-width:100%;aspect-ratio:4/5;padding:24px;box-sizing:border-box;text-align:center;color:#cfd6dd;background:linear-gradient(160deg,rgba(34,39,47,.96),rgba(18,22,28,.96));border:2px dashed rgba(255,255,255,.18);border-radius:14px;box-shadow:var(--af-shadow)}',
+    '.trophy-lb-missing{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:min(76vw,372px);max-width:100%;max-height:100%;aspect-ratio:4/5;padding:24px;box-sizing:border-box;text-align:center;color:#cfd6dd;background:linear-gradient(160deg,rgba(34,39,47,.96),rgba(18,22,28,.96));border:2px dashed rgba(255,255,255,.18);border-radius:14px;box-shadow:var(--af-shadow)}',
     '.trophy-lb-missing-label{font-size:15px;font-weight:600;color:#e8ecef;overflow-wrap:anywhere}',
     '.trophy-lb-missing-note{font-size:11.5px;color:#aab4bf}',
     '.trophy-lb-missing-why{font-size:11px;color:#8b95a0;overflow-wrap:anywhere}',
-    '.trophy-lb-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;max-width:100%}',
-    // Billy Bass only: one 50x28 frame at a time from a 29-frame strip, lightbox-only. The list
-    // thumb keeps the first-frame sprite, so the animation never runs behind a closed lightbox.
-    '.trophy-lb-billy{display:block;flex:none;width:220px;max-width:100%;aspect-ratio:50/28;background-repeat:no-repeat;background-position:0 0;background-size:2900% 100%;image-rendering:pixelated;animation:trophy-billy-move 1.2s steps(1,end) infinite}',
-    '.trophy-lb-billy-overlay{position:absolute;left:0;top:0;max-width:none;image-rendering:pixelated;pointer-events:none;z-index:1}',
-    '@keyframes trophy-billy-move{' + BILLY_KEYFRAMES + '}',
     '.trophy-lb-clipped-note{max-width:min(76vw,340px);text-align:center;font-size:11px;color:#cfd6dd;background:var(--af-glass-control);border:1px solid var(--af-stroke);border-radius:10px;padding:5px 9px;box-shadow:var(--af-highlight);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}',
     '@keyframes trophy-lb-slide-next{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}',
     '@keyframes trophy-lb-slide-prev{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}',
-    '.trophy-lb-img.slide-next,.trophy-lb-fallback.slide-next,.trophy-lb-shot.slide-next{animation:trophy-lb-slide-next var(--af-base) var(--af-ease) both}',
-    '.trophy-lb-img.slide-prev,.trophy-lb-fallback.slide-prev,.trophy-lb-shot.slide-prev{animation:trophy-lb-slide-prev var(--af-base) var(--af-ease) both}',
+    '.trophy-lb-shot.slide-next{animation:trophy-lb-slide-next var(--af-base) var(--af-ease) both}',
+    '.trophy-lb-shot.slide-prev{animation:trophy-lb-slide-prev var(--af-base) var(--af-ease) both}',
     // The game's own twinkle, seven frames at steps(7). The capture's flat star is scrubbed in
     // memory and this sits exactly over its rect; a low-confidence match never gets here.
     '.trophy-star{--star-w:20px;--star-rest:0px;position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated;background-repeat:no-repeat;background-size:700% 100%;filter:drop-shadow(0 0 3px rgba(255,217,112,.5));animation:trophy-star-twinkle .7s steps(7) infinite;z-index:1}',
     '@keyframes trophy-star-twinkle{from{background-position:0 0}to{background-position:calc(-7 * var(--star-w)) 0}}',
 
-    '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.trophy-star{animation:none!important;background-position:var(--star-rest) 0}.trophy-lb-billy{animation:none!important;background-position:0 0}}',
+    '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.trophy-star{animation:none!important;background-position:var(--star-rest) 0}}',
     '.trophy-lightbox.hide{display:none}',
     '.hide{display:none}',
     '.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}'
@@ -6068,14 +5870,13 @@
     trophyLbClose.appendChild(uiIcon('close', 'sm'));
     trophyLbClose.setAttribute('aria-label', 'Close trophy preview');
     trophyLbClose.title = 'Close (Esc)';
-    // One glass dock: metadata and every action share the same surface. The card keeps a 16px gap
-    // above it (the shell's gap) so the dock never reads as part of the capture.
+    // One glass dock: metadata and every action share the same surface. It flows 16px below the
+    // stage inside the centred group, so it never covers the card or leaves the group's centre.
     var trophyLbFoot = el('div', 'trophy-lb-dock');
     var trophyLbHint = el('div', 'trophy-lb-hint hide', '← → browse · Keep saves · Esc closes');
     trophyLbRow.append(trophyLbPrev, trophyLbStage, trophyLbNext);
     trophyLbFoot.append(trophyLbMeta, trophyLbKeep, trophyLbDownload, trophyLbClose);
-    // The hint follows the dock, not the stage: showing it can only grow the shell downward and can
-    // never move the stage or the meta line when it appears or clears.
+    // The hint is pinned above the centred stage, far from the dock. Hiding it changes no layout.
     trophyLbShell.append(trophyLbRow, trophyLbFoot, trophyLbHint);
     trophyLightbox.appendChild(trophyLbShell);
 
@@ -7575,6 +7376,39 @@
     'repair-loop': 'the repair failed twice; check the game view'
   });
 
+  /**
+   * Keep the last named stop for the chip. This is UI history only: it never starts, resumes or
+   * proves a run. A reload after a safety stop can then show why it stopped, not a bare idle.
+   */
+  function rememberStopReason(reason, at) {
+    if (!reason || typeof reason !== 'string') return;
+    try {
+      writeJSON(LAST_STOP_KEY, {
+        reason: reason,
+        at: typeof at === 'number' ? at : Date.now(),
+        tabId: tabId() || undefined
+      });
+    } catch (e) {}
+  }
+
+  /** Restore that history on a fresh page unless a live run owns the tab or it is another tab's. */
+  function restoreLastStop() {
+    if (!state || state.stopReason) return;
+    if (state.phase !== 'idle' && state.phase !== 'cooldown') return;
+    var rec = readJSON(LAST_STOP_KEY, null);
+    if (!rec || typeof rec.reason !== 'string' || typeof rec.at !== 'number') return;
+    if (Date.now() - rec.at > LAST_STOP_TTL_MS) return;
+    var tab = tabId();
+    if (rec.tabId && tab && rec.tabId !== tab) return;
+    var live = readJSON(LIVE_KEY, null);
+    if (live && (live.phase === 'running' || live.phase === 'paused' || live.phase === 'waiting')) return;
+    state.stopReason = rec.reason;
+  }
+
+  function clearLastStop() {
+    try { localStorage.removeItem(LAST_STOP_KEY); } catch (e) {}
+  }
+
   function clockTime(at) {
     // Trophy rows, the lightbox and pause notes all read a wall-clock catch time; AM/PM is
     // easier to scan than 24h in a narrow 264px panel.
@@ -7679,8 +7513,11 @@
     // The doctor's verdict for a stuck catch is the honest one, but the chip is what the player reads
     // at a glance: name the state instead of the detector's internal id.
     var chipMissing = resultMissingNow();
-    ui.chip.textContent = stalled ? 'stalled' : (chipMissing ? 'no result' : (alarm ? doc.verdict : phase));
-    ui.chip.title = alarm ? doc.action : '';
+    var stopCode = ((phase === 'idle' || phase === 'cooldown') && state.stopReason && !stalled && !chipMissing && !alarm)
+      ? ' · ' + state.stopReason : '';
+    ui.chip.textContent = (stalled ? 'stalled' : (chipMissing ? 'no result' : (alarm ? doc.verdict : phase))) + stopCode;
+    ui.chip.title = alarm ? doc.action
+      : (stopCode ? 'last stop: ' + ((STOP_WHY && STOP_WHY[String(state.stopReason)]) || state.stopReason) : '');
     ui.dot.className = 'dot ' + (stalled ? 'stalled' : phase);
     var flow = state.mode === 'flow';
     if (ui.modeToggle) {
@@ -8850,6 +8687,7 @@
     if (interruptedNotice && interruptedNotice !== 'session resumed after the reload') {
       banner = interruptedNotice;
     }
+    restoreLastStop();
     refreshTrophyCounts();
     if (!BASE) setTimeout(function () { checkForUpdate(false); }, 1500);
 
@@ -8886,6 +8724,7 @@
     window.__panel.setFocusMode = setFocusMode;
     window.__panel.armOvernight = armOvernight;
     window.__panel.openTrophies = openTrophyPop;
+    window.__panel.trophyLayout = trophyLayout;
     window.__panel.checkUpdate = checkForUpdate;
     window.__panel.tickPerf = tickPerfReport;
     window.__panel.previewChime = function (kind) { playCatchChime(String(kind || 'legendary'), true); };
@@ -8917,6 +8756,41 @@
     if (interruptedNotice === 'session resumed after the reload') {
       showTempBanner(interruptedNotice, 'success', 8000);
     }
+  }
+
+  /**
+   * Read-only live view of the open lightbox boxes. It reads the DOM and writes nothing, so a
+   * BrowserOS check can compare the card, stage and dock without touching the run or storage.
+   */
+  function trophyLayout() {
+    var box = function (node) {
+      if (!node || !node.getBoundingClientRect) return null;
+      var r = node.getBoundingClientRect();
+      return {
+        x: +r.x.toFixed(1), y: +r.y.toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1),
+        cx: +(r.x + r.width / 2).toFixed(1), cy: +(r.y + r.height / 2).toFixed(1)
+      };
+    };
+    var stage = ui.trophyLbStage;
+    if (!trophyLightboxOpen || !stage) return { open: false };
+    var fig = stage.querySelector('.trophy-lb-figure');
+    var img = fig ? fig.querySelector('img') : null;
+    return {
+      open: true,
+      viewport: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio },
+      shell: box(stage.closest('.trophy-lb-shell')),
+      row: box(stage.parentNode),
+      stage: box(stage),
+      shot: box(stage.querySelector('.trophy-lb-shot')),
+      figure: box(fig),
+      img: box(img),
+      missing: box(stage.querySelector('.trophy-lb-missing')),
+      note: box(stage.querySelector('.trophy-lb-clipped-note')),
+      dock: box(ui.trophyLbFoot),
+      hint: box(ui.trophyLbHint),
+      natural: img ? { w: img.naturalWidth || 0, h: img.naturalHeight || 0 } : null,
+      fit: (window.__panel && window.__panel.lastTrophyFit) || null
+    };
   }
 
   function onVisible() {

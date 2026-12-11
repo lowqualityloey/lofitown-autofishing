@@ -473,6 +473,7 @@ test('a userscript catch POST uses the capture address fallback, not BASE', () =
       state: state,
       cancelSoftRepair: function () {},
       clearPendingContinue: function () {},
+      clearLastStop: function () {},
       captureServer: function () { return server; },
       loadBudget: function () { return { ms: 0 }; },
       fish: function () { return { start: function (o) { started = o; } }; },
@@ -1060,19 +1061,10 @@ test('the chime volume row is a 60-180 step-5 slider with a numeric value and re
   assert.ok(src.includes('Math.round(chimeVol / 5) * 5'), 'stored values are normalised to the slider step');
 });
 
-test('the atlas keeps every Billy frame while the list thumb still uses the first', () => {
+test('the atlas still indexes frames but the viewer builds no custom strip', () => {
   assert.match(src, /Object\.keys\(frames\)\.sort\(function \(a, b\) \{[\s\S]{0,140}numeric: true/, 'atlas keys are read in natural numeric order');
   assert.match(src, /index\[mapKey\] = \{ pngUrl: pngUrl, frame: fr, frames: \[fr\] \}/, 'the first frame seeds one retained frame list');
   assert.match(src, /slot\.frames\.indexOf\(fr\) < 0[\s\S]{0,80}slot\.frames\.push\(fr\)/, 'every distinct frame is retained');
-  assert.ok(src.includes('async function cropAtlasStrip('), 'frames are composited into one strip');
-  assert.ok(src.includes("var cacheKey = 'strip:' + query.cacheKey"), 'the animation strip has its own cache key');
-  assert.match(src, /async function resolveTrophySpriteAnimation\(rec\)[\s\S]{0,700}hit\.frames\.length < 2/, 'single-frame species stay on the still path');
-  assert.ok(src.includes("'.trophy-lb-billy{") && src.includes('aspect-ratio:50/28') && src.includes('background-size:2900% 100%'), 'the lightbox draws a 29-frame 50:28 strip');
-  assert.ok(src.includes('animation:trophy-billy-move 1.2s steps(1,end) infinite'), 'the strip runs as a stepped animation');
-  assert.ok(src.includes("var BILLY_FRAME_COUNT = 29"), 'the keyframe generator is pinned to the real frame count');
-  assert.ok(src.includes('@keyframes trophy-billy-move{') && src.includes('BILLY_KEYFRAMES'), 'explicit per-frame keyframes are emitted');
-  assert.ok(src.includes('.trophy-lb-billy{animation:none!important;background-position:0 0}'), 'reduced motion rests on the first frame');
-  assert.ok(!src.includes('function renderBillyBass'), 'no separate per-frame DOM loop is used');
 });
 
 test('the action block, trophy row and capture viewer carry the glass pass and the star surgery', () => {
@@ -1140,10 +1132,11 @@ test('viewer, surfaces and tier controls share the new motion and accessibility 
   assert.ok(src.includes('max-height:0;opacity:0;overflow:hidden;pointer-events:none;transition:max-height'), 'the closed accordion animates rather than using display:none');
   assert.ok(src.includes("rows.setAttribute('inert', '')") && src.includes("rows.setAttribute('aria-hidden', 'true')"), 'closed accordion controls start out of the tab order');
   assert.match(src, /rows\.toggleAttribute\('inert', !open\)[\s\S]{0,100}setAttribute\('aria-hidden'/, 'the measured accordion keeps its hidden controls inaccessible');
-  assert.ok(src.includes('function trophyLightboxStageCurrent('), 'clipped fallback has one current-stage guard');
+  assert.ok(src.includes('function trophyLayout('), 'a read-only layout probe exists');
+  assert.ok(!src.includes('trophyLightboxStageCurrent'), 'the obsolete stage guard is gone');
   assert.ok(src.includes('.trophy-pop.opening{'), 'the trophy popover fades/scales in');
   assert.ok(src.includes('.trophy-lightbox.lb-opening{') && src.includes('.trophy-lightbox.lb-closing{'), 'the viewer has enter and close motion');
-  assert.ok(src.includes('.trophy-lb-img.slide-next') && src.includes('.trophy-lb-img.slide-prev'), 'directional card slides exist');
+  assert.ok(src.includes('.trophy-lb-shot.slide-next') && src.includes('.trophy-lb-shot.slide-prev'), 'directional card slides exist');
   assert.ok(src.includes('prefers-reduced-motion:reduce'), 'reduced motion is respected');
   assert.ok(src.includes('trophy-lb-hint') && src.includes('trophyLbHintSeen'), 'a first-open keyboard hint exists');
   assert.ok(src.includes('.chime-tiers{') && src.includes('.chime-tier.on{'), 'the chime-tier grid has visible selected states');
@@ -1168,8 +1161,8 @@ test('viewer, surfaces and tier controls share the new motion and accessibility 
   assert.match(src, /if \(e\.key === 'ArrowLeft'\)[\s\S]{0,220}trophyLightboxSlide = 'prev'/, 'keyboard previous gets the directional slide');
   assert.match(src, /if \(e\.key === 'ArrowRight'\)[\s\S]{0,220}trophyLightboxSlide = 'next'/, 'keyboard next gets the directional slide');
 
-  assert.match(src, /trophySpriteFallback[\s\S]{0,1800}\.catch\(function \(\)/, 'a rejected species-art fallback reaches the missing-card state');
-  assert.match(src, /img\.onerror = function \(\) \{[\s\S]{0,320}trophyMissingNode\(rec, unavailable\)/, 'a broken species-art image reaches the missing-card state');
+  assert.match(src, /var missing = trophyMissingNode\(rec, rec\.captureClipped/, 'a missing or clipped card reaches the placeholder directly');
+  assert.match(src, /img\.onerror = function \(\) \{[\s\S]{0,420}trophyMissingNode\(rec, 'Card screenshot could not be read\.'\)/, 'a broken saved image reaches the missing-card state');
   assert.match(src, /resolveTrophySprite\(rec\)\.then\(function \(spriteUrl\)[\s\S]{0,2400}\.catch\(function \(\)/, 'a rejected list thumbnail fallback reaches the placeholder');
 });
 
@@ -1328,7 +1321,7 @@ test('Lucide static paths are inlined and used without a CDN, icon font or runti
   assert.ok(!/https?:\/\/(api\.iconify\.design|fonts\.googleapis\.com)/.test(src), 'no runtime icon network request');
 });
 
-test('missing and clipped trophy cards fall back to species art; the placeholder is the last resort', () => {
+test('missing and clipped trophy cards show the viewer placeholder; the list keeps species art', () => {
   assert.match(src, /var clipped = !!\(meta && meta\.clipped\);/, 'the clipped state is resolved before storage');
   assert.match(src, /blob: clipped \? null : \(blob \|\| null\)/, 'a clipped capture does not store its cut PNG');
   assert.match(src, /captureError: clipped \? 'edge-clipped' : \(\(blob \|\| artClipped\) \? null : String\(reason \|\| 'no-png'\)\)/, 'the clipped reason is recorded without pretending a PNG exists, and an art-trimmed frame is not an error');
@@ -1336,19 +1329,19 @@ test('missing and clipped trophy cards fall back to species art; the placeholder
   assert.ok(src.includes('captureMeta: meta ?'), 'clipped capture diagnostics are still stored');
   assert.ok(src.includes('captureClipped'), 'the viewer can identify a clipped record');
   assert.ok(src.includes('rec.blob && !rec.captureClipped'), 'the list never renders a blob for a clipped record');
-  assert.ok(src.includes('No card screenshot saved; showing species art instead.'), 'a failed capture still shows species art, not a blank card');
+  assert.ok(src.includes('No card screenshot saved; showing species art instead.'), 'the list keeps species art for a failed capture');
   assert.match(src, /trophyCounts\.missing/, 'the HUD counts missing screenshots');
   assert.match(src, /trophy-lb-dock/, 'metadata and actions share one glass dock');
   assert.match(src, /trophy-lb-missing-note/);
   const lb = src.slice(src.indexOf('function paintTrophyLightboxArt('), src.indexOf('function renderTrophyLightbox('));
   const missing = src.slice(src.indexOf('function trophyMissingDetails('), src.indexOf('function buildTrophyBadges('));
   assert.match(lb, /No card screenshot saved/);
-  assert.match(lb, /trophyMissingNode/, 'a missing capture still uses the shared placeholder');
+  assert.match(lb, /trophyMissingNode/, 'a missing capture uses the shared placeholder');
   assert.match(missing, /trophy-lb-missing-label/);
-  assert.match(lb, /rec\.captureClipped/ , 'clipped records are identified from capture metadata');
-  assert.match(lb, /trophySpriteFallback/, 'a clipped card can show the species sprite instead of a cut image');
-  assert.match(lb, /capture reached the screen edge/);
-  assert.ok(src.includes('Card art was clipped; species art unavailable.'), 'a failed sprite fallback says the art is unavailable, not that it is being shown');
+  assert.match(lb, /rec\.captureClipped/, 'clipped records are identified from capture metadata');
+  assert.doesNotMatch(lb, /trophySpriteFallback/, 'the viewer never paints species art');
+  assert.match(lb, /Card capture reached the screen edge; no screenshot saved\./);
+  assert.doesNotMatch(lb, /Card art was clipped/, 'the viewer has no species-art fallback note');
 });
 
 test('trophy chrome is settled: no permanent tier boxes, no full-row hover wash, anchored nav and a wrapping pill', () => {
@@ -1364,13 +1357,17 @@ test('trophy chrome is settled: no permanent tier boxes, no full-row hover wash,
   assert.match(src, /\.trophy-lb-row\{[^}]*justify-content:center/, 'the nav and stage row is centred inside the shell');
   assert.match(src, /\.trophy-lb-nav\.hide\{display:flex;visibility:hidden;pointer-events:none\}/, 'a hidden nav keeps its 36px slot without accepting pointers');
   assert.ok(!src.includes('.trophy-lb-nav.hide{display:none}'), 'a hidden nav no longer collapses its slot');
-  assert.ok(src.includes('trophyLbShell.append(trophyLbRow, trophyLbFoot, trophyLbHint)'), 'the hint sits after the dock so it cannot move the stage or meta');
+  assert.ok(src.includes('trophyLbShell.append(trophyLbRow, trophyLbFoot, trophyLbHint)'), 'the stage, dock and hint stay siblings');
   assert.ok(!src.includes('trophyLbShell.append(trophyLbRow, trophyLbHint, trophyLbFoot)'), 'the hint is never between the stage and the dock');
   assert.ok(src.includes('@media (max-height:720px){.trophy-lb-hint{display:none!important}}'), 'the hint is hidden where it would overflow the fixed shell');
   assert.match(src, /\.trophy-lb-stage\{[^}]*flex:0 0 auto;[^}]*aspect-ratio:4\/5;max-height:74vh/, 'the stage is one fixed 4:5 box');
-  assert.match(src, /\.trophy-lb-img\.trophy-sprite\{min-width:220px;min-height:220px;image-rendering:pixelated\}/, 'the sprite fallback has a real pixelated minimum');
-  assert.match(src, /\.trophy-lb-billy\{[^}]*width:220px[^}]*aspect-ratio:50\/28[^}]*image-rendering:pixelated/, 'the Billy strip is a real pixelated 220px stage child');
-  assert.ok(src.includes('trophyLightboxStageCurrent(stage, renderSeq)') && src.includes('trophySpriteFallback'), 'the animated fallback stays behind the same stage guard');
+  assert.ok(!src.includes('.trophy-lb-img.trophy-sprite'), 'the viewer has no species-art sprite rule');
+  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the viewer uses the 465px reference height');
+  assert.ok(!src.includes('--trophy-card-h'), 'the old card-height variable is gone');
+  assert.match(src, /\.trophy-lb-dock\{[^}]*position:relative;z-index:2/, 'the dock is inside the centred stage and meta group');
+  assert.match(src, /\.trophy-lb-hint\{[^}]*position:absolute;top:8px;left:50%;transform:translateX\(-50%\)/, 'the hint is pinned above the group, away from the dock');
+  assert.ok(!src.includes('trophySpriteFallback'), 'the viewer has no species-art fallback');
+  assert.ok(!src.includes('trophyLightboxStageCurrent'), 'the obsolete stage guard is gone');
   assert.ok(!src.includes('min-width:140px;min-height:140px'), 'the duplicate 140px sprite rule is gone');
   assert.ok(src.includes('.trophy-lb-dock{') && src.includes('max-width:calc(100% - 32px)'), 'the dock can wrap and leaves room for close');
   assert.ok(src.includes('.trophy-lb-missing{') && src.includes('aspect-ratio:4/5'), 'missing capture is a card-shaped placeholder');
@@ -1638,7 +1635,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     SOFT_REPAIR_WAIT_MS: 2000,
     softRepair: null,
     continueMode: 'ask',
-    document: { visibilityState: 'visible' },
+    document: { visibilityState: 'visible', wasDiscarded: !!(opts && opts.wasDiscarded) },
     markPanelDirty: function () {},
     gameReadable: function () { return true; },
     promptOnScreen: function () { return false; },
@@ -1651,7 +1648,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     EXTERNAL_RELOAD_CAP: 3,
     resumeOn: true,
     lastExternalReload: null,
-    pageWasReload: null,
+    pageNavTypeCache: null,
     window: {
       __panel: { resumeAfterReload: true, autoRecover: true },
       performance: fakePerformance,
@@ -2363,13 +2360,128 @@ test('a tagged heartbeat is never consumed when the tab id is unreadable', () =>
   assert.equal(legacyLive.startedAt, legacy.now(), 'the new heartbeat is the new run, not the old one');
 });
 
-test('a normal navigation does not use the external branch', () => {
+test('a navigate restore asks instead of silently ending idle', () => {
   const run = autoReloadHarness('flow', 600_000, { navType: 'navigate' });
+  run.setContinue('auto');
   run.store.set('autofish.live', externalHeartbeat(run));
   run.reset();
-  assert.equal(run.check(), 'flow interrupted — continue or start fresh');
-  assert.equal(run.prompts.length, 1, 'Flow falls back to the prompt');
-  assert.equal(run.rows.length, 0);
+  assert.equal(run.check(), 'restore interrupted — continue or start fresh');
+  assert.equal(run.prompts.length, 1, 'a full navigation is offered back');
+  assert.equal(run.rows.length, 0, 'no row until the owner chooses');
+});
+
+test('a back_forward restore offers the run back with Ask', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'back_forward' });
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  assert.equal(run.check(), 'restore interrupted — continue or start fresh');
+  assert.equal(run.prompts.length, 1, 'the owner gets the choice');
+});
+
+test('Auto asks on an unproven back_forward restore', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'back_forward' });
+  run.setContinue('auto');
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  assert.equal(run.check(), 'restore interrupted — continue or start fresh');
+  assert.equal(run.prompts.length, 1, 'Auto never continues an unproven restore');
+  assert.equal(run.state.fishingMs, 0, 'the old run is not continued');
+  assert.equal(run.state.catchCount, 0, 'the old catches are not restored');
+  assert.equal(run.rows.length, 0, 'the interrupted run is not closed behind the prompt');
+});
+
+test('a discarded back_forward restore continues with Auto', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'back_forward', wasDiscarded: true });
+  run.setContinue('auto');
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  assert.equal(run.check(), 'page restored · run continued');
+  assert.equal(run.state.phase, 'running');
+  assert.equal(run.state.fishingMs, 600_000, 'the same run continues');
+  assert.equal(run.state.catchCount, 7);
+  assert.equal(run.lastExternal().discarded, true);
+});
+
+test('a discarded navigate restore offers the run back', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'navigate', wasDiscarded: true });
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  assert.equal(run.check(), 'restore interrupted — continue or start fresh');
+  assert.equal(run.prompts.length, 1);
+});
+
+test('a discarded navigate restore continues with Auto', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'navigate', wasDiscarded: true });
+  run.setContinue('auto');
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  assert.equal(run.check(), 'page restored · run continued');
+  assert.equal(run.state.phase, 'running');
+  assert.equal(run.state.fishingMs, 600_000);
+  assert.equal(run.state.catchCount, 7);
+  assert.equal(run.lastExternal().discarded, true);
+});
+
+test('a resume entry path asks even in Auto', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'resume' });
+  run.setContinue('auto');
+  run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed' }));
+  run.reset();
+  assert.equal(run.check(), 'restore interrupted — continue or start fresh');
+  assert.equal(run.prompts.length, 1, 'an unknown restore entry still asks');
+  assert.equal(run.state.fishingMs, 0);
+});
+
+test('the last named stop survives a reload for the chip, but not a new run', () => {
+  assert.ok(src.includes("var LAST_STOP_KEY = 'autofish.laststop.v1'"), 'the chip history has its own key');
+  assert.ok(src.includes('rememberStopReason(after.stopReason, at)'), 'a stop transition records its reason');
+  assert.ok(src.includes('restoreLastStop();'), 'mount restores the reason on a fresh page');
+  assert.match(src, /clearLastStop\(\);[\s\S]{0,300}state\.baseCatchCount = state\.catchCount/, 'a new run clears the old stop history');
+
+  const store = new Map();
+  let clock = 1_000_000;
+  const DateStub = function () {};
+  DateStub.now = function () { return clock; };
+  const state = { phase: 'idle', stopReason: null };
+  const sandbox = {
+    state: state,
+    LAST_STOP_KEY: 'autofish.laststop.v1',
+    LAST_STOP_TTL_MS: 24 * 60 * 60 * 1000,
+    LIVE_KEY: 'autofish.live',
+    tabId: function () { return 'tab-a'; },
+    Date: DateStub,
+    readJSON: function (key, fallback) { return store.has(key) ? JSON.parse(store.get(key)) : fallback; },
+    writeJSON: function (key, value) { store.set(key, JSON.stringify(value)); },
+    localStorage: { removeItem: function (key) { store.delete(key); } },
+  };
+  const help = src.slice(src.indexOf('  function rememberStopReason('), src.indexOf('  function clockTime('));
+  vm.runInNewContext(help + '\nthis.api = { remember: rememberStopReason, restore: restoreLastStop, clear: clearLastStop };', sandbox);
+
+  sandbox.api.remember('profile-open', 900);
+  assert.deepEqual(JSON.parse(store.get('autofish.laststop.v1')), { reason: 'profile-open', at: 900, tabId: 'tab-a' });
+  sandbox.api.restore();
+  assert.equal(state.stopReason, 'profile-open', 'an idle reload shows the named stop, not generic idle');
+
+  state.phase = 'running';
+  state.stopReason = null;
+  sandbox.api.restore();
+  assert.equal(state.stopReason, null, 'a live run never inherits the old stop');
+  state.phase = 'idle';
+  store.set('autofish.live', JSON.stringify({ phase: 'running', at: clock }));
+  sandbox.api.restore();
+  assert.equal(state.stopReason, null, 'an active heartbeat blocks the old stop under this page');
+
+  store.delete('autofish.live');
+  store.set('autofish.laststop.v1', JSON.stringify({ reason: 'profile-open', at: 900, tabId: 'tab-b' }));
+  sandbox.api.restore();
+  assert.equal(state.stopReason, null, "another tab's stop is not this tab's chip");
+
+  store.set('autofish.laststop.v1', JSON.stringify({ reason: 'profile-open', at: 900, tabId: 'tab-a' }));
+  clock = 900 + 24 * 60 * 60 * 1000 + 1;
+  sandbox.api.restore();
+  assert.equal(state.stopReason, null, 'an expired stop is not shown');
+  sandbox.api.clear();
+  assert.ok(!store.has('autofish.laststop.v1'), 'starting a run clears the history');
 });
 
 test('Resume after reload off posts one row and starts nothing', () => {

@@ -1,0 +1,22 @@
+{
+  "schema_version": "1",
+  "repository": "lowqualityloey/lofitown-autofishing",
+  "version": "3.9.111",
+  "tag": "v3.9.111",
+  "commit_sha": "a81915187be0471e37e21aa12ae834e8406fbddb",
+  "status": "candidate",
+  "created_at": "2026-12-11T05:52:01Z",
+  "approved_at": "",
+  "tagged_at": "",
+  "published_at": "",
+  "approval_ref": "",
+  "ci_run_url": "",
+  "asset_path": "",
+  "asset_size_bytes": 0,
+  "asset_sha256": "",
+  "source_url": "",
+  "mirror_url": "",
+  "status_owners": [
+    "docs/STATE.md"
+  ]
+}

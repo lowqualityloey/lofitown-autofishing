@@ -159,7 +159,10 @@ function fakeElement(tagName) {
       node.parentNode = null;
     },
     querySelectorAll() { return []; },
-    contains() { return true; },
+    contains(target) {
+      if (!target) return false;
+      return children.some((child) => child === target || child.contains(target));
+    },
     get offsetParent() { return {}; },
   };
   Object.defineProperty(node.style, 'setProperty', {
@@ -318,7 +321,7 @@ test('the viewer shows the whole saved capture in one image, with no card frame'
     resolveTrophySprite: async () => null,
   };
   vm.runInNewContext(
-    section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
+    section('function paintTrophyLightboxArt(', 'function renderTrophyLightbox(') +
       '\nthis.api = { paintTrophyLightboxArt };',
     sandbox
   );
@@ -337,113 +340,98 @@ test('the viewer shows the whole saved capture in one image, with no card frame'
   assert.equal(sandbox.trophyLightboxUrl, 'blob:lightbox');
 });
 
-test('a missing non-clipped capture shows species art in both list and lightbox', async () => {
-  const rec = {
-    id: 'missing-1', at: 1_800_000_000_000, profile: 'default',
-    species: 'Black Seadevil Anglerfish', rarity: 'Secret',
-    weight: '0.17kg', value: '$1333', blob: null, captureClipped: false,
-    captureError: 'inner-not-settled',
-  };
-  const sprite = 'data:image/png;base64,c3BlY2llcw==';
-  const thumb = fakeElement('div');
-  const item = fakeElement('button');
-  const missing = [];
-  const listSandbox = {
-    document: fakeDocument(),
-    el,
-    trophyUrls: [],
-    trophyPopOpen: true,
-    resolveTrophySprite: async () => sprite,
-    trophyMissingThumb: (node, row, note) => { missing.push(note); },
-  };
-  vm.runInNewContext(
-    section('function paintTrophyThumb(', 'async function renderTrophyPop(') +
-      '\nthis.api = { paintTrophyThumb };',
-    listSandbox
-  );
-  listSandbox.api.paintTrophyThumb(thumb, item, rec);
-  await flush();
-  assert.equal(thumb.children[0].className, 'trophy-img trophy-sprite');
-  assert.equal(thumb.children[0].src, sprite);
-  assert.equal(item.title, 'No card screenshot saved; showing species art instead.');
-  assert.deepEqual(missing, ['No card screenshot saved'], 'the placeholder paints first, then species art replaces it');
-
+function starMountHarness() {
+  const meta = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'shiny-puffer.json'), 'utf8'));
   const stage = fakeElement('div');
-  const lightboxSandbox = {
-    document: fakeDocument(),
-    el,
-    trophyLightboxRenderSeq: 1,
-    trophyLightboxOpen: true,
-    trophyLightboxUrl: null,
-    ui: { trophyLbStage: stage },
-    resolveTrophySprite: async () => sprite,
-    trophyMissingNode: (row, note) => { const node = fakeElement('div'); node.textContent = note; return node; },
-    trophyLightboxImageCurrent: () => false,
-    revokeLightboxUrl() {},
-  };
-  vm.runInNewContext(
-    section('function paintTrophyThumb(', 'async function renderTrophyPop(') +
-      section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
-      '\nthis.api = { paintTrophyLightboxArt };',
-    lightboxSandbox
-  );
-  lightboxSandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
-  await flush();
-  assert.equal(stage.children[0].className, 'trophy-lb-fallback');
-  assert.equal(stage.children[0].children[0].className, 'trophy-lb-img trophy-sprite');
-  assert.equal(stage.children[0].children[0].src, sprite);
-  assert.equal(stage.children[0].children[1].textContent, 'No card screenshot saved; showing species art instead.');
-});
+  stage.className = 'trophy-lb-stage';
+  stage.getBoundingClientRect = () => ({ left: 100, top: 50, width: 400, height: 500 });
+  const shot = fakeElement('div');
+  shot.className = 'trophy-lb-shot';
+  const fig = fakeElement('div');
+  fig.className = 'trophy-lb-figure';
+  const img = fakeElement('img');
+  img.className = 'trophy-lb-img';
+  img.complete = true;
+  img.naturalWidth = meta.w;
+  img.getBoundingClientRect = () => ({ left: 112, top: 55, width: 376, height: 470 });
+  fig.appendChild(img);
+  shot.appendChild(fig);
+  stage.appendChild(shot);
 
-test('Billy Bass animates only in the lightbox, from the 29-frame strip', async () => {
-  const rec = {
-    id: 'billy-1', at: 1_800_000_000_000, profile: 'default',
-    species: 'Billy Bass', rarity: 'Uncommon',
-    weight: '1.2kg', value: '$40', blob: null, captureClipped: false,
-    captureError: 'inner-not-settled',
+  const fix = {
+    ok: true,
+    url: 'blob:scrubbed',
+    w: meta.w,
+    h: meta.h,
+    hit: meta.star,
+    assets: { strip: 'data:image/png;base64,c3Rhcg==', bright: 3 },
   };
-  const stage = fakeElement('div');
-  let staticCalls = 0;
+  let prepareCalls = 0;
   const sandbox = {
-    document: fakeDocument(),
     el,
-    trophyLightboxRenderSeq: 1,
+    trophyLightboxRenderSeq: 9,
     trophyLightboxOpen: true,
-    trophyLightboxUrl: null,
-    ui: { trophyLbStage: stage },
-    resolveTrophySprite: async () => { staticCalls++; return 'data:image/png;base64,c3RpbGw='; },
-    resolveTrophySpriteAnimation: async () => ({
-      url: 'data:image/png;base64,c3RyaXA=',
-      count: 29,
-      w: 1450,
-      h: 28,
-      frameW: 50,
-      frameH: 28,
-    }),
-    trophyMissingNode: () => { throw new Error('a Billy strip must not fall back to the placeholder'); },
-    trophyLightboxImageCurrent: () => false,
-    revokeLightboxUrl() {},
+    ui: { trophyLbStage: stage, trophyLbStar: null },
+    prepareTrophyStar: async () => { prepareCalls++; return fix; },
   };
   vm.runInNewContext(
-    section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
-      '\nthis.api = { paintTrophyLightboxArt };',
+    section('function trophyLightboxImageCurrent(', 'function buildTrophyBadges(') +
+      section('function mountTrophyStar(', 'function trophySpriteQuery(') +
+      '\nthis.api = { mountTrophyStar };',
     sandbox
   );
-  sandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
+  return { sandbox, stage, shot, fig, img, meta, fix, prepareCalls: () => prepareCalls };
+}
+
+test('a real shiny capture mounts the animated star under the real figure > stage structure', async () => {
+  const { sandbox, stage, img, meta, prepareCalls } = starMountHarness();
+  img.src = 'blob:flat';
+
+  sandbox.api.mountTrophyStar(img, { shiny: true, blob: { size: 64, type: 'image/png' } }, 9);
   await flush();
-  assert.equal(stage.children.length, 1);
-  const wrap = stage.children[0];
-  assert.equal(wrap.className, 'trophy-lb-fallback');
-  const billy = wrap.children[0];
-  assert.equal(billy.className, 'trophy-lb-billy', 'the animated strip replaces the still image');
-  assert.equal(billy.role, 'img', 'the strip keeps an image role');
-  assert.equal(billy['aria-label'], 'Billy Bass species art');
-  assert.equal(billy.style.backgroundImage, 'url("data:image/png;base64,c3RyaXA=")');
-  assert.equal(billy.style.backgroundSize, '2900% 100%', 'all 29 frames are packed into one strip');
-  assert.equal(billy.style['aspect-ratio'], '50 / 28', 'the box uses one frame aspect, not the whole 1450px strip');
-  assert.equal(billy.style['--billy-frames'], '29');
-  assert.equal(wrap.children[1].textContent, 'No card screenshot saved; showing species art instead.');
-  assert.equal(staticCalls, 1, 'the still is still resolved for records that have no strip');
+
+  assert.equal(prepareCalls(), 1, 'the real Shiny Puffer match is prepared once');
+  assert.equal(img.src, 'blob:scrubbed', 'the flat star is scrubbed in memory before the overlay is added');
+  const star = stage.children.find((child) => child.className === 'trophy-star');
+  assert.ok(star, 'the animated trophy star is appended to the stage');
+  assert.equal(star['aria-hidden'], 'true');
+  assert.equal(star.parentNode, stage);
+  assert.equal(sandbox.ui.trophyLbStar, star, 'the viewer can remove the overlay on the next card');
+
+  const expectedW = (meta.star.w / meta.w) * 376;
+  const expectedH = (meta.star.h / meta.h) * 470;
+  assert.ok(Math.abs(parseFloat(star.style.left) - (12 + (meta.star.x / meta.w) * 376)) < 0.01, 'the star maps x from the saved card to the fitted image');
+  assert.ok(Math.abs(parseFloat(star.style.top) - (5 + (meta.star.y / meta.h) * 470)) < 0.01, 'the star maps y from the saved card to the fitted image');
+  assert.ok(Math.abs(parseFloat(star.style.width) - expectedW) < 0.01);
+  assert.ok(Math.abs(parseFloat(star.style.height) - expectedH) < 0.01);
+  assert.equal(star.style['--star-w'], expectedW + 'px', 'one step is exactly one frame width');
+  assert.equal(star.style['--star-rest'], (-3 * expectedW) + 'px', 'reduced motion freezes on the measured brightest frame');
+  assert.equal(star.style.backgroundImage, 'url("data:image/png;base64,c3Rhcg==")', 'the seven-frame strip is the background');
+
+  assert.ok(src.includes('.trophy-star{') && src.includes('animation:trophy-star-twinkle .7s steps(7) infinite'), 'the overlay keeps the seven-frame twinkle');
+  assert.ok(src.includes('@keyframes trophy-star-twinkle{from{background-position:0 0}to{background-position:calc(-7 * var(--star-w)) 0}}'), 'the keyframes scrub one frame width per step');
+  assert.ok(src.includes('.trophy-star{animation:none!important;background-position:var(--star-rest) 0}'), 'reduced motion keeps a still frame');
+  for (let i = 1; i <= 7; i++) {
+    assert.ok(src.includes("'shiny-star/star" + i + "': 'ui:star" + i + "'"), 'frame ' + i + ' is cropped from the game atlas');
+  }
+});
+
+test('a detached or stale image never gets the star overlay', async () => {
+  const { sandbox, stage, img, prepareCalls } = starMountHarness();
+  img.remove();
+  img.src = 'blob:flat';
+
+  sandbox.api.mountTrophyStar(img, { shiny: true, blob: {} }, 9);
+  await flush();
+  assert.ok(!stage.children.some((child) => child.className === 'trophy-star'), 'a detached image is rejected');
+  assert.equal(img.src, 'blob:flat');
+
+  stage.children[0].children[0].appendChild(img);
+  sandbox.api.mountTrophyStar(img, { shiny: true, blob: {} }, 8);
+  await flush();
+  assert.ok(!stage.children.some((child) => child.className === 'trophy-star'), 'an older render is rejected');
+  assert.equal(img.src, 'blob:flat');
+  assert.equal(prepareCalls(), 2, 'the guard runs after preparation without mounting a stale star');
 });
 
 test('a blob-less clipped record paints the list species sprite', async () => {
@@ -494,64 +482,6 @@ test('a blob-less clipped record paints the list species sprite', async () => {
   assert.equal(missing[0].note, 'Card art was clipped; species art unavailable.');
   assert.equal(item.title, 'Card art was clipped; species art unavailable.');
   assert.equal(thumb.textContent, 'placeholder');
-});
-
-test('a blob-less clipped record paints lightbox species art with species alt text', async () => {
-  const rec = clippedRecord();
-  const stage = fakeElement('div');
-  const missing = [];
-  const urlCalls = [];
-  let resolvedWith = null;
-  const sandbox = {
-    document: fakeDocument(),
-    URL: {
-      createObjectURL() { urlCalls.push('called'); return 'blob:must-not-be-used'; },
-      revokeObjectURL() {},
-    },
-    el,
-    trophyLightboxRenderSeq: 1,
-    trophyLightboxOpen: true,
-    trophyLightboxUrl: null,
-    ui: { trophyLbStage: stage },
-    resolveTrophySprite: async (row) => {
-      resolvedWith = row;
-      return 'data:image/png;base64,c3BlY2llcw==';
-    },
-    trophyMissingNode: (row, note) => {
-      missing.push({ row, note });
-      const node = fakeElement('div');
-      node.className = 'trophy-lb-missing';
-      node.textContent = note;
-      return node;
-    },
-    trophyLightboxImageCurrent: () => false,
-    revokeLightboxUrl() {},
-  };
-  vm.runInNewContext(
-    section('function paintTrophyThumb(', 'async function renderTrophyPop(') +
-      section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
-      '\nthis.api = { paintTrophyLightboxArt };',
-    sandbox
-  );
-
-  sandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
-  await flush();
-
-  assert.equal(urlCalls.length, 0, 'the lightbox must not create a blob URL for a clipped record');
-  assert.equal(resolvedWith, rec);
-  assert.equal(stage.children.length, 1);
-  const wrap = stage.children[0];
-  assert.equal(wrap.className, 'trophy-lb-fallback');
-  assert.equal(wrap.children[0].className, 'trophy-lb-img trophy-sprite');
-  assert.equal(wrap.children[0].src, 'data:image/png;base64,c3BlY2llcw==');
-  assert.equal(wrap.children[0].alt, 'Megalodon species art');
-  assert.equal(wrap.children[1].className, 'trophy-lb-clipped-note');
-  assert.equal(wrap.children[1].textContent, 'Card capture reached the screen edge; showing species art instead.');
-  assert.equal(missing.length, 0);
-
-  wrap.children[0].onerror();
-  assert.equal(missing.length, 1, 'a broken lightbox sprite falls back to the shared placeholder');
-  assert.equal(missing[0].note, 'Card art was clipped; species art unavailable.');
 });
 
 test('a blob-less clipped record saves and opens without touching a blob URL or throwing', async () => {
@@ -886,22 +816,20 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
   };
   vm.runInNewContext(
     section('function paintTrophyThumb(', 'async function renderTrophyPop(') +
-      section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
+      section('function paintTrophyLightboxArt(', 'function renderTrophyLightbox(') +
       '\nthis.api = { paintTrophyLightboxArt };',
     lightboxSandbox
   );
   assert.doesNotThrow(() => lightboxSandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', ''));
   await flush();
   assert.equal(lightboxUrlCalls.length, 0, 'the lightbox does not create a blob URL for the clipped record');
-  assert.equal(lightboxResolvedWith, rec);
+  assert.equal(lightboxResolvedWith, null, 'the viewer never resolves species art');
   assert.equal(stage.children.length, 1);
   const wrap = stage.children[0];
-  assert.equal(wrap.className, 'trophy-lb-fallback');
-  assert.equal(wrap.children[0].className, 'trophy-lb-img trophy-sprite');
-  assert.equal(wrap.children[0].src, 'data:image/png;base64,c3BlY2llcw==');
-  assert.equal(wrap.children[0].alt, 'Megalodon species art');
-  assert.equal(wrap.children[1].textContent, 'Card capture reached the screen edge; showing species art instead.');
-  assert.equal(lightboxMissing.length, 0);
+  assert.equal(wrap.className, 'trophy-lb-missing', 'the clipped record shows the plain placeholder');
+  assert.equal(wrap.textContent, 'Card capture reached the screen edge; no screenshot saved.');
+  assert.equal(lightboxMissing.length, 1);
+  assert.equal(lightboxMissing[0].row, rec);
 });
 
 test('a settle-gate miss still stores the full card as a flagged late fallback', () => {
@@ -1006,7 +934,7 @@ test('a fallback record keeps its flag, stays downloadable, and paints without t
     revokeLightboxUrl() {},
   };
   vm.runInNewContext(
-    section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
+    section('function paintTrophyLightboxArt(', 'function renderTrophyLightbox(') +
       '\nthis.api = { paintTrophyLightboxArt };',
     sandbox
   );
@@ -1026,7 +954,7 @@ test('the late-capture flag is a visible badge with an honest title', () => {
   const container = fakeElement('div');
   const sandbox = { el, TIER_COLORS: { Legendary: '#ffb020' } };
   vm.runInNewContext(
-    section('function buildTrophyBadges(', 'function trophyLightboxStageCurrent(') +
+    section('function buildTrophyBadges(', 'function paintTrophyLightboxArt(') +
       '\nthis.api = { buildTrophyBadges };',
     sandbox
   );
@@ -1043,12 +971,11 @@ test('the late-capture flag is a visible badge with an honest title', () => {
   assert.ok(!plain.children.some((child) => child.textContent === 'Late capture'), 'a normal capture has no late badge');
 });
 
-test('a small saved card is fitted to the 4:5 stage, and an art-trimmed card shows a note', () => {
+test('a saved card uses the live catch-card height, and an art-trimmed card shows a note', () => {
   assert.match(src, /\.trophy-lb-figure\{position:relative;display:block;flex:0 1 auto;max-width:100%;max-height:100%;min-height:0\}/, 'the fitted figure owns the image box');
   assert.match(src, /\.trophy-lb-figure \.trophy-lb-img\{display:block;width:100%;height:100%/, 'the image fills the fitted figure');
   assert.match(src, /\.trophy-lb-stage\{[^}]*aspect-ratio:4\/5/, 'the stage is still 4:5');
-  const scale = Math.min(433 / 289, 541 / 317);
-  assert.equal(Number(scale.toFixed(2)), 1.5, 'a 289x317 card in a 433x541 stage is upscaled 1.5x, like a 4:5 card');
+  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the viewer uses the 465px catch-card reference height');
 
   const rec = Object.assign(clippedRecord(), {
     blob: { size: 100, type: 'image/png' },
@@ -1071,7 +998,7 @@ test('a small saved card is fitted to the 4:5 stage, and an art-trimmed card sho
     revokeLightboxUrl() {},
   };
   vm.runInNewContext(
-    section('function trophyLightboxStageCurrent(', 'function renderTrophyLightbox(') +
+    section('function paintTrophyLightboxArt(', 'function renderTrophyLightbox(') +
       '\nthis.api = { paintTrophyLightboxArt };',
     sandbox
   );
@@ -1083,77 +1010,25 @@ test('a small saved card is fitted to the 4:5 stage, and an art-trimmed card sho
   assert.match(shot.children[1].textContent, /Art beyond the card frame was cropped; the card frame is complete\./);
 });
 
-test('the 4:5 fit refits on resize and leaves room for the art-trimmed note', () => {
-  assert.match(src, /window\.addEventListener\('resize', refitTrophyShot\)/, 'the open card is refitted on resize');
-  const fit = section('function sizeTrophyShot(', 'function matchFrameInCard(');
-  const sandbox = { Math };
-  vm.runInNewContext('var trophyFit = null;\n' + fit + '\nthis.api = { size: sizeTrophyShot, refit: refitTrophyShot };', sandbox);
-  const make = function (noteH) {
-    const shot = { querySelector: function () { return noteH ? { offsetHeight: noteH } : null; } };
-    const fig = { style: {}, parentNode: shot, isConnected: true };
-    const img = { naturalWidth: 400, naturalHeight: 541, complete: true };
-    const stage = { getBoundingClientRect: function () { return { width: 400, height: 541 }; } };
-    return { fig: fig, img: img, stage: stage };
-  };
+test('the stage and meta dock are one centred shell block with a clear card', () => {
+  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the saved card uses the 465px catch-card reference height');
+  assert.match(src, /\.trophy-lb-shell\{[^}]*display:flex;flex-direction:column[^}]*align-items:center;justify-content:center/,
+    'the shell centres the stage and meta group');
+  assert.ok(src.includes('trophyLbShell.append(trophyLbRow, trophyLbFoot, trophyLbHint)'),
+    'the stage, dock and hint stay siblings');
 
-  const plain = make(0);
-  sandbox.api.size(plain.fig, plain.img, plain.stage);
-  assert.equal(plain.fig.style.width, '400px', 'a 4:5 card fills the stage width');
-  assert.equal(plain.fig.style.height, '541px', 'a 4:5 card fills the stage height');
-
-  const noted = make(30);
-  sandbox.api.size(noted.fig, noted.img, noted.stage);
-  assert.equal(noted.fig.style.width, '372px', 'the note leaves the card narrower');
-  assert.equal(noted.fig.style.height, '503px', 'the note leaves the card shorter');
-
-  sandbox.api.size(plain.fig, plain.img, plain.stage);
-  plain.stage.getBoundingClientRect = function () { return { width: 300, height: 406 }; };
-  sandbox.api.refit();
-  assert.equal(plain.fig.style.width, '300px', 'a resize refits the open card');
-  assert.equal(plain.fig.style.height, '406px', 'a resize keeps the 4:5 fit');
-});
-
-test('the Billy matcher finds a strong first-frame match and refuses a weak one', () => {
-  const box = { Uint8ClampedArray, Math };
-  vm.runInNewContext(
-    section('function matchFrameInCard(', 'function readBlobPixels(') +
-      '\nthis.match = matchFrameInCard;',
-    box
-  );
-  const cw = 120, ch = 150;
-  const card = { w: cw, h: ch, d: new Uint8ClampedArray(cw * ch * 4) };
-  for (let i = 0; i < cw * ch; i++) {
-    card.d[i * 4] = 250; card.d[i * 4 + 1] = 240; card.d[i * 4 + 2] = 220; card.d[i * 4 + 3] = 255;
-  }
-  const fw = 20, fh = 12;
-  const frame = { w: fw, h: fh, d: new Uint8ClampedArray(fw * fh * 4) };
-  for (let y = 4; y < 9; y++) {
-    for (let x = 5; x < 15; x++) {
-      const i = (y * fw + x) * 4;
-      frame.d[i] = 180; frame.d[i + 1] = 60; frame.d[i + 2] = 50; frame.d[i + 3] = 255;
-    }
-  }
-  for (let y = 0; y < fh; y++) {
-    for (let x = 0; x < fw; x++) {
-      const fi = (y * fw + x) * 4;
-      if (frame.d[fi + 3] < 128) continue;
-      const ci = ((60 + y) * cw + (30 + x)) * 4;
-      card.d[ci] = frame.d[fi]; card.d[ci + 1] = frame.d[fi + 1]; card.d[ci + 2] = frame.d[fi + 2]; card.d[ci + 3] = 255;
-    }
-  }
-  const hit = box.match(card, frame, { scales: [1] });
-  assert.ok(hit, 'the first frame is found');
-  assert.equal(hit.strong, true, 'an exact match is strong');
-  assert.equal(hit.x, 30);
-  assert.equal(hit.y, 60);
-
-  const blue = { w: cw, h: ch, d: new Uint8ClampedArray(cw * ch * 4) };
-  for (let i = 0; i < cw * ch; i++) {
-    blue.d[i * 4] = 20; blue.d[i * 4 + 1] = 40; blue.d[i * 4 + 2] = 200; blue.d[i * 4 + 3] = 255;
-  }
-  const miss = box.match(blue, frame, { scales: [1] });
-  assert.equal(miss.strong, false, 'a weak match never gets a blind overlay');
-  assert.match(src, /if \(!hit \|\| !hit\.strong\) return;/, 'the overlay refuses a weak match');
+  const dock = section('.trophy-lb-dock{', '.trophy-lb-hint{');
+  const hint = section('.trophy-lb-hint{', '.trophy-lightbox.chrome-idle');
+  assert.match(dock, /position:relative;z-index:2/, 'the dock stays in the centred flow');
+  assert.doesNotMatch(dock, /position:absolute/, 'the dock is not pinned to the shell bottom');
+  assert.match(hint, /position:absolute;top:8px;left:50%;transform:translateX\(-50%\)/,
+    'the hint is pinned above the group and cannot shift it');
+  assert.match(src, /\.trophy-lb-stage\{[^}]*aspect-ratio:4\/5;max-height:74vh/,
+    'the 4:5 stage keeps the 74vh limit at every height');
+  assert.doesNotMatch(src, /@media \(max-height:720px\)\{\.trophy-lb-stage\{/,
+    'the stage no longer needs a short-height override to clear the dock');
+  assert.ok(!src.includes('trophySpriteFallback'), 'the viewer has no species-art fallback');
+  assert.ok(!src.includes('--trophy-card-h'), 'the old card-height variable is gone');
 });
 
 test('the renderer caps the catch list at 40 rows even when handed 60', async () => {
@@ -1215,4 +1090,198 @@ test('the renderer caps the catch list at 40 rows even when handed 60', async ()
   await sandbox.api.renderTrophyPop();
   await flush();
   assert.equal(list.children.length, 40, '60 input rows render as 40, independent of the store pruner');
+});
+
+test('a missing capture keeps species art in the list and shows a plain viewer card', async () => {
+  const rec = {
+    id: 'missing-1', at: 1_800_000_000_000, profile: 'default',
+    species: 'Black Seadevil Anglerfish', rarity: 'Secret',
+    weight: '0.17kg', value: '$1333', blob: null, captureClipped: false,
+    captureError: 'inner-not-settled',
+  };
+  const sprite = 'data:image/png;base64,c3BlY2llcw==';
+  const thumb = fakeElement('div');
+  const item = fakeElement('button');
+  const missing = [];
+  const listSandbox = {
+    document: fakeDocument(),
+    el,
+    trophyUrls: [],
+    trophyPopOpen: true,
+    resolveTrophySprite: async () => sprite,
+    trophyMissingThumb: (node, row, note) => { missing.push(note); },
+  };
+  vm.runInNewContext(
+    section('function paintTrophyThumb(', 'async function renderTrophyPop(') +
+      '\nthis.api = { paintTrophyThumb };',
+    listSandbox
+  );
+  listSandbox.api.paintTrophyThumb(thumb, item, rec);
+  await flush();
+  assert.equal(thumb.children[0].className, 'trophy-img trophy-sprite', 'the list keeps the game species art');
+  assert.equal(thumb.children[0].src, sprite);
+  assert.equal(item.title, 'No card screenshot saved; showing species art instead.');
+  assert.deepEqual(missing, ['No card screenshot saved']);
+
+  const stage = fakeElement('div');
+  let spriteCalls = 0;
+  const lightboxSandbox = {
+    document: fakeDocument(),
+    el,
+    trophyLightboxRenderSeq: 1,
+    trophyLightboxOpen: true,
+    trophyLightboxUrl: null,
+    ui: { trophyLbStage: stage },
+    resolveTrophySprite: async () => { spriteCalls++; return sprite; },
+    trophyMissingNode: (row, note) => { const node = fakeElement('div'); node.className = 'trophy-lb-missing'; node.textContent = note; return node; },
+    trophyLightboxImageCurrent: () => false,
+    revokeLightboxUrl() {},
+  };
+  vm.runInNewContext(
+    section('function paintTrophyLightboxArt(', 'function renderTrophyLightbox(') +
+      '\nthis.api = { paintTrophyLightboxArt };',
+    lightboxSandbox
+  );
+  lightboxSandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
+  assert.equal(stage.children.length, 1);
+  assert.equal(stage.children[0].className, 'trophy-lb-missing', 'the viewer shows the placeholder, not species art');
+  assert.equal(stage.children[0].textContent, 'No card screenshot saved.');
+  assert.equal(spriteCalls, 0, 'the viewer never resolves species art');
+});
+
+test('a clipped capture shows the viewer placeholder and never resolves species art', () => {
+  const rec = clippedRecord();
+  const stage = fakeElement('div');
+  let urlCalls = 0;
+  let spriteCalls = 0;
+  const sandbox = {
+    document: fakeDocument(),
+    URL: { createObjectURL() { urlCalls++; return 'blob:must-not-be-used'; }, revokeObjectURL() {} },
+    el,
+    trophyLightboxRenderSeq: 1,
+    trophyLightboxOpen: true,
+    trophyLightboxUrl: null,
+    ui: { trophyLbStage: stage },
+    resolveTrophySprite: async () => { spriteCalls++; return 'data:image/png;base64,c3BlY2llcw=='; },
+    trophyMissingNode: (row, note) => { const node = fakeElement('div'); node.className = 'trophy-lb-missing'; node.textContent = note; return node; },
+    trophyLightboxImageCurrent: () => false,
+    revokeLightboxUrl() {},
+  };
+  vm.runInNewContext(
+    section('function paintTrophyLightboxArt(', 'function renderTrophyLightbox(') +
+      '\nthis.api = { paintTrophyLightboxArt };',
+    sandbox
+  );
+  sandbox.api.paintTrophyLightboxArt(rec, stage, 1, '', '');
+  assert.equal(urlCalls, 0, 'a clipped record creates no blob URL');
+  assert.equal(spriteCalls, 0, 'a clipped record resolves no species art');
+  assert.equal(stage.children.length, 1);
+  assert.equal(stage.children[0].className, 'trophy-lb-missing');
+  assert.equal(stage.children[0].textContent, 'Card capture reached the screen edge; no screenshot saved.');
+  assert.match(src, /var missing = trophyMissingNode\(rec, rec\.captureClipped/, 'the clipped branch goes straight to the placeholder');
+});
+
+test('every saved card fits to the 465px reference height, including small captures', () => {
+  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the 3.9.100 card height is the reference');
+  const fit = section('function trophyCardFit(', 'function clearTrophyLbIdle(');
+  const sandbox = { Math };
+  vm.runInNewContext('var trophyFit = null; var TROPHY_CARD_REF_W = 372; var TROPHY_CARD_REF_H = 465;\n' + fit +
+    '\nthis.api = { size: sizeTrophyShot, refit: refitTrophyShot, fit: trophyCardFit, sizeMissing: sizeTrophyPlaceholder };', sandbox);
+  const make = function (noteH) {
+    const shot = { querySelector: function () { return noteH ? { offsetHeight: noteH } : null; } };
+    const fig = { style: {}, parentNode: shot, isConnected: true };
+    const img = { naturalWidth: 400, naturalHeight: 541, complete: true };
+    const stage = { getBoundingClientRect: function () { return { width: 400, height: 541 }; } };
+    return { fig: fig, img: img, stage: stage };
+  };
+
+  const plain = make(0);
+  sandbox.api.size(plain.fig, plain.img, plain.stage);
+  assert.equal(plain.fig.style.width, '400px', 'a 4:5 capture keeps its aspect');
+  assert.equal(plain.fig.style.height, '541px', 'a tall capture keeps its natural height');
+
+  const noted = make(30);
+  sandbox.api.size(noted.fig, noted.img, noted.stage);
+  assert.equal(noted.fig.style.width, '372px', 'the note reserve lowers the card height');
+  assert.equal(noted.fig.style.height, '503px', 'the note reserve is subtracted before the fit');
+
+  const short = make(0);
+  short.stage.getBoundingClientRect = function () { return { width: 300, height: 200 }; };
+  sandbox.api.size(short.fig, short.img, short.stage);
+  assert.equal(short.fig.style.width, '148px', 'a short stage fits the card');
+  assert.equal(short.fig.style.height, '200px', 'the stage height is the limit');
+
+  const shortNote = make(30);
+  shortNote.stage.getBoundingClientRect = function () { return { width: 300, height: 200 }; };
+  sandbox.api.size(shortNote.fig, shortNote.img, shortNote.stage);
+  assert.equal(shortNote.fig.style.width, '120px', 'the note reserve applies when it binds');
+  assert.equal(shortNote.fig.style.height, '162px', 'the note reserve lowers the short card');
+
+  const legacy = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
+  const legacyImg = { naturalWidth: 176, naturalHeight: 230, complete: true };
+  const legacyStage = { getBoundingClientRect: function () { return { width: 433, height: 541 }; } };
+  sandbox.api.size(legacy, legacyImg, legacyStage);
+  assert.equal(legacy.style.width, '356px', 'a small 176x230 capture scales up toward 465px');
+  assert.equal(legacy.style.height, '465px', 'the reference height is the minimum');
+
+  const large = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
+  const largeImg = { naturalWidth: 480, naturalHeight: 600, complete: true };
+  sandbox.api.size(large, largeImg, legacyStage);
+  assert.equal(large.style.width, '433px', 'a 480x600 capture is contained by the stage');
+  assert.equal(large.style.height, '541px', 'the stage height wins over the natural height');
+
+  const framed = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
+  const framedImg = { naturalWidth: 289, naturalHeight: 317, complete: true };
+  const framedStage = { getBoundingClientRect: function () { return { width: 504, height: 630 }; } };
+  sandbox.api.size(framed, framedImg, framedStage, {});
+  assert.equal(framed.style.width, '424px', 'a 289x317 card scales up to the reference');
+  assert.equal(framed.style.height, '465px', 'the saved card reaches 465px');
+
+  const bigFrame = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
+  const bigImg = { naturalWidth: 480, naturalHeight: 600, complete: true };
+  sandbox.api.size(bigFrame, bigImg, framedStage, {});
+  assert.equal(bigFrame.style.width, '480px', 'a larger card keeps its natural width');
+  assert.equal(bigFrame.style.height, '600px', 'a larger card keeps its natural height');
+
+  sandbox.api.size(plain.fig, plain.img, plain.stage);
+  plain.stage.getBoundingClientRect = function () { return { width: 300, height: 406 }; };
+  sandbox.api.refit();
+  assert.equal(plain.fig.style.width, '300px', 'a resize refits the card');
+  assert.equal(plain.fig.style.height, '406px', 'a resize uses the new stage height');
+
+  const missing = { style: {}, isConnected: true };
+  const missingStage = { getBoundingClientRect: function () { return { width: 497.3, height: 621.6 }; } };
+  sandbox.api.sizeMissing(missing, missingStage);
+  assert.equal(missing.style.width, '372px', 'the placeholder uses the 4:5 reference width');
+  assert.equal(missing.style.height, '465px', 'the placeholder uses the 465px reference height');
+  missingStage.getBoundingClientRect = function () { return { width: 300, height: 200 }; };
+  sandbox.api.refit();
+  assert.equal(missing.style.width, '160px', 'a short stage scales the placeholder down');
+  assert.equal(missing.style.height, '200px', 'the short stage height limits the placeholder');
+});
+
+test('trophyCardFit keeps equal margins and contains taller cards', () => {
+  const fit = section('function trophyCardFit(', 'function sizeTrophyShot(');
+  const sandbox = { Math };
+  vm.runInNewContext('var TROPHY_CARD_REF_H = 465;\n' + fit + '\nthis.api = { fit: trophyCardFit };', sandbox);
+
+  const full = sandbox.api.fit(504, 630, 372, 465, 465);
+  assert.equal(full.w, 372, 'the reference card keeps its width');
+  assert.equal(full.h, 465, 'the reference card uses 465px');
+  assert.equal(full.left, full.right, 'the card has equal side margins');
+  assert.equal(full.top, full.bottom, 'the card has equal top and bottom margins');
+  assert.equal(full.top, (630 - 465) / 2, 'the vertical margin is the stage balance');
+
+  const small = sandbox.api.fit(504, 630, 176, 230, 465);
+  assert.equal(small.w, 356, 'a small capture scales up with its aspect');
+  assert.equal(small.h, 465, 'a small capture reaches the reference height');
+
+  const large = sandbox.api.fit(504, 630, 480, 600, 600);
+  assert.equal(large.w, 480, 'a larger card keeps its natural width');
+  assert.equal(large.h, 600, 'a larger card keeps its natural height');
+
+  const short = sandbox.api.fit(300, 406, 400, 500, 500);
+  assert.equal(short.w, 300, 'a short stage contains the width');
+  assert.equal(short.h, 375, 'a short stage contains the height');
+  assert.equal(short.top, short.bottom, 'the contained card stays centred');
 });
