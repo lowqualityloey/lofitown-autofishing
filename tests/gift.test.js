@@ -397,6 +397,7 @@ function emptyGift() {
     escapeReason: '', clicks: 0, suspectSpot: null, suspectAt: 0, suspectUntil: 0, suspects: 0,
     refusedAt: 0, refusedSeenAt: 0, refusedSpot: null, dialogKey: '', lastDialog: null, lastDomAt: 0, dialogSeen: false,
     sight: null, sightAt: 0, sightN: 0, closeTries: 0,
+    revealTapped: false,
     giftIgnores: [], giftHistory: [], giftEpisode: null,
   };
 }
@@ -417,6 +418,7 @@ function coreHarness(doc, clock) {
     document: doc,
     now: () => clock.t,
     tap: (x, y) => { taps.push({ x, y }); return true; },
+    uiCssSize: () => ({ w: 900, h: 600, sx: 1, sy: 1 }),
     L: (msg, extra) => logs.push({ msg, extra }),
     readGiftDialog: GIFT.readGiftDialog,
     planGiftClear: GIFT.planGiftClear,
@@ -460,6 +462,7 @@ test('the real core opens the prompt, claims one Town Key, and releases the hold
   clock.t = 1100;
   assert.equal(h.api.tryClearGift(clock.t), true);
   assert.equal(h.clicks.length, 1, 'one exact Claim control, once');
+  assert.equal(h.taps.length, 1, 'a page dialog gets no canvas dismissal click');
   assert.equal(h.F.gift.stage, 'claim');
   assert.equal(h.F.giftBlocked, false);
 
@@ -470,6 +473,7 @@ test('the real core opens the prompt, claims one Town Key, and releases the hold
   assert.equal(h.F.giftOpen, false);
   assert.equal(h.F.gift.stage, 'none');
   assert.equal(h.clicks.length, 1, 'a stale dialog is never clicked twice');
+  assert.equal(h.taps.length, 1, 'the dialog path never sends the canvas dismissal click');
 });
 
 test('sameCandidate tolerates detector jitter but not a different prompt', () => {
@@ -482,6 +486,39 @@ test('sameCandidate tolerates detector jitter but not a different prompt', () =>
   assert.equal(GIFT.sameCandidate(blob, null), false);
 });
 
+test('one gift tap with no dialog and no prompt gets exactly one reveal click', () => {
+  const clock = { t: 1000 };
+  const h = coreHarness(makeDoc([]), clock);
+  const blob = { kind: 'gift', cx: 742, cy: 333, w: 46, h: 65 };
+  confirmSight(h, blob, clock.t);
+  assert.equal(h.taps.length, 1, 'the prompt tap is the only input so far');
+
+  // 2.5 s after the last sighting the prompt counts as gone and no page dialog exists.
+  clock.t = 4010;
+  assert.equal(h.api.tryClearGift(clock.t), true, 'the dismissal frame is held');
+  assert.equal(h.taps.length, 2, 'exactly one dismissal click');
+  assert.deepEqual(h.taps[1], { x: 450, y: 300 }, 'the click lands on the reveal card at the view centre');
+  assert.equal(h.F.gift.revealTapped, true);
+  const revealLogs = h.logs.filter((l) => l.msg === 'gift reveal click');
+  assert.equal(revealLogs.length, 1, 'the dismissal is logged once');
+  assert.equal(revealLogs[0].extra.x, 450);
+  assert.equal(revealLogs[0].extra.y, 300);
+  assert.equal(revealLogs[0].extra.ok, true);
+  assert.equal(revealLogs[0].extra.reason, 'no-dialog-prompt-gone');
+  assert.equal(revealLogs[0].extra.once, true);
+
+  // The next tick must not click again; the box clears after the normal settle frames.
+  clock.t = 4110;
+  assert.equal(h.api.tryClearGift(clock.t), false);
+  clock.t = 4210;
+  assert.equal(h.api.tryClearGift(clock.t), false);
+  assert.equal(h.taps.length, 2, 'no second dismissal click on later ticks');
+  assert.equal(h.F.giftEpisode, null);
+  assert.equal(h.F.giftHistory[0].outcome, 'ignored:no-dialog', 'the ignore bookkeeping still runs');
+  assert.equal(h.F.giftHistory[0].revealTapped, 1);
+  assert.equal(h.clicks.length, 0, 'the dismissal is a canvas tap, not a DOM click');
+});
+
 test('a fruitless 46x65 candidate is remembered after one tap and no dialog', () => {
   const clock = { t: 1000 };
   const h = coreHarness(makeDoc([]), clock);
@@ -489,10 +526,13 @@ test('a fruitless 46x65 candidate is remembered after one tap and no dialog', ()
   confirmSight(h, blob, clock.t);
   assert.equal(h.taps.length, 1, 'the confirmed sighting still gets one bounded tap');
   clock.t = 4010;
-  assert.equal(h.api.tryClearGift(clock.t), false);
+  assert.equal(h.api.tryClearGift(clock.t), true, 'the reveal dismissal frame is held');
+  assert.equal(h.taps.length, 2, 'one canvas dismissal click, once');
   clock.t = 4110;
   assert.equal(h.api.tryClearGift(clock.t), false);
-  assert.equal(h.taps.length, 1, 'the clear path never taps again');
+  clock.t = 4210;
+  assert.equal(h.api.tryClearGift(clock.t), false);
+  assert.equal(h.taps.length, 2, 'the clear path never clicks again');
   assert.equal(h.F.giftIgnores.length, 1, 'the fruitless candidate is remembered');
   assert.equal(h.F.giftIgnores[0].cx, 742);
   assert.equal(h.F.giftIgnores[0].cy, 333);

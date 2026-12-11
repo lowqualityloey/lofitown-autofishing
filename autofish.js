@@ -3429,6 +3429,9 @@
       refusedAt: 0, refusedSeenAt: 0, refusedSpot: null, dialogKey: '', lastDialog: null, lastDomAt: 0, dialogSeen: false,
       // A tap needs a repeated sighting at one spot; a close control is used once per box.
       sight: null, sightAt: 0, sightN: 0, closeTries: 0,
+      // One canvas-reveal dismissal per box: our own tap can open a box whose reward card is
+      // painted on the canvas with no DOM dialog to claim. This is the only click it allows.
+      revealTapped: false,
     };
   }
 
@@ -3682,6 +3685,24 @@
     if (F.giftOpen) {
       var live = !!(read.prompt && read.prompt.kind === 'gift');
       if (!live) {
+        // A box opened by our own tap can show its reward only on the canvas. The game then draws
+        // a result card, hides the cast prompt and waits for one click; no DOM dialog ever opens,
+        // so the dialog path above cannot finish it and the old code ignored the box and stalled.
+        // One click at the view centre closes the card. Bounded: once per box, and the normal
+        // clean/ignore bookkeeping below still runs.
+        if (!F.gift.revealTapped && !(read.dialog && read.dialog.visible) &&
+          F.giftEpisode && F.giftEpisode.taps > 0 && !F.giftEpisode.dialogSeen &&
+          !(F.gift.openTries || F.gift.claimTries) && F.gift.candidate) {
+          var rc = typeof uiCssSize === 'function' ? uiCssSize() : null;
+          var rx = rc && rc.w ? Math.round(rc.w / 2) : Math.round(F.gift.candidate.cx);
+          var ry = rc && rc.h ? Math.round(rc.h / 2) : Math.round(F.gift.candidate.cy);
+          var revealOk = tap(rx, ry);
+          F.gift.revealTapped = true;
+          if (F.giftEpisode) F.giftEpisode.revealTapped = 1;
+          F.gift.lastActAt = t; F.gift.clean = 0;
+          L('gift reveal click', { x: rx, y: ry, ok: revealOk, reason: 'no-dialog-prompt-gone', once: true });
+          return true;
+        }
         F.gift.clean = (F.gift.clean || 0) + 1;
         if (F.gift.clean >= 2) {
           if (F.giftEpisode && F.giftEpisode.taps > 0 && !F.giftEpisode.dialogSeen &&
