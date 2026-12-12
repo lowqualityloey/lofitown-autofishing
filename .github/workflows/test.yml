@@ -80,14 +80,23 @@ jobs:
   release:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    # doctor --release makes up to 7 gh calls, each bounded by PK_DOCTOR_GH_TIMEOUT (default 30 s)
+    # plus a 5 s kill grace: worst case 7 * 35 = 245 s for the GitHub stage alone, so the job
+    # timeout must cover that plus the local stages (see .promptkit/workflows/doctor.md #899).
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      - name: Install PromptKit OS 2.11.0
-        run: npx --yes promptkit-os@2.11.0 --balanced .
+      # Pinned to the installed kit. The vendored-validator cmp below fails if the kit moves
+      # without a matching re-copy, and ENGINE_ID_EXPECTED_SHA pins the courier archive digest
+      # (.promptkit/engine.json) so engine-identity is an independent check, not a record the
+      # install merely echoes back (#901).
+      - name: Install PromptKit OS 2.12.0
+        env:
+          ENGINE_ID_EXPECTED_SHA: "33ab906e47a06673fcb52e4c3211e552021a078e925c42a0bbe671fc71acb51f"
+        run: npx --yes promptkit-os@2.12.0 --balanced .
 
       # With the kit present, CI can also prove the vendored validator is still the kit's copy.
       - name: The vendored validator matches the installed kit copy
@@ -114,10 +123,15 @@ jobs:
       # Keep the docs/branch/governance checks green for that state without pretending it is published.
       - name: Governance checks for an unpublished manifest
         if: steps.manifest.outputs.status == 'candidate' || steps.manifest.outputs.status == 'approved'
+        env:
+          ENGINE_ID_EXPECTED_SHA: "33ab906e47a06673fcb52e4c3211e552021a078e925c42a0bbe671fc71acb51f"
+          PK_DOCTOR_GH_TIMEOUT: "30"
         run: bash .promptkit/scripts/check-doctor.sh
 
       - name: Manifest matches the tag, GitHub release and asset
         if: steps.manifest.outputs.status == 'tagged' || steps.manifest.outputs.status == 'published'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ENGINE_ID_EXPECTED_SHA: "33ab906e47a06673fcb52e4c3211e552021a078e925c42a0bbe671fc71acb51f"
+          PK_DOCTOR_GH_TIMEOUT: "30"
         run: bash .promptkit/scripts/check-doctor.sh --release

@@ -2,6 +2,37 @@
 # validate-release-manifest.sh - validate a consumer release-status manifest
 # and every current-status owner block that projects it.
 #
+# Issue #897: README.md, docs/STATE.md, and the active release note
+# (docs/releases/<version>.md or v<version>.md) must be registered in
+# status_owners when they exist; CHECKLIST/docs-index/PROMPTKIT.md only when
+# present and status-projecting. Registered owners are also checked for
+# stale visible Current release:/Shipped:/Status: lines outside the managed
+# block (plain or bold/italic labels). Visible lines are only enforced once
+# the manifest status is published; a candidate/approved/tagged manifest
+# projects an in-flight version while owners still name the last published
+# release. Historical notes and docs/STATE-ARCHIVE.md are never scanned.
+#
+# Issue #898: schema_version "2" adds release-evidence groups without
+# changing schema_version "1" behavior. A v1 manifest keeps the original
+# fixed key set and is never rewritten; v2 adds optional `waivers`,
+# `approval_recorded_at`, `source_published_at`, and `mirror_published_at`.
+#   - waivers: structured WAIVED gates (never converted to passed), each with
+#     gate/status=waived/reason/approved_by/approved_at/defer_to/evidence_ref;
+#     defer_to must be strictly greater than version, and waiver approved_at
+#     must not be later than manifest approved_at once the release is approved.
+#   - approval_recorded_at: when approved_at == tagged_at, v2 requires this
+#     field to equal approved_at, so the same recorded event is explicit and a
+#     backfilled approved_at cannot masquerade as an observed approval time.
+#   - source_published_at / mirror_published_at: per-surface publication
+#     instants. mirror_url is defined as a downstream replica of source_url:
+#     when both are recorded, mirror_published_at must be at or after
+#     source_published_at, and both must be at or after tagged_at and
+#     approved_at. published_at remains the completion instant and must equal
+#     the latest declared surface timestamp when surfaces are present.
+# The validators stay strictly read-only: recording an approval or publishing
+# a surface remains a human action. A dedicated approval-recording write
+# helper is deferred to a follow-up issue; this validator never writes.
+#
 # Usage:
 #   bash scripts/validate-release-manifest.sh [--root PATH] [--manifest PATH]
 #   bash scripts/validate-release-manifest.sh [--root PATH] --print-block
@@ -204,6 +235,14 @@ MV_mirror_url=""
 MT_mirror_url=""
 MV_status_owners=""
 MT_status_owners=""
+MV_approval_recorded_at=""
+MT_approval_recorded_at=""
+MV_source_published_at=""
+MT_source_published_at=""
+MV_mirror_published_at=""
+MT_mirror_published_at=""
+MV_waivers=""
+MT_waivers=""
 
 FIELD_TYPE=""
 FIELD_VALUE=""
@@ -228,6 +267,10 @@ lookup_manifest_field() {
     source_url) FIELD_TYPE="$MT_source_url"; FIELD_VALUE="$MV_source_url" ;;
     mirror_url) FIELD_TYPE="$MT_mirror_url"; FIELD_VALUE="$MV_mirror_url" ;;
     status_owners) FIELD_TYPE="$MT_status_owners"; FIELD_VALUE="$MV_status_owners" ;;
+    approval_recorded_at) FIELD_TYPE="$MT_approval_recorded_at"; FIELD_VALUE="$MV_approval_recorded_at" ;;
+    source_published_at) FIELD_TYPE="$MT_source_published_at"; FIELD_VALUE="$MV_source_published_at" ;;
+    mirror_published_at) FIELD_TYPE="$MT_mirror_published_at"; FIELD_VALUE="$MV_mirror_published_at" ;;
+    waivers) FIELD_TYPE="$MT_waivers"; FIELD_VALUE="$MV_waivers" ;;
     *) FIELD_TYPE=""; FIELD_VALUE="" ;;
   esac
 }
@@ -252,6 +295,10 @@ set_manifest_field() {
     source_url) MT_source_url="$2"; MV_source_url="$3" ;;
     mirror_url) MT_mirror_url="$2"; MV_mirror_url="$3" ;;
     status_owners) MT_status_owners="$2"; MV_status_owners="$3" ;;
+    approval_recorded_at) MT_approval_recorded_at="$2"; MV_approval_recorded_at="$3" ;;
+    source_published_at) MT_source_published_at="$2"; MV_source_published_at="$3" ;;
+    mirror_published_at) MT_mirror_published_at="$2"; MV_mirror_published_at="$3" ;;
+    waivers) MT_waivers="$2"; MV_waivers="$3" ;;
   esac
 }
 
@@ -442,6 +489,151 @@ json_parse_array() {
   return 1
 }
 
+# Issue #898: structured waivers need nested objects. The flat schema parser
+# stays unchanged for every legacy key; only the `waivers` key takes this
+# bounded path. Records are serialized with a unit separator (0x1f), which is
+# rejected inside waiver strings, so the top-level flat model keeps working.
+JSON_WAIVER=""
+# JSON keys are case-sensitive. A case variant is still parsed with the waiver
+# shape so it is rejected later as an unknown top-level key (exit 1) rather
+# than surfacing as a structural parse error (exit 2).
+is_waivers_key() {
+  [[ "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" == "waivers" ]]
+}
+json_parse_waiver_object() {
+  local key value c seen="|" w_gate="" w_status="" w_reason="" w_approved_by="" w_approved_at="" w_defer_to="" w_evidence_ref=""
+  json_skip_ws
+  if [[ "${P_S:P_I:1}" != '{' ]]; then
+    json_fail "each waivers entry must be a JSON object"
+    return 1
+  fi
+  P_I=$((P_I + 1))
+  json_skip_ws
+  if [[ "${P_S:P_I:1}" == '}' ]]; then
+    # An empty entry reaches the per-field diagnostics (exit 1) with an
+    # all-empty record, so both twins report the same gate+field errors.
+    P_I=$((P_I + 1))
+    JSON_WAIVER=$'\x1f\x1f\x1f\x1f\x1f\x1f'
+    return 0
+  fi
+  while (( P_I < P_N )); do
+    json_skip_ws
+    if ! json_parse_string; then
+      return 1
+    fi
+    if (( JSON_STR_ESCAPED == 1 )); then
+      json_fail "escaped waiver keys are not supported"
+      return 1
+    fi
+    key="$JSON_STR"
+    case "$key" in
+      gate|status|reason|approved_by|approved_at|defer_to|evidence_ref) ;;
+      *)
+        json_fail "unknown waiver field: $key"
+        return 1
+        ;;
+    esac
+    case "$seen" in
+      *"|$key|"*)
+        json_fail "duplicate waiver field: $key"
+        return 1
+        ;;
+    esac
+    seen+="$key|"
+    json_skip_ws
+    if [[ "${P_S:P_I:1}" != ':' ]]; then
+      json_fail "expected : after waiver field $key"
+      return 1
+    fi
+    P_I=$((P_I + 1))
+    json_skip_ws
+    if [[ "${P_S:P_I:1}" != '"' ]]; then
+      json_fail "waiver field $key must be a JSON string"
+      return 1
+    fi
+    if ! json_parse_string; then
+      return 1
+    fi
+    value="$JSON_STR"
+    case "$value" in
+      *$'\x1f'*|*$'\n'*|*$'\r'*|*$'\t'*)
+        json_fail "waiver field $key must not contain control characters"
+        return 1
+        ;;
+    esac
+    case "$key" in
+      gate) w_gate="$value" ;;
+      status) w_status="$value" ;;
+      reason) w_reason="$value" ;;
+      approved_by) w_approved_by="$value" ;;
+      approved_at) w_approved_at="$value" ;;
+      defer_to) w_defer_to="$value" ;;
+      evidence_ref) w_evidence_ref="$value" ;;
+    esac
+    json_skip_ws
+    c="${P_S:P_I:1}"
+    if [[ "$c" == ',' ]]; then
+      P_I=$((P_I + 1))
+      continue
+    fi
+    if [[ "$c" == '}' ]]; then
+      P_I=$((P_I + 1))
+      JSON_WAIVER="$w_gate"$'\x1f'"$w_status"$'\x1f'"$w_reason"$'\x1f'"$w_approved_by"$'\x1f'"$w_approved_at"$'\x1f'"$w_defer_to"$'\x1f'"$w_evidence_ref"
+      return 0
+    fi
+    json_fail "expected , or } in waivers entry"
+    return 1
+  done
+  json_fail "unterminated waivers entry"
+  return 1
+}
+
+json_parse_waivers_array() {
+  local first=1 c count=0 acc=""
+  JSON_TYPE="waivers"
+  JSON_STR=""
+  P_I=$((P_I + 1))
+  json_skip_ws
+  if [[ "${P_S:P_I:1}" == ']' ]]; then
+    P_I=$((P_I + 1))
+    return 0
+  fi
+  while (( P_I < P_N )); do
+    json_skip_ws
+    count=$((count + 1))
+    if (( count > 50 )); then
+      json_fail "waivers may list at most 50 gates"
+      return 1
+    fi
+    if ! json_parse_waiver_object; then
+      return 1
+    fi
+    # JSON_STR is clobbered by the nested string parser, so accumulate the
+    # serialized records in a dedicated local instead.
+    if (( first == 1 )); then
+      acc="$JSON_WAIVER"
+      first=0
+    else
+      acc+=$'\n'"$JSON_WAIVER"
+    fi
+    json_skip_ws
+    c="${P_S:P_I:1}"
+    if [[ "$c" == ',' ]]; then
+      P_I=$((P_I + 1))
+      continue
+    fi
+    if [[ "$c" == ']' ]]; then
+      P_I=$((P_I + 1))
+      JSON_STR="$acc"
+      return 0
+    fi
+    json_fail "expected , or ] in waivers array"
+    return 1
+  done
+  json_fail "unterminated waivers array"
+  return 1
+}
+
 json_parse_value() {
   local c
   json_skip_ws
@@ -469,6 +661,153 @@ json_parse_value() {
       ;;
   esac
   return 0
+}
+
+# Skip a JSON value whose shape the flat schema does not model (object,
+# boolean, null, or a number the flat schema rejects). A wrong-typed
+# `waivers` value is a schema error, not a parse error, so the parser skips
+# it and lets the field diagnostic report it with exit 1 in both twins.
+json_skip_any_value() {
+  local c
+  json_skip_ws
+  c="${P_S:P_I:1}"
+  case "$c" in
+    '"')
+      json_parse_string
+      return $?
+      ;;
+    '[')
+      P_I=$((P_I + 1))
+      json_skip_ws
+      if [[ "${P_S:P_I:1}" == ']' ]]; then
+        P_I=$((P_I + 1))
+        return 0
+      fi
+      while (( P_I < P_N )); do
+        if ! json_skip_any_value; then
+          return 1
+        fi
+        json_skip_ws
+        c="${P_S:P_I:1}"
+        if [[ "$c" == ',' ]]; then
+          P_I=$((P_I + 1))
+          continue
+        fi
+        if [[ "$c" == ']' ]]; then
+          P_I=$((P_I + 1))
+          return 0
+        fi
+        json_fail "expected , or ] while skipping a value"
+        return 1
+      done
+      json_fail "unterminated array while skipping a value"
+      return 1
+      ;;
+    '{')
+      P_I=$((P_I + 1))
+      json_skip_ws
+      if [[ "${P_S:P_I:1}" == '}' ]]; then
+        P_I=$((P_I + 1))
+        return 0
+      fi
+      while (( P_I < P_N )); do
+        json_skip_ws
+        if ! json_parse_string; then
+          return 1
+        fi
+        json_skip_ws
+        if [[ "${P_S:P_I:1}" != ':' ]]; then
+          json_fail "expected : while skipping an object"
+          return 1
+        fi
+        P_I=$((P_I + 1))
+        if ! json_skip_any_value; then
+          return 1
+        fi
+        json_skip_ws
+        c="${P_S:P_I:1}"
+        if [[ "$c" == ',' ]]; then
+          P_I=$((P_I + 1))
+          continue
+        fi
+        if [[ "$c" == '}' ]]; then
+          P_I=$((P_I + 1))
+          return 0
+        fi
+        json_fail "expected , or } while skipping an object"
+        return 1
+      done
+      json_fail "unterminated object while skipping a value"
+      return 1
+      ;;
+    [0-9]|-)
+      # Strict JSON number grammar: -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?
+      # so a malformed number stays a parse error (exit 2) in both twins.
+      if [[ "$c" == '-' ]]; then
+        P_I=$((P_I + 1))
+        case "${P_S:P_I:1}" in
+          [0-9]) ;;
+          *) json_fail "invalid JSON number"; return 1 ;;
+        esac
+        c="${P_S:P_I:1}"
+      fi
+      if [[ "$c" == '0' ]]; then
+        P_I=$((P_I + 1))
+        case "${P_S:P_I:1}" in
+          [0-9]) json_fail "leading zeros are not valid JSON numbers"; return 1 ;;
+        esac
+      else
+        while [[ "${P_S:P_I:1}" =~ [0-9] ]]; do
+          P_I=$((P_I + 1))
+        done
+      fi
+      if [[ "${P_S:P_I:1}" == '.' ]]; then
+        P_I=$((P_I + 1))
+        case "${P_S:P_I:1}" in
+          [0-9]) ;;
+          *) json_fail "invalid JSON number fraction"; return 1 ;;
+        esac
+        while [[ "${P_S:P_I:1}" =~ [0-9] ]]; do
+          P_I=$((P_I + 1))
+        done
+      fi
+      c="${P_S:P_I:1}"
+      if [[ "$c" == 'e' || "$c" == 'E' ]]; then
+        P_I=$((P_I + 1))
+        case "${P_S:P_I:1}" in
+          +|-) P_I=$((P_I + 1)) ;;
+        esac
+        case "${P_S:P_I:1}" in
+          [0-9]) ;;
+          *) json_fail "invalid JSON number exponent"; return 1 ;;
+        esac
+        while [[ "${P_S:P_I:1}" =~ [0-9] ]]; do
+          P_I=$((P_I + 1))
+        done
+      fi
+      return 0
+      ;;
+    t|f|n)
+      if [[ "${P_S:P_I:4}" == 'true' ]]; then
+        P_I=$((P_I + 4))
+        return 0
+      fi
+      if [[ "${P_S:P_I:5}" == 'false' ]]; then
+        P_I=$((P_I + 5))
+        return 0
+      fi
+      if [[ "${P_S:P_I:4}" == 'null' ]]; then
+        P_I=$((P_I + 4))
+        return 0
+      fi
+      json_fail "invalid JSON literal"
+      return 1
+      ;;
+    *)
+      json_fail "expected a JSON value"
+      return 1
+      ;;
+  esac
 }
 
 json_parse_object() {
@@ -509,8 +848,25 @@ json_parse_object() {
       return 1
     fi
     P_I=$((P_I + 1))
-    if ! json_parse_value; then
-      return 1
+    if is_waivers_key "$key"; then
+      json_skip_ws
+      if [[ "${P_S:P_I:1}" == '[' ]]; then
+        if ! json_parse_waivers_array; then
+          return 1
+        fi
+      else
+        # Wrong-typed waivers is a schema error (exit 1), not a parse error
+        # (exit 2): skip the value and let the field diagnostic report it.
+        if ! json_skip_any_value; then
+          return 1
+        fi
+        JSON_TYPE="other"
+        JSON_STR=""
+      fi
+    else
+      if ! json_parse_value; then
+        return 1
+      fi
     fi
     type="$JSON_TYPE"
     value="$JSON_STR"
@@ -558,6 +914,11 @@ REQUIRED_KEYS=(
   asset_path asset_size_bytes asset_sha256 source_url mirror_url status_owners
 )
 ALLOWED_KEYS="|schema_version|repository|version|tag|commit_sha|status|created_at|approved_at|tagged_at|published_at|approval_ref|ci_run_url|asset_path|asset_size_bytes|asset_sha256|source_url|mirror_url|status_owners|"
+SCHEMA_VERSION=""
+if [[ "$MV_schema_version" == "2" ]]; then
+  SCHEMA_VERSION="2"
+  ALLOWED_KEYS+="approval_recorded_at|source_published_at|mirror_published_at|waivers|"
+fi
 
 DIAGS=()
 DIAG_COUNT=0
@@ -576,17 +937,20 @@ if (( ${#MANIFEST_KEYS[@]} > 0 )); then
   for key in "${MANIFEST_KEYS[@]}"; do
     case "$ALLOWED_KEYS" in
       *"|$key|"*) ;;
-      *) add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$key" "unknown field" "remove unknown fields; schema_version 1 has a fixed key set" ;;
+      *) add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$key" "unknown field" "remove unknown fields; schema_version 1 has a fixed key set and schema_version 2 adds only approval_recorded_at, source_published_at, mirror_published_at, and waivers" ;;
     esac
   done
 fi
 
-for key in schema_version repository version tag commit_sha status created_at approved_at tagged_at published_at approval_ref ci_run_url asset_path asset_sha256 source_url mirror_url; do
+for key in schema_version repository version tag commit_sha status created_at approved_at tagged_at published_at approval_ref ci_run_url asset_path asset_sha256 source_url mirror_url approval_recorded_at source_published_at mirror_published_at; do
   lookup_manifest_field "$key"
   if [[ -n "$FIELD_TYPE" && "$FIELD_TYPE" != "string" ]]; then
     add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$key" "must be a JSON string" "quote the value as a string"
   fi
 done
+if [[ -n "$MT_waivers" && "$MT_waivers" != "waivers" ]]; then
+  add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "waivers" "must be a JSON array of waiver objects" "use [{ \"gate\": \"W1\", \"status\": \"waived\", ... }]"
+fi
 if [[ -n "$MT_asset_size_bytes" && "$MT_asset_size_bytes" != "number" ]]; then
   add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "asset_size_bytes" "must be a JSON integer" "use an unquoted non-negative integer"
 fi
@@ -599,7 +963,7 @@ has_control_or_pipe() {
   [[ "$s" == *$'\n'* || "$s" == *$'\r'* || "$s" == *$'\t'* || "$s" == *'|'* ]]
 }
 
-for key in schema_version repository version tag commit_sha status created_at approved_at tagged_at published_at approval_ref ci_run_url asset_path asset_sha256 source_url mirror_url; do
+for key in schema_version repository version tag commit_sha status created_at approved_at tagged_at published_at approval_ref ci_run_url asset_path asset_sha256 source_url mirror_url approval_recorded_at source_published_at mirror_published_at; do
   lookup_manifest_field "$key"
   if [[ -n "$FIELD_TYPE" && "$FIELD_TYPE" == "string" ]]; then
     if has_control_or_pipe "$FIELD_VALUE"; then
@@ -640,6 +1004,78 @@ is_https_url() {
   [[ "$1" =~ ^https://[^[:space:]|]+$ ]]
 }
 
+# Issue #898: approval_ref and waiver evidence_ref must point at a human
+# authorization record, not a bare word such as "owner". Accepted forms are
+# an https URL, a #123 issue/PR reference, owner/repo#123, or a repository-
+# relative .md path with an optional #anchor. Existence is not checked: the
+# validator is offline and treats recorded evidence as a declaration.
+is_evidence_ref() {
+  local v="$1"
+  [[ -n "$v" ]] || return 1
+  [[ "$v" =~ ^https://[^[:space:]|]+$ ]] && return 0
+  [[ "$v" =~ ^#[0-9]+$ ]] && return 0
+  [[ "$v" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$ ]] && return 0
+  [[ "$v" =~ ^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*\.md(#[A-Za-z0-9_.:-]+)?$ ]] && return 0
+  return 1
+}
+
+# SemVer precedence comparison (build metadata ignored). Prints -1, 0, or 1
+# for "$1" < "$2", equal, or greater.
+semver_cmp() {
+  local a="$1" b="$2" a_core b_core a_pre b_pre i max ai bi a1 a2 a3 b1 b2 b3 _rest
+  a_core="${a%%-*}"; a_core="${a_core%%+*}"
+  b_core="${b%%-*}"; b_core="${b_core%%+*}"
+  a_pre=""; b_pre=""
+  case "$a" in *-*) a_pre="${a#*-}"; a_pre="${a_pre%%+*}" ;; esac
+  case "$b" in *-*) b_pre="${b#*-}"; b_pre="${b_pre%%+*}" ;; esac
+  IFS='.' read -r a1 a2 a3 _rest <<< "$a_core"
+  IFS='.' read -r b1 b2 b3 _rest <<< "$b_core"
+  for i in 1 2 3; do
+    case "$i" in
+      1) ai=$((10#${a1:-0})); bi=$((10#${b1:-0})) ;;
+      2) ai=$((10#${a2:-0})); bi=$((10#${b2:-0})) ;;
+      3) ai=$((10#${a3:-0})); bi=$((10#${b3:-0})) ;;
+    esac
+    if (( ai < bi )); then printf '%s' -1; return 0; fi
+    if (( ai > bi )); then printf '%s' 1; return 0; fi
+  done
+  if [[ -z "$a_pre" && -z "$b_pre" ]]; then printf '%s' 0; return 0; fi
+  if [[ -z "$a_pre" ]]; then printf '%s' 1; return 0; fi
+  if [[ -z "$b_pre" ]]; then printf '%s' -1; return 0; fi
+  if [[ "$a_pre" == "$b_pre" ]]; then printf '%s' 0; return 0; fi
+  max=0
+  for ai in $(printf '%s' "$a_pre" | tr '.' ' '); do max=$((max + 1)); done
+  local bcount=0
+  for bi in $(printf '%s' "$b_pre" | tr '.' ' '); do bcount=$((bcount + 1)); done
+  (( bcount > max )) && max=$bcount
+  i=1
+  while (( i <= max )); do
+    ai="$(printf '%s' "$a_pre" | cut -d. -f"$i")"
+    bi="$(printf '%s' "$b_pre" | cut -d. -f"$i")"
+    if [[ -z "$ai" ]]; then printf '%s' -1; return 0; fi
+    if [[ -z "$bi" ]]; then printf '%s' 1; return 0; fi
+    if [[ "$ai" =~ ^[0-9]+$ && "$bi" =~ ^[0-9]+$ ]]; then
+      ai=$((10#$ai)); bi=$((10#$bi))
+      if (( ai < bi )); then printf '%s' -1; return 0; fi
+      if (( ai > bi )); then printf '%s' 1; return 0; fi
+    elif [[ "$ai" =~ ^[0-9]+$ ]]; then
+      printf '%s' -1; return 0
+    elif [[ "$bi" =~ ^[0-9]+$ ]]; then
+      printf '%s' 1; return 0
+    elif [[ "$ai" < "$bi" ]]; then
+      printf '%s' -1; return 0
+    elif [[ "$ai" > "$bi" ]]; then
+      printf '%s' 1; return 0
+    fi
+    i=$((i + 1))
+  done
+  printf '%s' 0
+}
+
+is_waiver_gate() {
+  [[ "$1" =~ ^[A-Za-z0-9_.:-]{1,64}$ ]]
+}
+
 is_utc_timestamp() {
   local ts="$1" y mo d h mi s dim
   [[ "$ts" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})Z$ ]] || return 1
@@ -666,7 +1102,10 @@ is_utc_timestamp() {
 }
 
 if [[ -n "$MT_schema_version" && "$MT_schema_version" == "string" ]]; then
-  [[ "$MV_schema_version" == "1" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "schema_version" "must be 1" "set schema_version to \"1\""
+  case "$MV_schema_version" in
+    1|2) ;;
+    *) add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "schema_version" "must be 1 or 2" "keep historical manifests at \"1\"; use \"2\" only for waivers or split publication timestamps" ;;
+  esac
 fi
 if [[ -n "$MT_repository" && "$MT_repository" == "string" ]]; then
   [[ "$MV_repository" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "repository" "must be owner/name" "use the GitHub owner/name pair"
@@ -697,7 +1136,7 @@ if [[ -n "$MT_tag" && "$MT_tag" == "string" && -n "$TAG_VALUE" ]]; then
   [[ "$TAG_VALUE" == "v$VERSION_VALUE" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "tag" "must equal v followed by version" "set tag to v plus the version"
 fi
 
-for key in created_at approved_at tagged_at published_at; do
+for key in created_at approved_at tagged_at published_at approval_recorded_at source_published_at mirror_published_at; do
   lookup_manifest_field "$key"
   if [[ -n "$FIELD_TYPE" && "$FIELD_TYPE" == "string" && -n "$FIELD_VALUE" ]]; then
     is_utc_timestamp "$FIELD_VALUE" || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$key" "must be a real UTC timestamp YYYY-MM-DDTHH:MM:SSZ" "use an exact UTC timestamp"
@@ -833,6 +1272,156 @@ if (( STATUS_VALID == 1 )); then
   fi
 fi
 
+# --- Issue #898: schema_version 2 release-evidence groups -------------------
+# v1 keeps the original fixed key set and behavior; every rule below applies
+# only when schema_version is exactly "2".
+WAIVER_COUNT=0
+WAIVER_GATES=""
+WAIVER_DEFERS=""
+if [[ "$SCHEMA_VERSION" == "2" && "$STATUS_VALID" == "1" ]]; then
+  APPROVAL_RECORDED="$MV_approval_recorded_at"
+  SOURCE_PUBLISHED="$MV_source_published_at"
+  MIRROR_PUBLISHED="$MV_mirror_published_at"
+
+  if [[ "$STATUS_VALUE" == "candidate" ]]; then
+    [[ -z "$APPROVAL_RECORDED" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "approval_recorded_at" "must be empty at candidate" "clear approval_recorded_at until approval"
+    [[ -z "$SOURCE_PUBLISHED" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "source_published_at" "must be empty at candidate" "clear source_published_at until publication"
+    [[ -z "$MIRROR_PUBLISHED" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "mirror_published_at" "must be empty at candidate" "clear mirror_published_at until publication"
+    [[ -z "$MV_waivers" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "waivers" "must be empty at candidate" "record waivers only after the release is approved"
+  fi
+  if [[ "$STATUS_VALUE" == "approved" || "$STATUS_VALUE" == "tagged" ]]; then
+    [[ -z "$SOURCE_PUBLISHED" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "source_published_at" "must be empty before publication" "clear source_published_at until publication"
+    [[ -z "$MIRROR_PUBLISHED" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "mirror_published_at" "must be empty before publication" "clear mirror_published_at until publication"
+  fi
+
+  # Approval provenance: the reference must point at human authorization
+  # evidence, not a bare "owner" label.
+  if [[ -n "$MV_approval_ref" && "$MV_approval_ref" != "" ]]; then
+    if ! is_evidence_ref "$MV_approval_ref"; then
+      add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "approval_ref" "must reference human authorization evidence (https URL, #123, owner/repo#123, or a relative .md path)" "record the approval comment, decision record, or PR link, not a bare owner label"
+    fi
+  fi
+
+  # approval_recorded_at: when the approval and the tag share one recorded
+  # instant, the same-event claim must be explicit. A backfilled approved_at
+  # cannot satisfy this because approval_recorded_at would not equal it.
+  if [[ -n "$APPROVED" && -n "$TAGGED" && "$APPROVED" == "$TAGGED" ]]; then
+    if [[ -z "$APPROVAL_RECORDED" ]]; then
+      add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "approval_recorded_at" "required when approved_at equals tagged_at (same recorded approval event)" "record approval_recorded_at at approval time; a backfilled approved_at is not an observed approval time"
+    elif [[ "$APPROVAL_RECORDED" != "$APPROVED" ]]; then
+      add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "approval_recorded_at" "must equal approved_at when approved_at equals tagged_at" "record the approval and tag from the same event, or correct the approval timestamp"
+    fi
+  fi
+  if [[ -n "$APPROVAL_RECORDED" && -n "$APPROVED" ]] && is_utc_timestamp "$APPROVAL_RECORDED" && is_utc_timestamp "$APPROVED"; then
+    [[ ! "$APPROVAL_RECORDED" < "$APPROVED" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "approval_recorded_at" "must not precede approved_at" "record the approval before or at the approval instant"
+  fi
+
+  # Publication surfaces. mirror_url is a downstream replica of source_url,
+  # so a mirror timestamp may follow the source timestamp but never precede it.
+  if [[ "$STATUS_VALUE" == "published" ]]; then
+    if [[ -n "$MV_source_url" && -z "$SOURCE_PUBLISHED" ]]; then
+      add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "source_published_at" "required at published when source_url is recorded" "record when the source surface went live"
+    fi
+    if [[ -n "$MV_mirror_url" && -z "$MIRROR_PUBLISHED" ]]; then
+      add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "mirror_published_at" "required at published when mirror_url is recorded" "record when the mirror replica went live"
+    fi
+    if [[ -n "$SOURCE_PUBLISHED" && -n "$TAGGED" ]] && is_utc_timestamp "$SOURCE_PUBLISHED" && is_utc_timestamp "$TAGGED"; then
+      [[ ! "$SOURCE_PUBLISHED" < "$TAGGED" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "source_published_at" "must not precede tagged_at" "correct the publication timestamp"
+    fi
+    if [[ -n "$MIRROR_PUBLISHED" && -n "$TAGGED" ]] && is_utc_timestamp "$MIRROR_PUBLISHED" && is_utc_timestamp "$TAGGED"; then
+      [[ ! "$MIRROR_PUBLISHED" < "$TAGGED" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "mirror_published_at" "must not precede tagged_at" "correct the publication timestamp"
+    fi
+    if [[ -n "$SOURCE_PUBLISHED" && -n "$APPROVED" ]] && is_utc_timestamp "$SOURCE_PUBLISHED" && is_utc_timestamp "$APPROVED"; then
+      [[ ! "$SOURCE_PUBLISHED" < "$APPROVED" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "source_published_at" "must not precede approved_at (publication before approval)" "correct the publication or approval timestamp"
+    fi
+    if [[ -n "$MIRROR_PUBLISHED" && -n "$APPROVED" ]] && is_utc_timestamp "$MIRROR_PUBLISHED" && is_utc_timestamp "$APPROVED"; then
+      [[ ! "$MIRROR_PUBLISHED" < "$APPROVED" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "mirror_published_at" "must not precede approved_at (publication before approval)" "correct the publication or approval timestamp"
+    fi
+    if [[ -n "$SOURCE_PUBLISHED" && -n "$MIRROR_PUBLISHED" ]] && is_utc_timestamp "$SOURCE_PUBLISHED" && is_utc_timestamp "$MIRROR_PUBLISHED"; then
+      [[ ! "$MIRROR_PUBLISHED" < "$SOURCE_PUBLISHED" ]] || add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "mirror_published_at" "must not precede source_published_at (mirror_url is a downstream replica of source_url)" "record the mirror publication after the source publication"
+    fi
+    # published_at remains the publication completion instant: when explicit
+    # surfaces are recorded it must equal the latest of them.
+    HAS_SURFACE=0
+    if [[ -n "$SOURCE_PUBLISHED" ]] && is_utc_timestamp "$SOURCE_PUBLISHED"; then HAS_SURFACE=1; fi
+    if [[ -n "$MIRROR_PUBLISHED" ]] && is_utc_timestamp "$MIRROR_PUBLISHED"; then HAS_SURFACE=1; fi
+    if [[ -n "$PUBLISHED" ]] && is_utc_timestamp "$PUBLISHED" && (( HAS_SURFACE == 1 )); then
+      LATEST_SURFACE=""
+      if [[ -n "$SOURCE_PUBLISHED" ]] && is_utc_timestamp "$SOURCE_PUBLISHED"; then LATEST_SURFACE="$SOURCE_PUBLISHED"; fi
+      if [[ -n "$MIRROR_PUBLISHED" ]] && is_utc_timestamp "$MIRROR_PUBLISHED"; then
+        if [[ -z "$LATEST_SURFACE" || "$MIRROR_PUBLISHED" > "$LATEST_SURFACE" ]]; then LATEST_SURFACE="$MIRROR_PUBLISHED"; fi
+      fi
+      if [[ -n "$LATEST_SURFACE" && "$PUBLISHED" != "$LATEST_SURFACE" ]]; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "published_at" "must equal the latest declared publication surface ($LATEST_SURFACE) when source/mirror timestamps are recorded" "set published_at to the completion instant of the published surfaces"
+      fi
+    fi
+  fi
+
+  # Structured waivers. Every field is required; status must be exactly
+  # waived; gates are unique; defer_to must be a later semantic version;
+  # waiver approved_at must not be later than manifest approved_at.
+  SEEN_WAIVERS="|"
+  if [[ -n "$MV_waivers" ]]; then
+    WAIVER_INDEX=0
+    while IFS= read -r waiver_rec; do
+      [[ -z "$waiver_rec" ]] && continue
+      WAIVER_INDEX=$((WAIVER_INDEX + 1))
+      IFS=$'\x1f' read -r w_gate w_status w_reason w_approved_by w_approved_at w_defer_to w_evidence_ref <<< "$waiver_rec"
+      local_gate_label="waivers[#${WAIVER_INDEX}]"
+      if [[ -z "$w_gate" ]]; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.gate" "waiver $WAIVER_INDEX is missing required field gate" "name the waived gate, for example W1"
+      elif ! is_waiver_gate "$w_gate"; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "waivers[$w_gate].gate" "invalid gate name: $w_gate" "use letters, digits, dot, colon, underscore, or hyphen (max 64)"
+      fi
+      local_gate_label="waivers[${w_gate:-#$WAIVER_INDEX}]"
+      if [[ -n "$w_gate" ]]; then
+        case "$SEEN_WAIVERS" in
+          *"|$w_gate|"*) add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.gate" "duplicate waiver gate: $w_gate" "list each waived gate once" ;;
+          *) SEEN_WAIVERS+="$w_gate|" ;;
+        esac
+      fi
+      if [[ -z "$w_status" ]]; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.status" "missing required field status" "set status to \"waived\""
+      elif [[ "$w_status" != "waived" ]]; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.status" "must be \"waived\", not \"$w_status\" (a waiver is not a passed gate)" "set status to \"waived\" or remove the gate from waivers"
+      fi
+      if [[ -z "$w_reason" ]]; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.reason" "missing required field reason" "record why the gate was waived"
+      fi
+      if [[ -z "$w_approved_by" ]]; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.approved_by" "missing required field approved_by" "record who approved the waiver"
+      fi
+      if [[ -z "$w_approved_at" ]]; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.approved_at" "missing required field approved_at" "record the waiver approval timestamp"
+      elif ! is_utc_timestamp "$w_approved_at"; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.approved_at" "must be a real UTC timestamp YYYY-MM-DDTHH:MM:SSZ" "use an exact UTC timestamp"
+      elif [[ -n "$MV_created_at" ]] && is_utc_timestamp "$MV_created_at" && [[ "$w_approved_at" < "$MV_created_at" ]]; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.approved_at" "must not precede created_at" "correct the waiver approval timestamp"
+      fi
+      if [[ -n "$w_approved_at" ]] && is_utc_timestamp "$w_approved_at" && [[ -n "$MV_approved_at" ]] && is_utc_timestamp "$MV_approved_at" && [[ "$w_approved_at" > "$MV_approved_at" ]]; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.approved_at" "must not be later than manifest approved_at $MV_approved_at (a waiver approved after release approval cannot pass as a release-time waiver)" "approve the waiver at or before release approval, or record it against a later release"
+      fi
+      if [[ -z "$w_defer_to" ]]; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.defer_to" "missing required field defer_to" "name the later version that will verify the waived gate"
+      elif ! is_semver "$w_defer_to"; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.defer_to" "must be a semantic version" "use MAJOR.MINOR.PATCH for the defer target"
+      elif [[ -n "$VERSION_VALUE" ]] && ! is_semver "$VERSION_VALUE"; then
+        :
+      elif [[ -n "$VERSION_VALUE" ]] && (( $(semver_cmp "$w_defer_to" "$VERSION_VALUE") <= 0 )); then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.defer_to" "must be greater than version $VERSION_VALUE (got $w_defer_to)" "defer the gate to a later release"
+      fi
+      if [[ -z "$w_evidence_ref" ]]; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.evidence_ref" "missing required field evidence_ref" "record the waiver evidence location"
+      elif ! is_evidence_ref "$w_evidence_ref"; then
+        add_diag "MANIFEST_FIELD" "$MANIFEST_REL" "$local_gate_label.evidence_ref" "must reference waiver evidence (https URL, #123, owner/repo#123, or a relative .md path)" "record the decision record or comment that authorized the waiver"
+      fi
+      WAIVER_COUNT=$((WAIVER_COUNT + 1))
+      WAIVER_GATES="${WAIVER_GATES:+$WAIVER_GATES,}${w_gate:-#$WAIVER_INDEX}"
+      WAIVER_DEFERS="${WAIVER_DEFERS:+$WAIVER_DEFERS,}${w_defer_to:-unknown}"
+    done <<< "$MV_waivers"
+  fi
+fi
+
 if (( DIAG_COUNT > 0 )); then
   for diag in "${DIAGS[@]}"; do
     printf '%s\n' "$diag"
@@ -858,6 +1447,132 @@ trim_space() {
   s="${s#"${s%%[![:space:]]*}"}"
   s="${s%"${s##*[![:space:]]}"}"
   printf '%s' "$s"
+}
+
+# --- Issue #897: visible current-status lines outside the managed block -----
+# A fresh RELEASE-STATUS block must not hide a stale visible line. Only three
+# bounded labels are checked (Current release: / Shipped: / Status:), matched
+# with optional bold/italic label markers (**Status**:, **Status:**, __X__),
+# after stripping leading Markdown markers (#, >, -, *). Historical mentions
+# in non-owner files (older release notes, docs/STATE-ARCHIVE.md) are never
+# scanned: only registered status_owners are read.
+#
+# Release-lifecycle semantics: visible lines are only checked when the
+# manifest status is published. While the manifest is candidate, approved, or
+# tagged, visible lines are not version-checked: owners typically still
+# project the last published release until the new version ships, so an older
+# version is not stale merely because a newer candidate exists, and
+# not-published wording is expected. Once the manifest is published, every
+# visible version token must equal the manifest version. The two signals are
+# evaluated independently: a Status line naming the manifest version but
+# claiming it is not yet published still fails a published manifest.
+#
+# Strip leading Markdown list/quote markers and one layer of bold/italic
+# label markers so **Status**:, **Status:**, - **Shipped**:, and
+# > __Current release__: all normalize to a plain Label: prefix.
+normalize_status_label() {
+  printf '%s' "$1" | sed -e 's/^[[:space:]#>*-]*//' -e 's/^\*\*//' -e 's/^__//' -e 's/^\*//' -e 's/^_//'
+}
+
+match_status_label() {
+  [[ "$1" =~ ^(Current\ release|Shipped|Status)(\*\*|__|\*|_)?[[:space:]]*: ]]
+}
+
+audit_visible_status_lines() {
+  local owner="$1" owner_path="$2"
+  local expected_version="$VERSION_VALUE"
+  local line t stripped versions tok lower
+  local in_b=0
+  [[ -n "$expected_version" ]] || return 0
+  # Release-lifecycle gate: a candidate/approved/tagged manifest projects an
+  # in-flight version while owners still name the last published release, so
+  # visible lines are only enforced once the manifest is published.
+  [[ "$STATUS_VALUE" == "published" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    t="$(trim_space "$line")"
+    if [[ "$t" == '<!-- RELEASE-STATUS:START -->' ]]; then in_b=1; continue; fi
+    if [[ "$t" == '<!-- RELEASE-STATUS:END -->' ]]; then in_b=0; continue; fi
+    (( in_b == 1 )) && continue
+    stripped="$(normalize_status_label "$t")"
+    if ! match_status_label "$stripped"; then
+      continue
+    fi
+    versions="$(printf '%s' "$stripped" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || true)"
+    if [[ -n "$versions" ]]; then
+      while IFS= read -r tok; do
+        [[ -z "$tok" ]] && continue
+        if [[ "$tok" != "$expected_version" ]]; then
+          add_diag "OWNER_FIELD" "$owner" "visible-status" "stale visible status line: '$t' names $tok, manifest version is $expected_version" "update the visible Current release/Shipped/Status line to $expected_version"
+          break
+        fi
+      done <<< "$versions"
+    fi
+    lower="$(printf '%s' "$stripped" | tr '[:upper:]' '[:lower:]')"
+    case "$lower" in
+      *'not yet published'*|*'not published'*|*'unpublished'*)
+        add_diag "OWNER_FIELD" "$owner" "visible-status" "stale visible status line: '$t' claims unpublished, manifest status is published" "update the visible status line to the published release"
+        ;;
+    esac
+  done < "$owner_path"
+}
+
+# --- Issue #897: mandatory core current-status surfaces ----------------------
+# README.md, docs/STATE.md, and the active release note
+# (docs/releases/<version>.md or docs/releases/v<version>.md) must be
+# registered in status_owners when the file exists. CHECKLIST.md,
+# docs/CHECKLIST.md, docs/README.md, docs/index.md, and PROMPTKIT.md are
+# required only when present AND projecting status (carrying a
+# RELEASE-STATUS block or a visible current-status line). Consumer-specific
+# docs (e.g. AUTOFISH.md) are never hardcoded: list them in status_owners.
+# Historical notes and docs/STATE-ARCHIVE.md are never mandatory.
+owner_is_registered() {
+  local want="$1"
+  case "$seen_owners" in
+    *"|$want|"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+file_projects_status() {
+  local rel="$1"
+  local path="$ROOT/$rel" line t stripped
+  [[ -f "$path" && ! -L "$path" && -r "$path" ]] || return 1
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    t="$(trim_space "$line")"
+    case "$t" in
+      *'RELEASE-STATUS:START'*) return 0 ;;
+    esac
+    stripped="$(normalize_status_label "$t")"
+    if match_status_label "$stripped"; then return 0; fi
+  done < "$path"
+  return 1
+}
+
+check_mandatory_surfaces() {
+  local ver="$VERSION_VALUE" cand
+  local core_candidates=("README.md" "docs/STATE.md")
+  if [[ -n "$ver" ]]; then
+    core_candidates+=("docs/releases/$ver.md" "docs/releases/v$ver.md")
+  fi
+  for cand in "${core_candidates[@]}"; do
+    if [[ -f "$ROOT/$cand" && ! -L "$ROOT/$cand" ]]; then
+      if ! owner_is_registered "$cand"; then
+        add_diag "OWNER_MISSING" "$cand" "-" "mandatory current-status surface exists but is not listed in status_owners" "add $cand to status_owners with a matching RELEASE-STATUS block"
+      fi
+    fi
+  done
+  local cond_candidates=("CHECKLIST.md" "docs/CHECKLIST.md" "docs/README.md" "docs/index.md" "PROMPTKIT.md")
+  for cand in "${cond_candidates[@]}"; do
+    if [[ -f "$ROOT/$cand" && ! -L "$ROOT/$cand" ]]; then
+      if ! owner_is_registered "$cand"; then
+        if file_projects_status "$cand"; then
+          add_diag "OWNER_MISSING" "$cand" "-" "status-projecting surface exists but is not listed in status_owners" "add $cand to status_owners with a matching RELEASE-STATUS block"
+        fi
+      fi
+    fi
+  done
 }
 
 audit_owner() {
@@ -1006,6 +1721,8 @@ audit_owner() {
       add_diag "OWNER_FIELD" "$owner" "$key" "stale value: expected '$expected', found '$found_val'" "regenerate the block with --print-block"
     fi
   done
+
+  audit_visible_status_lines "$owner" "$owner_path"
 }
 
 file_has_release_status_start() {
@@ -1073,6 +1790,8 @@ scan_unregistered_owners() {
   fi
 }
 
+check_mandatory_surfaces
+
 if (( ${#OWNERS[@]} > 0 )); then
   for owner in "${OWNERS[@]}"; do
     audit_owner "$owner"
@@ -1088,5 +1807,9 @@ if (( DIAG_COUNT > 0 )); then
   exit 1
 fi
 
-printf 'VALID|MANIFEST=%s|STATUS=%s|OWNERS=%s\n' "$MANIFEST_REL" "$STATUS_VALUE" "$OWNER_COUNT"
+if (( WAIVER_COUNT > 0 )); then
+  printf 'VALID|MANIFEST=%s|STATUS=%s|OWNERS=%s|WAIVERS=%s|WAIVED_GATES=%s|DEFERRED_TO=%s\n' "$MANIFEST_REL" "$STATUS_VALUE" "$OWNER_COUNT" "$WAIVER_COUNT" "$WAIVER_GATES" "$WAIVER_DEFERS"
+else
+  printf 'VALID|MANIFEST=%s|STATUS=%s|OWNERS=%s\n' "$MANIFEST_REL" "$STATUS_VALUE" "$OWNER_COUNT"
+fi
 exit 0

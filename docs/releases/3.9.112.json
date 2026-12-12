@@ -17,6 +17,8 @@
   "source_url": "https://github.com/lowqualityloey/lofitown-autofishing/releases/download/v3.9.112/autofish.user.js",
   "mirror_url": "https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/download/v3.9.112/autofish.user.js",
   "status_owners": [
-    "docs/STATE.md"
+    "README.md",
+    "docs/STATE.md",
+    "docs/releases/3.9.112.md"
   ]
 }
