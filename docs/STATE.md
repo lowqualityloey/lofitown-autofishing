@@ -6,7 +6,7 @@
 - **Milestone**: M2 active; M1/M3 closed.
 - **Status**: **3.9.112 PUBLISHED 2026-12-11** — tag `v3.9.112` → `c179b5f`; CI `48761784640` green; source `10:15:49Z`, mirror `10:16:29Z`; both 1,030,679 / `1c0f87ac…`; fresh-profile PASS 15.7 s; installed live (`__fish.version` 3.9.112, panel mounted); the live Town Key dismissal was not observed (gate open, not passed; owner directed release). **3.9.111 PUBLISHED 2026-12-11 — tag `v3.9.111` → `04b3f93`; CI `48737530283` green; source/mirror 1,029,205 / `6bc2c678…`; fresh-profile PASS 13.5 s. A1 live evidence skipped by owner instruction; A1 is not passed.** Details are in `docs/releases/3.9.111.md`, the task record and `docs/releases/3.9.111-gate1-approval.md`.
 - **Branch**: `main`; **Updated**: 2026-12-11.
-- **Engine Version**: v2.11.0 @ unknown
+- **Engine Version**: v2.12.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.112
