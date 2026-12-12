@@ -87,18 +87,68 @@ window.__measure = () => ({
 
 function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 
-async function readDevToolsPort(file, timeoutMs) {
+async function readDevToolsPort(file, timeoutMs, diag) {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
     try {
       const port = Number(fs.readFileSync(file, 'utf8').split(/\r?\n/)[0]);
       if (port > 0) return port;
     } catch (e) {
+      if (diag) diag.lastError = e.code || e.message;
       if (e.code !== 'EBUSY' && e.code !== 'ENOENT') throw e;
     }
+    if (diag) diag.childExit = diag.child && diag.child.exitCode != null ? diag.child.exitCode : null;
     await sleep(25);
   }
-  throw new Error('Chrome did not publish a readable debugging port');
+  const detail = diag
+    ? ` (childExit=${diag.childExit == null ? 'running' : diag.childExit}, lastReadError=${diag.lastError || 'none'}, stderrTail=${JSON.stringify(diag.stderrTail || '')})`
+    : '';
+  throw new Error('Chrome did not publish a readable debugging port' + detail);
+}
+
+function chromeArgs(userData) {
+  return [
+    '--headless=new', '--disable-gpu', '--disable-dev-shm-usage', '--no-sandbox',
+    '--no-first-run', '--no-default-browser-check',
+    '--remote-allow-origins=*', '--remote-debugging-port=0', '--user-data-dir=' + userData,
+    'about:blank'
+  ];
+}
+
+async function waitForExit(child, timeoutMs) {
+  if (!child || child.exitCode != null || child.signalCode != null) return;
+  await new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    child.once('exit', finish);
+    child.once('close', finish);
+  });
+}
+
+async function launchChrome(chromeExe, userData) {
+  const diag = { child: null, stderrTail: '', lastError: null, childExit: null };
+  const child = spawn(chromeExe, chromeArgs(userData), { stdio: ['ignore', 'pipe', 'pipe'] });
+  diag.child = child;
+  // Keep only the tail: on a launch failure the stderr tail is the diagnosis
+  // (run 48926169462 failed with Chrome's own output discarded).
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => { diag.stderrTail = (diag.stderrTail + chunk).slice(-2000); });
+  child.on('error', (e) => { diag.stderrTail = (diag.stderrTail + '\nspawn error: ' + e.message).slice(-2000); });
+  try {
+    const portFile = path.join(userData, 'DevToolsActivePort');
+    const port = await readDevToolsPort(portFile, 30000, diag);
+    return { child, diag, port };
+  } catch (e) {
+    try { child.kill(); } catch (err) {}
+    await waitForExit(child, 5000);
+    throw e;
+  }
 }
 
 async function openTarget(port, url) {
@@ -161,17 +211,31 @@ async function openTarget(port, url) {
 
 const chrome = findChrome();
 
-test('real Chrome layout: the stage and meta dock are centred; the card stays near centre', { skip: chrome ? false : 'Chrome or Edge not found', timeout: 30000 }, async (t) => {
+test('real Chrome layout: the stage and meta dock are centred; the card stays near centre', { skip: chrome ? false : 'Chrome or Edge not found', timeout: 90000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'af-trophy-layout-'));
-  const userData = path.join(dir, 'chrome');
   const htmlFile = path.join(dir, 'layout.html');
   fs.writeFileSync(htmlFile, fixtureHtml());
-  fs.mkdirSync(userData);
-  const child = spawn(chrome, [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    '--remote-allow-origins=*', '--remote-debugging-port=0', '--user-data-dir=' + userData,
-    'about:blank'
-  ], { stdio: 'ignore' });
+  // One launch retry: the 2026-12-12 push run failed once with
+  // "Chrome did not publish a readable debugging port" while every other
+  // test passed, and the rerun was fully green (run 48926169462). A second
+  // attempt absorbs a slow or wedged runner start; real breakage still
+  // fails twice and reports the captured Chrome stderr tail. Each attempt
+  // uses a fresh profile dir and waits for the failed child to exit, so
+  // a wedged first Chrome cannot hold the port or the profile lock.
+  let launched = null;
+  let lastError = null;
+  for (let attempt = 0; attempt < 2 && !launched; attempt++) {
+    const userData = path.join(dir, 'chrome-' + attempt);
+    fs.mkdirSync(userData, { recursive: true });
+    try {
+      launched = await launchChrome(chrome, userData);
+    } catch (e) {
+      lastError = e;
+      await sleep(250);
+    }
+  }
+  if (!launched) throw lastError;
+  const child = launched.child;
   const target = { ws: null, send: null, evaluate: null, close: null };
   t.after(async () => {
     try { if (target.close) target.close(); } catch (e) {}
@@ -179,8 +243,7 @@ test('real Chrome layout: the stage and meta dock are centred; the card stays ne
     await sleep(100);
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
   });
-  const portFile = path.join(userData, 'DevToolsActivePort');
-  const port = await readDevToolsPort(portFile, 10000);
+  const port = launched.port;
   assert.ok(port > 0, 'Chrome published its debugging port');
   Object.assign(target, await openTarget(port, pathToFileURL(htmlFile).href));
   const setViewport = async (height) => {
