@@ -341,6 +341,83 @@ test('exits 2 when one section heading carries no table', (t) => {
   assert.doesNotMatch(run.stderr, /§9/, 'the §9 table is present, so it is not named');
 });
 
+test('refuses a future --today that would archive the session in progress', (t) => {
+  // Rows: today's session sits outside the two newest, so a future day would archive it.
+  const real = localToday();
+  const state = STATE.replace(
+    '| 2026-12-01 | A | oldest | marker oldest-eight |\n' +
+      '| 2026-12-05 | A | today | marker today-eight |\n' +
+      '| 2026-12-10 | A | recent | marker recent-eight |\n' +
+      '| 2026-12-14 | A | newest | marker newest-eight |',
+    `| ${shiftDays(real, -5)} | A | older | marker oldest-eight |\n` +
+      `| ${real} | A | live | marker live-eight |\n` +
+      `| ${shiftDays(real, 1)} | A | next | marker recent-eight |\n` +
+      `| ${shiftDays(real, 2)} | A | later | marker newest-eight |`
+  );
+  const root = makeRoot(real, state);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const before = { state: readState(root), archive: readArchive(root) };
+  const run = flush(root, shiftDays(real, 10));
+
+  assert.equal(run.status, 3, 'the documented refusal code');
+  assert.match(run.stderr, /later than the local date/);
+  assert.match(run.stderr, /session in progress/);
+  assert.match(run.stderr, /--allow-future-today/);
+  assert.equal(readState(root), before.state, 'STATE.md is untouched');
+  assert.equal(readArchive(root), before.archive, 'the archive is untouched');
+});
+
+test('--allow-future-today runs the simulation and still warns', (t) => {
+  const real = localToday();
+  const state = STATE.replace(
+    '| 2026-12-01 | A | oldest | marker oldest-eight |\n' +
+      '| 2026-12-05 | A | today | marker today-eight |\n' +
+      '| 2026-12-10 | A | recent | marker recent-eight |\n' +
+      '| 2026-12-14 | A | newest | marker newest-eight |',
+    `| ${shiftDays(real, -5)} | A | older | marker oldest-eight |\n` +
+      `| ${real} | A | live | marker live-eight |\n` +
+      `| ${shiftDays(real, 1)} | A | next | marker recent-eight |\n` +
+      `| ${shiftDays(real, 2)} | A | later | marker newest-eight |`
+  );
+  const root = makeRoot(real, state);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = spawnSync(
+    process.execPath,
+    [SCRIPT, `--root=${root}`, `--today=${shiftDays(real, 10)}`, '--allow-future-today'],
+    { encoding: 'utf8' }
+  );
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stderr, /simulation, not a real flush/);
+  assert.match(run.stderr, /accepted by --allow-future-today/);
+  assert.match(readState(root), /marker recent-eight/, 'the simulation flushed as asked');
+  assert.doesNotMatch(readState(root), /marker live-eight/, 'the simulated flush archived the live row');
+});
+
+test('warns but proceeds when a future --today archives nothing in progress', (t) => {
+  const real = localToday();
+  const state = STATE.replace(
+    '| 2026-12-01 | A | oldest | marker oldest-eight |\n' +
+      '| 2026-12-05 | A | today | marker today-eight |\n' +
+      '| 2026-12-10 | A | recent | marker recent-eight |\n' +
+      '| 2026-12-14 | A | newest | marker newest-eight |',
+    `| ${shiftDays(real, -5)} | A | older | marker oldest-eight |\n` +
+      `| ${shiftDays(real, 1)} | A | next | marker recent-eight |\n` +
+      `| ${shiftDays(real, 2)} | A | later | marker newest-eight |`
+  );
+  const root = makeRoot(real, state);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = flush(root, shiftDays(real, 10));
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stderr, /simulation, not a real flush/);
+  assert.doesNotMatch(run.stderr, /accepted by --allow-future-today/);
+  assert.match(readArchive(root), /marker oldest-eight/);
+});
+
 test('--dry-run reports the plan and writes nothing', (t) => {
   const root = makeRoot(TODAY);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

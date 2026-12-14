@@ -22,10 +22,16 @@
  * summary row to the table it compacts: the archive intro records what moved and the pre-flush
  * size, and the script prints the pre- and post-flush line and token counts.
  *
- *   node scripts/state-archive.js [--dry-run] [--today=YYYY-MM-DD] [--root=<path>]
+ *   node scripts/state-archive.js [--dry-run] [--today=YYYY-MM-DD] [--allow-future-today] [--root=<path>]
+ *
+ * A `--today` later than the real local date is a simulation: it makes every live row look finished.
+ * If that would archive a §8 row dated the real local today — the session in progress — the script
+ * refuses with exit 3, because the in-progress row is the one the retention rule protects. Pass
+ * --allow-future-today to run the simulation anyway, for example on a copy; it still warns.
  *
  * Exit 0 when it wrote or found nothing eligible (both are successful), 1 on input trouble, 2 when
- * the STATE tables it needs are missing. --dry-run prints the plan and writes nothing.
+ * the STATE tables it needs are missing, 3 when a future --today would archive the session in
+ * progress. --dry-run prints the plan and writes nothing.
  */
 'use strict';
 const fs = require('node:fs');
@@ -217,13 +223,17 @@ function usage() {
       'state-archive — flush finished docs/STATE.md rows into docs/STATE-ARCHIVE.md',
       '',
       'Usage:',
-      '  node scripts/state-archive.js [--dry-run] [--today=YYYY-MM-DD] [--root=<path>]',
+      '  node scripts/state-archive.js [--dry-run] [--today=YYYY-MM-DD] [--allow-future-today] [--root=<path>]',
       '',
       'Retention comes from `state-retention:` in PROMPTKIT.md §0: §8 keeps the two newest rows,',
       '§9 follows its archived sessions and any row older than 30 days, §2 archives a leading',
       'checked run. §1, §3, §4, §4A, §5, §6, §7 and the RELEASE-STATUS block are never touched.',
       '',
-      'Exit 0 wrote or nothing eligible, 1 input trouble, 2 the STATE tables are missing.',
+      'A --today later than the local date is a simulation: it is refused (exit 3) when it would',
+      'archive the row dated the real local today, and --allow-future-today overrides that refusal.',
+      '',
+      'Exit 0 wrote or nothing eligible, 1 input trouble, 2 the STATE tables are missing,',
+      '3 a future --today would archive the session in progress.',
       '',
     ].join('\n')
   );
@@ -236,6 +246,7 @@ function main() {
     return 0;
   }
   const dryRun = argv.includes('--dry-run');
+  const allowFutureToday = argv.includes('--allow-future-today');
   const todayArg = argv.find((a) => a.startsWith('--today='));
   const rootArg = argv.find((a) => a.startsWith('--root='));
   const root = rootArg ? path.resolve(rootArg.slice('--root='.length)) : path.resolve(__dirname, '..');
@@ -286,6 +297,25 @@ function main() {
 
   const plan = planFlush(lines, { today, staleDays: STALE_DAYS });
   const moved = [...plan.s2, ...plan.s8, ...plan.s9].sort((a, b) => a - b);
+
+  // A future day makes the live rows look finished. Refuse when that would archive the row dated
+  // the real local today (the session in progress); otherwise warn that this is a simulation.
+  const realToday = localToday();
+  if (today > realToday) {
+    const inProgress = plan.s8.filter((i) => dateOf(lines[i]) === realToday);
+    if (inProgress.length > 0 && !allowFutureToday) {
+      process.stderr.write(
+        `state-archive: --today=${today} is later than the local date ${realToday}, and this run would archive ` +
+          `${inProgress.length} §8 row(s) dated ${realToday} — the session in progress. Nothing written (exit 3).\n` +
+          "            Run without --today for the real flush, or pass --allow-future-today to simulate on a copy.\n"
+      );
+      return 3;
+    }
+    process.stderr.write(
+      `state-archive: warning: --today=${today} is later than the local date ${realToday} — this is a simulation, not a real flush` +
+        `${allowFutureToday ? ' (accepted by --allow-future-today)' : ''}.\n`
+    );
+  }
 
   process.stdout.write(`PRE  lines=${preLines} tokens=${preTokens} (bytes ${preBytes}) today=${today}\n`);
   if (moved.length === 0) {
