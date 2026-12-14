@@ -64,9 +64,10 @@ state-retention: live file keeps the current position plus the two most recent s
 
 ## 3. Project Commands & Evidence-Gated Verification
 PromptKit OS enforces Evidence-Gated Verification. Every completion claim requires executed evidence matching the task ceremony level.
-- **Fast Tier (Level 0/1)**: `node --check <changed-file>` (syntax check) + `npm run typecheck` (`tsc --noEmit`).
-- **Required Tier (Level 1/2)**: `npm run typecheck && node --test` (run from the repository root; do not pass `tests/`, which fails on some Node 24 builds).
-- **Extended Tier (Level 2/3)**: `npm run typecheck && node build-userscript.js && node --test` (the suite includes a committed-dist freshness guard).
+- **Shell constraint**: `npm` cannot run from this Git Bash shell on the UNC path — it starts `cmd.exe`, which cannot use the share — so run it inside WSL: `wsl.exe -d Ubuntu -- bash -lc 'cd /home/heyloey/personal/lofitown-autofishing && <command>'`. A bare `node` from Git Bash is fine.
+- **Fast Tier (Level 0/1)**: `node --check <changed-file>` (syntax check) + `wsl.exe -d Ubuntu -- bash -lc 'cd /home/heyloey/personal/lofitown-autofishing && node node_modules/typescript/bin/tsc --noEmit'`.
+- **Required Tier (Level 1/2)**: `wsl.exe -d Ubuntu -- bash -lc 'cd /home/heyloey/personal/lofitown-autofishing && node node_modules/typescript/bin/tsc --noEmit && node --test'` (do not pass `tests/`, which fails on some Node 24 builds).
+- **Extended Tier (Level 2/3)**: the Required Tier, plus `node build-userscript.js` (the suite includes a committed-dist freshness guard).
 - **Cross-OS Execution Bridge (Optional)**: N/A — the browser runs on the host; the optional capture server can run in WSL/Linux.
 
 ### 3a. Active Stack Playbooks (JIT Loaded)
@@ -74,7 +75,7 @@ PromptKit OS enforces Evidence-Gated Verification. Every completion claim requir
 - **Active Playbooks**: N/A (vanilla JavaScript + Node; no matching stack playbook)
 
 - **Standard Commands**:
-  - **Install**: `npm ci` (dev-only `typescript@7.0.2`, `jsdom`, and `fake-indexeddb`; zero runtime dependencies)
+  - **Install**: `wsl.exe -d Ubuntu -- bash -lc 'cd /home/heyloey/personal/lofitown-autofishing && npm ci'` (dev-only `typescript@7.0.2`, `jsdom`, and `fake-indexeddb`; zero runtime dependencies; plain `npm ci` fails from this shell on the UNC path)
   - **Typecheck**: `npm run typecheck` (`tsc --noEmit`)
   - **Dev Server**: `FISHSERVE_PORT=8741 node fishserve.js` (optional local capture server; binds loopback)
   - **Test**: `node --test`
