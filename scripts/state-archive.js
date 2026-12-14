@@ -12,8 +12,9 @@
  *   - §9 Session Spend Ledger: archive the row of a session whose §8 row was archived, plus any
  *     row older than 30 days.
  *   - §2 Milestone & Task Progress: archive a leading run of checked (`- [x]`) items only.
- *   - Never touched: §1, §3, §4, §4A, §5, §6, §7 and the RELEASE-STATUS block. §5 is skipped
- *     because "resolved" is not machine-readable there.
+ *   - Never touched: §1, §3, §4, §4A, §5, §6, §7 and the RELEASE-STATUS block. §5 is exempt by
+ *     design, as PROMPTKIT.md §0 `state-retention:` states: "resolved" has no machine-readable
+ *     marker there, so an owner removes a resolved blocker by hand.
  *
  * Blocks move byte-for-byte under `## Archived <today>` in live-file order: no renumber, re-sort,
  * reword or re-wrap. Only whole rows move, so the tables stay contiguous. The flush appends one

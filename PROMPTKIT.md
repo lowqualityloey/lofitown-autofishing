@@ -39,8 +39,8 @@ state-retention: live file keeps the current position plus the two most recent s
 > - **§8 Session Continuity Log**: archive every finished row except the two newest. A row for the session in progress is never archived.
 > - **§9 Session Spend Ledger**: archive the spend row of any session whose §8 row was archived, plus any row older than 30 days.
 > - **§2 Milestone & Task Progress**: archive checked (`- [x]`) items only, as one contiguous block that ends at the last checked item.
-> - **§5 Known Blockers**: archive resolved entries only. Never archive an open blocker.
-> - **Never archive** §3, §4, §4A, §6, §7, the `RELEASE-STATUS` block, or §1 while it states the current position.
+> - **§5 Known Blockers, Risks & Open Questions**: never archived automatically. `resolved` has no machine-readable marker in that section, so an owner removes or rewrites a resolved entry by hand; `scripts/state-archive.js` leaves §5 byte-identical.
+> - **Never archive** §3, §4, §4A, §5, §6, §7, the `RELEASE-STATUS` block, or §1 while it states the current position.
 > - **Shape**: whole contiguous blocks only, appended byte-for-byte under `## Archived YYYY-MM-DD` in live-file order. No renumber, re-sort or reword. Record pre/post lines and tokens in the new §8 row.
 
 ---
