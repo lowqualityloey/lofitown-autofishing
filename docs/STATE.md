@@ -5,7 +5,7 @@
 - **Project**: lofitown-autofishing; autofish 3.9.112 published 2026-12-11 adds one bounded canvas click that dismisses a Town Key reveal after the bot's own gift tap when no page dialog opens; build 1,030,679 / `1c0f87ac…`; 964/964; typecheck 0; live card close not observed (gate open, owner directed release). 3.9.111 is prior (tag `v3.9.111` → `04b3f93`; 1,029,205 / `6bc2c678…`; 963/963; A1 skipped by owner instruction). Viewer shows the saved PNG or a plain placeholder; 465px cards; shiny-star guard restored. 3.9.110 is prior (tag `v3.9.110` → `6fb4a06`; 1,035,361 / `f75ef74d…`; CI `48483521264`); earlier releases are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
 - **Status**: **3.9.112 PUBLISHED 2026-12-11** — tag `v3.9.112` → `c179b5f`; CI `48761784640` green; source `10:15:49Z`, mirror `10:16:29Z`; both 1,030,679 / `1c0f87ac…`; fresh-profile PASS 15.7 s; installed live (`__fish.version` 3.9.112, panel mounted); the live Town Key dismissal was not observed (gate open, not passed; owner directed release). Details are in `docs/releases/3.9.112.md`, the task record and the prior-release gate-1 approval note.
-- **Branch**: `main`; **Updated**: 2026-12-11.
+- **Branch**: `main`; **Updated**: 2026-12-14.
 - **Engine Version**: v2.12.1 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
