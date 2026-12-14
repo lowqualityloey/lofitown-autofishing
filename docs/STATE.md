@@ -6,7 +6,7 @@
 - **Milestone**: M2 active; M1/M3 closed.
 - **Status**: **3.9.112 PUBLISHED 2026-12-11** — tag `v3.9.112` → `c179b5f`; CI `48761784640` green; source `10:15:49Z`, mirror `10:16:29Z`; both 1,030,679 / `1c0f87ac…`; fresh-profile PASS 15.7 s; installed live (`__fish.version` 3.9.112, panel mounted); the live Town Key dismissal was not observed (gate open, not passed; owner directed release). Details are in `docs/releases/3.9.112.md`, the task record and the prior-release gate-1 approval note.
 - **Branch**: `main`; **Updated**: 2026-12-11.
-- **Engine Version**: v2.12.0 @ unknown
+- **Engine Version**: v2.12.1 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.112
@@ -122,6 +122,7 @@ Compact record of pairing sessions (rows 2026-11-29..2026-12-06 archived in `doc
 | :--- | :--- | :--- | :--- |
 | 2026-12-10 | Buffy | 3.9.110 published | Soft pre-reload ladder, Continue Off/Ask/Auto with result-missing offer, 10-minute repair breaker, art-trimmed cards, 4:5 fit, strong-match Billy overlay, plus R1/H1. R-01/R-02/R-06 fixed with focused tests. 953/953, typecheck 0, 1,035,361 / `f75ef74d…`; live checks re-held; R-05/R-08 re-held, R-07/R-03/R-04 waived. Tag `v3.9.110` → `6fb4a06`; CI `48483521264`; source and mirror 1,035,361 / `f75ef74d…`; fresh-profile PASS 11.8 s. | `panel.js`; `autofish.js`; `src/receipt.js`; `src/detector-health.js`; `types.d.ts`; tests; 3.9.110 spec/task/release/live review |
 | 2026-12-10 | Buffy | 3.9.109 published (fast update) | Fixed the v3.9.108 false stop: a no-green whole-surface recovery is a bite wait, not a view-size failure; only a green dial that cannot lock records `lastFailAt`; the health finding expires after 30 s; a no-target recalibration spends no strike. The true three-green-failure `detector` stop still stops and never reloads. Tag `v3.9.109` → `bfd4eff`; CI `48448130942`; source and mirror 1,012,204 / `67dd2c6c…`; `release.js --check` 0; fresh-profile PASS 11.5 s; 934/934, typecheck 0, two byte-identical builds. The friend's exact viewport and a real catch on the fixed build remain unverified. |
+| 2026-12-14 | Buffy | PromptKit OS 2.12.1 upgrade + pk:onboard re-scan | Courier update 2.12.0 -> 2.12.1 (tarball `66d84b6b…`); host directives, `PROMPTKIT.md` engine line and the `Engine Version` row stamped v2.12.1; `pk:doctor` exit 0. Brownfield onboard re-scan: npm, no runtime deps, 52 test files (69 files), node v26.15.0, no divergence rows, 0 TODO/FIXME markers. `npx promptkit-os@latest --update` fails on this UNC workspace; the `node` courier plus `bash .promptkit/init.sh` path works. | `.promptkit/`; `engine.json`; `AGENTS.md`; `.clinerules/promptkit.md`; `.opencode/rules.md`; `PROMPTKIT.md` |
 
 ---
 
