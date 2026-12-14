@@ -954,7 +954,7 @@ test('the late-capture flag is a visible badge with an honest title', () => {
   const container = fakeElement('div');
   const sandbox = { el, TIER_COLORS: { Legendary: '#ffb020' } };
   vm.runInNewContext(
-    section('function buildTrophyBadges(', 'function paintTrophyLightboxArt(') +
+    section('function trophyBadgeNode(', 'function paintTrophyLightboxArt(') +
       '\nthis.api = { buildTrophyBadges };',
     sandbox
   );

@@ -14264,13 +14264,24 @@ const SPECIES = [
       if ((rec.profile || 'default') === target) kept.push(rec);
     });
     if (kept.length > TROPHY_CAP) {
-      var perGroup = {};
-      kept.slice().sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); })
-        .forEach(function (rec) {
-          var key = trophyGroupKey(rec);
-          perGroup[key] = (perGroup[key] || 0) + 1;
-          if (perGroup[key] > TROPHY_GROUP_CAP && rec.id !== keepId) remove.push(rec.id);
-        });
+      /** @type {Record<string, any[]>} */
+      var groups = {};
+      kept.forEach(function (rec) {
+        var key = trophyGroupKey(rec);
+        (groups[key] || (groups[key] = [])).push(rec);
+      });
+      Object.keys(groups).forEach(function (key) {
+        var cards = groups[key];
+        var over = cards.length - TROPHY_GROUP_CAP;
+        if (over <= 0) return;
+        // A kept copy outranks duplicate thinning, so a protected victim is skipped and the
+        // next-oldest ordinary copy goes instead. The group still lands on the cap, and only
+        // the hard cap below may still evict a kept card.
+        cards.filter(function (rec) { return rec.id !== keepId && !rec.keep; })
+          .sort(function (a, b) { return (Number(a.at) || 0) - (Number(b.at) || 0); })
+          .slice(0, over)
+          .forEach(function (rec) { remove.push(rec.id); });
+      });
       if (remove.length) {
         var gone = {};
         remove.forEach(function (id) { gone[id] = 1; });
@@ -14736,29 +14747,46 @@ const SPECIES = [
     // trophyCurrentRows to the whole filtered set, so hold the open sequence and its index.
     var lightboxRows = trophyLightboxOpen ? trophyCurrentRows.slice() : null;
     var lightboxIdx = trophyLightboxIdx;
-    await withTrophyStore(async function (store, tx) {
-      var txDone = new Promise(function (res) { tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
+    // A rejected write must not paint a Keep state the store does not hold, so report success
+    // only when the transaction completes and show an error for a throw or abort.
+    var saved = await withTrophyStore(async function (store, tx) {
+      var txDone = new Promise(function (res) {
+        tx.oncomplete = function () { res(true); };
+        tx.onerror = tx.onabort = function () { res(false); };
+      });
       store.put(Object.assign({}, rec, { keep: next }));
-      await txDone;
-    }, undefined);
+      return await txDone;
+    }, false);
+    if (!saved) {
+      showTrophyStatus('Could not save Keep — try again.', 5000);
+      return;
+    }
     rec.keep = next;
     await refreshTrophyCounts();
     if (trophyPopOpen) await renderTrophyPop();
     if (trophyLightboxOpen && lightboxRows) {
-      trophyCurrentRows = lightboxRows;
-      var at = -1;
-      for (var i = 0; i < lightboxRows.length; i++) {
-        if (lightboxRows[i] && lightboxRows[i].id === rec.id) { at = i; break; }
+      // The re-render read the store, which prunes an expired card that was just released.
+      // Drop held records the fresh list no longer has, so the lightbox cannot show — or
+      // re-keep — a card that is already gone.
+      var live = {};
+      trophyCurrentRows.forEach(function (r) { if (r && r.id != null) live[r.id] = true; });
+      var held = lightboxRows.filter(function (r) { return r && live[r.id]; });
+      if (!held.length) {
+        closeTrophyLightbox();
+      } else {
+        trophyCurrentRows = held;
+        var at = -1;
+        for (var i = 0; i < held.length; i++) {
+          if (held[i].id === rec.id) { at = i; break; }
+        }
+        trophyLightboxIdx = at >= 0 ? at : Math.max(0, Math.min(lightboxIdx, held.length - 1));
+        // The saved PNG did not change; only its chrome did. Recreating the object URL here
+        // could make an already-painted card flash back through its decode error, so update the
+        // Keep button, badge and expiry line in place. A pruned or different current card repaints.
+        var keepRec = trophyCurrentRows[trophyLightboxIdx];
+        if (keepRec && keepRec.id === rec.id) renderTrophyLightboxChrome(keepRec, trophyCurrentRows);
+        else renderTrophyLightbox();
       }
-      trophyLightboxIdx = at >= 0 ? at : Math.max(0, Math.min(lightboxIdx, lightboxRows.length - 1));
-    }
-    if (trophyLightboxOpen) {
-      // The saved PNG did not change; only its chrome did. Recreating the object URL here
-      // could make an already-painted card flash back through its decode error, so update the
-      // Keep button, badge and expiry line in place. A different current card still repaints.
-      var keepRec = trophyCurrentRows[trophyLightboxIdx];
-      if (keepRec && keepRec.id === rec.id) renderTrophyLightboxChrome(keepRec, trophyCurrentRows);
-      else renderTrophyLightbox();
     }
     showTrophyStatus(next ? 'Kept — survives 24h expiry; the 40-card cap still applies.' : 'Kept card released to 24h expiry.', 5000);
   }
@@ -15407,14 +15435,19 @@ const SPECIES = [
       ui.trophyLbStage.contains(img);
   }
 
+  /** One rarity/variant pill; the Keep and group rows share the color and border treatment. */
+  function trophyBadgeNode(text, color, title) {
+    var b = el('span', 'trophy-badge', text);
+    b.style.color = color;
+    b.style.borderColor = color;
+    if (title) b.title = title;
+    return b;
+  }
+
   function buildTrophyBadges(rec, container) {
     /** @param {string} text @param {string} color @param {string} [title] */
     function addBadge(text, color, title) {
-      var b = el('span', 'trophy-badge', text);
-      b.style.color = color;
-      b.style.borderColor = color;
-      if (title) b.title = title;
-      container.appendChild(b);
+      container.appendChild(trophyBadgeNode(text, color, title));
     }
     if (rec.rarity) addBadge(rec.rarity, TIER_COLORS[rec.rarity] || '#aab4bf');
     if (rec.shiny) addBadge('Shiny', '#8be9fd');
@@ -15911,7 +15944,8 @@ const SPECIES = [
         var rowDelay = Math.min(groupIndex, 6) * 12;
         if (rowDelay) item.style.animationDelay = rowDelay + 'ms';
       }
-      item.setAttribute('aria-label', 'Preview ' + rec.species + (rec.rarity ? ' (' + rec.rarity + ')' : '') + ' catch card' + (group.count > 1 ? '; ' + group.count + ' in this group' : ''));
+      var groupKept = group.count > 1 && group.records.some(function (r) { return !!(r && r.keep); });
+      item.setAttribute('aria-label', 'Preview ' + rec.species + (rec.rarity ? ' (' + rec.rarity + ')' : '') + ' catch card' + (group.count > 1 ? '; ' + group.count + ' in this group' : '') + (groupKept && !rec.keep ? '; includes a kept card' : ''));
       item.title = 'Click to view full card preview' + (group.count > 1 ? ' · ' + group.count + ' cards in this group' : '');
       var thumb = el('div', rec.golden ? 'trophy-thumb golden' : 'trophy-thumb');
       paintTrophyThumb(thumb, item, rec);
@@ -15921,6 +15955,8 @@ const SPECIES = [
       var badges = el('div', 'trophy-badges');
       buildTrophyBadges(rec, badges);
       if (group.count > 1) badges.appendChild(el('span', 'trophy-badge trophy-count', '×' + group.count));
+      // The row draws the newest record only, so a kept older copy would otherwise be invisible.
+      if (groupKept && !rec.keep) badges.appendChild(trophyBadgeNode('Kept', '#5ad18b', 'At least one card in this group is kept'));
       if (badges.childNodes.length) info.appendChild(badges);
       var sub = [rec.weight, rec.value, rec.at ? clockTime(rec.at) : ''].filter(Boolean).join(' · ');
       info.appendChild(el('div', 'trophy-sub', sub || 'captured trophy'));

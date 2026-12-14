@@ -166,6 +166,51 @@ test('at the cap the oldest ordinary card goes, never the card being saved', () 
   assert.ok(plan.kept.some((r) => r.id === 'fresh-epic' && r.rarity === 'Epic'));
 });
 
+test('duplicate thinning never evicts the oldest copy when that copy is kept', () => {
+  // Review repro: 41 records, a same-species group of four, and the kept copy is the oldest.
+  const { trophyPrunePlan } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const rows = [];
+  for (let i = 0; i < 36; i++) {
+    rows.push(row('epic' + i, now - (36 - i) * 60_000, { rarity: 'Epic', species: 'Fish' + i }));
+  }
+  rows.push(row('dup-kept', now - 4 * 3600_000, { rarity: 'Christmas', species: 'Fish-Deer', keep: true }));
+  rows.push(row('dup-1', now - 3 * 3600_000, { rarity: 'Christmas', species: 'Fish-Deer' }));
+  rows.push(row('dup-2', now - 2 * 3600_000, { rarity: 'Christmas', species: 'Fish-Deer' }));
+  rows.push(row('dup-3', now - 3600_000, { rarity: 'Christmas', species: 'Fish-Deer' }));
+  const incoming = row('incoming', now, { rarity: 'Epic', species: 'Betta' });
+  assert.equal(rows.length + 1, 41, 'the store is one over the cap');
+
+  const plan = trophyPrunePlan(rows.concat(incoming), 'default', now, 'incoming');
+  const removed = Array.from(plan.remove);
+  assert.ok(!removed.includes('dup-kept'), 'the kept copy is never a thinning victim');
+  assert.ok(plan.kept.some((r) => r.id === 'dup-kept'), 'the kept copy survives');
+  assert.deepEqual(removed, ['dup-1'], 'the oldest ordinary copy goes so the group still thins');
+  assert.equal(plan.kept.length, CAP, 'the hard cap still lands the store on 40');
+  assert.equal(Array.from(plan.kept).filter((r) => r.species === 'Fish-Deer').length, 3,
+    'the group thins to the cap with its kept copy in place');
+});
+
+test('a kept newest copy still lets the group thin its older non-kept copies', () => {
+  const { trophyPrunePlan } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const rows = [];
+  for (let i = 0; i < 36; i++) {
+    rows.push(row('epic' + i, now - (36 - i) * 60_000, { rarity: 'Epic', species: 'Fish' + i }));
+  }
+  rows.push(row('dup-oldest', now - 4 * 3600_000, { rarity: 'Christmas', species: 'Fish-Deer' }));
+  rows.push(row('dup-mid', now - 3 * 3600_000, { rarity: 'Christmas', species: 'Fish-Deer' }));
+  rows.push(row('dup-new', now - 2 * 3600_000, { rarity: 'Christmas', species: 'Fish-Deer' }));
+  rows.push(row('dup-kept', now - 3600_000, { rarity: 'Christmas', species: 'Fish-Deer', keep: true }));
+  const incoming = row('incoming', now, { rarity: 'Epic', species: 'Betta' });
+
+  const plan = trophyPrunePlan(rows.concat(incoming), 'default', now, 'incoming');
+  assert.deepEqual(Array.from(plan.remove), ['dup-oldest'], 'only the oldest non-kept copy goes');
+  assert.ok(plan.kept.some((r) => r.id === 'dup-kept'), 'the kept copy stays');
+  assert.equal(plan.kept.length, CAP, 'the store lands on the cap');
+  assert.equal(Array.from(plan.kept).filter((r) => r.species === 'Fish-Deer').length, 3, 'the group thins to three');
+});
+
 test('retention handles the empty store and formats short deadlines', () => {
   const { trophyRetention, trophyRetentionText, trophySpan } = retentionHelpers();
   const info = trophyRetention([], 1_800_000_000_000);
@@ -545,13 +590,84 @@ test('the trophy list no longer decodes saved PNGs to detect a card rect', () =>
   assert.equal(typeof T.cardRectFromPixels, 'undefined', 'the timing core drops the detector with it');
 });
 
-test('Keep preserves the open group and its current card', () => {
+test('Keep preserves the open group and drops a released card the re-read pruned', () => {
+  const keep = keepHandlerSource();
+  assert.match(keep, /lightboxRows = trophyLightboxOpen \? trophyCurrentRows\.slice\(\)/, 'the grouped sequence is captured before the list rerenders');
+  assert.match(keep, /var held = lightboxRows\.filter\(/, 'held rows are filtered against the fresh list');
+  assert.match(keep, /if \(!held\.length\) \{[\s\S]{0,120}?closeTrophyLightbox\(\)/, 'an emptied lightbox closes instead of showing a ghost');
+  assert.match(keep, /trophyCurrentRows = held/, 'the surviving group is restored');
+  assert.match(keep, /trophyLightboxIdx = at >= 0/, 'the lightbox returns to the card that was kept');
+  assert.match(keep, /renderTrophyLightboxChrome\(keepRec, trophyCurrentRows\)/, 'the kept chrome is repainted without rebuilding the image');
+  assert.match(keep, /else renderTrophyLightbox\(\)/, 'a pruned current card paints its neighbour');
+});
+
+function keepHandlerSource() {
   const start = src.indexOf('async function setTrophyKeep(');
   const end = src.indexOf('function revokeTrophyUrls(');
   assert.ok(start > 0 && end > start, 'Keep handler has a stable boundary');
-  const keep = src.slice(start, end);
-  assert.match(keep, /lightboxRows = trophyLightboxOpen \? trophyCurrentRows\.slice\(\)/, 'the grouped sequence is captured before the list rerenders');
-  assert.match(keep, /trophyCurrentRows = lightboxRows/, 'the lightbox gets its group back');
-  assert.match(keep, /trophyLightboxIdx = at >= 0/, 'the lightbox returns to the card that was kept');
-  assert.match(keep, /renderTrophyLightboxChrome\(keepRec, trophyCurrentRows\)/, 'the kept chrome is repainted without rebuilding the image');
+  return src.slice(start, end);
+}
+
+function keepHelpers(options) {
+  const writes = [];
+  const state = { closed: 0, chrome: [], rendered: 0, status: [], refreshed: 0 };
+  const sandbox = {
+    trophyLightboxOpen: true,
+    trophyLightboxIdx: 0,
+    trophyCurrentRows: (options.rows || []).slice(),
+    trophyPopOpen: true,
+    withTrophyStore: async (work, fallback) => {
+      if (options.openFailed) return fallback;
+      const tx = {};
+      const store = { put(rec) { writes.push(rec); } };
+      const pending = work(store, tx);
+      // Drive the handler the way IndexedDB does: the put happens, then the transaction aborts.
+      if (options.abort) tx.onerror();
+      else tx.oncomplete();
+      return pending;
+    },
+    refreshTrophyCounts: async () => { state.refreshed++; },
+    renderTrophyPop: async () => { sandbox.trophyCurrentRows = (options.fresh || []).slice(); },
+    closeTrophyLightbox: () => { state.closed++; },
+    renderTrophyLightboxChrome: (rec, rows) => { state.chrome.push({ id: rec.id, ids: rows.map((r) => r.id) }); },
+    renderTrophyLightbox: () => { state.rendered++; },
+    showTrophyStatus: (msg) => { state.status.push(msg); },
+  };
+  vm.runInNewContext(keepHandlerSource() + '\nthis.api = { setTrophyKeep };', sandbox);
+  return { api: sandbox.api, sandbox, writes, state };
+}
+
+test('releasing an expired kept card closes or advances the lightbox instead of showing a ghost', async () => {
+  const now = 1_800_000_000_000;
+  const expired = row('expired', now - 48 * 3600_000, { keep: true });
+  const neighbour = row('neighbour', now - 60_000);
+
+  const solo = keepHelpers({ rows: [expired], fresh: [] });
+  await solo.api.setTrophyKeep(expired, false);
+  assert.equal(expired.keep, false, 'the release is saved');
+  assert.equal(solo.writes.length, 1, 'exactly one write, no resurrection write');
+  assert.equal(solo.writes[0].keep, false);
+  assert.equal(solo.state.closed, 1, 'the lightbox closes when the group is empty');
+  assert.equal(solo.state.rendered, 0, 'a pruned card is never painted');
+  assert.match(solo.state.status[0], /released to 24h expiry/);
+
+  const group = keepHelpers({ rows: [expired, neighbour], fresh: [neighbour] });
+  await group.api.setTrophyKeep(expired, false);
+  assert.equal(group.state.closed, 0, 'a surviving neighbour keeps the lightbox open');
+  assert.equal(group.state.rendered, 1, 'the neighbour is painted from the fresh list');
+  assert.deepEqual(group.state.chrome, [], 'the pruned card is not repainted in place');
+  assert.equal(group.writes.length, 1);
+});
+
+test('an aborted Keep write leaves the card and its controls unchanged', async () => {
+  const live = row('live', 1_800_000_000_000 - 60_000);
+  const h = keepHelpers({ abort: true, rows: [live], fresh: [live] });
+  await h.api.setTrophyKeep(live, true);
+  assert.equal(h.writes.length, 1, 'the write was attempted before the abort');
+  assert.equal(h.writes[0].keep, true, 'the attempted record carried the new state');
+  assert.equal('keep' in live, false, 'the record is not flipped in memory');
+  assert.equal(h.state.refreshed, 0, 'the HUD is not refreshed as if it saved');
+  assert.equal(h.state.closed + h.state.rendered + h.state.chrome.length, 0, 'the lightbox is not repainted');
+  assert.equal(h.state.status.length, 1);
+  assert.match(h.state.status[0], /Could not save Keep — try again\./);
 });

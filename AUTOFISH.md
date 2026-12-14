@@ -149,7 +149,8 @@ Local build 3.9.94: 829,460 bytes / `623653d0…`; 121 targeted tests and the fu
   `Shiny/Gold 3`, with the newest Betta in the EPI tab.
 - **24h is from the catch.** `trophyPrunePlan()` compares `rec.at` to `now - 24h`; there is no local
   midnight boundary and no background timer. Pruning runs on the next save or list read, and a kept
-  card survives the TTL while still counting against the 40-card cap. The viewer now says
+  card survives the TTL while still counting against the 40-card cap. Duplicate thinning skips a kept
+  copy, so only the hard 40-card cap can evict one. The viewer now says
   `24h from catch` in its heading, empty footer, hint title and dialog label instead of `(24h)`.
 - **Black edge is an enclosed scrim pocket.** Every pixel matching `alpha < 235 && rgb < 24` is cleared
   by `stripCardScrim()`, including the Fish-Deer antler pocket the old border-connected flood missed.

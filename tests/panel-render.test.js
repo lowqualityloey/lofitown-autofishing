@@ -504,6 +504,26 @@ test('Keep updates the open lightbox in place instead of rebuilding its card ima
   }
 });
 
+test('a grouped trophy row shows a Kept badge for a kept older copy', async () => {
+  const kept = freshTrophy({ id: 'kept-copy', species: 'Tiger Shark', rarity: 'Epic', at: Date.now() - 5000, keep: true });
+  const freshCopy = freshTrophy({ id: 'fresh-copy', species: 'Tiger Shark', rarity: 'Epic', at: Date.now() - 1000 });
+  const h = await mountPanel({ trophies: [kept, freshCopy] });
+  try {
+    const row = h.root.querySelector('.trophy-bar');
+    await waitFor(() => row.querySelector('.trophy-bar-count').textContent === '2', 'both seeded trophies');
+    row.click();
+    const pop = h.root.querySelector('.trophy-pop');
+    const item = await waitFor(() => pop.querySelector('.trophy-item'), 'the grouped row');
+    assert.equal(pop.querySelectorAll('.trophy-item').length, 1, 'grouping itself is unchanged');
+    const badges = Array.from(item.querySelectorAll('.trophy-badge')).map((b) => b.textContent);
+    assert.ok(badges.includes('×2'), 'the group size still renders');
+    assert.ok(badges.includes('Kept'), 'the kept copy is visible on the collapsed group');
+    assert.match(item.getAttribute('aria-label'), /includes a kept card/, 'the accessible name says the group holds a kept card');
+  } finally {
+    closePanel(h);
+  }
+});
+
 test('the header update control is a drag-safe link and becomes inert without an update', async () => {
   const h = await mountPanel();
   try {
