@@ -60,12 +60,21 @@ const PROFILE = `# fixture profile
 state-guard: lines=500 tokens=6000 commits=25
 `;
 
-/** @param {string} today @returns {string} a temp root with docs/STATE.md, docs/STATE-ARCHIVE.md and PROMPTKIT.md */
-function makeRoot(today) {
+// Two §9 rows with no §8 session, so only the 30-day rule can move them. Against TODAY = 2026-12-05
+// the first row is exactly 30 days old (stays) and the second is 31 days old (moves).
+const STATE_STALE = STATE.replace(
+  '| 2026-12-10 (recent) | not tracked | n/a | not measured | marker recent-nine |\n',
+  '| 2026-12-10 (recent) | not tracked | n/a | not measured | marker recent-nine |\n' +
+    '| 2026-11-05 (30 days old) | not tracked | n/a | not measured | marker thirty-days |\n' +
+    '| 2026-11-04 (31 days old) | not tracked | n/a | not measured | marker thirty-one-days |\n'
+);
+
+/** @param {string} today @param {string} [stateText] @returns {string} a temp root with docs/STATE.md, docs/STATE-ARCHIVE.md and PROMPTKIT.md */
+function makeRoot(today, stateText) {
   void today;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'state-archive-'));
   fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'docs', 'STATE.md'), STATE);
+  fs.writeFileSync(path.join(root, 'docs', 'STATE.md'), stateText === undefined ? STATE : stateText);
   fs.writeFileSync(path.join(root, 'docs', 'STATE-ARCHIVE.md'), ARCHIVE);
   fs.writeFileSync(path.join(root, 'PROMPTKIT.md'), PROFILE);
   return root;
@@ -161,6 +170,24 @@ test('a second run does nothing', (t) => {
 
   const headings = readArchive(root).match(/^## Archived /gm) || [];
   assert.equal(headings.length, 2, 'the same-day section is not duplicated');
+});
+
+test('archives a §9 row older than 30 days and keeps the one at exactly 30 days', (t) => {
+  const root = makeRoot(TODAY, STATE_STALE);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  assert.equal(flush(root, TODAY).status, 0);
+  const state = readState(root);
+  const archive = readArchive(root);
+
+  assert.doesNotMatch(state, /marker thirty-one-days/, '31 days old: stale, so it moves');
+  assert.match(archive, /marker thirty-one-days/);
+  assert.match(state, /marker thirty-days/, 'exactly 30 days old is not stale');
+  assert.doesNotMatch(archive, /marker thirty-days/);
+
+  // It moved on age alone: no §8 row in this fixture carries either date.
+  assert.doesNotMatch(archive, /\| 2026-11-04 \|/);
+  assert.doesNotMatch(archive, /\| 2026-11-05 \|/);
 });
 
 test('--dry-run reports the plan and writes nothing', (t) => {
