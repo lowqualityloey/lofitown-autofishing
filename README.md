@@ -62,11 +62,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.103`) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.112`) or this browser-console command:
 
 ```js
 __fish.version
-// "3.9.103"
+// "3.9.112"
 ```
 
 ### Nothing happened?

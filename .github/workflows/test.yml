@@ -93,10 +93,10 @@ jobs:
       # without a matching re-copy, and ENGINE_ID_EXPECTED_SHA pins the courier archive digest
       # (.promptkit/engine.json) so engine-identity is an independent check, not a record the
       # install merely echoes back (#901).
-      - name: Install PromptKit OS 2.12.0
+      - name: Install PromptKit OS 2.12.1
         env:
-          ENGINE_ID_EXPECTED_SHA: "33ab906e47a06673fcb52e4c3211e552021a078e925c42a0bbe671fc71acb51f"
-        run: npx --yes promptkit-os@2.12.0 --balanced .
+          ENGINE_ID_EXPECTED_SHA: "66d84b6ba336feabe8197cce82401737e57e72c91a27db330c1b15cc35dad0d9"
+        run: npx --yes promptkit-os@2.12.1 --balanced .
 
       # With the kit present, CI can also prove the vendored validator is still the kit's copy.
       - name: The vendored validator matches the installed kit copy
@@ -124,7 +124,7 @@ jobs:
       - name: Governance checks for an unpublished manifest
         if: steps.manifest.outputs.status == 'candidate' || steps.manifest.outputs.status == 'approved'
         env:
-          ENGINE_ID_EXPECTED_SHA: "33ab906e47a06673fcb52e4c3211e552021a078e925c42a0bbe671fc71acb51f"
+          ENGINE_ID_EXPECTED_SHA: "66d84b6ba336feabe8197cce82401737e57e72c91a27db330c1b15cc35dad0d9"
           PK_DOCTOR_GH_TIMEOUT: "30"
         run: bash .promptkit/scripts/check-doctor.sh
 
@@ -132,6 +132,6 @@ jobs:
         if: steps.manifest.outputs.status == 'tagged' || steps.manifest.outputs.status == 'published'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ENGINE_ID_EXPECTED_SHA: "33ab906e47a06673fcb52e4c3211e552021a078e925c42a0bbe671fc71acb51f"
+          ENGINE_ID_EXPECTED_SHA: "66d84b6ba336feabe8197cce82401737e57e72c91a27db330c1b15cc35dad0d9"
           PK_DOCTOR_GH_TIMEOUT: "30"
         run: bash .promptkit/scripts/check-doctor.sh --release
