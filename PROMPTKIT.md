@@ -31,6 +31,18 @@ verify-surface: none
 > `Profile written:` records when this profile was authored. It is profile-authoring provenance, not an engine-installation timestamp, and it must never be guessed. The date does not establish installation status: the profile remains valid when the engine is external to or absent from this repository. An existing valid date is preserved when the installer reruns; a rerun does not restamp it. During migration, a legacy `Installed` date is retained rather than replaced with today's date. The field does not track an exact last-modified time. Engine identity and version provenance are separate: the resolved kit root in `Engine:`, the installer's `Engine: <ver> (<sha>)` directive stamp, and the `Engine Version` row in `docs/STATE.md`.
 > `intake-record:` is the project-relative path to the Intake Record (`protocols/discovery-intake.md` §G). A missing line is valid for profiles created before this field existed; a completed intake should reference an existing record. Never guess this value.
 
+state-guard: lines=500 tokens=6000 commits=25
+> `state-guard:` bounds `docs/STATE.md`. The defaults are written out here so no session has to infer them. Flush to `docs/STATE-ARCHIVE.md` at 90% of either size guard (450 lines or 5,400 tok), and never write past 100% (500 lines / 6,000 tok). A `commits=25` gap since the last `docs/STATE.md` change also triggers a flush. Measured 2026-12-14: 140 lines / 4,906 tok. `off` disables the guard.
+
+state-retention: live file keeps the current position plus the two most recent sessions
+> `state-retention:` is this project's archive rule, so `pk:checkpoint` never infers a boundary from an older `## Archived` section.
+> - **§8 Session Continuity Log**: archive every finished row except the two newest. A row for the session in progress is never archived.
+> - **§9 Session Spend Ledger**: archive the spend row of any session whose §8 row was archived, plus any row older than 30 days.
+> - **§2 Milestone & Task Progress**: archive checked (`- [x]`) items only, as one contiguous block that ends at the last checked item.
+> - **§5 Known Blockers**: archive resolved entries only. Never archive an open blocker.
+> - **Never archive** §3, §4, §4A, §6, §7, the `RELEASE-STATUS` block, or §1 while it states the current position.
+> - **Shape**: whole contiguous blocks only, appended byte-for-byte under `## Archived YYYY-MM-DD` in live-file order. No renumber, re-sort or reword. Record pre/post lines and tokens in the new §8 row.
+
 ---
 
 ## 1. Project Overview & Domain
