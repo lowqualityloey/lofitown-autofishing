@@ -175,6 +175,38 @@ test('a second run does nothing', (t) => {
   assert.equal(headings.length, 2, 'the same-day section is not duplicated');
 });
 
+test('keeps the two newest rows, so older rows that share a date still move', (t) => {
+  // Three sessions on one date and today's session: the two newest ROWS stay, so the first two
+  // same-day rows move. Keeping the two newest DATES would leave all four live.
+  const sameDay = STATE.replace(
+    '| 2026-12-01 | A | oldest | marker oldest-eight |\n' +
+      '| 2026-12-05 | A | today | marker today-eight |\n' +
+      '| 2026-12-10 | A | recent | marker recent-eight |\n' +
+      '| 2026-12-14 | A | newest | marker newest-eight |',
+    '| 2026-12-10 | A | first | marker same-a |\n' +
+      '| 2026-12-10 | A | second | marker same-b |\n' +
+      '| 2026-12-10 | A | third | marker same-c |\n' +
+      '| 2026-12-11 | A | today | marker today-row |'
+  );
+  const root = makeRoot('2026-12-11', sameDay);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  assert.equal(flush(root, '2026-12-11').status, 0);
+  const state = readState(root);
+  const archive = readArchive(root);
+  const section8 = state.slice(state.indexOf('## 8.'), state.indexOf('## 9.'));
+
+  assert.doesNotMatch(section8, /marker same-a/, 'an older same-day row moves');
+  assert.doesNotMatch(section8, /marker same-b/);
+  assert.match(section8, /marker same-c/, 'the last same-day row is one of the two newest rows');
+  assert.match(section8, /marker today-row/, "today's row is never archived");
+
+  assert.match(archive, /marker same-a/);
+  assert.match(archive, /marker same-b/);
+  assert.doesNotMatch(archive, /marker same-c/);
+  assert.equal(section8.split('\n').filter((line) => /^\| 2026-12-/.test(line)).length, 2);
+});
+
 test('archives a §9 row older than 30 days and keeps the one at exactly 30 days', (t) => {
   const root = makeRoot(TODAY, STATE_STALE);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));

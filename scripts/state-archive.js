@@ -7,8 +7,9 @@
  * an older `## Archived` section. PROMPTKIT.md now states the rule (`state-retention:` in §0) and
  * this script applies it mechanically:
  *
- *   - §8 Session Continuity Log: archive every finished row except the two newest. A row dated
- *     today is the session in progress, so it is never archived.
+ *   - §8 Session Continuity Log: archive every finished row except the two newest. Rows sharing a
+ *     date count separately, so an older same-day row can move. A row dated today is the session
+ *     in progress, so it is never archived.
  *   - §9 Session Spend Ledger: archive the row of a session whose §8 row was archived, plus any
  *     row older than 30 days.
  *   - §2 Milestone & Task Progress: archive a leading run of checked (`- [x]`) items only.
@@ -122,14 +123,14 @@ function planFlush(lines, opts) {
         const date = dateOf(lines[i]);
         if (date !== null) dated.push({ i, date });
       }
-      // Keep the two newest dates, and always keep today's row (the session in progress).
-      /** @type {string[]} */
-      const newestDates = Array.from(new Set(dated.map((r) => r.date)))
-        .sort()
-        .slice(-KEEP_S8);
+      // Keep the two newest rows (the log is chronological, so file order is session order) and
+      // always keep today's row. Rows sharing a date count separately, so an older same-day row
+      // can move; only the two most recent sessions are guaranteed live.
+      /** @type {Set<number>} */
+      const keep = new Set(dated.slice(Math.max(0, dated.length - KEEP_S8)).map((r) => r.i));
       for (const row of dated) {
         if (row.date === opts.today) continue;
-        if (newestDates.includes(row.date)) continue;
+        if (keep.has(row.i)) continue;
         s8.push(row.i);
         archivedDates.add(row.date);
       }

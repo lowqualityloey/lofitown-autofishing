@@ -36,7 +36,7 @@ state-guard: lines=500 tokens=6000 commits=25
 
 state-retention: live file keeps the current position plus the two most recent sessions
 > `state-retention:` is this project's archive rule, so `pk:checkpoint` never infers a boundary from an older `## Archived` section.
-> - **§8 Session Continuity Log**: archive every finished row except the two newest. A row for the session in progress is never archived.
+> - **§8 Session Continuity Log**: archive every finished row except the two newest **rows**; rows sharing a date count separately, so an older same-day row can move. A row for the session in progress (dated today) is never archived.
 > - **§9 Session Spend Ledger**: archive the spend row of any session whose §8 row was archived, plus any row older than 30 days.
 > - **§2 Milestone & Task Progress**: archive checked (`- [x]`) items only, as one contiguous block that ends at the last checked item.
 > - **§5 Known Blockers, Risks & Open Questions**: never archived automatically. `resolved` has no machine-readable marker in that section, so an owner removes or rewrites a resolved entry by hand; `scripts/state-archive.js` leaves §5 byte-identical.
