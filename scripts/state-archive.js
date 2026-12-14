@@ -250,6 +250,27 @@ function main() {
   const preTokens = tokensFor(preBytes);
 
   const lines = stateText.split('\n');
+  const sections = sectionBounds(lines);
+  const s2 = sections['2'];
+  const s8 = sections['8'];
+  const s9 = sections['9'];
+  const rows2 = s2 ? tableRows(lines, s2, /^\|\s*Date\s*\|/) : null;
+  const rows8 = s8 ? tableRows(lines, s8, /^\|\s*Date\s*\|/) : null;
+  const rows9 = s9 ? tableRows(lines, s9, /^\|\s*Session\s*\|/) : null;
+
+  // Exit 2 is promised in the header comment and in --help. A STATE without these tables cannot be
+  // flushed safely, so refuse before writing anything and name the table that is missing.
+  /** @type {string[]} */
+  const missing = [];
+  if (!rows8) missing.push('§8 Session Continuity Log table');
+  if (!rows9) missing.push('§9 Session Spend Ledger table');
+  if (missing.length > 0) {
+    process.stderr.write(
+      `state-archive: ${missing.join(' and ')} not found in docs/STATE.md — nothing written (exit 2)\n`
+    );
+    return 2;
+  }
+
   const plan = planFlush(lines, { today, staleDays: STALE_DAYS });
   const moved = [...plan.s2, ...plan.s8, ...plan.s9].sort((a, b) => a - b);
 
@@ -258,14 +279,6 @@ function main() {
     process.stdout.write('nothing eligible — every row is inside the retention boundary\n');
     return 0;
   }
-
-  const sections = sectionBounds(lines);
-  const s2 = sections['2'];
-  const s8 = sections['8'];
-  const s9 = sections['9'];
-  const rows2 = s2 ? tableRows(lines, s2, /^\|\s*Date\s*\|/) : null;
-  const rows8 = s8 ? tableRows(lines, s8, /^\|\s*Date\s*\|/) : null;
-  const rows9 = s9 ? tableRows(lines, s9, /^\|\s*Session\s*\|/) : null;
 
   /** @type {string[]} */
   const archiveParts = [];

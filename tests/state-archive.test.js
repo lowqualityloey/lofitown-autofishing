@@ -250,6 +250,36 @@ test('archives the leading checked §2 run and keeps the open item', (t) => {
   assert.doesNotMatch(block, /Open item stays open/);
 });
 
+test('exits 2 and writes nothing when the §8 and §9 tables are absent', (t) => {
+  const noTables =
+    '# State\n\n## 1. Executive Summary & Current Position\n- **Status**: fixture\n---\n\n' +
+    '## 2. Milestone & Task Progress\n- [ ] Open item stays open\n';
+  const root = makeRoot(TODAY, noTables);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const before = { state: readState(root), archive: readArchive(root) };
+  const run = flush(root, TODAY);
+
+  assert.equal(run.status, 2, 'the documented exit code for missing tables');
+  assert.match(run.stderr, /§8 Session Continuity Log table and §9 Session Spend Ledger table not found/);
+  assert.equal(readState(root), before.state, 'STATE.md is untouched');
+  assert.equal(readArchive(root), before.archive, 'the archive is untouched');
+});
+
+test('exits 2 when one section heading carries no table', (t) => {
+  const noTable =
+    '# State\n\n## 8. Session Continuity Log\nNo table in this section.\n---\n\n' +
+    '## 9. Session Spend Ledger\n| Session | Turns |\n| :--- | :--- |\n| 2026-12-01 (old) | not tracked |\n';
+  const root = makeRoot(TODAY, noTable);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = flush(root, TODAY);
+
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /§8 Session Continuity Log table not found/);
+  assert.doesNotMatch(run.stderr, /§9/, 'the §9 table is present, so it is not named');
+});
+
 test('--dry-run reports the plan and writes nothing', (t) => {
   const root = makeRoot(TODAY);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
