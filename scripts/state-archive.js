@@ -1,0 +1,362 @@
+#!/usr/bin/env node
+// @ts-check
+/**
+ * Flush finished rows out of docs/STATE.md into docs/STATE-ARCHIVE.md.
+ *
+ * `pk:checkpoint` used to move these blocks by hand, and each run had to infer the boundary from
+ * an older `## Archived` section. PROMPTKIT.md now states the rule (`state-retention:` in §0) and
+ * this script applies it mechanically:
+ *
+ *   - §8 Session Continuity Log: archive every finished row except the two newest. A row dated
+ *     today is the session in progress, so it is never archived.
+ *   - §9 Session Spend Ledger: archive the row of a session whose §8 row was archived, plus any
+ *     row older than 30 days.
+ *   - §2 Milestone & Task Progress: archive a leading run of checked (`- [x]`) items only.
+ *   - Never touched: §1, §3, §4, §4A, §5, §6, §7 and the RELEASE-STATUS block. §5 is skipped
+ *     because "resolved" is not machine-readable there.
+ *
+ * Blocks move byte-for-byte under `## Archived <today>` in live-file order: no renumber, re-sort,
+ * reword or re-wrap. Only whole rows move, so the tables stay contiguous. The flush appends one
+ * §8 row naming what moved and the measured pre-flush size; the post-flush line and token counts
+ * are printed, not written, because the new row changes the final numbers.
+ *
+ *   node scripts/state-archive.js [--dry-run] [--agent=Name] [--today=YYYY-MM-DD] [--root=<path>]
+ *
+ * Exit 0 when it wrote or found nothing eligible (both are successful), 1 on input trouble, 2 when
+ * the STATE tables it needs are missing. --dry-run prints the plan and writes nothing.
+ */
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const KEEP_S8 = 2;
+const STALE_DAYS = 30;
+const GUARD_LINES_DEFAULT = 500;
+const GUARD_TOKENS_DEFAULT = 6000;
+
+/** The token estimate the doctor and the state guard use: (bytes + 2) / 4. @param {number} bytes */
+function tokensFor(bytes) {
+  return Math.floor((bytes + 2) / 4);
+}
+
+/** Leading `YYYY-MM-DD` of a table row, or null. @param {string} line */
+function dateOf(line) {
+  const m = /^\|\s*(\d{4}-\d{2}-\d{2})/.exec(line);
+  return m ? m[1] : null;
+}
+
+/** Whole days for a `YYYY-MM-DD` string. @param {string} iso */
+function dayNumber(iso) {
+  return Math.floor(Date.parse(iso + 'T00:00:00Z') / 86400000);
+}
+
+/** Line count that ignores a single trailing newline, matching `wc -l` on a clean file. @param {string} text */
+function countLines(text) {
+  if (text === '') return 0;
+  return text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+}
+
+/**
+ * Start and end line index of every numbered `## N.` / `## NA.` section.
+ * @param {string[]} lines
+ * @returns {Record<string, {start: number, end: number}>}
+ */
+function sectionBounds(lines) {
+  /** @type {number[]} */
+  const heads = [];
+  for (let i = 0; i < lines.length; i++) if (/^##\s/.test(lines[i])) heads.push(i);
+  /** @type {Record<string, {start: number, end: number}>} */
+  const out = {};
+  for (let h = 0; h < heads.length; h++) {
+    const start = heads[h];
+    const m = /^##\s+(\d+A?)\.\s/.exec(lines[start]);
+    if (!m) continue;
+    out[m[1]] = { start, end: h + 1 < heads.length ? heads[h + 1] : lines.length };
+  }
+  return out;
+}
+
+/**
+ * The header line and the data-row range of the first table under a header pattern.
+ * @param {string[]} lines
+ * @param {{start: number, end: number}} section
+ * @param {RegExp} headerPattern
+ * @returns {{header: number, first: number, last: number}|null}
+ */
+function tableRows(lines, section, headerPattern) {
+  let i = section.start;
+  for (; i < section.end; i++) if (headerPattern.test(lines[i])) break;
+  if (i >= section.end) return null;
+  let j = i + 1;
+  while (j < section.end && /^\|\s*:?-{2,}/.test(lines[j])) j++;
+  const first = j;
+  while (j < section.end && lines[j].startsWith('|')) j++;
+  return j === first ? null : { header: i, first, last: j - 1 };
+}
+
+/**
+ * Decide which lines move. Pure: takes the STATE lines and returns indices plus what it archived.
+ * @param {string[]} lines
+ * @param {{today: string, staleDays: number}} opts
+ * @returns {{s8: number[], s9: number[], s2: number[], archivedDates: Set<string>}}
+ */
+function planFlush(lines, opts) {
+  const sections = sectionBounds(lines);
+  /** @type {number[]} */
+  const s8 = [];
+  /** @type {number[]} */
+  const s9 = [];
+  /** @type {number[]} */
+  const s2 = [];
+  /** @type {Set<string>} */
+  const archivedDates = new Set();
+
+  const eight = sections['8'];
+  if (eight) {
+    const rows = tableRows(lines, eight, /^\|\s*Date\s*\|/);
+    if (rows) {
+      /** @type {{i: number, date: string}[]} */
+      const dated = [];
+      for (let i = rows.first; i <= rows.last; i++) {
+        const date = dateOf(lines[i]);
+        if (date !== null) dated.push({ i, date });
+      }
+      // Keep the two newest dates, and always keep today's row (the session in progress).
+      /** @type {string[]} */
+      const newestDates = Array.from(new Set(dated.map((r) => r.date)))
+        .sort()
+        .slice(-KEEP_S8);
+      for (const row of dated) {
+        if (row.date === opts.today) continue;
+        if (newestDates.includes(row.date)) continue;
+        s8.push(row.i);
+        archivedDates.add(row.date);
+      }
+      s8.sort((a, b) => a - b);
+    }
+  }
+
+  const nine = sections['9'];
+  if (nine) {
+    const rows = tableRows(lines, nine, /^\|\s*Session\s*\|/);
+    if (rows) {
+      for (let i = rows.first; i <= rows.last; i++) {
+        const date = dateOf(lines[i]);
+        if (date === null) continue;
+        const stale = dayNumber(opts.today) - dayNumber(date) > opts.staleDays;
+        if (archivedDates.has(date) || stale) s9.push(i);
+      }
+    }
+  }
+
+  const two = sections['2'];
+  if (two) {
+    for (let i = two.start + 1; i < two.end; i++) {
+      const line = lines[i];
+      if (/^- \[x\]/i.test(line)) {
+        s2.push(i);
+        continue;
+      }
+      if (/^- /.test(line) || /^- \[[ /]\]/.test(line)) break; // the checked run ended
+    }
+  }
+
+  return { s8, s9, s2, archivedDates };
+}
+
+/**
+ * Read `state-guard:` from PROMPTKIT.md, falling back to the documented defaults.
+ * @param {string} root
+ * @returns {{lines: number, tokens: number, off: boolean}}
+ */
+function readGuard(root) {
+  const guard = { lines: GUARD_LINES_DEFAULT, tokens: GUARD_TOKENS_DEFAULT, off: false };
+  let text = '';
+  try {
+    text = fs.readFileSync(path.join(root, 'PROMPTKIT.md'), 'utf8');
+  } catch {
+    return guard;
+  }
+  const m = /^state-guard:(.*)$/m.exec(text);
+  if (!m) return guard;
+  const body = m[1].trim();
+  if (/^(off|disabled)\b/.test(body)) {
+    guard.off = true;
+    return guard;
+  }
+  const lineMatch = /\blines=(\d+)/.exec(body);
+  const tokenMatch = /\btokens=(\d+)/.exec(body);
+  if (lineMatch) guard.lines = Number(lineMatch[1]);
+  if (tokenMatch) guard.tokens = Number(tokenMatch[1]);
+  return guard;
+}
+
+/** @param {number} value @param {number} guard */
+function percentOf(value, guard) {
+  return guard > 0 ? Math.round((value / guard) * 1000) / 10 : 0;
+}
+
+function usage() {
+  process.stdout.write(
+    [
+      'state-archive — flush finished docs/STATE.md rows into docs/STATE-ARCHIVE.md',
+      '',
+      'Usage:',
+      '  node scripts/state-archive.js [--dry-run] [--agent=Name] [--today=YYYY-MM-DD] [--root=<path>]',
+      '',
+      'Retention comes from `state-retention:` in PROMPTKIT.md §0: §8 keeps the two newest rows,',
+      '§9 follows its archived sessions and any row older than 30 days, §2 archives a leading',
+      'checked run. §1, §3, §4, §4A, §5, §6, §7 and the RELEASE-STATUS block are never touched.',
+      '',
+      'Exit 0 wrote or nothing eligible, 1 input trouble, 2 the STATE tables are missing.',
+      '',
+    ].join('\n')
+  );
+}
+
+function main() {
+  const argv = process.argv.slice(2);
+  if (argv.includes('--help') || argv.includes('-h')) {
+    usage();
+    return 0;
+  }
+  const dryRun = argv.includes('--dry-run');
+  const agentArg = argv.find((a) => a.startsWith('--agent='));
+  const todayArg = argv.find((a) => a.startsWith('--today='));
+  const rootArg = argv.find((a) => a.startsWith('--root='));
+  const agent = agentArg ? agentArg.slice('--agent='.length) : 'Assistant (state-archive)';
+  const root = rootArg ? path.resolve(rootArg.slice('--root='.length)) : path.resolve(__dirname, '..');
+  const today = todayArg ? todayArg.slice('--today='.length) : new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) {
+    process.stderr.write(`state-archive: --today must be YYYY-MM-DD, got '${today}'\n`);
+    return 1;
+  }
+
+  const statePath = path.join(root, 'docs', 'STATE.md');
+  const archivePath = path.join(root, 'docs', 'STATE-ARCHIVE.md');
+  let stateText = '';
+  let archiveText = '';
+  try {
+    stateText = fs.readFileSync(statePath, 'utf8');
+    archiveText = fs.readFileSync(archivePath, 'utf8');
+  } catch (err) {
+    const message = err && err.message ? err.message : String(err);
+    process.stderr.write(`state-archive: cannot read the STATE files: ${message}\n`);
+    return 1;
+  }
+
+  const preBytes = Buffer.byteLength(stateText, 'utf8');
+  const preLines = countLines(stateText);
+  const preTokens = tokensFor(preBytes);
+
+  const lines = stateText.split('\n');
+  const plan = planFlush(lines, { today, staleDays: STALE_DAYS });
+  const moved = [...plan.s2, ...plan.s8, ...plan.s9].sort((a, b) => a - b);
+
+  process.stdout.write(`PRE  lines=${preLines} tokens=${preTokens} (bytes ${preBytes})\n`);
+  if (moved.length === 0) {
+    process.stdout.write('nothing eligible — every row is inside the retention boundary\n');
+    return 0;
+  }
+
+  const sections = sectionBounds(lines);
+  const s2 = sections['2'];
+  const s8 = sections['8'];
+  const s9 = sections['9'];
+  const rows2 = s2 ? tableRows(lines, s2, /^\|\s*Date\s*\|/) : null;
+  const rows8 = s8 ? tableRows(lines, s8, /^\|\s*Date\s*\|/) : null;
+  const rows9 = s9 ? tableRows(lines, s9, /^\|\s*Session\s*\|/) : null;
+
+  /** @type {string[]} */
+  const archiveParts = [];
+  // A second flush on the same day adds its blocks to that day's section instead of a duplicate heading.
+  const hasTodaySection = new RegExp(`^## Archived ${today}$`, 'm').test(archiveText);
+  if (!hasTodaySection) {
+    archiveParts.push(`\n## Archived ${today}\n`);
+    archiveParts.push(
+      `Moved byte-for-byte from \`docs/STATE.md\` by \`scripts/state-archive.js\` under the ` +
+        `\`state-retention:\` rule in \`PROMPTKIT.md\` (§0). Pre-flush \`docs/STATE.md\`: ` +
+        `${preLines} lines / ${preTokens} tok. No row was renumbered, re-sorted or reworded.`
+    );
+  }
+
+  /**
+   * Emit one archived block: its heading, the table header when it has one, then the rows.
+   * @param {string} heading @param {number|null} header @param {number[]} rows
+   */
+  const block = (heading, header, rows) => {
+    if (rows.length === 0) return;
+    archiveParts.push(`\n${heading}\n`);
+    if (header !== null) {
+      archiveParts.push(lines[header]);
+      const separator = lines[header + 1] || '';
+      if (/^\|\s*:?-{2,}/.test(separator)) archiveParts.push(separator);
+    }
+    for (const i of rows) archiveParts.push(lines[i]);
+  };
+
+  block('### Section 2 — Completed Milestones & Tasks', rows2 ? rows2.header : null, plan.s2);
+  block('### Section 8 — Session Continuity Log', rows8 ? rows8.header : null, plan.s8);
+  block('### Section 9 — Session Spend Ledger', rows9 ? rows9.header : null, plan.s9);
+
+  const movedSet = new Set(moved);
+  const kept = lines.filter((_line, i) => !movedSet.has(i));
+
+  const summary =
+    `| ${today} | ${agent} | pk:checkpoint archival flush | \`scripts/state-archive.js\` moved ` +
+    `${plan.s8.length} §8 row(s), ${plan.s9.length} §9 row(s)` +
+    `${plan.s2.length ? `, ${plan.s2.length} §2 item(s)` : ''} to \`docs/STATE-ARCHIVE.md\` under ` +
+    `\`## Archived ${today}\`, byte-for-byte and in live-file order. Pre-flush \`docs/STATE.md\`: ` +
+    `${preLines} lines / ${preTokens} tok. §1, §3, §4, §4A, §5, §6, §7 and the RELEASE-STATUS block untouched. | ` +
+    '`docs/STATE.md`; `docs/STATE-ARCHIVE.md` |';
+
+  // Re-locate §8 in the filtered file: the new row goes after its last surviving row.
+  const keptSections = sectionBounds(kept);
+  const keptEight = keptSections['8'];
+  const keptRows = keptEight ? tableRows(kept, keptEight, /^\|\s*Date\s*\|/) : null;
+  if (keptRows) kept.splice(keptRows.last + 1, 0, summary);
+  else if (keptEight) kept.splice(keptEight.start + 1, 0, summary);
+
+  const nextState = kept.join('\n');
+  const nextArchive = archiveText.replace(/\s*$/, '\n') + archiveParts.join('\n') + '\n';
+  const postBytes = Buffer.byteLength(nextState, 'utf8');
+  const postLines = countLines(nextState);
+  const postTokens = tokensFor(postBytes);
+
+  if (dryRun) {
+    process.stdout.write(
+      `plan: ${plan.s8.length} §8 row(s), ${plan.s9.length} §9 row(s), ${plan.s2.length} §2 item(s) ` +
+        `would move; post would be lines=${postLines} tokens=${postTokens} (dry run, nothing written)\n`
+    );
+    return 0;
+  }
+
+  fs.writeFileSync(archivePath, nextArchive, 'utf8');
+  fs.writeFileSync(statePath, nextState, 'utf8');
+
+  process.stdout.write(
+    `moved: ${plan.s8.length} §8 row(s), ${plan.s9.length} §9 row(s), ${plan.s2.length} §2 item(s)\n`
+  );
+  process.stdout.write(`POST lines=${postLines} tokens=${postTokens} (bytes ${postBytes})\n`);
+
+  const guard = readGuard(root);
+  if (guard.off) {
+    process.stdout.write('state-guard: off\n');
+  } else {
+    const linePct = percentOf(postLines, guard.lines);
+    const tokenPct = percentOf(postTokens, guard.tokens);
+    const worst = Math.max(linePct, tokenPct);
+    const verdict = worst > 100 ? 'STALE(bloat)' : worst >= 90 ? 'WARN(near guard)' : 'OK';
+    process.stdout.write(
+      `state-freshness: ${verdict} — ${postLines}/${guard.lines} lines (${linePct}%), ` +
+        `${postTokens}/${guard.tokens} tok (${tokenPct}%)\n`
+    );
+  }
+  return 0;
+}
+
+if (require.main === module) {
+  process.exitCode = main();
+} else {
+  module.exports = { planFlush, sectionBounds, tableRows, tokensFor, dateOf, countLines, readGuard };
+}
