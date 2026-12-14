@@ -17,11 +17,11 @@
  *     marker there, so an owner removes a resolved blocker by hand.
  *
  * Blocks move byte-for-byte under `## Archived <today>` in live-file order: no renumber, re-sort,
- * reword or re-wrap. Only whole rows move, so the tables stay contiguous. The flush appends one
- * §8 row naming what moved and the measured pre-flush size; the post-flush line and token counts
- * are printed, not written, because the new row changes the final numbers.
+ * reword or re-wrap. Only whole rows move, so the tables stay contiguous. The flush adds no
+ * summary row to the table it compacts: the archive intro records what moved and the pre-flush
+ * size, and the script prints the pre- and post-flush line and token counts.
  *
- *   node scripts/state-archive.js [--dry-run] [--agent=Name] [--today=YYYY-MM-DD] [--root=<path>]
+ *   node scripts/state-archive.js [--dry-run] [--today=YYYY-MM-DD] [--root=<path>]
  *
  * Exit 0 when it wrote or found nothing eligible (both are successful), 1 on input trouble, 2 when
  * the STATE tables it needs are missing. --dry-run prints the plan and writes nothing.
@@ -203,7 +203,7 @@ function usage() {
       'state-archive — flush finished docs/STATE.md rows into docs/STATE-ARCHIVE.md',
       '',
       'Usage:',
-      '  node scripts/state-archive.js [--dry-run] [--agent=Name] [--today=YYYY-MM-DD] [--root=<path>]',
+      '  node scripts/state-archive.js [--dry-run] [--today=YYYY-MM-DD] [--root=<path>]',
       '',
       'Retention comes from `state-retention:` in PROMPTKIT.md §0: §8 keeps the two newest rows,',
       '§9 follows its archived sessions and any row older than 30 days, §2 archives a leading',
@@ -222,10 +222,8 @@ function main() {
     return 0;
   }
   const dryRun = argv.includes('--dry-run');
-  const agentArg = argv.find((a) => a.startsWith('--agent='));
   const todayArg = argv.find((a) => a.startsWith('--today='));
   const rootArg = argv.find((a) => a.startsWith('--root='));
-  const agent = agentArg ? agentArg.slice('--agent='.length) : 'Assistant (state-archive)';
   const root = rootArg ? path.resolve(rootArg.slice('--root='.length)) : path.resolve(__dirname, '..');
   const today = todayArg ? todayArg.slice('--today='.length) : new Date().toISOString().slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) {
@@ -302,21 +300,6 @@ function main() {
 
   const movedSet = new Set(moved);
   const kept = lines.filter((_line, i) => !movedSet.has(i));
-
-  const summary =
-    `| ${today} | ${agent} | pk:checkpoint archival flush | \`scripts/state-archive.js\` moved ` +
-    `${plan.s8.length} §8 row(s), ${plan.s9.length} §9 row(s)` +
-    `${plan.s2.length ? `, ${plan.s2.length} §2 item(s)` : ''} to \`docs/STATE-ARCHIVE.md\` under ` +
-    `\`## Archived ${today}\`, byte-for-byte and in live-file order. Pre-flush \`docs/STATE.md\`: ` +
-    `${preLines} lines / ${preTokens} tok. §1, §3, §4, §4A, §5, §6, §7 and the RELEASE-STATUS block untouched. | ` +
-    '`docs/STATE.md`; `docs/STATE-ARCHIVE.md` |';
-
-  // Re-locate §8 in the filtered file: the new row goes after its last surviving row.
-  const keptSections = sectionBounds(kept);
-  const keptEight = keptSections['8'];
-  const keptRows = keptEight ? tableRows(kept, keptEight, /^\|\s*Date\s*\|/) : null;
-  if (keptRows) kept.splice(keptRows.last + 1, 0, summary);
-  else if (keptEight) kept.splice(keptEight.start + 1, 0, summary);
 
   const nextState = kept.join('\n');
   const nextArchive = archiveText.replace(/\s*$/, '\n') + archiveParts.join('\n') + '\n';

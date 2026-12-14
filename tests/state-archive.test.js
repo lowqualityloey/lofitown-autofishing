@@ -120,10 +120,13 @@ test('keeps the two newest §8 rows and today\'s row, and moves the rest', (t) =
   assert.match(archive, /marker oldest-eight/, 'the archived row is preserved byte-for-byte');
   assert.match(archive, /\| Date \| Engineer \/ Agent \|/, 'the archived block keeps its table header');
 
-  // One summary row records the move, and it is the only row added.
-  const summaryRows = state.split('\n').filter((line) => line.includes('pk:checkpoint archival flush'));
-  assert.equal(summaryRows.length, 1);
-  assert.match(summaryRows[0], /^ {0}\| 2026-12-05 \|/);
+  // No summary row is added: the table the tool compacts does not grow, and the archive intro
+  // carries the record of the move.
+  assert.doesNotMatch(state, /pk:checkpoint archival flush/);
+  assert.match(archive, /Pre-flush `docs\/STATE\.md`: \d+ lines \/ \d+ tok/);
+  const section8 = state.slice(state.indexOf('## 8.'), state.indexOf('## 9.'));
+  const keptRows = section8.split('\n').filter((line) => /^\| 2026-12-/.test(line));
+  assert.equal(keptRows.length, 3, 'three §8 rows survive and none is a flush record');
 });
 
 test('§9 follows the sessions whose §8 row was archived', (t) => {
