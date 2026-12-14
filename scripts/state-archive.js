@@ -47,6 +47,19 @@ function dateOf(line) {
   return m ? m[1] : null;
 }
 
+/**
+ * The local calendar date as `YYYY-MM-DD`. The UTC date would be wrong near local midnight: it can
+ * already be tomorrow, and then the session in progress would not match its own row and would be
+ * archived. Accepts a Date so a test can pin the instant.
+ * @param {Date} [now]
+ */
+function localToday(now = new Date()) {
+  const year = String(now.getFullYear());
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 /** Whole days for a `YYYY-MM-DD` string. @param {string} iso */
 function dayNumber(iso) {
   return Math.floor(Date.parse(iso + 'T00:00:00Z') / 86400000);
@@ -226,7 +239,7 @@ function main() {
   const todayArg = argv.find((a) => a.startsWith('--today='));
   const rootArg = argv.find((a) => a.startsWith('--root='));
   const root = rootArg ? path.resolve(rootArg.slice('--root='.length)) : path.resolve(__dirname, '..');
-  const today = todayArg ? todayArg.slice('--today='.length) : new Date().toISOString().slice(0, 10);
+  const today = todayArg ? todayArg.slice('--today='.length) : localToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) {
     process.stderr.write(`state-archive: --today must be YYYY-MM-DD, got '${today}'\n`);
     return 1;
@@ -274,7 +287,7 @@ function main() {
   const plan = planFlush(lines, { today, staleDays: STALE_DAYS });
   const moved = [...plan.s2, ...plan.s8, ...plan.s9].sort((a, b) => a - b);
 
-  process.stdout.write(`PRE  lines=${preLines} tokens=${preTokens} (bytes ${preBytes})\n`);
+  process.stdout.write(`PRE  lines=${preLines} tokens=${preTokens} (bytes ${preBytes}) today=${today}\n`);
   if (moved.length === 0) {
     process.stdout.write('nothing eligible — every row is inside the retention boundary\n');
     return 0;
@@ -356,5 +369,5 @@ function main() {
 if (require.main === module) {
   process.exitCode = main();
 } else {
-  module.exports = { planFlush, sectionBounds, tableRows, tokensFor, dateOf, countLines, readGuard };
+  module.exports = { planFlush, sectionBounds, tableRows, tokensFor, dateOf, countLines, readGuard, localToday };
 }

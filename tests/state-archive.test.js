@@ -7,6 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'state-archive.js');
+const { localToday } = require('../scripts/state-archive.js');
 
 // The flush moves whole rows, so the fixture keeps one row per session and a marker word in each
 // row to prove which side of the boundary it landed on.
@@ -78,6 +79,21 @@ function makeRoot(today, stateText) {
   fs.writeFileSync(path.join(root, 'docs', 'STATE-ARCHIVE.md'), ARCHIVE);
   fs.writeFileSync(path.join(root, 'PROMPTKIT.md'), PROFILE);
   return root;
+}
+
+/** The calendar date in a named timezone, so a test can pin the local day. @param {string} tz */
+function tzToday(tz) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type) => parts.find((p) => p.type === type).value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+/** Move a `YYYY-MM-DD` by whole days. @param {string} iso @param {number} days */
+function shiftDays(iso, days) {
+  const parts = iso.split('-').map(Number);
+  return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + days)).toISOString().slice(0, 10);
 }
 
 /** @param {string} root @param {string} today */
@@ -205,6 +221,51 @@ test('keeps the two newest rows, so older rows that share a date still move', (t
   assert.match(archive, /marker same-b/);
   assert.doesNotMatch(archive, /marker same-c/);
   assert.equal(section8.split('\n').filter((line) => /^\| 2026-12-/.test(line)).length, 2);
+});
+
+test('the default date is the local calendar date, not the UTC date', () => {
+  // Local clock times near midnight: both must report the local day they belong to.
+  assert.equal(localToday(new Date(2026, 11, 14, 0, 5)), '2026-12-14', 'just after local midnight');
+  assert.equal(localToday(new Date(2026, 11, 14, 23, 55)), '2026-12-14', 'just before local midnight');
+  assert.equal(localToday(new Date(2026, 0, 9, 12, 0)), '2026-01-09', 'month and day are zero-padded');
+
+  // An instant built from UTC parts must be reported with the local date for that instant.
+  const utcInstant = new Date(Date.UTC(2026, 0, 1, 12, 0));
+  const localParts = [utcInstant.getFullYear(), utcInstant.getMonth() + 1, utcInstant.getDate()];
+  const expected = localParts.map((n, i) => (i === 0 ? String(n) : String(n).padStart(2, '0'))).join('-');
+  assert.equal(localToday(utcInstant), expected);
+});
+
+test('today\'s row survives when the clock is near midnight in a timezone ahead of UTC', (t) => {
+  // Pacific/Kiritimati is UTC+14, so for most of the day its local date is already tomorrow in UTC.
+  // A UTC default would fail to match today's row and archive the session in progress.
+  const tz = 'Pacific/Kiritimati';
+  const today = tzToday(tz);
+  const state = STATE.replace(
+    '| 2026-12-01 | A | oldest | marker oldest-eight |\n' +
+      '| 2026-12-05 | A | today | marker today-eight |\n' +
+      '| 2026-12-10 | A | recent | marker recent-eight |\n' +
+      '| 2026-12-14 | A | newest | marker newest-eight |',
+    `| ${shiftDays(today, -3)} | A | older | marker oldest-eight |\n` +
+      `| ${today} | A | today | marker today-eight |\n` +
+      `| ${shiftDays(today, 1)} | A | next | marker recent-eight |\n` +
+      `| ${shiftDays(today, 2)} | A | later | marker newest-eight |`
+  );
+  const root = makeRoot(today, state);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = spawnSync(process.execPath, [SCRIPT, `--root=${root}`], {
+    encoding: 'utf8',
+    env: { ...process.env, TZ: tz },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, new RegExp(`today=${today}`), 'the default date is the local date');
+
+  const state8 = readState(root).slice(readState(root).indexOf('## 8.'), readState(root).indexOf('## 9.'));
+  assert.match(state8, /marker today-eight/, 'the session in progress is never archived');
+  assert.doesNotMatch(state8, /marker oldest-eight/);
+  assert.match(state8, /marker recent-eight/);
+  assert.match(state8, /marker newest-eight/);
 });
 
 test('archives a §9 row older than 30 days and keeps the one at exactly 30 days', (t) => {
