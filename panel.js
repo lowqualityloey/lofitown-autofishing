@@ -1818,13 +1818,15 @@
         var cards = groups[key];
         var over = cards.length - TROPHY_GROUP_CAP;
         if (over <= 0) return;
+        cards.sort(function (a, b) { return (Number(a.at) || 0) - (Number(b.at) || 0); });
         // A kept copy outranks duplicate thinning, so a protected victim is skipped and the
         // next-oldest ordinary copy goes instead. The group still lands on the cap, and only
         // the hard cap below may still evict a kept card.
-        cards.filter(function (rec) { return rec.id !== keepId && !rec.keep; })
-          .sort(function (a, b) { return (Number(a.at) || 0) - (Number(b.at) || 0); })
-          .slice(0, over)
-          .forEach(function (rec) { remove.push(rec.id); });
+        for (var i = 0; i < cards.length && over > 0; i++) {
+          if (cards[i].id === keepId || cards[i].keep) continue;
+          remove.push(cards[i].id);
+          over--;
+        }
       });
       if (remove.length) {
         var gone = {};

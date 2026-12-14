@@ -191,6 +191,26 @@ test('duplicate thinning never evicts the oldest copy when that copy is kept', (
     'the group thins to the cap with its kept copy in place');
 });
 
+test('a capture that joins a full group evicts an older copy, not itself', () => {
+  const { trophyPrunePlan } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const rows = [];
+  for (let i = 0; i < 37; i++) {
+    rows.push(row('epic' + i, now - (37 - i) * 60_000, { rarity: 'Epic', species: 'Fish' + i }));
+  }
+  rows.push(row('dup-oldest', now - 4 * 3600_000, { rarity: 'Christmas', species: 'Fish-Deer' }));
+  rows.push(row('dup-mid', now - 3 * 3600_000, { rarity: 'Christmas', species: 'Fish-Deer' }));
+  rows.push(row('dup-new', now - 2 * 3600_000, { rarity: 'Christmas', species: 'Fish-Deer' }));
+  const incoming = row('incoming', now, { rarity: 'Christmas', species: 'Fish-Deer' });
+
+  const plan = trophyPrunePlan(rows.concat(incoming), 'default', now, 'incoming');
+  assert.deepEqual(Array.from(plan.remove), ['dup-oldest'], 'the oldest existing copy goes');
+  assert.ok(plan.kept.some((r) => r.id === 'incoming'), 'the newcomer is never its own victim');
+  assert.equal(plan.kept.length, CAP, 'the store lands on the cap');
+  assert.equal(Array.from(plan.kept).filter((r) => r.species === 'Fish-Deer').length, 3,
+    'the newcomer shares the group cap with the older copies');
+});
+
 test('a kept newest copy still lets the group thin its older non-kept copies', () => {
   const { trophyPrunePlan } = retentionHelpers();
   const now = 1_800_000_000_000;
