@@ -79,6 +79,7 @@ PromptKit OS enforces Evidence-Gated Verification. Every completion claim requir
   - **Dev Server**: `FISHSERVE_PORT=8741 node fishserve.js` (optional local capture server; binds loopback)
   - **Test**: `node --test`
   - **Build**: `node build-userscript.js`
+  - **State Archive Flush**: `node scripts/state-archive.js [--dry-run]` (applies the `state-retention:` rule to `docs/STATE.md`, appends to `docs/STATE-ARCHIVE.md`, prints PRE/POST lines and tokens)
   - **Release Check**: `node scripts/release.js --check` (after a tag; verifies source and public mirror assets)
   - **Overnight Report**: `node scripts/overnight-report.js`
   - **Sync Main**: `node scripts/sync-main.js`
