@@ -1,0 +1,194 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const SCRIPT = path.join(__dirname, '..', 'scripts', 'state-archive.js');
+
+// The flush moves whole rows, so the fixture keeps one row per session and a marker word in each
+// row to prove which side of the boundary it landed on.
+const STATE = `# Project State & Living Execution Tracker
+
+## 1. Executive Summary & Current Position
+- **Status**: fixture status stays put
+<!-- RELEASE-STATUS:START -->
+version: 9.9.9
+tag: v9.9.9
+status: published
+<!-- RELEASE-STATUS:END -->
+---
+
+## 2. Milestone & Task Progress
+- [ ] Open item stays open
+---
+
+## 5. Known Blockers, Risks & Open Questions
+- **Blockers**: none; this paragraph stays put
+---
+
+## 8. Session Continuity Log
+Archive boundary: \`state-retention:\` in \`PROMPTKIT.md\` (§0).
+| Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
+| :--- | :--- | :--- | :--- |
+| 2026-12-01 | A | oldest | marker oldest-eight |
+| 2026-12-05 | A | today | marker today-eight |
+| 2026-12-10 | A | recent | marker recent-eight |
+| 2026-12-14 | A | newest | marker newest-eight |
+
+---
+
+## 9. Session Spend Ledger
+| Session | Turns | Measured in/out | Estimated context payload | Note |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-01 (oldest) | not tracked | n/a | not measured | marker oldest-nine |
+| 2026-12-05 (today) | not tracked | n/a | not measured | marker today-nine |
+| 2026-12-10 (recent) | not tracked | n/a | not measured | marker recent-nine |
+`;
+
+const ARCHIVE = `# Archived Project State
+
+## Archived 2026-01-01
+
+earlier history stays put
+`;
+
+const PROFILE = `# fixture profile
+
+state-guard: lines=500 tokens=6000 commits=25
+`;
+
+/** @param {string} today @returns {string} a temp root with docs/STATE.md, docs/STATE-ARCHIVE.md and PROMPTKIT.md */
+function makeRoot(today) {
+  void today;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'state-archive-'));
+  fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', 'STATE.md'), STATE);
+  fs.writeFileSync(path.join(root, 'docs', 'STATE-ARCHIVE.md'), ARCHIVE);
+  fs.writeFileSync(path.join(root, 'PROMPTKIT.md'), PROFILE);
+  return root;
+}
+
+/** @param {string} root @param {string} today */
+function flush(root, today) {
+  return spawnSync(process.execPath, [SCRIPT, `--root=${root}`, `--today=${today}`], { encoding: 'utf8' });
+}
+
+/** @param {string} root */
+const readState = (root) => fs.readFileSync(path.join(root, 'docs', 'STATE.md'), 'utf8');
+/** @param {string} root */
+const readArchive = (root) => fs.readFileSync(path.join(root, 'docs', 'STATE-ARCHIVE.md'), 'utf8');
+
+/** Text between two headings, so a byte-for-byte claim covers everything inside. @param {string} text */
+function between(text, heading, nextHeading) {
+  const start = text.indexOf(heading);
+  const end = text.indexOf(nextHeading, start);
+  assert.ok(start >= 0 && end > start, `fixture has both ${heading} and ${nextHeading}`);
+  return text.slice(start, end);
+}
+
+// Today is a middle row on purpose: the two newest rows stay by date, and today's row stays even
+// though it is not among them.
+const TODAY = '2026-12-05';
+
+test('keeps the two newest §8 rows and today\'s row, and moves the rest', (t) => {
+  const root = makeRoot(TODAY);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = flush(root, TODAY);
+  assert.equal(run.status, 0, run.stderr);
+  const state = readState(root);
+
+  assert.match(state, /marker newest-eight/);
+  assert.match(state, /marker recent-eight/);
+  assert.match(state, /marker today-eight/, 'the session in progress is never archived');
+  assert.doesNotMatch(state, /marker oldest-eight/, 'the oldest row moved to the archive');
+
+  const archive = readArchive(root);
+  assert.match(archive, /## Archived 2026-12-05/);
+  assert.match(archive, /marker oldest-eight/, 'the archived row is preserved byte-for-byte');
+  assert.match(archive, /\| Date \| Engineer \/ Agent \|/, 'the archived block keeps its table header');
+
+  // One summary row records the move, and it is the only row added.
+  const summaryRows = state.split('\n').filter((line) => line.includes('pk:checkpoint archival flush'));
+  assert.equal(summaryRows.length, 1);
+  assert.match(summaryRows[0], /^ {0}\| 2026-12-05 \|/);
+});
+
+test('§9 follows the sessions whose §8 row was archived', (t) => {
+  const root = makeRoot(TODAY);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  assert.equal(flush(root, TODAY).status, 0);
+  const state = readState(root);
+  const archive = readArchive(root);
+
+  assert.doesNotMatch(state, /marker oldest-nine/, 'its §8 session was archived');
+  assert.match(state, /marker today-nine/);
+  assert.match(state, /marker recent-nine/);
+  assert.match(archive, /marker oldest-nine/, 'the §9 row moved with its session');
+  assert.match(archive, /### Section 9 — Session Spend Ledger/);
+});
+
+test('leaves §1, the RELEASE-STATUS block and §5 byte-identical', (t) => {
+  const root = makeRoot(TODAY);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const before = readState(root);
+  assert.equal(flush(root, TODAY).status, 0);
+  const after = readState(root);
+
+  assert.equal(between(after, '## 1. Executive', '## 2.'), between(before, '## 1. Executive', '## 2.'));
+  assert.match(after, /<!-- RELEASE-STATUS:START -->\nversion: 9\.9\.9\ntag: v9\.9\.9\nstatus: published\n<!-- RELEASE-STATUS:END -->/);
+  assert.equal(between(after, '## 5. Known Blockers', '## 8.'), between(before, '## 5. Known Blockers', '## 8.'));
+});
+
+test('a second run does nothing', (t) => {
+  const root = makeRoot(TODAY);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  assert.equal(flush(root, TODAY).status, 0);
+  const stateAfterFirst = readState(root);
+  const archiveAfterFirst = readArchive(root);
+
+  const second = flush(root, TODAY);
+  assert.equal(second.status, 0, second.stderr);
+  assert.match(second.stdout, /nothing eligible/);
+  assert.equal(readState(root), stateAfterFirst, 'STATE.md is untouched');
+  assert.equal(readArchive(root), archiveAfterFirst, 'the archive is untouched');
+
+  const headings = readArchive(root).match(/^## Archived /gm) || [];
+  assert.equal(headings.length, 2, 'the same-day section is not duplicated');
+});
+
+test('--dry-run reports the plan and writes nothing', (t) => {
+  const root = makeRoot(TODAY);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const before = { state: readState(root), archive: readArchive(root) };
+  const run = spawnSync(process.execPath, [SCRIPT, `--root=${root}`, `--today=${TODAY}`, '--dry-run'], { encoding: 'utf8' });
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /PRE {2}lines=\d+ tokens=\d+/);
+  assert.match(run.stdout, /dry run, nothing written/);
+  assert.equal(readState(root), before.state);
+  assert.equal(readArchive(root), before.archive);
+});
+
+test('prints pre and post line and token counts and the guard verdict', (t) => {
+  const root = makeRoot(TODAY);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = flush(root, TODAY);
+  assert.equal(run.status, 0, run.stderr);
+
+  const pre = /PRE {2}lines=(\d+) tokens=(\d+)/.exec(run.stdout);
+  const post = /POST lines=(\d+) tokens=(\d+)/.exec(run.stdout);
+  assert.ok(pre, 'PRE line is printed');
+  assert.ok(post, 'POST line is printed');
+  assert.equal(Number(pre[1]), STATE.split('\n').length - 1, 'pre line count matches the fixture');
+  assert.equal(Number(post[1]), readState(root).split('\n').length - 1, 'post line count matches the file');
+  assert.match(run.stdout, /state-freshness: OK — \d+\/500 lines/);
+});
