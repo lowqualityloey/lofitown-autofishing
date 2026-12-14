@@ -190,6 +190,31 @@ test('archives a §9 row older than 30 days and keeps the one at exactly 30 days
   assert.doesNotMatch(archive, /\| 2026-11-05 \|/);
 });
 
+test('archives the leading checked §2 run and keeps the open item', (t) => {
+  const checked = STATE.replace(
+    '- [ ] Open item stays open',
+    '- [x] Done item one\n- [x] Done item two\n- [ ] Open item stays open'
+  );
+  const root = makeRoot(TODAY, checked);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  assert.equal(flush(root, TODAY).status, 0);
+  const state = readState(root);
+  const archive = readArchive(root);
+
+  assert.match(state, /## 2\. Milestone & Task Progress/, 'the section heading stays');
+  assert.match(state, /- \[ \] Open item stays open/, 'an open item is never archived');
+  assert.doesNotMatch(state, /Done item one/);
+  assert.doesNotMatch(state, /Done item two/);
+
+  assert.match(archive, /### Section 2 — Completed Milestones & Tasks/);
+  const block = archive.slice(archive.indexOf('### Section 2'), archive.indexOf('### Section 8'));
+  assert.match(block, /- \[x\] Done item one/);
+  assert.match(block, /- \[x\] Done item two/);
+  assert.equal(block.match(/- \[x\]/g).length, 2, 'only the leading checked run moves');
+  assert.doesNotMatch(block, /Open item stays open/);
+});
+
 test('--dry-run reports the plan and writes nothing', (t) => {
   const root = makeRoot(TODAY);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
