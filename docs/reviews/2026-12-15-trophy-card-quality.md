@@ -4,7 +4,7 @@
 **Build audited live:** 3.9.112 (`__fish.version`)  
 **Viewport:** 1485×901, DPR 1, stage 520×650, 465 px reference  
 **Scope:** every record in `autofish:trophies:v1` / `cards` (raw `getAll`, no prune)  
-**Status:** audit complete; viewer upscale, 480 px capture cap and early Secret capture fixed; the **1,036,830-byte** build (with the two-frame size check) is installed in Ego Lite Tampermonkey (3.9.112) and its panel mounts; the **1,033,001-byte** viewer/cap build is the one that ran the 2026-12-15 live proof (12/12 natural, 37/37 PNGs at scale ≤ 1); the exact old Secret and Mermaid? records are no longer stored; both fixes are committed locally, nothing pushed.
+**Status:** audit complete; viewer upscale, 480 px capture cap and early Secret capture fixed; the **1,036,830-byte** build (with the two-frame size check) is installed in Ego Lite Tampermonkey (3.9.112) and its panel mounts; the **1,033,001-byte** viewer/cap build is the one that ran the 2026-12-15 live proof (12/12 natural, 37/37 PNGs at scale ≤ 1); the exact old Secret and Mermaid? records are no longer stored; both fixes ship in 3.9.113, published 2026-12-15.
 
 ---
 
@@ -300,7 +300,7 @@ The old-card rows above are test expectations, not fixed live captures; those re
 
 New tests cover the audited old sizes (`203×254`, `208×260`, `258×322`, `289×317`), the planned `290×363` and `372×465` natives, the 176×230 native, the tall-card contain, the short-stage downscale, the real-Chrome `203×254` and `258×322` figures, a 600 px capture that must stay above the old 480 cap and at or below 1024, and the two-frame size check (first small frame rejected, growth resets, two equal frames 90 ms apart accepted, dim layer ignored).
 
-The fixed viewer is verified on the 1,033,001-byte viewer/cap build by the live 12-card tab, the unit tests and the real-Chrome layout tests. The final 1,036,830-byte build with the two-frame size check is installed in Ego Lite Tampermonkey (3.9.112) and its panel mounts after one reload; the 12-card live proof was not repeated on it. The old Secret/Mermaid? records are absent, so their exact fixed live result is not shown; their sizes are covered by tests. The live probe above is old behavior and cause evidence.
+The fixed viewer is verified on the 1,033,001-byte viewer/cap build by the live 12-card tab, the unit tests and the real-Chrome layout tests. The final 1,036,830-byte build with the two-frame size check is installed in Ego Lite Tampermonkey (3.9.112) and its panel mounts after one reload; the 12-card live proof was not repeated on it. It ships as 3.9.113 (published 2026-12-15). The old Secret/Mermaid? records are absent, so their exact fixed live result is not shown; their sizes are covered by tests. The live probe above is old behavior and cause evidence.
 
 ---
 
@@ -311,7 +311,7 @@ The fixed viewer is verified on the 1,033,001-byte viewer/cap build by the live 
 - The clipped-card policy is unchanged. If the owner wants a new edge-clipped capture stored as a cut PNG with an “Art cropped” badge instead of the placeholder, that is a separate decision. The current no-PNG Narwhal shows the placeholder; the old Giant Squid records are absent.
 - The 480→1024 cap applies to new captures. The three old capped PNGs from the audit are absent; the cap is in the rebuilt dist.
 - No optional Fill control was added. The approved plan made it optional; the default is native size.
-- The two-frame size check is proven by tests, not by a live Secret catch. Its build (1,036,830 bytes) is installed in Ego Lite and its panel mounts, but no new catch has run with it. A live catch would confirm that the card stops growing before the capture.
+- The two-frame size check is proven by tests, not by a live Secret catch. Its build (1,036,830 bytes) is installed in Ego Lite and its panel mounts, but no new catch has run with it. It ships as 3.9.113. A live catch would confirm that the card stops growing before the capture.
 - The live store changed twice: during the audit (new Narwhal, Whale Shark evicted) and again before the fixed proof (13 records; old Secret and old Mermaid? gone). The audit table is the first snapshot; the live fixed table and screenshots are the current store. I cannot prove which earlier write removed the old rows; I did not delete them by hand.
 
 ---

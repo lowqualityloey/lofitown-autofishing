@@ -22,14 +22,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.113 · release candidate 2026-12-15 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.113 · published 2026-12-15 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.113
 tag: v3.9.113
-commit: 4a712316bef98a8cc0cfbd9dcc7bfd84402c08ba
-status: candidate
-asset_size_bytes: 0
-asset_sha256:
+commit: 93bcc710be78106d5354cd43cbc2da326aed0fc0
+status: published
+asset_size_bytes: 1036830
+asset_sha256: fd612ee0e44d70d2ae47a211ef46095bb49f8c5673a5474030327a6c3a965595
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
@@ -85,7 +85,7 @@ __fish.version
 
 ## Status
 
-**Release candidate: 3.9.113, 2026-12-15.** Trophy cards now show the saved PNG at its natural size instead of enlarging it to 465 px, the capture cap is 1024 device px, and a two-frame size check holds the capture until the card stops growing. Build **1,036,830 bytes / `fd612ee0…`**; 990/990 in the full suite; typecheck 0. Not tagged or published yet. Details: [docs/releases/3.9.113.md](docs/releases/3.9.113.md).
+**Shipped: 3.9.113, published 2026-12-15.** Trophy cards now show the saved PNG at its natural size instead of enlarging it to 465 px, the capture cap is 1024 device px, and a two-frame size check holds the capture until the card stops growing. Build **1,036,830 bytes / `fd612ee0…`**; source and mirror match, CI `49444088361` green, fresh-profile install/panel **PASS in 12.0 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.113). Details: [docs/releases/3.9.113.md](docs/releases/3.9.113.md).
 
 **Prior release: 3.9.112, published 2026-12-11.** One bounded canvas click dismisses a Town Key reveal after the bot's own gift tap when no page dialog opens; build **1,030,679 bytes / `1c0f87ac…`**; source and mirror match, CI `48761784640` green, fresh-profile install/panel **PASS in 15.7 s**; the live Town Key dismissal was not observed (gate open, not passed; owner directed release). [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.112). Details: [docs/releases/3.9.112.md](docs/releases/3.9.112.md).
 
