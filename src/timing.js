@@ -597,60 +597,67 @@
   }
 
   /**
-   * The opaque bounding box of one card sample, in source pixels. The settle gate checks colour
-   * shares only, so this box is the size half of the check: it can tell a finished card from a
-   * Secret card that passed the 2% cream gate while its reveal was still scaling it up.
-   *
-   * The default threshold is 235, not 16: the game's dim layer sits at alpha ~155 and covers the
-   * whole sample, so a lower threshold would measure the dim and hide the card's growth. The card
-   * itself is opaque, and 235 is the same cut stripCardScrim uses for the scrim.
+   * Two-frame similarity check for a card that may still be scaling in. A Secret card can pass
+   * the 2% cream gate while the reveal is still scaling it up, and a size-only box from the inner
+   * gate sample saturates once the card fills that sample. This samples the inner read on a fixed
+   * 3 px grid: a frame that differs by more than the small pixel tolerance replaces the reference
+   * and resets the hold; a matching frame at least 180 ms later is ready. The longer hold rejects a
+   * bounce that pauses near its overshoot peak. The state reuses one sample buffer per catch, so
+   * waiting allocates once, not once per tick, and adds no canvas read.
+   * @param {{ w: number, h: number, data: Uint8Array, at: number } | null | undefined} state
    * @param {{ d?: Uint8Array | Uint8ClampedArray, w?: number, h?: number } | null | undefined} r
-   * @param {number} [minAlpha]
+   * @param {number} at
    */
-  function opaqueCoreBox(r, minAlpha) {
-    if (!r || !r.d || !r.w || !r.h) return null;
+  function cardFrameSteady(state, r, at) {
+    if (!r || !r.d || !r.w || !r.h) return { state: null, ready: false };
     const w = r.w | 0, h = r.h | 0;
-    if (w <= 0 || h <= 0 || r.d.length < w * h * 4) return null;
-    const a0 = minAlpha != null ? minAlpha : 235;
-    let minX = w, minY = h, maxX = -1, maxY = -1;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (r.d[(y * w + x) * 4 + 3] <= a0) continue;
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
+    if (w <= 0 || h <= 0 || r.d.length < w * h * 4) return { state: null, ready: false };
+    const step = 3, holdMs = 180, maxMean = 1.5, maxChanged = 0.04, diffPx = 8;
+    const off = Math.min(step >> 1, Math.floor((Math.min(w, h) - 1) / 2));
+    const cols = Math.floor((w - 1 - off) / step) + 1;
+    const rows = Math.floor((h - 1 - off) / step) + 1;
+    if (!(cols > 0) || !(rows > 0)) return { state: null, ready: false };
+    const t = Number(at) || 0;
+    const n = cols * rows;
+    const need = n * 4;
+    const source = r.d;
+    const prev = state && state.w === w && state.h === h && state.data && state.data.length === need ? state : null;
+    if (!prev) {
+      const data = new Uint8Array(need);
+      let di = 0;
+      for (let gy = 0; gy < rows; gy++) {
+        let si = ((off + gy * step) * w + off) * 4;
+        for (let gx = 0; gx < cols; gx++, si += step * 4, di += 4) {
+          data[di] = source[si]; data[di + 1] = source[si + 1]; data[di + 2] = source[si + 2]; data[di + 3] = source[si + 3];
+        }
+      }
+      return { state: { w, h, data, at: t }, ready: false };
+    }
+    const ref = prev.data;
+    let sum = 0, changed = 0, di = 0;
+    for (let gy = 0; gy < rows; gy++) {
+      let si = ((off + gy * step) * w + off) * 4;
+      for (let gx = 0; gx < cols; gx++, si += step * 4, di += 4) {
+        const dr = Math.abs(ref[di] - source[si]);
+        const dg = Math.abs(ref[di + 1] - source[si + 1]);
+        const db = Math.abs(ref[di + 2] - source[si + 2]);
+        const da = Math.abs(ref[di + 3] - source[si + 3]);
+        sum += dr + dg + db;
+        if (dr > diffPx || dg > diffPx || db > diffPx || da > diffPx) changed++;
       }
     }
-    if (maxX < minX || maxY < minY) return null;
-    return { w: maxX - minX + 1, h: maxY - minY + 1 };
-  }
-
-  /**
-   * Two-frame size check for a card that may still be scaling in. The first settled frame only
-   * records the size; a frame that differs by more than `tolerance` px replaces the record and
-   * waits again; a frame that matches and comes at least `holdMs` after the record is ready.
-   * A Secret card that passes the relaxed cream gate while small therefore cannot be captured
-   * until its size stops changing.
-   * @param {{ w: number, h: number, at: number } | null | undefined} state
-   * @param {{ w?: number, h?: number } | null | undefined} core
-   * @param {number} at
-   * @param {{ tolerance?: number, holdMs?: number }} [o]
-   */
-  function cardSizeSteady(state, core, at, o) {
-    const cfg = o || {};
-    const tol = cfg.tolerance != null ? cfg.tolerance : 2;
-    const holdMs = cfg.holdMs != null ? cfg.holdMs : 90;
-    const cw = Number(core && core.w) || 0;
-    const ch = Number(core && core.h) || 0;
-    if (!(cw > 0) || !(ch > 0)) return { state: null, ready: false };
-    const t = Number(at) || 0;
-    if (!state || !(state.w > 0) || !(state.h > 0)) {
-      return { state: { w: cw, h: ch, at: t }, ready: false };
+    if (sum / (n * 3) > maxMean || changed / n > maxChanged) {
+      di = 0;
+      for (let gy = 0; gy < rows; gy++) {
+        let si = ((off + gy * step) * w + off) * 4;
+        for (let gx = 0; gx < cols; gx++, si += step * 4, di += 4) {
+          ref[di] = source[si]; ref[di + 1] = source[si + 1]; ref[di + 2] = source[si + 2]; ref[di + 3] = source[si + 3];
+        }
+      }
+      prev.at = t;
+      return { state: prev, ready: false };
     }
-    const moved = Math.abs(cw - state.w) > tol || Math.abs(ch - state.h) > tol;
-    if (moved) return { state: { w: cw, h: ch, at: t }, ready: false };
-    return { state, ready: t - state.at >= holdMs };
+    return { state: prev, ready: t - (Number(prev.at) || 0) >= holdMs };
   }
 
   function innerCardBox(box, frac) {
@@ -1078,8 +1085,7 @@
     cardInkMetrics,
     isCardSettled,
     isCardFramePlausible,
-    opaqueCoreBox,
-    cardSizeSteady,
+    cardFrameSteady,
     innerCardBox,
     stripCardScrim,
     stripCardSpecks,

@@ -65,7 +65,7 @@
   } = /** @type {any} */ (window.AutoFishVision);
   const {
     wrap180, deltaOmega, fitOmega, planPress, sweepBias, omegaBand, widthBand, cardShapeOk,
-    isCardSettled, isCardFramePlausible, cardInkMetrics, innerCardBox, opaqueCoreBox, cardSizeSteady, stripCardScrim, stripCardSpecks, padCardBox, fitCardAspect, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
+    isCardSettled, isCardFramePlausible, cardInkMetrics, innerCardBox, cardFrameSteady, stripCardScrim, stripCardSpecks, padCardBox, fitCardAspect, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
     firstPressGate, firstPressBudget, firstPressCanMature, markFirstPressForced, rearmReady,
     dialFallbackWait, dialGhost, dialStalled, ghostBlocked, spinAlive, lossDiagnostics,
   } = /** @type {any} */ (window.AutoFishTiming);
@@ -395,7 +395,7 @@
     surfaces();
     uiAdopted = false; uiCheckAt = 0; uiBlank = 0; F.altHit = null; snapAt = 0;
     F.lastBubble = null; F.lastBubbleAt = 0; F.lastCardRect = null;
-    F.cardCheckAt = 0; F.cardScan = 0; F.lastCard = 0; F.cardWait = null; F.trophyWaitAt = 0; F.trophySettledAt = 0; F.trophyCore = null;
+    F.cardCheckAt = 0; F.cardScan = 0; F.lastCard = 0; F.cardWait = null; resetTrophyWait();
     if (F.gift) { F.gift.lastDomAt = 0; F.gift.lastDialog = null; }
     F.geo = null; F.bad = 0; F.pressesThisDial = 0; F.lastLockAt = 0;
     const css = uiCssSize();
@@ -2417,20 +2417,45 @@
 
   /**
    * Pick the UI canvas once it holds settled card pixels; never fall back to gameCanvas when
-   * uiCanvas exists. Returns the surface and the opaque core box of the same read, so the caller
-   * can require two frames of equal size (~90 ms apart) before it treats a still-growing card as
-   * ready. The box costs no extra canvas read.
+   * uiCanvas exists. Returns the surface and the raw inner read, so the caller can compare it
+   * with the previous frame before it treats a still-growing card as ready. No extra canvas read.
    */
   function pickSettledCardSurface(box, settle) {
     const inner = innerCardBox(box, 0.6);
     if (!inner) return null;
     if (uiCanvas) {
       const uiRaw = readUIDevice(inner.x, inner.y, inner.w, inner.h);
-      return isCardSettled(uiRaw, settle) ? { surface: uiCanvas, core: opaqueCoreBox(uiRaw) } : null;
+      return isCardSettled(uiRaw, settle) ? { surface: uiCanvas, raw: uiRaw } : null;
     }
     const gameRaw = gameCanvas ? readCanvasPixels(gameCanvas, inner.x, inner.y, inner.w, inner.h) : null;
-    return isCardSettled(gameRaw, settle) ? { surface: gameCanvas, core: opaqueCoreBox(gameRaw) } : null;
+    return isCardSettled(gameRaw, settle) ? { surface: gameCanvas, raw: gameRaw } : null;
   }
+
+  /** Keep the settle deadline running, but drop the frame reference after a gate miss. */
+  function resetTrophyGate() {
+    F.trophySettledAt = 0;
+    F.trophyCore = null;
+  }
+
+  /** Drop the whole trophy wait: frame reference, settle deadline and any deferred card tap. */
+  function resetTrophyWait() {
+    F.trophyWaitAt = 0;
+    F.trophyRetryPending = false;
+    F.trophyRetryDue = null;
+    F.trophyRetryAt = 0;
+    if (F.trophyRetryTimer) {
+      try { clearTimeout(F.trophyRetryTimer); } catch (e) {}
+      F.trophyRetryTimer = null;
+    }
+    resetTrophyGate();
+  }
+
+  /**
+   * Maximum stored capture width in device pixels. The live 2026-12-14 audit found 508, 526 and
+   * 646 wide captures that the old 480 cap downscaled before the viewer ever saw the pixels;
+   * this bounded 1024 cap keeps those frames native and still limits a pathological crop.
+   */
+  const CAPTURE_MAX_W = 1024;
 
   /**
    * Capture the visible catch card from uiCanvas, strip connected outer semi-transparent scrim
@@ -2521,11 +2546,7 @@
       const img = sctx.createImageData(cleaned.w, cleaned.h);
       img.data.set(cleaned.d.subarray(0, cleaned.w * cleaned.h * 4));
       sctx.putImageData(img, 0, 0);
-      // The live 2026-12-14 audit found 508, 526 and 646 wide captures. The old 480 cap
-      // downscaled them before the viewer ever saw the pixels; 1024 keeps those frames native
-      // and still bounds a pathological crop.
-      const maxW = 1024;
-      const scale = cleaned.w > maxW ? maxW / cleaned.w : 1;
+      const scale = cleaned.w > CAPTURE_MAX_W ? CAPTURE_MAX_W / cleaned.w : 1;
       const dw = Math.max(1, Math.round(cleaned.w * scale));
       const dh = Math.max(1, Math.round(cleaned.h * scale));
       // One canonical frame: pad with transparency instead of cropping or stretching the art, so
@@ -2608,17 +2629,17 @@
       if (cardSurface) {
         if (!F.trophySettledAt) F.trophySettledAt = at;
         // A dark Secret card can pass the 2% cream gate while its reveal is still scaling it up.
-        // The gate reads colour shares only, so require two settled frames of equal opaque size
-        // ~90 ms apart here. The box comes from the same read as the gate, so this adds no extra
-        // canvas read. The 2500 ms settle cap still wins, so a shimmering card is not lost.
-        const steady = cardSizeSteady(F.trophyCore, picked ? picked.core : null, at);
+        // The gate reads colour shares only, so require two nearly identical frames at least
+        // 180 ms apart here (the longer hold clears an overshoot bounce). The frame comes from the
+        // same read as the gate, so this adds no extra canvas read. The 2500 ms settle cap still
+        // wins, so a shimmering card is not lost.
+        const steady = cardFrameSteady(F.trophyCore, picked ? picked.raw : null, at);
         F.trophyCore = steady.state;
         if (at - F.trophyWaitAt < settleMs && (!steady.ready || (animMs > 0 && at - F.trophySettledAt < animMs))) {
           return 'trophy-wait';
         }
       } else {
-        F.trophySettledAt = 0;
-        F.trophyCore = null;
+        resetTrophyGate();
         if (at - F.trophyWaitAt < settleMs) return 'trophy-wait';
         // Name the actual gate that failed; the old line only said "timeout", which cannot tell a
         // dark Secret card (low cream) from a white flash or a mid-flip frame.
@@ -2630,9 +2651,7 @@
         });
       }
     }
-    F.trophyWaitAt = 0;
-    F.trophySettledAt = 0;
-    F.trophyCore = null;
+    resetTrophyWait();
     clearResultMissing('catch card');
     F.txtAt = now();
     // A parsed catch proves the character was seated and fishing, whatever the watchdog last
@@ -2682,7 +2701,14 @@
     }
     if (typeof F.onCatch === 'function') { try { F.onCatch(row); } catch (e) {} }
     if (isTrophyCatch(row) && typeof F.onTrophy === 'function') {
+      let trophyFinished = false;
+      let trophyCardHeld = false;
       const finish = (blob, reason, meta) => {
+        if (trophyFinished) return;
+        trophyFinished = true;
+        const deferredTap = trophyCardHeld;
+        trophyCardHeld = false;
+        resetTrophyWait();
         const why = blob ? null : (reason || 'no-png');
         if (!blob) L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: why });
         else if (meta && meta.clipped) L('trophy capture edge-clipped', {
@@ -2693,6 +2719,11 @@
           species: row.species, rarity: row.rarity, source: meta.source
         });
         try { F.onTrophy(row, blob, why, meta); } catch (e) {}
+        // The loop leaves the card open during the one retry so the later frame can still be
+        // read. Once the retry stores or fails, close the card here; otherwise it would stay up.
+        if (deferredTap && card && card.cx != null && card.cy != null) {
+          try { tap(card.cx, card.cy); } catch (e) {}
+        }
       };
       /** @param {number} attempt */
       const runCapture = (attempt) => {
@@ -2702,9 +2733,25 @@
             // the same card box, with a larger gate sample; the retry also accepts a flagged late
             // fallback, so a second gate miss still leaves a PNG.
             if (!blob && shouldRetryCapture(reason, attempt)) {
-              setTimeout(() => {
+              // A live catch card is dismissed on the frame after recordCatch returns 'logged',
+              // and a WebGL readback is only valid inside the renderer's post-render tick. Hold
+              // the card and let the loop run the one retry on the first rendered frame at or
+              // after 180 ms; a timer outside that frame reads cleared pixels (all zero) on the
+              // live WebGL canvas. The watchdog still finishes the catch if frames stop.
+              trophyCardHeld = true;
+              F.trophyRetryPending = true;
+              F.trophyRetryAt = now() + 180;
+              F.trophyRetryDue = () => {
+                F.trophyRetryDue = null;
                 try { runCapture(attempt + 1); } catch (e) { finish(null, 'capture-threw', null); }
-              }, 180);
+              };
+              if (F.trophyRetryTimer) clearTimeout(F.trophyRetryTimer);
+              F.trophyRetryTimer = setTimeout(() => {
+                F.trophyRetryTimer = null;
+                if (!F.trophyRetryPending) return;
+                F.trophyRetryDue = null;
+                finish(null, 'capture-retry-no-frame', null);
+              }, 1000);
               return;
             }
             finish(blob, reason, meta);
@@ -3294,9 +3341,7 @@
   function clearPendingWin() {
     F.pendingWin = null;
     F.cardWait = null;
-    F.trophyWaitAt = 0;
-    F.trophySettledAt = 0;
-    F.trophyCore = null;
+    resetTrophyWait();
     F.textCardAt = 0;
   }
 
@@ -4132,7 +4177,7 @@
       ? { x: F.lastGeo.cx, y: F.lastGeo.cy }
       : { x: Math.round(((hintCss && hintCss.w) || window.innerWidth) / 2),
           y: Math.round(((hintCss && hintCss.h) || window.innerHeight) * 0.42) };
-    F.txtAt = now(); F.cardWait = null; F.trophyWaitAt = 0; F.trophySettledAt = 0; F.trophyCore = null; F.textCardAt = 0;       // only text drawn from here on counts
+    F.txtAt = now(); F.cardWait = null; resetTrophyWait(); F.textCardAt = 0;       // only text drawn from here on counts
     F.armed = true; F.lastPress = 0; F.lastDialCheck = 0; F.bad = 0; F.dialRejected = 0;
     F.pressStamp = null; F.dialBlinks = 0; F.pressWait = null; F.dialAnyAt = 0;
     F.pend = null; F.outcomes = []; F.sweep = {}; F.bands = {}; F.dialLastPress = null;

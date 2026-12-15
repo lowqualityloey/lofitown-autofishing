@@ -602,6 +602,43 @@ test('simulator 7: trophy-wait holds catch dismissal until settled without incre
   assert.equal(sim.F.stats.textGaps, 0);
 });
 
+test('simulator 7b: a pending trophy capture retry holds the card and runs in the loop post-render tick', () => {
+  const sim = createHarness();
+  sim.F.opts.castRetryMs = 1;
+  sim.F.startedAt = 1000;
+  sim.F.pendingWin = { closedAt: 1000, presses: 1, verdict: 'hit' };
+  sim.state.catchResult = { cx: 800, cy: 500, w: 320, h: 400, frac: 0.96, via: 'shape' };
+  let retryAt = null;
+  let laterCapture = 0;
+  sim.io.recordCatch = () => {
+    sim.F.trophyRetryPending = true;
+    sim.F.trophyRetryAt = 1600 + 180;
+    sim.F.trophyRetryDue = () => { retryAt = sim.io.now(); sim.F.trophyRetryPending = false; };
+    return 'logged';
+  };
+
+  sim.stepAt(1600);
+  assert.equal(sim.taps.length, 0, 'the loop does not dismiss the card while the retry is pending');
+  assert.equal(sim.spaces.length, 0, 'no cast retry fires while the card is held');
+  assert.equal(sim.F.trophyRetryPending, true, 'recordCatch armed the retry hold');
+  assert.equal(sim.F.stats.cards, 1, 'the held card is counted once');
+  assert.ok(sim.logs.some((l) => l.msg === 'catch card held for trophy retry'), 'the hold is logged');
+  assert.equal(retryAt, null, 'the retry does not run on the timeout frame');
+
+  sim.F.pendingWin = null;              // recordCatch cleared the attempt before the retry
+  sim.stepAt(1700);
+  assert.equal(retryAt, null, 'the retry waits for its 180 ms deadline');
+  assert.equal(sim.taps.length, 0, 'later frames stay frozen for the 180 ms retry');
+  assert.equal(sim.spaces.length, 0, 'frozen frames never cast over the held card');
+  assert.equal(sim.F.stats.cards, 1, 'the card is not logged again');
+
+  sim.stepAt(1780);
+  assert.equal(retryAt, 1780, 'the retry runs on the first frame at or after 180 ms, inside stepFrame');
+  assert.equal(sim.F.trophyRetryPending, false, 'the retry clears the hold');
+  assert.equal(sim.taps.length, 0, 'the loop does not tap; finish owns the dismissal after the retry');
+  assert.equal(sim.F.stats.cards, 1);
+});
+
 test('simulator 8: text-fallback catch card rescues missed visual cards and blocks castRetry dismissal', () => {
   const sim = createHarness();
   sim.F.opts.castRetryMs = 5000;

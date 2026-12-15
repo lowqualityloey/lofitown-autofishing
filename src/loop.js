@@ -388,6 +388,17 @@
       F.typing = false;
       F.lastCastTry = 0; F.lastBubbleAt = 0; F.seatGraceAt = t;
     }
+    // 0. A trophy capture waiting on its one 180 ms retry still needs the catch card on screen.
+    // Freeze the loop for those few frames and run the retry here, inside the game's post-render
+    // tick, so a WebGL canvas readback is valid. The capture finish taps the card when it ends.
+    if (F.trophyRetryPending) {
+      if (typeof F.trophyRetryDue === 'function' && t >= (F.trophyRetryAt || 0)) {
+        const retry = F.trophyRetryDue;
+        F.trophyRetryDue = null;
+        retry();
+      }
+      return;
+    }
     // 0a. an open player profile swallows inputs and hides prompts. Try Escape once in a
     // while; the session pause (profile-open) holds the clock whether or not it lands.
     if (o.tryEscapeProfile) o.tryEscapeProfile(t);
@@ -444,6 +455,13 @@
               : { x: card.cx - 183, y: card.cy - 203, w: 366, h: 406 });
         const r = o.recordCatch ? o.recordCatch(card) : (F.recordCatch ? F.recordCatch(card) : 'empty');
         if (r === 'trophy-wait') { F.stats.cardWaits = (F.stats.cardWaits || 0) + 1; return; }
+        if (r === 'logged' && F.trophyRetryPending) {
+          // Keep the card open for the capture retry; finish() dismisses it when the retry ends.
+          F.lastCard = t; F.cardWait = null; F.lastCardRect = null; F.cardUntil = 0; F.textCardAt = 0;
+          F.stats.cards = (F.stats.cards || 0) + 1;
+          L('catch card held for trophy retry', { via: card.via, frac: card.frac });
+          return;
+        }
         if (r !== 'logged') {
           if (F.cardWait == null) F.cardWait = t;
           if (t - F.cardWait < 2500) { F.stats.cardWaits = (F.stats.cardWaits || 0) + 1; return; }

@@ -30,7 +30,7 @@ function frames(rate, n, opts) {
 }
 
 test('timing core is present and exports the helpers', () => {
-  for (const k of ['wrap180', 'deltaOmega', 'fitOmega', 'fitStable', 'firstPressGate', 'planPress', 'sweepBias', 'omegaBand', 'widthBand', 'cardShapeOk', 'newTriangle', 'pressOutcome', 'castRecovery', 'perfRates', 'firstPressBudget', 'firstPressCanMature', 'markFirstPressForced', 'rearmReady', 'dialFallbackWait', 'dialGhost', 'dialStalled', 'ghostBlocked', 'spinAlive', 'lossDiagnostics', 'stripCardSpecks', 'opaqueCoreBox', 'cardSizeSteady']) {
+  for (const k of ['wrap180', 'deltaOmega', 'fitOmega', 'fitStable', 'firstPressGate', 'planPress', 'sweepBias', 'omegaBand', 'widthBand', 'cardShapeOk', 'newTriangle', 'pressOutcome', 'castRecovery', 'perfRates', 'firstPressBudget', 'firstPressCanMature', 'markFirstPressForced', 'rearmReady', 'dialFallbackWait', 'dialGhost', 'dialStalled', 'ghostBlocked', 'spinAlive', 'lossDiagnostics', 'stripCardSpecks', 'cardFrameSteady']) {
     assert.equal(typeof T[k], 'function', k);
   }
 });
@@ -1002,66 +1002,365 @@ test('a dark Secret card gets a relaxed cream gate and one bounded capture retry
 });
 
 test('a Secret card that passes the settle gate while still growing is not captured yet', () => {
-  // The 2026-12-14 audit found Secret cards stored at 56-79% of the fixed read box: the 2%
-  // cream gate passed while the reveal was still scaling the card up. This is the size half of
-  // the check.
-  const W = 10, H = 10;
-  const px = new Uint8ClampedArray(W * H * 4);
-  for (let y = 3; y < 9; y++) {
-    for (let x = 2; x < 7; x++) px[(y * W + x) * 4 + 3] = 255;
-  }
-  assert.deepEqual(T.opaqueCoreBox({ d: px, w: W, h: H }), { w: 5, h: 6 }, 'the core box is the opaque bounds');
-  assert.equal(T.opaqueCoreBox({ d: new Uint8ClampedArray(W * H * 4), w: W, h: H }), null,
-    'a transparent sample has no core');
+  // The 2026-12-15 harness reproduced a Secret card captured mid-reveal: the 2% cream gate
+  // passed while the reveal was still scaling the card up, and the fixed 450 ms wait captured
+  // it at 65% of its settled frame. A size-only box from the inner sample saturates once the
+  // card fills that sample, so compare the inner read's pixels instead. The 180 ms hold also
+  // rejects a reveal that pauses near an overshoot peak.
+  const W = 24, H = 24;
+  const frame = (x0, y0, x1, y1) => {
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const inside = x >= x0 && x < x1 && y >= y0 && y < y1;
+        d[i] = inside ? 240 : 0;
+        d[i + 1] = inside ? 220 : 0;
+        d[i + 2] = inside ? 180 : 0;
+        d[i + 3] = inside ? 255 : 155;
+      }
+    }
+    return { d, w: W, h: H };
+  };
+  const small = frame(6, 6, 16, 16);
+  const big = frame(2, 2, 22, 22);
 
-  // The dim layer covers the whole sample at alpha ~155. It must not become the measured box,
-  // or a small card inside it would look full size and the growth check would never fire.
-  const dim = new Uint8ClampedArray(W * H * 4);
-  for (let p = 0; p < W * H; p++) dim[p * 4 + 3] = 155;
-  for (let y = 3; y < 9; y++) {
-    for (let x = 2; x < 7; x++) dim[(y * W + x) * 4 + 3] = 255;
-  }
-  assert.deepEqual(T.opaqueCoreBox({ d: dim, w: W, h: H }), { w: 5, h: 6 },
-    'the dim layer is not the card');
+  // Missing, short and tiny reads are handled without throwing or stalling the sample forever.
+  assert.equal(T.cardFrameSteady(null, null, 1000).ready, false);
+  assert.equal(T.cardFrameSteady(null, { d: new Uint8Array(3), w: 2, h: 2 }, 1000).state, null, 'short data is rejected');
+  const tiny = T.cardFrameSteady(null, { d: new Uint8Array([1, 2, 3, 255]), w: 1, h: 1 }, 1000);
+  assert.ok(tiny.state && tiny.state.data.length === 4, 'a 1 px sample still records a frame');
+  assert.equal(T.cardFrameSteady(tiny.state, { d: new Uint8Array([1, 2, 3, 255]), w: 1, h: 1 }, 1180).ready, true,
+    'a 1 px frame can settle after the hold');
 
-  // Early pass: the first settled frame is small, so it only records the size.
-  let r = T.cardSizeSteady(null, { w: 190, h: 214 }, 1000);
+  // Early pass: the first settled frame is only a reference.
+  let r = T.cardFrameSteady(null, small, 1000);
   assert.equal(r.ready, false, 'the first frame is never ready');
-  assert.deepEqual(r.state, { w: 190, h: 214, at: 1000 });
+  assert.equal(r.state.at, 1000);
+  const sampleBuffer = r.state.data;
 
-  // The card grew by 50 px: the record restarts, so the small frame cannot be captured.
-  r = T.cardSizeSteady(r.state, { w: 240, h: 270 }, 1060);
-  assert.equal(r.ready, false, 'growth resets the check');
-  assert.deepEqual(r.state, { w: 240, h: 270, at: 1060 });
+  // The card grew: the reference is replaced in the same buffer, so the small frame is not accepted.
+  r = T.cardFrameSteady(r.state, big, 1060);
+  assert.equal(r.ready, false, 'growth resets the hold');
+  assert.equal(r.state.data, sampleBuffer, 'the sample buffer is reused across ticks');
+  assert.equal(r.state.at, 1060);
 
-  // The same size 50 ms later is not enough.
-  r = T.cardSizeSteady(r.state, { w: 240, h: 270 }, 1110);
-  assert.equal(r.ready, false, 'two equal frames need ~90 ms');
+  // The same frame 50 or 110 ms later is not enough; 180 ms is enough.
+  assert.equal(T.cardFrameSteady(r.state, big, 1110).ready, false, 'two equal frames need the hold');
+  assert.equal(T.cardFrameSteady(r.state, big, 1170).ready, false, 'a bounce pause under 180 ms is not enough');
+  assert.equal(T.cardFrameSteady(r.state, big, 1240).ready, true, 'two equal frames 180 ms apart are ready');
 
-  // The same size 100 ms after the record is ready.
-  r = T.cardSizeSteady(r.state, { w: 240, h: 270 }, 1160);
-  assert.equal(r.ready, true, 'two equal frames 100 ms apart are ready');
+  // A tiny shimmer below the pixel tolerance does not reset the hold.
+  const quiet = frame(2, 2, 22, 22);
+  const pin = (1 * W + 1) * 4;
+  quiet.d[pin] = Math.min(255, quiet.d[pin] + 4);
+  quiet.d[pin + 1] = Math.min(255, quiet.d[pin + 1] + 4);
+  quiet.d[pin + 2] = Math.min(255, quiet.d[pin + 2] + 4);
+  assert.equal(T.cardFrameSteady(T.cardFrameSteady(null, big, 1000).state, quiet, 1180).ready, true,
+    'sub-threshold shimmer is tolerated');
 
-  // A 2 px wobble (canvas rounding at another dpr) is not growth.
-  assert.equal(T.cardSizeSteady({ w: 240, h: 270, at: 1000 }, { w: 242, h: 269 }, 1100).ready, true,
-    'a 2 px wobble is tolerated');
+  // The same opaque bounds with moved interior pixels still reset the hold. A size-only box
+  // from the inner gate sample saturates once the card fills the sample and would miss this.
+  const shifted = frame(2, 2, 22, 22);
+  for (let i = 0; i < shifted.d.length; i += 4) {
+    shifted.d[i] = 255 - shifted.d[i];
+    shifted.d[i + 1] = 255 - shifted.d[i + 1];
+    shifted.d[i + 2] = 255 - shifted.d[i + 2];
+  }
+  let moved = T.cardFrameSteady(null, big, 1000);
+  moved = T.cardFrameSteady(moved.state, shifted, 1300);
+  assert.equal(moved.ready, false, 'same bounds but changed pixels are not steady');
+  assert.equal(moved.state.at, 1300);
+  assert.equal(T.cardFrameSteady(moved.state, shifted, 1480).ready, true, 'the changed frame then holds 180 ms');
 
-  // A transparent read never looks ready.
-  assert.equal(T.cardSizeSteady(null, null, 1000).ready, false);
-  assert.equal(T.cardSizeSteady(null, { w: 0, h: 0 }, 1000).ready, false);
+  // A brief pause at an overshoot peak (120 ms of matching frames) must not be accepted.
+  const peak = frame(1, 1, 23, 23);
+  let over = T.cardFrameSteady(null, peak, 2000);
+  over = T.cardFrameSteady(over.state, peak, 2120);
+  assert.equal(over.ready, false, 'a 120 ms overshoot pause is not accepted');
+  over = T.cardFrameSteady(over.state, big, 2160);
+  assert.equal(over.ready, false, 'the card returning to its settled frame resets the hold');
+  assert.equal(over.state.at, 2160);
+  assert.equal(T.cardFrameSteady(over.state, big, 2340).ready, true, 'the settled frame then holds 180 ms');
 
-  // The real path measures the size from the gate read (no extra canvas read) and keeps the cap.
+  // The real path passes the gate read (no extra canvas read), keeps the hold and the 2500 ms cap.
   const start = SRC.indexOf('F.recordCatch = function');
   const end = SRC.indexOf('rim mask ---- */', start);
   assert.ok(start > 0 && end > start, 'recordCatch has stable sentinels');
   const body = SRC.slice(start, end);
-  assert.match(SRC, /return isCardSettled\(uiRaw, settle\) \? \{ surface: uiCanvas, core: opaqueCoreBox\(uiRaw\) \}/,
-    'the settle read also measures the card box with no extra canvas read');
-  assert.match(body, /const steady = cardSizeSteady\(F\.trophyCore, picked \? picked\.core : null, at\)/,
-    'recordCatch checks the card size before it captures');
-  assert.match(body, /F\.trophyCore = steady\.state/, 'the size record is kept between frames');
+  assert.match(SRC, /return isCardSettled\(uiRaw, settle\) \? \{ surface: uiCanvas, raw: uiRaw \}/,
+    'the settle read also returns the raw card read with no extra canvas read');
+  assert.match(body, /const steady = cardFrameSteady\(F\.trophyCore, picked \? picked\.raw : null, at\)/,
+    'recordCatch checks two similar frames before it captures');
+  assert.match(body, /F\.trophyRetryAt = now\(\) \+ 180/,
+    'the retry deadline is 180 ms and runs in the loop post-render tick');
+  assert.match(body, /F\.trophyCore = steady\.state/, 'the frame reference is kept between frames');
   assert.match(body, /at - F\.trophyWaitAt < settleMs && \(!steady\.ready/,
-    'the 2500 ms settle cap still bounds the size wait');
+    'the 2500 ms settle cap still bounds the frame wait');
+  assert.match(SRC, /if \(!F\.trophyWaitAt\) F\.trophyWaitAt = at;/, 'the wait deadline starts with the catch');
+  assert.match(SRC, /resetTrophyWait\(\)/, 'one helper resets the trophy wait state');
+});
+
+test('recordCatch executes the steady-frame wait, rejects an overshoot pause and resets its state', () => {
+  const startMark = '  /** Dark Secret/event cards can be almost entirely ink';
+  const endMark = '  /* --------------------------------------------------------- rim mask ---- */';
+  const from = SRC.indexOf(startMark);
+  const to = SRC.indexOf(endMark, from + 1);
+  const helperFrom = SRC.indexOf('  /** Keep the settle deadline running');
+  const helperTo = SRC.indexOf('  /**\n   * Maximum stored capture width', helperFrom);
+  assert.ok(from > 0 && to > from && helperFrom > 0 && helperTo > helperFrom, 'recordCatch has stable sentinels');
+
+  const W = 24, H = 24;
+  const raw = (phase) => {
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const cream = ((x + phase * 4) % 12) < 4;
+        d[i] = cream ? 240 : 30; d[i + 1] = cream ? 220 : 30; d[i + 2] = cream ? 170 : 30; d[i + 3] = 255;
+      }
+    }
+    return { d, w: W, h: H };
+  };
+  let clock = 1000;
+  let frameNow = raw(0);
+  const uiCanvas = { width: 1506, height: 901 };
+  const trophyCalls = [];
+  const logs = [];
+  const captures = [];
+  const box = { x: 552, y: 189, w: 341, h: 414 };
+  const F = {
+    parseCatch: () => ({ species: "Devil's Hole Pupfish", rarity: 'Secret', quality: 'Decent', weight: '0.01kg', value: '$1600' }),
+    pendingWin: null, opts: { trophyAnimMs: 450, trophySettleMs: 2500 },
+    lastCardRect: box, trophyWaitAt: 0, trophySettledAt: 0, trophyCore: null,
+    catches: [], stats: {}, needsSeat: true, txtAt: 0, attempt: null, logUrl: null,
+    onCatchCue: () => {}, onCatch: () => {},
+    onTrophy: (row, blob, why, meta) => trophyCalls.push({ row, blob, why, meta }),
+  };
+  const sandbox = {
+    F, uiCanvas, gameCanvas: null, logProfile: 'default',
+    now: () => clock,
+    readUIDevice: () => frameNow,
+    readCanvasPixels: () => frameNow,
+    pickSettledCardSurface: (b, settle) => T.isCardSettled(frameNow, settle) ? { surface: uiCanvas, raw: frameNow } : null,
+    innerCardBox: T.innerCardBox, isCardSettled: T.isCardSettled, isCardFramePlausible: T.isCardFramePlausible,
+    cardInkMetrics: T.cardInkMetrics, cardFrameSteady: T.cardFrameSteady,
+    isTrophyCatch: (r) => r && (r.rarity === 'Secret' || r.shiny || r.golden),
+    describeCatch: () => ({ rarity: 'Secret', shiny: false, golden: false, derived: false }),
+    cardBox: () => box,
+    L: (msg, extra) => logs.push({ msg, extra }),
+    clearPendingWin: () => {}, clearResultMissing: () => {}, resolveAttempt: () => {},
+    addToLog: () => ({}), loadLedger: () => ({}), trimLog: () => {}, saveLedger: () => true,
+    captureCardBlob: (card, surface, cb, opts) => {
+      captures.push({ surface, opts });
+      if (!surface) return cb(null, 'no-canvas-or-card', null);
+      cb({ size: 64, type: 'image/png' }, null, { settled: true });
+    },
+    setTimeout: (fn) => fn(),
+  };
+  vm.runInNewContext(SRC.slice(helperFrom, helperTo) + SRC.slice(from, to) + '\nthis.api = { recordCatch: F.recordCatch };', sandbox);
+  const record = (t, f) => { clock = t; frameNow = f; return sandbox.api.recordCatch({ cx: 1, cy: 1, frac: 0.3 }); };
+
+  assert.equal(record(1000, raw(0)), 'trophy-wait', 'first settled frame only sets the reference');
+  assert.equal(record(1100, raw(1)), 'trophy-wait', 'a moving card keeps waiting');
+  assert.equal(record(1200, raw(2)), 'trophy-wait', 'a moving card keeps waiting');
+  const peak = raw(3);
+  assert.equal(record(1300, peak), 'trophy-wait', 'the overshoot peak becomes the reference');
+  assert.equal(record(1400, peak), 'trophy-wait', 'a 100 ms overshoot pause is too short');
+  assert.equal(record(1450, raw(4)), 'trophy-wait', 'the final frame resets the hold');
+  assert.equal(record(1550, raw(4)), 'trophy-wait', '100 ms of the final frame is not enough');
+  assert.equal(record(1630, raw(4)), 'logged', '180 ms of the final frame logs the catch');
+  assert.equal(trophyCalls.length, 1, 'the catch is handed to the panel once');
+  assert.equal(trophyCalls[0].why, null, 'the capture succeeded');
+  assert.equal(captures.length, 1, 'one capture is run');
+  assert.equal(captures[0].surface, uiCanvas, 'the capture uses the settled surface');
+  assert.equal(captures[0].opts.settle && captures[0].opts.settle.minCream, 0.02, 'Secret keeps its relaxed cream gate');
+  assert.equal(captures[0].opts.allowFallback, false, 'the first attempt does not use the fallback');
+  assert.equal(F.trophyWaitAt, 0, 'the deadline resets after the catch');
+  assert.equal(F.trophySettledAt, 0, 'the animation clock resets after the catch');
+  assert.equal(F.trophyCore, null, 'the frame reference resets after the catch');
+
+  // A gate miss runs to the 2500 ms cap, then logs with the timeout evidence and resets.
+  const white = new Uint8ClampedArray(W * H * 4);
+  for (let i = 0; i < white.length; i += 4) { white[i] = 255; white[i + 1] = 255; white[i + 2] = 255; white[i + 3] = 255; }
+  assert.equal(record(5000, { d: white, w: W, h: H }), 'trophy-wait', 'a white gate miss waits');
+  assert.equal(record(6000, { d: white, w: W, h: H }), 'trophy-wait', 'the deadline keeps running after a miss');
+  assert.equal(record(7500, { d: white, w: W, h: H }), 'logged', 'the 2500 ms cap ends the wait');
+  assert.ok(logs.some((l) => l.msg === 'trophy settle timeout'), 'the timeout logs its evidence');
+  assert.equal(F.trophyWaitAt, 0, 'the deadline resets after the cap');
+  assert.equal(F.trophySettledAt, 0, 'the animation clock resets after a gate miss');
+  assert.equal(F.trophyCore, null, 'the frame reference resets after a gate miss');
+});
+
+test('a timeout retry holds the trophy card open, taps it after the retry and stores the flagged fallback', () => {
+  const startMark = '  /** Dark Secret/event cards can be almost entirely ink';
+  const endMark = '  /* --------------------------------------------------------- rim mask ---- */';
+  const from = SRC.indexOf(startMark);
+  const to = SRC.indexOf(endMark, from + 1);
+  const helperFrom = SRC.indexOf('  /** Keep the settle deadline running');
+  const helperTo = SRC.indexOf('  /**\n   * Maximum stored capture width', helperFrom);
+  assert.ok(from > 0 && to > from && helperFrom > 0 && helperTo > helperFrom, 'recordCatch has stable sentinels');
+
+  const W = 24, H = 24;
+  const raw = () => {
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < d.length; i += 4) { d[i] = 240; d[i + 1] = 220; d[i + 2] = 170; d[i + 3] = 255; }
+    return { d, w: W, h: H };
+  };
+  let clock = 1000;
+  const frameNow = raw();
+  const uiCanvas = { width: 1506, height: 901 };
+  const box = { x: 552, y: 189, w: 341, h: 414 };
+  const trophyCalls = [];
+  const captures = [];
+  const taps = [];
+  const timers = [];
+  const cleared = [];
+  const logs = [];
+  const F = {
+    parseCatch: () => ({ species: 'Narwhal', rarity: 'Christmas', quality: 'Decent', weight: '1kg', value: '$800' }),
+    pendingWin: { closedAt: 1000, presses: 1, verdict: 'hit' },
+    opts: { trophyAnimMs: 450, trophySettleMs: 2500 },
+    lastCardRect: box, trophyWaitAt: 0, trophySettledAt: 0, trophyCore: null, trophyRetryPending: false,
+    catches: [], stats: {}, needsSeat: true, txtAt: 0, attempt: null, logUrl: null,
+    onCatchCue: () => {}, onCatch: () => {},
+    onTrophy: (row, blob, why, meta) => trophyCalls.push({ row, blob, why, meta }),
+  };
+  const sandbox = {
+    F, uiCanvas, gameCanvas: null, logProfile: 'default',
+    now: () => clock,
+    readUIDevice: () => frameNow,
+    readCanvasPixels: () => frameNow,
+    pickSettledCardSurface: () => null,
+    innerCardBox: T.innerCardBox, isCardSettled: T.isCardSettled, isCardFramePlausible: T.isCardFramePlausible,
+    cardInkMetrics: T.cardInkMetrics, cardFrameSteady: T.cardFrameSteady,
+    isTrophyCatch: (r) => !!(r && r.rarity === 'Christmas'),
+    describeCatch: () => ({ rarity: 'Christmas', shiny: false, golden: false, derived: false }),
+    cardBox: () => box,
+    L: (msg, extra) => logs.push({ msg, extra }),
+    clearPendingWin: () => { F.pendingWin = null; }, clearResultMissing: () => {}, resolveAttempt: () => {},
+    addToLog: () => ({}), loadLedger: () => ({}), trimLog: () => {}, saveLedger: () => true,
+    captureCardBlob: (card, surface, cb, opts) => {
+      captures.push({ surface, opts });
+      if (captures.length === 1) return cb(null, 'inner-not-settled', null);
+      return cb({ size: 128, type: 'image/png' }, null, { settled: false, fallback: 'inner-not-settled' });
+    },
+    tap: (x, y) => taps.push({ x, y }),
+    setTimeout: (fn, ms) => { timers.push({ fn, ms, id: timers.length + 1 }); return timers.length; },
+    clearTimeout: (id) => cleared.push(id),
+  };
+  vm.runInNewContext(SRC.slice(helperFrom, helperTo) + SRC.slice(from, to) + '\nthis.api = { recordCatch: F.recordCatch };', sandbox);
+  const card = { cx: 700, cy: 420, frac: 0.3 };
+  clock = 1000;
+  assert.equal(sandbox.api.recordCatch(card), 'trophy-wait', 'first gate read only starts the wait');
+  clock = 3600;
+  assert.equal(sandbox.api.recordCatch(card), 'logged', 'the 2500 ms cap logs the catch');
+  assert.equal(captures.length, 1, 'the first capture misses the settle gate');
+  assert.equal(F.trophyRetryPending, true, 'the loop is told to hold the card for the retry');
+  assert.equal(typeof F.trophyRetryDue, 'function', 'the loop owns the retry so it runs inside the post-render tick');
+  assert.equal(F.trophyRetryAt, 3780, 'the retry is due 180 ms after the timeout frame');
+  assert.equal(taps.length, 0, 'the card is not dismissed while the retry is pending');
+  assert.equal(trophyCalls.length, 0, 'no trophy result is delivered before the retry');
+  assert.equal(timers.length, 1, 'one watchdog bounds a missing render frame');
+  assert.equal(timers[0].ms, 1000, 'the watchdog does not replace the 180 ms retry');
+
+  clock = 3780;
+  const due = F.trophyRetryDue;
+  due();
+  assert.equal(captures.length, 2, 'only one bounded extra read runs');
+  assert.equal(F.trophyRetryPending, false, 'the retry clears the hold');
+  assert.equal(F.trophyRetryDue, null, 'the retry is cleared after it runs');
+  assert.equal(trophyCalls.length, 1, 'the retry delivers one trophy result');
+  assert.equal(trophyCalls[0].blob && trophyCalls[0].blob.size, 128, 'the retry keeps the PNG');
+  assert.equal(trophyCalls[0].why, null, 'a fallback blob is not an error');
+  assert.equal(trophyCalls[0].meta.fallback, 'inner-not-settled', 'the late frame is flagged as fallback');
+  assert.deepEqual(taps, [{ x: 700, y: 420 }], 'the card is dismissed after the retry finishes');
+  assert.ok(cleared.includes(1), 'the watchdog is cleared when the retry finishes');
+  assert.equal(timers.length, 1, 'no further retry is scheduled');
+  timers[0].fn();
+  assert.equal(trophyCalls.length, 1, 'the stale watchdog cannot finish twice');
+  assert.equal(taps.length, 1, 'the stale watchdog cannot dismiss twice');
+});
+
+test('a watchdog during an in-flight retry delivers one result and ignores the late PNG', () => {
+  const startMark = '  /** Dark Secret/event cards can be almost entirely ink';
+  const endMark = '  /* --------------------------------------------------------- rim mask ---- */';
+  const from = SRC.indexOf(startMark);
+  const to = SRC.indexOf(endMark, from + 1);
+  const helperFrom = SRC.indexOf('  /** Keep the settle deadline running');
+  const helperTo = SRC.indexOf('  /**\n   * Maximum stored capture width', helperFrom);
+  assert.ok(from > 0 && to > from && helperFrom > 0 && helperTo > helperFrom, 'recordCatch has stable sentinels');
+
+  const W = 24, H = 24;
+  const raw = () => {
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let i = 0; i < d.length; i += 4) { d[i] = 240; d[i + 1] = 220; d[i + 2] = 170; d[i + 3] = 255; }
+    return { d, w: W, h: H };
+  };
+  let clock = 1000;
+  const frameNow = raw();
+  const uiCanvas = { width: 1506, height: 901 };
+  const box = { x: 552, y: 189, w: 341, h: 414 };
+  const trophyCalls = [];
+  const taps = [];
+  const timers = [];
+  let lateCb = null;
+  const F = {
+    parseCatch: () => ({ species: 'Narwhal', rarity: 'Christmas', quality: 'Decent', weight: '1kg', value: '$800' }),
+    pendingWin: { closedAt: 1000, presses: 1, verdict: 'hit' },
+    opts: { trophyAnimMs: 450, trophySettleMs: 2500 },
+    lastCardRect: box, trophyWaitAt: 0, trophySettledAt: 0, trophyCore: null, trophyRetryPending: false,
+    catches: [], stats: {}, needsSeat: true, txtAt: 0, attempt: null, logUrl: null,
+    onCatchCue: () => {}, onCatch: () => {},
+    onTrophy: (row, blob, why, meta) => trophyCalls.push({ row, blob, why, meta }),
+  };
+  const sandbox = {
+    F, uiCanvas, gameCanvas: null, logProfile: 'default',
+    now: () => clock,
+    readUIDevice: () => frameNow,
+    readCanvasPixels: () => frameNow,
+    pickSettledCardSurface: () => null,
+    innerCardBox: T.innerCardBox, isCardSettled: T.isCardSettled, isCardFramePlausible: T.isCardFramePlausible,
+    cardInkMetrics: T.cardInkMetrics, cardFrameSteady: T.cardFrameSteady,
+    isTrophyCatch: (r) => !!(r && r.rarity === 'Christmas'),
+    describeCatch: () => ({ rarity: 'Christmas', shiny: false, golden: false, derived: false }),
+    cardBox: () => box,
+    L: () => {}, clearPendingWin: () => { F.pendingWin = null; }, clearResultMissing: () => {}, resolveAttempt: () => {},
+    addToLog: () => ({}), loadLedger: () => ({}), trimLog: () => {}, saveLedger: () => true,
+    captureCardBlob: (card, surface, cb) => {
+      if (!lateCb) return cb(null, 'inner-not-settled', null);
+      lateCb = cb;
+    },
+    tap: (x, y) => taps.push({ x, y }),
+    setTimeout: (fn, ms) => { timers.push({ fn, ms, id: timers.length + 1 }); return timers.length; },
+    clearTimeout: () => {},
+  };
+  vm.runInNewContext(SRC.slice(helperFrom, helperTo) + SRC.slice(from, to) + '\nthis.api = { recordCatch: F.recordCatch };', sandbox);
+  const card = { cx: 700, cy: 420, frac: 0.3 };
+  clock = 1000;
+  assert.equal(sandbox.api.recordCatch(card), 'trophy-wait');
+  clock = 3600;
+  assert.equal(sandbox.api.recordCatch(card), 'logged');
+  assert.equal(typeof F.trophyRetryDue, 'function');
+  const due = F.trophyRetryDue;
+  lateCb = () => {};
+  clock = 3780;
+  due();
+  assert.equal(F.trophyRetryPending, true, 'the async retry is still in flight');
+  assert.equal(trophyCalls.length, 0, 'no result before the PNG callback or watchdog');
+
+  timers[0].fn();
+  assert.equal(trophyCalls.length, 1, 'the watchdog finishes the catch once');
+  assert.equal(trophyCalls[0].why, 'capture-retry-no-frame');
+  assert.equal(taps.length, 1, 'the held card is dismissed once');
+  assert.equal(F.trophyRetryPending, false, 'the watchdog clears the hold');
+
+  // A late toBlob callback after the watchdog must not deliver a second trophy result or tap.
+  const cb = lateCb;
+  cb({ size: 256, type: 'image/png' }, null, { settled: false, fallback: 'inner-not-settled' });
+  assert.equal(trophyCalls.length, 1, 'the late PNG is ignored');
+  assert.equal(trophyCalls[0].why, 'capture-retry-no-frame');
+  assert.equal(taps.length, 1, 'the late callback does not tap again');
 });
 
 test('a parsed catch cues the chime before the trophy settle wait and only once', () => {

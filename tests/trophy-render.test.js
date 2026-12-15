@@ -17,7 +17,7 @@ function section(startMarker, endMarker) {
 }
 
 function captureSection() {
-  const start = autofishSrc.indexOf('function captureCardBlob(');
+  const start = autofishSrc.indexOf('const CAPTURE_MAX_W = 1024;');
   const end = autofishSrc.indexOf('F.recordCatch = function', start + 1);
   assert.ok(start >= 0 && end > start, 'the capture section has stable sentinels');
   return autofishSrc.slice(start, end);
@@ -850,6 +850,7 @@ test('a settle-gate miss still stores the full card as a flagged late fallback',
 });
 
 test('a wide native capture keeps its pixels below the 1024 cap', () => {
+  assert.match(captureSection(), /const CAPTURE_MAX_W = 1024;/, 'the cap is a named bounded constant');
   const base = { x: 40, y: 40, w: 600, h: 160 };
   const out = runCaptureFixture({ W: 900, H: 400, base, fishRight: 700 });
   assert.equal(out.reason, null, 'a 600px card still settles');
@@ -857,6 +858,16 @@ test('a wide native capture keeps its pixels below the 1024 cap', () => {
   assert.ok(out.meta.output.w > 480, 'the cleaned card is wider than the old cap');
   assert.ok(out.meta.encoded.w > 480, 'the encoded frame keeps the native width');
   assert.ok(out.meta.encoded.w <= 1024, 'the new cap still bounds the frame');
+});
+
+test('a capture wider than 1024 device px is capped at the named bound', () => {
+  const base = { x: 40, y: 40, w: 1400, h: 160 };
+  const out = runCaptureFixture({ W: 1600, H: 400, base, fishRight: 1500 });
+  assert.equal(out.reason, null, 'a 1400px card still settles');
+  assert.ok(out.blob && out.blob.size > 0, 'a 1400px card still saves');
+  assert.ok(out.meta.output.w > 1024, 'the cleaned width is above the cap before scaling');
+  assert.equal(out.meta.encoded.w, 1024, 'the encoded frame is capped to 1024 wide');
+  assert.ok(Math.abs(out.meta.encoded.w / out.meta.encoded.h - 0.8) < 0.01, 'the capped frame keeps the 4:5 aspect');
 });
 
 test('the fallback still refuses a transparent hole or a white flash', () => {
@@ -1246,6 +1257,24 @@ test('saved cards keep their natural pixels; a short stage scales them down', ()
   sandbox.api.size(framed, framedImg, framedStage, {});
   assert.equal(framed.style.width, '289px', 'a 289x317 card keeps its native width');
   assert.equal(framed.style.height, '317px', 'the saved card keeps its native height');
+
+  const at290 = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
+  const img290 = { naturalWidth: 290, naturalHeight: 363, complete: true };
+  sandbox.api.size(at290, img290, framedStage, {});
+  assert.equal(at290.style.width, '290px', 'a 290x363 capture shows 290px wide');
+  assert.equal(at290.style.height, '363px', 'a 290x363 capture shows 363px tall');
+
+  const at372 = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
+  const img372 = { naturalWidth: 372, naturalHeight: 465, complete: true };
+  sandbox.api.size(at372, img372, framedStage, {});
+  assert.equal(at372.style.width, '372px', 'a 372x465 capture shows 372px wide');
+  assert.equal(at372.style.height, '465px', 'a 372x465 capture shows 465px tall');
+
+  const landscape = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
+  const landscapeImg = { naturalWidth: 480, naturalHeight: 433, complete: true };
+  sandbox.api.size(landscape, landscapeImg, framedStage, {});
+  assert.equal(landscape.style.width, '480px', 'a wide 480x433 capture keeps its native width');
+  assert.equal(landscape.style.height, '433px', 'a wide 480x433 capture keeps its native height');
 
   const bigFrame = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
   const bigImg = { naturalWidth: 480, naturalHeight: 600, complete: true };

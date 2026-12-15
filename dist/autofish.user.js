@@ -2455,60 +2455,67 @@ const SPECIES = [
   }
 
   /**
-   * The opaque bounding box of one card sample, in source pixels. The settle gate checks colour
-   * shares only, so this box is the size half of the check: it can tell a finished card from a
-   * Secret card that passed the 2% cream gate while its reveal was still scaling it up.
-   *
-   * The default threshold is 235, not 16: the game's dim layer sits at alpha ~155 and covers the
-   * whole sample, so a lower threshold would measure the dim and hide the card's growth. The card
-   * itself is opaque, and 235 is the same cut stripCardScrim uses for the scrim.
+   * Two-frame similarity check for a card that may still be scaling in. A Secret card can pass
+   * the 2% cream gate while the reveal is still scaling it up, and a size-only box from the inner
+   * gate sample saturates once the card fills that sample. This samples the inner read on a fixed
+   * 3 px grid: a frame that differs by more than the small pixel tolerance replaces the reference
+   * and resets the hold; a matching frame at least 180 ms later is ready. The longer hold rejects a
+   * bounce that pauses near its overshoot peak. The state reuses one sample buffer per catch, so
+   * waiting allocates once, not once per tick, and adds no canvas read.
+   * @param {{ w: number, h: number, data: Uint8Array, at: number } | null | undefined} state
    * @param {{ d?: Uint8Array | Uint8ClampedArray, w?: number, h?: number } | null | undefined} r
-   * @param {number} [minAlpha]
+   * @param {number} at
    */
-  function opaqueCoreBox(r, minAlpha) {
-    if (!r || !r.d || !r.w || !r.h) return null;
+  function cardFrameSteady(state, r, at) {
+    if (!r || !r.d || !r.w || !r.h) return { state: null, ready: false };
     const w = r.w | 0, h = r.h | 0;
-    if (w <= 0 || h <= 0 || r.d.length < w * h * 4) return null;
-    const a0 = minAlpha != null ? minAlpha : 235;
-    let minX = w, minY = h, maxX = -1, maxY = -1;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        if (r.d[(y * w + x) * 4 + 3] <= a0) continue;
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
+    if (w <= 0 || h <= 0 || r.d.length < w * h * 4) return { state: null, ready: false };
+    const step = 3, holdMs = 180, maxMean = 1.5, maxChanged = 0.04, diffPx = 8;
+    const off = Math.min(step >> 1, Math.floor((Math.min(w, h) - 1) / 2));
+    const cols = Math.floor((w - 1 - off) / step) + 1;
+    const rows = Math.floor((h - 1 - off) / step) + 1;
+    if (!(cols > 0) || !(rows > 0)) return { state: null, ready: false };
+    const t = Number(at) || 0;
+    const n = cols * rows;
+    const need = n * 4;
+    const source = r.d;
+    const prev = state && state.w === w && state.h === h && state.data && state.data.length === need ? state : null;
+    if (!prev) {
+      const data = new Uint8Array(need);
+      let di = 0;
+      for (let gy = 0; gy < rows; gy++) {
+        let si = ((off + gy * step) * w + off) * 4;
+        for (let gx = 0; gx < cols; gx++, si += step * 4, di += 4) {
+          data[di] = source[si]; data[di + 1] = source[si + 1]; data[di + 2] = source[si + 2]; data[di + 3] = source[si + 3];
+        }
+      }
+      return { state: { w, h, data, at: t }, ready: false };
+    }
+    const ref = prev.data;
+    let sum = 0, changed = 0, di = 0;
+    for (let gy = 0; gy < rows; gy++) {
+      let si = ((off + gy * step) * w + off) * 4;
+      for (let gx = 0; gx < cols; gx++, si += step * 4, di += 4) {
+        const dr = Math.abs(ref[di] - source[si]);
+        const dg = Math.abs(ref[di + 1] - source[si + 1]);
+        const db = Math.abs(ref[di + 2] - source[si + 2]);
+        const da = Math.abs(ref[di + 3] - source[si + 3]);
+        sum += dr + dg + db;
+        if (dr > diffPx || dg > diffPx || db > diffPx || da > diffPx) changed++;
       }
     }
-    if (maxX < minX || maxY < minY) return null;
-    return { w: maxX - minX + 1, h: maxY - minY + 1 };
-  }
-
-  /**
-   * Two-frame size check for a card that may still be scaling in. The first settled frame only
-   * records the size; a frame that differs by more than `tolerance` px replaces the record and
-   * waits again; a frame that matches and comes at least `holdMs` after the record is ready.
-   * A Secret card that passes the relaxed cream gate while small therefore cannot be captured
-   * until its size stops changing.
-   * @param {{ w: number, h: number, at: number } | null | undefined} state
-   * @param {{ w?: number, h?: number } | null | undefined} core
-   * @param {number} at
-   * @param {{ tolerance?: number, holdMs?: number }} [o]
-   */
-  function cardSizeSteady(state, core, at, o) {
-    const cfg = o || {};
-    const tol = cfg.tolerance != null ? cfg.tolerance : 2;
-    const holdMs = cfg.holdMs != null ? cfg.holdMs : 90;
-    const cw = Number(core && core.w) || 0;
-    const ch = Number(core && core.h) || 0;
-    if (!(cw > 0) || !(ch > 0)) return { state: null, ready: false };
-    const t = Number(at) || 0;
-    if (!state || !(state.w > 0) || !(state.h > 0)) {
-      return { state: { w: cw, h: ch, at: t }, ready: false };
+    if (sum / (n * 3) > maxMean || changed / n > maxChanged) {
+      di = 0;
+      for (let gy = 0; gy < rows; gy++) {
+        let si = ((off + gy * step) * w + off) * 4;
+        for (let gx = 0; gx < cols; gx++, si += step * 4, di += 4) {
+          ref[di] = source[si]; ref[di + 1] = source[si + 1]; ref[di + 2] = source[si + 2]; ref[di + 3] = source[si + 3];
+        }
+      }
+      prev.at = t;
+      return { state: prev, ready: false };
     }
-    const moved = Math.abs(cw - state.w) > tol || Math.abs(ch - state.h) > tol;
-    if (moved) return { state: { w: cw, h: ch, at: t }, ready: false };
-    return { state, ready: t - state.at >= holdMs };
+    return { state: prev, ready: t - (Number(prev.at) || 0) >= holdMs };
   }
 
   function innerCardBox(box, frac) {
@@ -2936,8 +2943,7 @@ const SPECIES = [
     cardInkMetrics,
     isCardSettled,
     isCardFramePlausible,
-    opaqueCoreBox,
-    cardSizeSteady,
+    cardFrameSteady,
     innerCardBox,
     stripCardScrim,
     stripCardSpecks,
@@ -3677,6 +3683,17 @@ const SPECIES = [
       F.typing = false;
       F.lastCastTry = 0; F.lastBubbleAt = 0; F.seatGraceAt = t;
     }
+    // 0. A trophy capture waiting on its one 180 ms retry still needs the catch card on screen.
+    // Freeze the loop for those few frames and run the retry here, inside the game's post-render
+    // tick, so a WebGL canvas readback is valid. The capture finish taps the card when it ends.
+    if (F.trophyRetryPending) {
+      if (typeof F.trophyRetryDue === 'function' && t >= (F.trophyRetryAt || 0)) {
+        const retry = F.trophyRetryDue;
+        F.trophyRetryDue = null;
+        retry();
+      }
+      return;
+    }
     // 0a. an open player profile swallows inputs and hides prompts. Try Escape once in a
     // while; the session pause (profile-open) holds the clock whether or not it lands.
     if (o.tryEscapeProfile) o.tryEscapeProfile(t);
@@ -3733,6 +3750,13 @@ const SPECIES = [
               : { x: card.cx - 183, y: card.cy - 203, w: 366, h: 406 });
         const r = o.recordCatch ? o.recordCatch(card) : (F.recordCatch ? F.recordCatch(card) : 'empty');
         if (r === 'trophy-wait') { F.stats.cardWaits = (F.stats.cardWaits || 0) + 1; return; }
+        if (r === 'logged' && F.trophyRetryPending) {
+          // Keep the card open for the capture retry; finish() dismisses it when the retry ends.
+          F.lastCard = t; F.cardWait = null; F.lastCardRect = null; F.cardUntil = 0; F.textCardAt = 0;
+          F.stats.cards = (F.stats.cards || 0) + 1;
+          L('catch card held for trophy retry', { via: card.via, frac: card.frac });
+          return;
+        }
         if (r !== 'logged') {
           if (F.cardWait == null) F.cardWait = t;
           if (t - F.cardWait < 2500) { F.stats.cardWaits = (F.stats.cardWaits || 0) + 1; return; }
@@ -5760,7 +5784,7 @@ const SPECIES = [
   } = /** @type {any} */ (window.AutoFishVision);
   const {
     wrap180, deltaOmega, fitOmega, planPress, sweepBias, omegaBand, widthBand, cardShapeOk,
-    isCardSettled, isCardFramePlausible, cardInkMetrics, innerCardBox, opaqueCoreBox, cardSizeSteady, stripCardScrim, stripCardSpecks, padCardBox, fitCardAspect, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
+    isCardSettled, isCardFramePlausible, cardInkMetrics, innerCardBox, cardFrameSteady, stripCardScrim, stripCardSpecks, padCardBox, fitCardAspect, captureCropTouchesEdge, newTriangle, pressOutcome, castRecovery, perfRates, fitStable,
     firstPressGate, firstPressBudget, firstPressCanMature, markFirstPressForced, rearmReady,
     dialFallbackWait, dialGhost, dialStalled, ghostBlocked, spinAlive, lossDiagnostics,
   } = /** @type {any} */ (window.AutoFishTiming);
@@ -6090,7 +6114,7 @@ const SPECIES = [
     surfaces();
     uiAdopted = false; uiCheckAt = 0; uiBlank = 0; F.altHit = null; snapAt = 0;
     F.lastBubble = null; F.lastBubbleAt = 0; F.lastCardRect = null;
-    F.cardCheckAt = 0; F.cardScan = 0; F.lastCard = 0; F.cardWait = null; F.trophyWaitAt = 0; F.trophySettledAt = 0; F.trophyCore = null;
+    F.cardCheckAt = 0; F.cardScan = 0; F.lastCard = 0; F.cardWait = null; resetTrophyWait();
     if (F.gift) { F.gift.lastDomAt = 0; F.gift.lastDialog = null; }
     F.geo = null; F.bad = 0; F.pressesThisDial = 0; F.lastLockAt = 0;
     const css = uiCssSize();
@@ -8112,20 +8136,45 @@ const SPECIES = [
 
   /**
    * Pick the UI canvas once it holds settled card pixels; never fall back to gameCanvas when
-   * uiCanvas exists. Returns the surface and the opaque core box of the same read, so the caller
-   * can require two frames of equal size (~90 ms apart) before it treats a still-growing card as
-   * ready. The box costs no extra canvas read.
+   * uiCanvas exists. Returns the surface and the raw inner read, so the caller can compare it
+   * with the previous frame before it treats a still-growing card as ready. No extra canvas read.
    */
   function pickSettledCardSurface(box, settle) {
     const inner = innerCardBox(box, 0.6);
     if (!inner) return null;
     if (uiCanvas) {
       const uiRaw = readUIDevice(inner.x, inner.y, inner.w, inner.h);
-      return isCardSettled(uiRaw, settle) ? { surface: uiCanvas, core: opaqueCoreBox(uiRaw) } : null;
+      return isCardSettled(uiRaw, settle) ? { surface: uiCanvas, raw: uiRaw } : null;
     }
     const gameRaw = gameCanvas ? readCanvasPixels(gameCanvas, inner.x, inner.y, inner.w, inner.h) : null;
-    return isCardSettled(gameRaw, settle) ? { surface: gameCanvas, core: opaqueCoreBox(gameRaw) } : null;
+    return isCardSettled(gameRaw, settle) ? { surface: gameCanvas, raw: gameRaw } : null;
   }
+
+  /** Keep the settle deadline running, but drop the frame reference after a gate miss. */
+  function resetTrophyGate() {
+    F.trophySettledAt = 0;
+    F.trophyCore = null;
+  }
+
+  /** Drop the whole trophy wait: frame reference, settle deadline and any deferred card tap. */
+  function resetTrophyWait() {
+    F.trophyWaitAt = 0;
+    F.trophyRetryPending = false;
+    F.trophyRetryDue = null;
+    F.trophyRetryAt = 0;
+    if (F.trophyRetryTimer) {
+      try { clearTimeout(F.trophyRetryTimer); } catch (e) {}
+      F.trophyRetryTimer = null;
+    }
+    resetTrophyGate();
+  }
+
+  /**
+   * Maximum stored capture width in device pixels. The live 2026-12-14 audit found 508, 526 and
+   * 646 wide captures that the old 480 cap downscaled before the viewer ever saw the pixels;
+   * this bounded 1024 cap keeps those frames native and still limits a pathological crop.
+   */
+  const CAPTURE_MAX_W = 1024;
 
   /**
    * Capture the visible catch card from uiCanvas, strip connected outer semi-transparent scrim
@@ -8216,11 +8265,7 @@ const SPECIES = [
       const img = sctx.createImageData(cleaned.w, cleaned.h);
       img.data.set(cleaned.d.subarray(0, cleaned.w * cleaned.h * 4));
       sctx.putImageData(img, 0, 0);
-      // The live 2026-12-14 audit found 508, 526 and 646 wide captures. The old 480 cap
-      // downscaled them before the viewer ever saw the pixels; 1024 keeps those frames native
-      // and still bounds a pathological crop.
-      const maxW = 1024;
-      const scale = cleaned.w > maxW ? maxW / cleaned.w : 1;
+      const scale = cleaned.w > CAPTURE_MAX_W ? CAPTURE_MAX_W / cleaned.w : 1;
       const dw = Math.max(1, Math.round(cleaned.w * scale));
       const dh = Math.max(1, Math.round(cleaned.h * scale));
       // One canonical frame: pad with transparency instead of cropping or stretching the art, so
@@ -8303,17 +8348,17 @@ const SPECIES = [
       if (cardSurface) {
         if (!F.trophySettledAt) F.trophySettledAt = at;
         // A dark Secret card can pass the 2% cream gate while its reveal is still scaling it up.
-        // The gate reads colour shares only, so require two settled frames of equal opaque size
-        // ~90 ms apart here. The box comes from the same read as the gate, so this adds no extra
-        // canvas read. The 2500 ms settle cap still wins, so a shimmering card is not lost.
-        const steady = cardSizeSteady(F.trophyCore, picked ? picked.core : null, at);
+        // The gate reads colour shares only, so require two nearly identical frames at least
+        // 180 ms apart here (the longer hold clears an overshoot bounce). The frame comes from the
+        // same read as the gate, so this adds no extra canvas read. The 2500 ms settle cap still
+        // wins, so a shimmering card is not lost.
+        const steady = cardFrameSteady(F.trophyCore, picked ? picked.raw : null, at);
         F.trophyCore = steady.state;
         if (at - F.trophyWaitAt < settleMs && (!steady.ready || (animMs > 0 && at - F.trophySettledAt < animMs))) {
           return 'trophy-wait';
         }
       } else {
-        F.trophySettledAt = 0;
-        F.trophyCore = null;
+        resetTrophyGate();
         if (at - F.trophyWaitAt < settleMs) return 'trophy-wait';
         // Name the actual gate that failed; the old line only said "timeout", which cannot tell a
         // dark Secret card (low cream) from a white flash or a mid-flip frame.
@@ -8325,9 +8370,7 @@ const SPECIES = [
         });
       }
     }
-    F.trophyWaitAt = 0;
-    F.trophySettledAt = 0;
-    F.trophyCore = null;
+    resetTrophyWait();
     clearResultMissing('catch card');
     F.txtAt = now();
     // A parsed catch proves the character was seated and fishing, whatever the watchdog last
@@ -8377,7 +8420,14 @@ const SPECIES = [
     }
     if (typeof F.onCatch === 'function') { try { F.onCatch(row); } catch (e) {} }
     if (isTrophyCatch(row) && typeof F.onTrophy === 'function') {
+      let trophyFinished = false;
+      let trophyCardHeld = false;
       const finish = (blob, reason, meta) => {
+        if (trophyFinished) return;
+        trophyFinished = true;
+        const deferredTap = trophyCardHeld;
+        trophyCardHeld = false;
+        resetTrophyWait();
         const why = blob ? null : (reason || 'no-png');
         if (!blob) L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: why });
         else if (meta && meta.clipped) L('trophy capture edge-clipped', {
@@ -8388,6 +8438,11 @@ const SPECIES = [
           species: row.species, rarity: row.rarity, source: meta.source
         });
         try { F.onTrophy(row, blob, why, meta); } catch (e) {}
+        // The loop leaves the card open during the one retry so the later frame can still be
+        // read. Once the retry stores or fails, close the card here; otherwise it would stay up.
+        if (deferredTap && card && card.cx != null && card.cy != null) {
+          try { tap(card.cx, card.cy); } catch (e) {}
+        }
       };
       /** @param {number} attempt */
       const runCapture = (attempt) => {
@@ -8397,9 +8452,25 @@ const SPECIES = [
             // the same card box, with a larger gate sample; the retry also accepts a flagged late
             // fallback, so a second gate miss still leaves a PNG.
             if (!blob && shouldRetryCapture(reason, attempt)) {
-              setTimeout(() => {
+              // A live catch card is dismissed on the frame after recordCatch returns 'logged',
+              // and a WebGL readback is only valid inside the renderer's post-render tick. Hold
+              // the card and let the loop run the one retry on the first rendered frame at or
+              // after 180 ms; a timer outside that frame reads cleared pixels (all zero) on the
+              // live WebGL canvas. The watchdog still finishes the catch if frames stop.
+              trophyCardHeld = true;
+              F.trophyRetryPending = true;
+              F.trophyRetryAt = now() + 180;
+              F.trophyRetryDue = () => {
+                F.trophyRetryDue = null;
                 try { runCapture(attempt + 1); } catch (e) { finish(null, 'capture-threw', null); }
-              }, 180);
+              };
+              if (F.trophyRetryTimer) clearTimeout(F.trophyRetryTimer);
+              F.trophyRetryTimer = setTimeout(() => {
+                F.trophyRetryTimer = null;
+                if (!F.trophyRetryPending) return;
+                F.trophyRetryDue = null;
+                finish(null, 'capture-retry-no-frame', null);
+              }, 1000);
               return;
             }
             finish(blob, reason, meta);
@@ -8989,9 +9060,7 @@ const SPECIES = [
   function clearPendingWin() {
     F.pendingWin = null;
     F.cardWait = null;
-    F.trophyWaitAt = 0;
-    F.trophySettledAt = 0;
-    F.trophyCore = null;
+    resetTrophyWait();
     F.textCardAt = 0;
   }
 
@@ -9827,7 +9896,7 @@ const SPECIES = [
       ? { x: F.lastGeo.cx, y: F.lastGeo.cy }
       : { x: Math.round(((hintCss && hintCss.w) || window.innerWidth) / 2),
           y: Math.round(((hintCss && hintCss.h) || window.innerHeight) * 0.42) };
-    F.txtAt = now(); F.cardWait = null; F.trophyWaitAt = 0; F.trophySettledAt = 0; F.trophyCore = null; F.textCardAt = 0;       // only text drawn from here on counts
+    F.txtAt = now(); F.cardWait = null; resetTrophyWait(); F.textCardAt = 0;       // only text drawn from here on counts
     F.armed = true; F.lastPress = 0; F.lastDialCheck = 0; F.bad = 0; F.dialRejected = 0;
     F.pressStamp = null; F.dialBlinks = 0; F.pressWait = null; F.dialAnyAt = 0;
     F.pend = null; F.outcomes = []; F.sweep = {}; F.bands = {}; F.dialLastPress = null;
