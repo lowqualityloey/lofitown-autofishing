@@ -1802,10 +1802,13 @@
     /** @type {any[]} */
     var kept = [];
     all.forEach(function (rec) {
+      // Expiry pruning is scoped to the active profile so a save or list in one profile
+      // cannot delete another profile's expired cards.
+      if ((rec.profile || 'default') !== target) return;
       if (rec.id === keepId) { kept.push(rec); return; }
       var expired = typeof rec.at !== 'number' || rec.at < cutoff;
       if (!rec.keep && expired) { remove.push(rec.id); return; }
-      if ((rec.profile || 'default') === target) kept.push(rec);
+      kept.push(rec);
     });
     if (kept.length > TROPHY_CAP) {
       /** @type {Record<string, any[]>} */

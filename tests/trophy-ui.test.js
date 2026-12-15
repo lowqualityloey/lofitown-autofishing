@@ -95,6 +95,30 @@ test('retention predicts a duplicate trim instead of naming a card that survives
   assert.doesNotMatch(trophyRetentionText(info, now), /Sardine|Nessie/, 'a card the plan keeps is never named');
 });
 
+test('expiry pruning only deletes cards in the target profile', () => {
+  const { trophyPrunePlan } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const rows = [
+    row('main-expired', now - 25 * 3600_000, { profile: 'default' }),
+    row('main-fresh', now - 60_000, { profile: 'default' }),
+    row('alt-expired', now - 25 * 3600_000, { profile: 'alt' }),
+    row('alt-undated', undefined, { profile: 'alt' }),
+    row('alt-fresh', now - 60_000, { profile: 'alt' }),
+  ];
+
+  const mainPlan = trophyPrunePlan(rows, 'default', now);
+  assert.deepEqual(Array.from(mainPlan.remove), ['main-expired'],
+    'a default-profile prune leaves expired and undated alt records alone');
+  assert.deepEqual(Array.from(mainPlan.kept).map((r) => r.id), ['main-fresh'],
+    'the pruner returns only the active profile');
+
+  const altPlan = trophyPrunePlan(rows, 'alt', now);
+  assert.deepEqual(Array.from(altPlan.remove), ['alt-expired', 'alt-undated'],
+    'pruning alt deletes only alt expired and undated records');
+  assert.deepEqual(Array.from(altPlan.kept).map((r) => r.id), ['alt-fresh'],
+    'the default-profile records stay untouched');
+});
+
 test('a kept expired card survives the TTL but is still below the hard cap', () => {
   const { trophyRetention, trophyEvictionOrder } = retentionHelpers();
   const now = 1_800_000_000_000;
