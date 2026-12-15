@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.113 published 2026-12-15 stops the trophy viewer from enlarging a saved PNG, raises the capture cap to 1024 device px and holds the capture until the card's opaque box is steady; build 1,036,830 / `fd612ee0…`; 990/990; typecheck 0. 3.9.112 published 2026-12-11 (tag `v3.9.112` → `c179b5f`; 1,030,679 / `1c0f87ac…`; 964/964; live Town Key dismissal not observed, gate open). 3.9.111 prior (tag `v3.9.111` → `04b3f93`; 1,029,205 / `6bc2c678…`; 963/963; A1 skipped by owner). Earlier releases are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.114 release candidate 2026-12-15 scopes trophy expiry pruning to the active profile; build 1,036,989 / `b64cafe8…`; 991/991; typecheck 0. 3.9.113 published 2026-12-15 (tag `v3.9.113` → `93bcc71`; 1,036,830 / `fd612ee0…`; 990/990; native-size viewer, 1024 px capture cap, two-frame size check). 3.9.112 prior (tag `v3.9.112` → `c179b5f`; 1,030,679 / `1c0f87ac…`; 964/964; live Town Key dismissal not observed, gate open). Earlier releases are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.113 PUBLISHED 2026-12-15** — tag `v3.9.113` → `93bcc71`; CI `49444088361` green; source `02:08:13Z`, mirror `02:08:37Z`; both 1,036,830 / `fd612ee0…`; fresh-profile PASS 12.0 s; `releases/latest` v3.9.113. Trophy native-size viewer, 1024 px capture cap and two-frame size check; 990/990; typecheck 0. Details are in `docs/releases/3.9.113.md`.
-- **Branch**: `main`; **Updated**: 2026-12-14.
+- **Status**: **3.9.114 RELEASE CANDIDATE 2026-12-15** — profile-scoped trophy expiry pruning; focused cross-profile test; build 1,036,989 / `b64cafe8…`; 991/991; focused 225/225; typecheck 0; not tagged or published. 3.9.113 published 2026-12-15 (tag `v3.9.113` → `93bcc71`; CI `49444088361`; source/mirror 1,036,830 / `fd612ee0…`; 990/990). Details are in `docs/releases/3.9.114.md` and `docs/releases/3.9.113.md`.
+- **Branch**: `main`; **Updated**: 2026-12-15.
 - **Engine Version**: v2.12.1 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.113
-tag: v3.9.113
-commit: 93bcc710be78106d5354cd43cbc2da326aed0fc0
-status: published
-asset_size_bytes: 1036830
-asset_sha256: fd612ee0e44d70d2ae47a211ef46095bb49f8c5673a5474030327a6c3a965595
+version: 3.9.114
+tag: v3.9.114
+commit: 24326dc14a195cf4d3a0897ffe61a75898ff99ad
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 ---
 
@@ -26,7 +26,7 @@ asset_sha256: fd612ee0e44d70d2ae47a211ef46095bb49f8c5673a5474030327a6c3a965595
 
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
-- **Active RFC / Spec**: 3.9.113 published 2026-12-15 (`docs/releases/3.9.113.md`, `docs/releases/3.9.113-publication-plan.md`); the trophy audit is `docs/reviews/2026-12-15-trophy-card-quality.md`. 3.9.112 is prior. `docs/releases/CHECKLIST.md` is the release gate.
+- **Active RFC / Spec**: 3.9.114 release candidate 2026-12-15 (`docs/releases/3.9.114.md`, `docs/releases/3.9.114-publication-plan.md`); the trophy audit is `docs/reviews/2026-12-15-trophy-card-quality.md`. 3.9.113 is published. `docs/releases/CHECKLIST.md` is the release gate.
 - **Active Task Spec**: `docs/tasks/TASK-2026-12-11-3.9.111-card-standard.md` (AC-01..AC-05; 963/963; 1,029,205 / `6bc2c678…`; published; A1 skipped by owner). Prior 3.9.110/109/108 tasks are published; 3.9.99/98/97 remain held; earlier records in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files (working tree)**: `autofish.js`, `src/detector-health.js`, `src/diagnostics.js`, `src/vision.js`, `src/receipt.js`, `src/ledger.js`, `panel.js`, `src/loop.js`, `tests/detector-health.test.js`, `tests/detector-health-guards.test.js`, `tests/doctor.test.js`, `tests/panel-render.test.js`, `build-userscript.js`, `scripts/state-archive.js`, `tests/state-archive.test.js`, `dist/autofish.user.js`, `docs/*`.
 - **Prior release file inventories (3.9.88–3.9.93)**: archived byte-for-byte in `docs/STATE-ARCHIVE.md` § Archived 2026-12-06.
@@ -112,6 +112,7 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 14. **3.9.110 is published 2026-12-10** (tag `v3.9.110` → `6fb4a06`; CI `48483521264`; source/mirror 1,035,361 / `f75ef74d…`; `release.js --check` 0; fresh-profile PASS 11.8 s; plan `docs/releases/3.9.110-publication-plan.md`). 953/953; typecheck 0. Live checks L-01..L-11 are unobserved/re-held; R-05/R-08 are re-held and R-07/R-03/R-04 are waived. Ego Lite Memory Saver exclusion is a manual user step. The tag must not move.
 13. 3.9.109 is **published 2026-12-10** (tag `v3.9.109` → `bfd4eff`; CI `48448130942`; source and mirror 1,012,204 / `67dd2c6c…`; `release.js --check` 0; fresh-profile PASS 11.5 s). It carries the external-reload continuation and the dial-recovery hotfix: a no-green whole-surface recovery is a bite wait, not a view-size failure; only a green dial that cannot lock records `lastFailAt`; the finding expires after 30 s; a no-target recalibration spends no strike. The exact friend viewport and a real catch on the fixed build were not live-tested; watch the stop during a normal bite wait.
 15. **3.9.113 is published 2026-12-15** (tag `v3.9.113` → `93bcc71`; CI `49444088361`; source/mirror 1,036,830 / `fd612ee0…`; fresh-profile PASS 12.0 s; `releases/latest` v3.9.113): trophy native-size viewer, 1024 px capture cap, two-frame size check; 990/990; typecheck 0.
+16. **3.9.114 is a release candidate 2026-12-15** (profile-scoped trophy expiry pruning; focused cross-profile test; build 1,036,989 / `b64cafe8…`; 991/991; focused 225/225; typecheck 0); plan `docs/releases/3.9.114-publication-plan.md`.
 
 ---
 
@@ -122,10 +123,8 @@ Compact record of pairing sessions (rows 2026-11-29..2026-12-06 archived in `doc
 
 | Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
 | :--- | :--- | :--- | :--- |
-| 2026-12-14 | Buffy | PromptKit OS 2.12.1 upgrade + pk:onboard re-scan | Courier update 2.12.0 -> 2.12.1 (tarball `66d84b6b…`); host directives, `PROMPTKIT.md` engine line and the `Engine Version` row stamped v2.12.1; `pk:doctor` exit 0. Brownfield onboard re-scan: npm, no runtime deps, 52 test files (69 files), node v26.15.0, no divergence rows, 0 TODO/FIXME markers. `npx promptkit-os@latest --update` fails on this UNC workspace; the `node` courier plus `bash .promptkit/init.sh` path works. | `.promptkit/`; `engine.json`; `AGENTS.md`; `.clinerules/promptkit.md`; `.opencode/rules.md`; `PROMPTKIT.md` |
-| 2026-12-14 | Buffy | pk:checkpoint archival flush | `state-freshness` read `WARN(near guard)` at 5,520 / 6,000 tok, so two finished §8 rows (3.9.110, 3.9.109) and six §9 rows moved byte-for-byte to `docs/STATE-ARCHIVE.md` under `## Archived 2026-12-14`. Release block, §1-§7 and all nine canonical sections preserved. `scripts/check-checkpoint-ignore.sh` is absent from this repo (`POLICY_LIMITATION`). | `docs/STATE.md`; `docs/STATE-ARCHIVE.md` |
-| 2026-12-14 | Buffy | Archive-flush tooling | `scripts/state-archive.js` applies the `state-retention:` rule instead of hand-moving rows: §8 keeps the two newest plus today, §9 follows archived sessions and rows older than 30 days, §2 archives a leading checked run, and it prints PRE/POST lines and tokens. `tests/state-archive.test.js` covers all four paths plus dry run and the second-run no-op (8/8). The command is named in `PROMPTKIT.md` §3 and the §8 pointer. `tsc` 0; CI `49196021672` and `49196461656` green. | `scripts/state-archive.js`; `tests/state-archive.test.js`; `PROMPTKIT.md`; `docs/STATE.md` |
 | 2026-12-15 | Buffy | 3.9.113 release | Trophy native-size viewer, 1024 px capture cap and two-frame size check; build 1,036,830 / `fd612ee0…`; 990/990; typecheck 0; tag `v3.9.113` → `93bcc71`; CI `49444088361`; source/mirror published; fresh-profile PASS 12.0 s. | `panel.js`; `src/timing.js`; `autofish.js`; `tests/timing.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.113*` |
+| 2026-12-15 | Buffy | 3.9.114 release prep | Profile-scoped trophy expiry pruning and focused cross-profile test; build 1,036,989 / `b64cafe8…`; 991/991; focused 225/225; typecheck 0; release candidate, not tagged. | `panel.js`; `tests/trophy-ui.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.114*`; `docs/reviews/2026-12-15-trophy-card-quality.md` |
 
 ---
 
@@ -137,8 +136,8 @@ Rows 2026-11-29..2026-12-02 and the 2026-12-05/06 3.9.91–3.9.94 rows archived 
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-11 (3.9.111 release prep) | not tracked | host telemetry unavailable | not measured | verification=963/963, focused trophy/viewer 216/216, typecheck 0, build 1,029,205 / `6bc2c678…` twice, docs 4/4 and validator/manifest green, doctor 0, state 5,770 <= 6,000; shiny-star guard restored with red→green real-DOM test; A1 live evidence skipped at the user's instruction because the game was paused with player-block; current build not installed for A1; outcome=release-authorized-a1-skipped |
 | 2026-12-07 (release-gate CI) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=1 (a `sed -i` deleted docs/STATE.md and it was restored from HEAD; two compaction scripts aborted before writing); interventions=not tracked; verification=CI `47925103619` green on both attempts (3 jobs), doctor 0 at 5,477 tok, manifest `VALID`, typecheck 0, 878/878; outcome=accepted |
-| 2026-12-14 (checkpoint flush) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=0; interventions=2 (owner requested the flush, then the commit/push/CI); verification=docs/STATE.md 146->140 lines, 5,520 tok before the flush, `pk:doctor` state-freshness re-read after; CI=not run at write time; outcome=accepted |
 | 2026-12-15 (3.9.113 release) | not tracked | host telemetry unavailable | not measured | verification=990/990, focused 224/224, timing 65/65, typecheck 0, build 1,036,830 / `fd612ee0…` twice, CI `49444088361` green, fresh-profile PASS 12.0 s; outcome=published |
+| 2026-12-15 (3.9.114 release prep) | not tracked | host telemetry unavailable | not measured | verification=991/991, focused 225/225, timing 65/65, typecheck 0, build 1,036,989 / `b64cafe8…` twice; outcome=release-candidate |
 
 - **Running total**: `not measured` on current session (host telemetry unavailable); 128k–240k heuristic context payload preserved on the 2026-11-22 historical row. Refreshed by `pk:checkpoint`; one row per real work session.
 - **Note evidence**: use `duration=<value>; repairs=<count or not tracked>; interventions=<count or not tracked>; verification=<result or not tracked>; outcome=<accepted | rejected | incomplete | blocked | not tracked>`. Never infer `0`, `passed`, or `accepted` from missing evidence.

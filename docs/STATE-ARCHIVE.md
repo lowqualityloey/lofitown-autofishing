@@ -508,3 +508,20 @@ Moved byte-for-byte from `docs/STATE.md` by the 2026-12-14 checkpoint (`state-fr
 | 2026-12-10 (3.9.109 publication) | not tracked | host telemetry unavailable | not measured | interventions=1 (owner asked to investigate and release the fast update); verification=934/934, typecheck 0, two byte-identical builds 1,012,204 / `67dd2c6c…`, docs 4/4, CI `48448130942` green, source/mirror match, fresh-profile PASS 11.5 s; outcome=published |
 | 2026-12-10 (3.9.110 candidate) | not tracked | host telemetry unavailable | not measured | verification=953/953, typecheck 0, build 1,035,361 / `f75ef74d…` twice, docs/doctor/validator green; live L-01..L-11 unobserved; outcome=release-candidate-gate1-pending |
 
+## Archived 2026-12-15
+
+Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the `state-retention:` rule in `PROMPTKIT.md` (§0). Pre-flush `docs/STATE.md`: 148 lines / 5640 tok. No row was renumbered, re-sorted or reworded.
+
+### Section 8 — Session Continuity Log
+
+| Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
+| :--- | :--- | :--- | :--- |
+| 2026-12-14 | Buffy | PromptKit OS 2.12.1 upgrade + pk:onboard re-scan | Courier update 2.12.0 -> 2.12.1 (tarball `66d84b6b…`); host directives, `PROMPTKIT.md` engine line and the `Engine Version` row stamped v2.12.1; `pk:doctor` exit 0. Brownfield onboard re-scan: npm, no runtime deps, 52 test files (69 files), node v26.15.0, no divergence rows, 0 TODO/FIXME markers. `npx promptkit-os@latest --update` fails on this UNC workspace; the `node` courier plus `bash .promptkit/init.sh` path works. | `.promptkit/`; `engine.json`; `AGENTS.md`; `.clinerules/promptkit.md`; `.opencode/rules.md`; `PROMPTKIT.md` |
+| 2026-12-14 | Buffy | pk:checkpoint archival flush | `state-freshness` read `WARN(near guard)` at 5,520 / 6,000 tok, so two finished §8 rows (3.9.110, 3.9.109) and six §9 rows moved byte-for-byte to `docs/STATE-ARCHIVE.md` under `## Archived 2026-12-14`. Release block, §1-§7 and all nine canonical sections preserved. `scripts/check-checkpoint-ignore.sh` is absent from this repo (`POLICY_LIMITATION`). | `docs/STATE.md`; `docs/STATE-ARCHIVE.md` |
+| 2026-12-14 | Buffy | Archive-flush tooling | `scripts/state-archive.js` applies the `state-retention:` rule instead of hand-moving rows: §8 keeps the two newest plus today, §9 follows archived sessions and rows older than 30 days, §2 archives a leading checked run, and it prints PRE/POST lines and tokens. `tests/state-archive.test.js` covers all four paths plus dry run and the second-run no-op (8/8). The command is named in `PROMPTKIT.md` §3 and the §8 pointer. `tsc` 0; CI `49196021672` and `49196461656` green. | `scripts/state-archive.js`; `tests/state-archive.test.js`; `PROMPTKIT.md`; `docs/STATE.md` |
+
+### Section 9 — Session Spend Ledger
+
+| Session | Turns | Measured in/out | Estimated context payload | Note |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-14 (checkpoint flush) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=0; interventions=2 (owner requested the flush, then the commit/push/CI); verification=docs/STATE.md 146->140 lines, 5,520 tok before the flush, `pk:doctor` state-freshness re-read after; CI=not run at write time; outcome=accepted |

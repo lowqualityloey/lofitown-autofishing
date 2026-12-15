@@ -4,7 +4,7 @@
 **Build audited live:** 3.9.112 (first audit); 3.9.113 (live re-read)  
 **Viewport:** 1485×901, DPR 1, stage 520×650 (first audit); 1518×913, DPR 1, stage 540.5×675.6 (re-read)  
 **Scope:** every record in `autofish:trophies:v1` / `cards` (raw `getAll`, no prune)  
-**Status:** audit complete; viewer upscale, 480 px capture cap and early Secret capture fixed; the **1,036,830-byte** build (with the two-frame size check) is installed in Ego Lite Tampermonkey (3.9.113) and its panel mounts; the **1,033,001-byte** viewer/cap build is the one that ran the 2026-12-15 live proof (12/12 natural, 37/37 PNGs at scale ≤ 1); the live re-read at 02:29Z held **40 records (37 PNG, 3 no PNG)** including all three Secret cards and Mermaid? 258×322; both fixes ship in 3.9.113, published 2026-12-15.
+**Status:** audit complete; viewer upscale, 480 px capture cap and early Secret capture fixed; the **1,036,830-byte** build (with the two-frame size check) is installed in Ego Lite Tampermonkey (3.9.113) and its panel mounts; the **1,033,001-byte** viewer/cap build is the one that ran the 2026-12-15 live proof (12/12 natural, 37/37 PNGs at scale ≤ 1); the live re-read at 02:29Z held **40 records (37 PNG, 3 no PNG)** including all three Secret cards and Mermaid? 258×322; both native-size fixes ship in 3.9.113, published 2026-12-15; the profile-scoped trophy expiry prune fix is in the 3.9.114 release candidate (**1,036,989 bytes**, SHA-256 `b64cafe8…`).
 
 ---
 
@@ -426,7 +426,7 @@ The old-card rows above are test expectations, not fixed live captures; those re
 | Timing suite (two-frame size check) | **65/65 pass**, 0 skipped |
 | Full suite (Git Bash) | **991 pass, 0 fail, 0 skipped** of 991; the real-Chrome layout ran |
 | Typecheck (`tsc --noEmit`) | **0** |
-| Userscript build | Published 3.9.113: **1,036,830 bytes**, SHA-256 `fd612ee0e44d70d2ae47a211ef46095bb49f8c5673a5474030327a6c3a965595`, installed in Ego Lite; panel mounts; no new catch yet. Local rebuild after the profile-scoped prune fix: **1,036,989 bytes**, SHA-256 `f3eff55073041d65c2d39c2d81cb0909e8901f817fe08c939f060d22b77e1821` (not installed or published). The audited `4750740f…` build is the same code with the 3.9.112 stamp |
+| Userscript build | Published 3.9.113: **1,036,830 bytes**, SHA-256 `fd612ee0e44d70d2ae47a211ef46095bb49f8c5673a5474030327a6c3a965595`, installed in Ego Lite; panel mounts; no new catch yet. Release candidate 3.9.114 adds the profile-scoped prune fix: **1,036,989 bytes**, SHA-256 `b64cafe8f2494d20f2fdd1f5754a6a4db2204fe96baec932d064e25ff00a2223`, built twice byte-identical; not installed or published yet. The audited `4750740f…` build is the same code with the 3.9.112 stamp |
 | Fishserve tests | **25/25 pass** |
 | Store bytes (Ego Lite 14:33Z / BrowserOS 15:00Z / Ego Lite 02:29Z) | **632.3 KB** across 37 PNGs / **160.2 KB** across 12 PNGs / **618.4 KB** across 37 PNGs |
 | Old 3.9.112 live probe (before fix) | Secret 208×260 → **372×465, scale 1.788**; Mermaid? 258×322 → **373×465, scale 1.444**; Giant Squid → **372×465 placeholder** |
@@ -436,7 +436,7 @@ The old-card rows above are test expectations, not fixed live captures; those re
 
 New tests cover the audited old sizes (`203×254`, `208×260`, `258×322`, `289×317`), the planned `290×363` and `372×465` natives, the 176×230 native, the tall-card contain, the short-stage downscale, the real-Chrome `203×254` and `258×322` figures, a 600 px capture that must stay above the old 480 cap and at or below 1024, and the two-frame size check (first small frame rejected, growth resets, two equal frames 90 ms apart accepted, dim layer ignored).
 
-The fixed viewer is verified on the 1,033,001-byte viewer/cap build by the live 12-card BrowserOS tab, the unit tests and the real-Chrome layout tests. The final 1,036,830-byte build with the two-frame size check is installed in Ego Lite Tampermonkey (3.9.112) and its panel mounts after one reload; the 12-card live proof was not repeated on it. It ships as 3.9.113 (published 2026-12-15). The old Secret/Mermaid? records are still in the Ego Lite 02:29Z re-read, but their exact fixed live result is still not shown because the fixed viewer was not used to open them; their sizes are covered by tests. The live probe above is old behavior and cause evidence.
+The fixed viewer is verified on the 1,033,001-byte viewer/cap build by the live 12-card BrowserOS tab, the unit tests and the real-Chrome layout tests. The final 1,036,830-byte build with the two-frame size check is installed in Ego Lite Tampermonkey (3.9.112) and its panel mounts after one reload; the 12-card live proof was not repeated on it. It ships as 3.9.113 (published 2026-12-15). The profile-scoped expiry prune fix is in the 3.9.114 release candidate (`trophyPrunePlan()` returns early for other profiles; focused cross-profile test added). The old Secret/Mermaid? records are still in the Ego Lite 02:29Z re-read, but their exact fixed live result is still not shown because the fixed viewer was not used to open them; their sizes are covered by tests. The live probe above is old behavior and cause evidence.
 
 ---
 
@@ -462,7 +462,7 @@ The fixed viewer is verified on the 1,033,001-byte viewer/cap build by the live 
 - `tests/trophy-layout-browser.test.js` — real-Chrome native 176×230, 203×254 and 258×322 checks.
 - `tests/panel.test.js` — placeholder-reference wording.
 - `tests/timing.test.js` — early-pass case for the two-frame size check.
-- `dist/autofish.user.js` — rebuilt userscript (local 1,036,989 bytes after the prune fix; published 3.9.113 was 1,036,830 bytes), installed in Ego Lite as 3.9.113.
+- `dist/autofish.user.js` — rebuilt userscript (3.9.114 release candidate: 1,036,989 bytes after the profile-scoped prune fix; published 3.9.113 was 1,036,830 bytes), installed in Ego Lite as 3.9.113.
 - `AUTOFISH.md` — new native-size note and superseded note on 3.9.111.
 - `docs/README.md` — index entry for this review.
 - `docs/reviews/2026-12-15-trophy-card-quality.md` — this review.
