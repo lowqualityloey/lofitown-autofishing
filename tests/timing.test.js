@@ -30,7 +30,7 @@ function frames(rate, n, opts) {
 }
 
 test('timing core is present and exports the helpers', () => {
-  for (const k of ['wrap180', 'deltaOmega', 'fitOmega', 'fitStable', 'firstPressGate', 'planPress', 'sweepBias', 'omegaBand', 'widthBand', 'cardShapeOk', 'newTriangle', 'pressOutcome', 'castRecovery', 'perfRates', 'firstPressBudget', 'firstPressCanMature', 'markFirstPressForced', 'rearmReady', 'dialFallbackWait', 'dialGhost', 'dialStalled', 'ghostBlocked', 'spinAlive', 'lossDiagnostics', 'stripCardSpecks']) {
+  for (const k of ['wrap180', 'deltaOmega', 'fitOmega', 'fitStable', 'firstPressGate', 'planPress', 'sweepBias', 'omegaBand', 'widthBand', 'cardShapeOk', 'newTriangle', 'pressOutcome', 'castRecovery', 'perfRates', 'firstPressBudget', 'firstPressCanMature', 'markFirstPressForced', 'rearmReady', 'dialFallbackWait', 'dialGhost', 'dialStalled', 'ghostBlocked', 'spinAlive', 'lossDiagnostics', 'stripCardSpecks', 'opaqueCoreBox', 'cardSizeSteady']) {
     assert.equal(typeof T[k], 'function', k);
   }
 });
@@ -999,6 +999,69 @@ test('a dark Secret card gets a relaxed cream gate and one bounded capture retry
   assert.match(SRC, /allowFallback: attempt > 0, gateFrac: attempt > 0 \? 0\.78 : 0\.6/, 'the retry grows the gate sample and allows the flagged fallback');
   assert.match(SRC, /ink: raw \? cardInkMetrics\(raw\) : null/, 'the timeout records the actual ink metrics');
   assert.match(SRC, /pickSettledCardSurface\(trophyBox, settleOpts\)/, 'the settle wait uses the same dark-card gate');
+});
+
+test('a Secret card that passes the settle gate while still growing is not captured yet', () => {
+  // The 2026-12-14 audit found Secret cards stored at 56-79% of the fixed read box: the 2%
+  // cream gate passed while the reveal was still scaling the card up. This is the size half of
+  // the check.
+  const W = 10, H = 10;
+  const px = new Uint8ClampedArray(W * H * 4);
+  for (let y = 3; y < 9; y++) {
+    for (let x = 2; x < 7; x++) px[(y * W + x) * 4 + 3] = 255;
+  }
+  assert.deepEqual(T.opaqueCoreBox({ d: px, w: W, h: H }), { w: 5, h: 6 }, 'the core box is the opaque bounds');
+  assert.equal(T.opaqueCoreBox({ d: new Uint8ClampedArray(W * H * 4), w: W, h: H }), null,
+    'a transparent sample has no core');
+
+  // The dim layer covers the whole sample at alpha ~155. It must not become the measured box,
+  // or a small card inside it would look full size and the growth check would never fire.
+  const dim = new Uint8ClampedArray(W * H * 4);
+  for (let p = 0; p < W * H; p++) dim[p * 4 + 3] = 155;
+  for (let y = 3; y < 9; y++) {
+    for (let x = 2; x < 7; x++) dim[(y * W + x) * 4 + 3] = 255;
+  }
+  assert.deepEqual(T.opaqueCoreBox({ d: dim, w: W, h: H }), { w: 5, h: 6 },
+    'the dim layer is not the card');
+
+  // Early pass: the first settled frame is small, so it only records the size.
+  let r = T.cardSizeSteady(null, { w: 190, h: 214 }, 1000);
+  assert.equal(r.ready, false, 'the first frame is never ready');
+  assert.deepEqual(r.state, { w: 190, h: 214, at: 1000 });
+
+  // The card grew by 50 px: the record restarts, so the small frame cannot be captured.
+  r = T.cardSizeSteady(r.state, { w: 240, h: 270 }, 1060);
+  assert.equal(r.ready, false, 'growth resets the check');
+  assert.deepEqual(r.state, { w: 240, h: 270, at: 1060 });
+
+  // The same size 50 ms later is not enough.
+  r = T.cardSizeSteady(r.state, { w: 240, h: 270 }, 1110);
+  assert.equal(r.ready, false, 'two equal frames need ~90 ms');
+
+  // The same size 100 ms after the record is ready.
+  r = T.cardSizeSteady(r.state, { w: 240, h: 270 }, 1160);
+  assert.equal(r.ready, true, 'two equal frames 100 ms apart are ready');
+
+  // A 2 px wobble (canvas rounding at another dpr) is not growth.
+  assert.equal(T.cardSizeSteady({ w: 240, h: 270, at: 1000 }, { w: 242, h: 269 }, 1100).ready, true,
+    'a 2 px wobble is tolerated');
+
+  // A transparent read never looks ready.
+  assert.equal(T.cardSizeSteady(null, null, 1000).ready, false);
+  assert.equal(T.cardSizeSteady(null, { w: 0, h: 0 }, 1000).ready, false);
+
+  // The real path measures the size from the gate read (no extra canvas read) and keeps the cap.
+  const start = SRC.indexOf('F.recordCatch = function');
+  const end = SRC.indexOf('rim mask ---- */', start);
+  assert.ok(start > 0 && end > start, 'recordCatch has stable sentinels');
+  const body = SRC.slice(start, end);
+  assert.match(SRC, /return isCardSettled\(uiRaw, settle\) \? \{ surface: uiCanvas, core: opaqueCoreBox\(uiRaw\) \}/,
+    'the settle read also measures the card box with no extra canvas read');
+  assert.match(body, /const steady = cardSizeSteady\(F\.trophyCore, picked \? picked\.core : null, at\)/,
+    'recordCatch checks the card size before it captures');
+  assert.match(body, /F\.trophyCore = steady\.state/, 'the size record is kept between frames');
+  assert.match(body, /at - F\.trophyWaitAt < settleMs && \(!steady\.ready/,
+    'the 2500 ms settle cap still bounds the size wait');
 });
 
 test('a parsed catch cues the chime before the trophy settle wait and only once', () => {

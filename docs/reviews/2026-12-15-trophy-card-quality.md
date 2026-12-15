@@ -4,16 +4,16 @@
 **Build audited live:** 3.9.112 (`__fish.version`)  
 **Viewport:** 1485×901, DPR 1, stage 520×650, 465 px reference  
 **Scope:** every record in `autofish:trophies:v1` / `cards` (raw `getAll`, no prune)  
-**Status:** audit complete; viewer upscale and 480 px capture cap fixed; the rebuilt dist is live-proven and installed in Ego Lite (3.9.112); the exact old Secret and Mermaid? records are no longer stored; committed locally, not pushed.
+**Status:** audit complete; viewer upscale, 480 px capture cap and early Secret capture fixed; the **1,036,830-byte** build (with the two-frame size check) is installed in Ego Lite Tampermonkey (3.9.112) and its panel mounts; the **1,033,001-byte** viewer/cap build is the one that ran the 2026-12-15 live proof (12/12 natural, 37/37 PNGs at scale ≤ 1); the exact old Secret and Mermaid? records are no longer stored; both fixes are committed locally, nothing pushed.
 
 ---
 
 ## TL;DR
 
-- **Live fixed build:** the rebuilt dist ran in the signed-in tab at **1170×840, DPR 1**; the committed bundle is **1,033,001 bytes** / `b7073a88…`. All **12 current PNG cards** render at their natural size: image = figure = `naturalWidth × naturalHeight`, scale **1.00**, no enlargement. The current no-PNG Narwhal shows the **372×465** placeholder. A live 844×500 viewport downscales Mermaid? (380×475) to **296×370**, scale **0.779**. Fixed screenshots are under `docs/images/live/2026-12-15-trophy-quality/fixed-*.png`.
+- **Live fixed build:** the rebuilt **1,033,001-byte** viewer/cap build ran the 12-card live proof in the signed-in tab at **1170×840, DPR 1**: all **12 current PNG cards** render at their natural size (image = figure = `naturalWidth × naturalHeight`, scale **1.00**, no enlargement), the no-PNG Narwhal shows the **372×465** placeholder, and a live 844×500 viewport downscales Mermaid? (380×475) to **296×370**, scale **0.779**. Fixed screenshots are under `docs/images/live/2026-12-15-trophy-quality/fixed-*.png`. The final **1,036,830-byte** build / `4750740f…` adds the two-frame size check and is now installed in Ego Lite (3.9.112); its panel mounts on reload, but the 12-card proof above ran on the 1,033,001-byte build.
 - **Historical 14:33Z audit:** all three Secret cards were small saved captures — **203×254**, **208×260** and **289×317** — and the old 465 px viewer enlarged them **1.83×**, **1.79×** and **1.47×**. Mermaid? was **258×322 shown at 373×465 (1.44×)**. Two Giant Squid were edge-clipped with no PNG, and one old Oh Boy had no PNG.
 - **Current store:** the raw read at 15:00Z held **13 records: 12 PNG, 1 no PNG**, **160.2 KB**. The three Secret records and the old 258×322 Mermaid? are absent; the current Mermaid? is 380×475. I did not add fake rows or re-capture old cards, so their exact fixed live result is not available.
-- The fix stops the viewer from enlarging any saved PNG and raises the capture width cap from 480 to **1024** device pixels. Old PNGs cannot be re-captured. The clipped-card policy is unchanged.
+- The fix stops the viewer from enlarging any saved PNG and raises the capture width cap from 480 to **1024** device pixels. A two-frame size check now stops a Secret card from being captured while its reveal is still growing. Old PNGs cannot be re-captured. The clipped-card policy is unchanged.
 
 ---
 
@@ -39,7 +39,7 @@ The first snapshot had **40 records: 37 PNG, 3 no PNG**. The second raw read nin
 
 ## Live fixed-build proof (2026-12-14T15:00Z)
 
-The rebuilt `dist/autofish.user.js` was run in the signed-in game tab after the old panel was unmounted. The committed bundle is **1,033,001 bytes** / `b7073a88…`; it is now installed in Ego Lite Tampermonkey as 3.9.112, where the 2026-12-15 check measured **37/37 stored PNGs at scale ≤ 1**. The game socket was already disconnected; no run was started, stopped or reloaded, and no catch, keep or clear action was made. The viewport was **1170×840**, DPR **1**, stage **497.3×621.6**.
+The rebuilt **1,033,001-byte** `dist/autofish.user.js` (viewer/cap build) was run in the signed-in game tab after the old panel was unmounted, where the 2026-12-15 check measured **37/37 stored PNGs at scale ≤ 1**. The final **1,036,830-byte** build (with the two-frame size check) is now installed in Ego Lite Tampermonkey as 3.9.112: after one reload on 2026-12-15 the panel mounts, `__fish.version` is 3.9.112, the phase is `idle` with `startedAt` null, and `AutoFishTiming.cardSizeSteady` is loaded; no run was started. The game socket was already disconnected during the 1,033,001-byte proof; no run was started, stopped or reloaded, and no catch, keep or clear action was made. The viewport was **1170×840**, DPR **1**, stage **497.3×621.6**.
 
 The raw store read at **15:00:30Z** held **13 records: 12 PNG, 1 no PNG**, all in `default`, totaling **160.2 KB**.
 
@@ -132,12 +132,12 @@ The two capped records lost pixels before storage: Dipterus 508→480 wide (×0.
 ## Causes, in order
 
 1. **The viewer's 465 px minimum.** Any saved PNG shorter than 465 px was enlarged. All three Secret cards and Mermaid? fall in that group. This is the direct cause of the visible softness.
-2. **Small stored card content.** The Secret cards are 187–273 px wide; the regular cards are 360–466 px. The old records cannot be made sharper without a new catch.
+2. **Early capture while the card was still growing.** The Secret cards are 187–273 px wide; the regular cards are 360–466 px. The fixed read box was 341–368 px wide for both groups, and the same species (Billy Bass) stored at 203 px and 289 px from boxes of 365 and 368. The 2% cream gate passes on colour shares alone, so a dark card can pass while its reveal is still scaling it up; the fixed 450 ms wait then captures it at 56–79% of full size. The old records cannot be made sharper without a new catch.
 3. **The 480 px capture cap.** Five captures hit it. Two Giant Squid records were clipped and their PNG dropped; the three stored capped PNGs are Dipterus, Nyarlathotep and Narwhal. The cap removes real pixels before the viewer sees them.
 4. **No-PNG records.** The two Giant Squid cards are edge-clipped; the old Oh Boy Thats A Big Bass is an unsettled capture. These show the placeholder, not a low-quality image.
 5. **Not the cause:** PNG is lossless; there are **0** legacy JPEG blobs, **0** late fallbacks, **0** art-trimmed records and no evidence of scrim over-stripping. The `captureClean.removed` counts are detached FX. The game's `quality` text (“Fine”, “Pristine”) is catch quality, not image quality.
 
-No timing change is justified by this audit. The Secret records are settled PNGs; the only failed settle is the old no-PNG Oh Boy record, which has no blob to improve.
+The timing cause is now fixed. The Secret records are settled PNGs, so the first audit did not flag them; the size evidence above shows they were captured before the reveal finished. A two-frame size check now holds the capture until two settled frames about 90 ms apart agree on the card's size.
 
 ---
 
@@ -249,10 +249,19 @@ The contact sheet is from the later 14:42Z read, so its Narwhal is the new copy 
 - `maxW` changed from **480** to **1024** device pixels. The live audit found 508, 526 and 646 wide captures; the old cap reduced them before storage. The 1024 bound still limits a pathological crop.
 - The cap change affects new captures only. Existing 480-wide PNGs stay as they are.
 
+### Two-frame size check
+
+`src/timing.js` and `autofish.js`:
+
+- `opaqueCoreBox()` measures the card's opaque box from the same read the settle gate already takes. It ignores the dim layer (alpha about 155), so a small card inside the dim is measured at its own size.
+- `cardSizeSteady()` records the first settled frame's size. A frame that differs by more than 2 px restarts the record; a frame of equal size at least 90 ms after the record is ready.
+- `recordCatch()` waits for that steady size before it captures. The existing 450 ms animation wait and 2500 ms settle cap still apply, so a card that keeps shimmering is captured at the cap, not lost.
+- The check adds no extra canvas read: the box comes from the gate read.
+
 ### Not changed
 
 - **No clipped-card policy change.** The two Giant Squid records still store no PNG and show the placeholder. Storing a cut frame would be a separate product decision.
-- **No timing gate.** The audit found zero late fallback records. The one old unsettled Oh Boy record has no blob; a new gate cannot fix it.
+- **No change to the 450 ms animation wait or the 2500 ms settle cap.** The size check sits inside them; the one old unsettled Oh Boy record has no blob to improve.
 - **No scrim/speck change.** No art-trimmed record and no evidence of card loss from scrubbing. The removed components are detached FX.
 - **No re-capture.** The store holds only the saved PNGs. The old Secret cards cannot be enlarged back to detail.
 - **No custom art or fake compositing.**
@@ -278,19 +287,20 @@ The old-card rows above are test expectations, not fixed live captures; those re
 | Check | Result |
 | :--- | :--- |
 | Focused trophy/render/panel/layout tests | **224/224 pass**, 0 skipped (Git Bash; real-Chrome layout ran) |
-| Full suite (Git Bash) | **989 pass, 0 fail, 0 skipped** of 989; the real-Chrome layout ran |
+| Timing suite (two-frame size check) | **65/65 pass**, 0 skipped |
+| Full suite (Git Bash) | **990 pass, 0 fail, 0 skipped** of 990; the real-Chrome layout ran |
 | Typecheck (`tsc --noEmit`) | **0** |
-| Userscript build | **1,033,001 bytes**, SHA-256 `b7073a880d0afb753bd04413138cb2e99ac2c1206f86dfd799a9197139492270`, identical on a second build |
+| Userscript build | **1,036,830 bytes**, SHA-256 `4750740fdc21c5c88e97950df406b6d710b6ed1d51431e405e6f2ad8cda80d3f`, identical on a second build (final build; installed in Ego Lite as 3.9.112; panel mounts; no new catch yet) |
 | Fishserve tests | **25/25 pass** |
 | Store bytes (14:33Z audit / 15:00Z fixed proof) | **632.3 KB** across 37 PNGs / **160.2 KB** across the current 12 PNGs |
 | Old 3.9.112 live probe (before fix) | Secret 208×260 → **372×465, scale 1.788**; Mermaid? 258×322 → **373×465, scale 1.444**; Giant Squid → **372×465 placeholder** |
-| Fixed live layout (15:00Z) | **12/12 current PNGs natural**: image = figure = natural; scale **1.00**, no enlargement; Narwhal placeholder **372×465**, `img:null`; tall Kelpie **496×620** and Sun Fish **466×582** natural; 844×500 stage downscaled Mermaid? to **296×370** (0.779) |
-| Rebuilt dist run live | `dist/autofish.user.js` ran in the signed-in tab; old panel replaced; no start, stop, reload or catch. The committed **1,033,001 bytes** / `b7073a88…` bundle is installed in Ego Lite Tampermonkey (3.9.112) and measured 37/37 PNGs at scale ≤ 1 on 2026-12-15 |
+| Fixed live layout (15:00Z) | **1,033,001-byte viewer/cap build**: **12/12 current PNGs natural**: image = figure = natural; scale **1.00**, no enlargement; Narwhal placeholder **372×465**, `img:null`; tall Kelpie **496×620** and Sun Fish **466×582** natural; 844×500 stage downscaled Mermaid? to **296×370** (0.779) |
+| Rebuilt dist run live | The **1,033,001-byte** viewer/cap build ran the 12-card proof in the signed-in tab; old panel replaced; no start, stop, reload or catch; it measured 37/37 PNGs at scale ≤ 1 on 2026-12-15. The final **1,036,830-byte** build is now installed in Ego Lite Tampermonkey (3.9.112); after one reload on 2026-12-15 the panel mounts, version 3.9.112, phase idle, `startedAt` null, no run started |
 | Current live store | **13 records: 12 PNG, 1 no PNG**, **160.2 KB**; no Secret; old 258×322 Mermaid? absent; current Mermaid? 380×475 |
 
-New tests cover the audited old sizes (`203×254`, `208×260`, `258×322`, `289×317`), the planned `290×363` and `372×465` natives, the 176×230 native, the tall-card contain, the short-stage downscale, the real-Chrome `203×254` and `258×322` figures, and a 600 px capture that must stay above the old 480 cap and at or below 1024.
+New tests cover the audited old sizes (`203×254`, `208×260`, `258×322`, `289×317`), the planned `290×363` and `372×465` natives, the 176×230 native, the tall-card contain, the short-stage downscale, the real-Chrome `203×254` and `258×322` figures, a 600 px capture that must stay above the old 480 cap and at or below 1024, and the two-frame size check (first small frame rejected, growth resets, two equal frames 90 ms apart accepted, dim layer ignored).
 
-The fixed viewer is verified by the live 12-card tab, the unit tests and the real-Chrome layout tests. The rebuilt dist is now installed in Ego Lite Tampermonkey, so a reload keeps the fix. The old Secret/Mermaid? records are absent, so their exact fixed live result is not shown; their sizes are covered by tests. The live probe above is old behavior and cause evidence.
+The fixed viewer is verified on the 1,033,001-byte viewer/cap build by the live 12-card tab, the unit tests and the real-Chrome layout tests. The final 1,036,830-byte build with the two-frame size check is installed in Ego Lite Tampermonkey (3.9.112) and its panel mounts after one reload; the 12-card live proof was not repeated on it. The old Secret/Mermaid? records are absent, so their exact fixed live result is not shown; their sizes are covered by tests. The live probe above is old behavior and cause evidence.
 
 ---
 
@@ -301,6 +311,7 @@ The fixed viewer is verified by the live 12-card tab, the unit tests and the rea
 - The clipped-card policy is unchanged. If the owner wants a new edge-clipped capture stored as a cut PNG with an “Art cropped” badge instead of the placeholder, that is a separate decision. The current no-PNG Narwhal shows the placeholder; the old Giant Squid records are absent.
 - The 480→1024 cap applies to new captures. The three old capped PNGs from the audit are absent; the cap is in the rebuilt dist.
 - No optional Fill control was added. The approved plan made it optional; the default is native size.
+- The two-frame size check is proven by tests, not by a live Secret catch. Its build (1,036,830 bytes) is installed in Ego Lite and its panel mounts, but no new catch has run with it. A live catch would confirm that the card stops growing before the capture.
 - The live store changed twice: during the audit (new Narwhal, Whale Shark evicted) and again before the fixed proof (13 records; old Secret and old Mermaid? gone). The audit table is the first snapshot; the live fixed table and screenshots are the current store. I cannot prove which earlier write removed the old rows; I did not delete them by hand.
 
 ---
@@ -308,11 +319,13 @@ The fixed viewer is verified by the live 12-card tab, the unit tests and the rea
 ## Files changed
 
 - `panel.js` — no-upscale fit for saved cards; 465 px placeholder unchanged.
-- `autofish.js` — 1024 px capture width cap.
+- `autofish.js` — 1024 px capture width cap; the two-frame size check in `recordCatch()`.
+- `src/timing.js` — `opaqueCoreBox()` and `cardSizeSteady()` for the size check.
 - `tests/trophy-render.test.js` — native-size tests, audited `203×254`, `208×260`, `258×322` and `289×317`, wide-capture cap test.
 - `tests/trophy-layout-browser.test.js` — real-Chrome native 176×230, 203×254 and 258×322 checks.
 - `tests/panel.test.js` — placeholder-reference wording.
-- `dist/autofish.user.js` — rebuilt userscript (1,033,001 bytes).
+- `tests/timing.test.js` — early-pass case for the two-frame size check.
+- `dist/autofish.user.js` — rebuilt userscript (1,036,830 bytes), installed in Ego Lite as 3.9.112.
 - `AUTOFISH.md` — new native-size note and superseded note on 3.9.111.
 - `docs/README.md` — index entry for this review.
 - `docs/reviews/2026-12-15-trophy-card-quality.md` — this review.

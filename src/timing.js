@@ -596,6 +596,63 @@
     return true;
   }
 
+  /**
+   * The opaque bounding box of one card sample, in source pixels. The settle gate checks colour
+   * shares only, so this box is the size half of the check: it can tell a finished card from a
+   * Secret card that passed the 2% cream gate while its reveal was still scaling it up.
+   *
+   * The default threshold is 235, not 16: the game's dim layer sits at alpha ~155 and covers the
+   * whole sample, so a lower threshold would measure the dim and hide the card's growth. The card
+   * itself is opaque, and 235 is the same cut stripCardScrim uses for the scrim.
+   * @param {{ d?: Uint8Array | Uint8ClampedArray, w?: number, h?: number } | null | undefined} r
+   * @param {number} [minAlpha]
+   */
+  function opaqueCoreBox(r, minAlpha) {
+    if (!r || !r.d || !r.w || !r.h) return null;
+    const w = r.w | 0, h = r.h | 0;
+    if (w <= 0 || h <= 0 || r.d.length < w * h * 4) return null;
+    const a0 = minAlpha != null ? minAlpha : 235;
+    let minX = w, minY = h, maxX = -1, maxY = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (r.d[(y * w + x) * 4 + 3] <= a0) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (maxX < minX || maxY < minY) return null;
+    return { w: maxX - minX + 1, h: maxY - minY + 1 };
+  }
+
+  /**
+   * Two-frame size check for a card that may still be scaling in. The first settled frame only
+   * records the size; a frame that differs by more than `tolerance` px replaces the record and
+   * waits again; a frame that matches and comes at least `holdMs` after the record is ready.
+   * A Secret card that passes the relaxed cream gate while small therefore cannot be captured
+   * until its size stops changing.
+   * @param {{ w: number, h: number, at: number } | null | undefined} state
+   * @param {{ w?: number, h?: number } | null | undefined} core
+   * @param {number} at
+   * @param {{ tolerance?: number, holdMs?: number }} [o]
+   */
+  function cardSizeSteady(state, core, at, o) {
+    const cfg = o || {};
+    const tol = cfg.tolerance != null ? cfg.tolerance : 2;
+    const holdMs = cfg.holdMs != null ? cfg.holdMs : 90;
+    const cw = Number(core && core.w) || 0;
+    const ch = Number(core && core.h) || 0;
+    if (!(cw > 0) || !(ch > 0)) return { state: null, ready: false };
+    const t = Number(at) || 0;
+    if (!state || !(state.w > 0) || !(state.h > 0)) {
+      return { state: { w: cw, h: ch, at: t }, ready: false };
+    }
+    const moved = Math.abs(cw - state.w) > tol || Math.abs(ch - state.h) > tol;
+    if (moved) return { state: { w: cw, h: ch, at: t }, ready: false };
+    return { state, ready: t - state.at >= holdMs };
+  }
+
   function innerCardBox(box, frac) {
     if (!box || !box.w || !box.h) return null;
     const f = Math.max(0.1, Math.min(1, frac != null ? frac : 0.6));
@@ -1021,6 +1078,8 @@
     cardInkMetrics,
     isCardSettled,
     isCardFramePlausible,
+    opaqueCoreBox,
+    cardSizeSteady,
     innerCardBox,
     stripCardScrim,
     stripCardSpecks,
