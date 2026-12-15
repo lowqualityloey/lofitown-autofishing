@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.115 release candidate 2026-12-15 holds trophy capture for two nearly identical inner-card frames at least 180 ms apart, keeps the card open for the one bounded retry, and hardens single-shot finish; build 1,040,381 / `60614a48…`; 996/996; typecheck 0. 3.9.114 published 2026-12-15 (tag `v3.9.114` → `6f7ec0a`; 1,036,989 / `b64cafe8…`; 991/991; profile-scoped trophy expiry pruning). 3.9.113 prior (tag `v3.9.113` → `93bcc71`; 1,036,830 / `fd612ee0…`; 990/990; native-size viewer, 1024 px capture cap, two-frame size check). Earlier releases are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.115 published 2026-12-15 holds trophy capture for two nearly identical inner-card frames at least 180 ms apart, keeps the card open for the one bounded retry, and hardens single-shot finish; build 1,040,381 / `60614a48…`; 996/996; typecheck 0. 3.9.114 published 2026-12-15 (tag `v3.9.114` → `6f7ec0a`; 1,036,989 / `b64cafe8…`; 991/991; profile-scoped trophy expiry pruning). 3.9.113 prior (tag `v3.9.113` → `93bcc71`; 1,036,830 / `fd612ee0…`; 990/990; native-size viewer, 1024 px capture cap, two-frame size check). Earlier releases are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.115 RELEASE CANDIDATE 2026-12-15** — 180 ms two-frame trophy capture, held-card retry and single-shot finish hardening; build 1,040,381 / `60614a48…`; 996/996; focused 274/274; timing 68/68; docs+fishserve 29/29; typecheck 0; not tagged or published. 3.9.114 published 2026-12-15 (tag `v3.9.114` → `6f7ec0a`; CI `49467025955`; source/mirror 1,036,989 / `b64cafe8…`; fresh-profile PASS 12.0 s; 991/991). Details are in `docs/releases/3.9.115.md` and `docs/releases/3.9.114.md`.
+- **Status**: **3.9.115 PUBLISHED 2026-12-15** — tag `v3.9.115` → `9ffd999`; CI `49498033693` green; source `08:31:30Z`, mirror `08:32:00Z`; both 1,040,381 / `60614a48…`; fresh-profile PASS 11.5 s; `releases/latest` v3.9.115. 180 ms two-frame trophy capture, held-card retry and single-shot finish hardening; 996/996; focused 274/274; timing 68/68; docs+fishserve 29/29; typecheck 0. Details are in `docs/releases/3.9.115.md`.
 - **Branch**: `main`; **Updated**: 2026-12-15.
 - **Engine Version**: v2.12.1 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.115
 tag: v3.9.115
-commit: b307ae0ba813c60384b29e4d15fe8f1651a2d78b
-status: candidate
-asset_size_bytes: 0
-asset_sha256:
+commit: 9ffd9993474c48cd4136707058e54e92153faeb9
+status: published
+asset_size_bytes: 1040381
+asset_sha256: 60614a4839edcc6e1192e554d0d2feccf82cbcfa3eace793fe8167d1f6c313ff
 <!-- RELEASE-STATUS:END -->
 ---
 
@@ -26,11 +26,11 @@ asset_sha256:
 
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
-- **Active RFC / Spec**: 3.9.115 release candidate 2026-12-15 (`docs/releases/3.9.115.md`, `docs/releases/3.9.115-publication-plan.md`); the trophy audit is `docs/reviews/2026-12-15-trophy-card-quality.md`. 3.9.114 is prior. `docs/releases/CHECKLIST.md` is the release gate.
+- **Active RFC / Spec**: 3.9.115 published 2026-12-15 (`docs/releases/3.9.115.md`, `docs/releases/3.9.115-publication-plan.md`); the trophy audit is `docs/reviews/2026-12-15-trophy-card-quality.md`. 3.9.114 is prior. `docs/releases/CHECKLIST.md` is the release gate.
 - **Active Task Spec**: `docs/tasks/TASK-2026-12-11-3.9.111-card-standard.md` (AC-01..AC-05; 963/963; 1,029,205 / `6bc2c678…`; published; A1 skipped by owner). Prior 3.9.110/109/108 tasks are published; 3.9.99/98/97 remain held; earlier records in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files (working tree)**: `autofish.js`, `src/detector-health.js`, `src/diagnostics.js`, `src/vision.js`, `src/receipt.js`, `src/ledger.js`, `panel.js`, `src/loop.js`, `tests/detector-health.test.js`, `tests/detector-health-guards.test.js`, `tests/doctor.test.js`, `tests/panel-render.test.js`, `build-userscript.js`, `scripts/state-archive.js`, `tests/state-archive.test.js`, `dist/autofish.user.js`, `docs/*`.
 - **Prior release file inventories (3.9.88–3.9.93)**: archived byte-for-byte in `docs/STATE-ARCHIVE.md` § Archived 2026-12-06.
-- **Verification Commands (Scoped)**: `wsl.exe -d Ubuntu -- bash -lc 'cd ~/personal/lofitown-autofishing && node node_modules/typescript/bin/tsc --noEmit && node --test'`, then `bash .promptkit/scripts/check-doctor.sh`; `npm run typecheck` and `npm test` fail from this shell (npm starts `cmd.exe` on the UNC path, and the local `typescript` install is for Linux); `node scripts/release.js --check` only after a tagged source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.115.json` is the candidate manifest; `docs/releases/archive/3.9.114.json` is the prior published manifest.
+- **Verification Commands (Scoped)**: `wsl.exe -d Ubuntu -- bash -lc 'cd ~/personal/lofitown-autofishing && node node_modules/typescript/bin/tsc --noEmit && node --test'`, then `bash .promptkit/scripts/check-doctor.sh`; `npm run typecheck` and `npm test` fail from this shell (npm starts `cmd.exe` on the UNC path, and the local `typescript` install is for Linux); `node scripts/release.js --check` only after a tagged source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.115.json` is the published manifest; `docs/releases/archive/3.9.114.json` is the prior published manifest.
 
 ---
 ## 3A. Execution-Control Projection (Optional)
@@ -113,7 +113,7 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 13. 3.9.109 is **published 2026-12-10** (tag `v3.9.109` → `bfd4eff`; CI `48448130942`; source and mirror 1,012,204 / `67dd2c6c…`; `release.js --check` 0; fresh-profile PASS 11.5 s). It carries the external-reload continuation and the dial-recovery hotfix: a no-green whole-surface recovery is a bite wait, not a view-size failure; only a green dial that cannot lock records `lastFailAt`; the finding expires after 30 s; a no-target recalibration spends no strike. The exact friend viewport and a real catch on the fixed build were not live-tested; watch the stop during a normal bite wait.
 15. **3.9.113 is published 2026-12-15** (tag `v3.9.113` → `93bcc71`; CI `49444088361`; source/mirror 1,036,830 / `fd612ee0…`; fresh-profile PASS 12.0 s; `releases/latest` v3.9.113): trophy native-size viewer, 1024 px capture cap, two-frame size check; 990/990; typecheck 0.
 16. **3.9.114 is published 2026-12-15** (tag `v3.9.114` → `6f7ec0a`; CI `49467025955`; source/mirror 1,036,989 / `b64cafe8…`; fresh-profile PASS 12.0 s; `releases/latest` v3.9.114): profile-scoped trophy expiry pruning and focused cross-profile test; 991/991; focused 225/225; typecheck 0; plan `docs/releases/3.9.114-publication-plan.md`.
-17. **3.9.115 is a release candidate 2026-12-15** (build 1,040,381 / `60614a48…`; 996/996; focused 274/274; timing 68/68; docs+fishserve 29/29; typecheck 0): 180 ms two-frame trophy capture, held-card retry and single-shot finish hardening; plan `docs/releases/3.9.115-publication-plan.md`; not tagged or published.
+17. **3.9.115 is published 2026-12-15** (tag `v3.9.115` → `9ffd999`; CI `49498033693`; source/mirror 1,040,381 / `60614a48…`; fresh-profile PASS 11.5 s; `releases/latest` v3.9.115): 180 ms two-frame trophy capture, held-card retry and single-shot finish hardening; 996/996; focused 274/274; timing 68/68; docs+fishserve 29/29; typecheck 0; plan `docs/releases/3.9.115-publication-plan.md`.
 
 ---
 
@@ -126,7 +126,7 @@ Compact record of pairing sessions (rows 2026-11-29..2026-12-06 archived in `doc
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Buffy | 3.9.113 release | Trophy native-size viewer, 1024 px capture cap and two-frame size check; build 1,036,830 / `fd612ee0…`; 990/990; typecheck 0; tag `v3.9.113` → `93bcc71`; CI `49444088361`; source/mirror published; fresh-profile PASS 12.0 s. | `panel.js`; `src/timing.js`; `autofish.js`; `tests/timing.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.113*` |
 | 2026-12-15 | Buffy | 3.9.114 release | Profile-scoped trophy expiry pruning and focused cross-profile test; build 1,036,989 / `b64cafe8…`; 991/991; focused 225/225; typecheck 0; tag `v3.9.114` → `6f7ec0a`; CI `49467025955`; source/mirror published; fresh-profile PASS 12.0 s. | `panel.js`; `tests/trophy-ui.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.114*`; `docs/reviews/2026-12-15-trophy-card-quality.md` |
-| 2026-12-15 | Buffy | 3.9.115 release prep | Trophy capture holds for two steady 180 ms inner-card frames and hardens the one bounded retry; build 1,040,381 / `60614a48…`; 996/996; focused 274/274; timing 68/68; docs+fishserve 29/29; typecheck 0; release candidate, not tagged. | `autofish.js`; `src/timing.js`; `src/loop.js`; `tests/timing.test.js`; `tests/simulator.test.js`; `tests/trophy-render.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.115*`; `docs/reviews/2026-12-15-trophy-card-quality.md` |
+| 2026-12-15 | Buffy | 3.9.115 release | Trophy capture holds for two steady 180 ms inner-card frames and hardens the one bounded retry; build 1,040,381 / `60614a48…`; 996/996; focused 274/274; timing 68/68; docs+fishserve 29/29; typecheck 0; tag `v3.9.115` → `9ffd999`; CI `49498033693`; source/mirror published; fresh-profile PASS 11.5 s. | `autofish.js`; `src/timing.js`; `src/loop.js`; `tests/timing.test.js`; `tests/simulator.test.js`; `tests/trophy-render.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.115*`; `docs/reviews/2026-12-15-trophy-card-quality.md` |
 
 ---
 
@@ -140,7 +140,7 @@ Rows 2026-11-29..2026-12-02 and the 2026-12-05/06 3.9.91–3.9.94 rows archived 
 | 2026-12-07 (release-gate CI) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=1 (a `sed -i` deleted docs/STATE.md and it was restored from HEAD; two compaction scripts aborted before writing); interventions=not tracked; verification=CI `47925103619` green on both attempts (3 jobs), doctor 0 at 5,477 tok, manifest `VALID`, typecheck 0, 878/878; outcome=accepted |
 | 2026-12-15 (3.9.113 release) | not tracked | host telemetry unavailable | not measured | verification=990/990, focused 224/224, timing 65/65, typecheck 0, build 1,036,830 / `fd612ee0…` twice, CI `49444088361` green, fresh-profile PASS 12.0 s; outcome=published |
 | 2026-12-15 (3.9.114 release) | not tracked | host telemetry unavailable | not measured | verification=991/991, focused 225/225, timing 65/65, typecheck 0, build 1,036,989 / `b64cafe8…` twice, CI `49467025955` green, fresh-profile PASS 12.0 s; outcome=published |
-| 2026-12-15 (3.9.115 release prep) | not tracked | host telemetry unavailable | not measured | verification=996/996, focused 274/274, timing 68/68, docs+fishserve 29/29, typecheck 0, build 1,040,381 / `60614a48…` twice; outcome=release-candidate |
+| 2026-12-15 (3.9.115 release) | not tracked | host telemetry unavailable | not measured | verification=996/996, focused 274/274, timing 68/68, docs+fishserve 29/29, typecheck 0, build 1,040,381 / `60614a48…` twice, CI `49498033693` green, fresh-profile PASS 11.5 s; outcome=published |
 
 - **Running total**: `not measured` on current session (host telemetry unavailable); 128k–240k heuristic context payload preserved on the 2026-11-22 historical row. Refreshed by `pk:checkpoint`; one row per real work session.
 - **Note evidence**: use `duration=<value>; repairs=<count or not tracked>; interventions=<count or not tracked>; verification=<result or not tracked>; outcome=<accepted | rejected | incomplete | blocked | not tracked>`. Never infer `0`, `passed`, or `accepted` from missing evidence.
