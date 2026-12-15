@@ -22,14 +22,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.114 · published 2026-12-15 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.115 · release candidate 2026-12-15 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.114
-tag: v3.9.114
-commit: 6f7ec0a888e7ee07bfd8b6e97aff56cf38d580e5
-status: published
-asset_size_bytes: 1036989
-asset_sha256: b64cafe8f2494d20f2fdd1f5754a6a4db2204fe96baec932d064e25ff00a2223
+version: 3.9.115
+tag: v3.9.115
+commit: b307ae0ba813c60384b29e4d15fe8f1651a2d78b
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
@@ -62,11 +62,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.114`) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.115`) or this browser-console command:
 
 ```js
 __fish.version
-// "3.9.114"
+// "3.9.115"
 ```
 
 ### Nothing happened?
@@ -85,7 +85,9 @@ __fish.version
 
 ## Status
 
-**Shipped: 3.9.114, published 2026-12-15.** Trophy expiry pruning now applies only to the active profile, so a save or list in one profile cannot delete another profile's expired cards; a focused cross-profile regression test covers it. Build **1,036,989 bytes / `b64cafe8…`**; source and mirror match, CI `49467025955` green, fresh-profile install/panel **PASS in 12.0 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.114). Details: [docs/releases/3.9.114.md](docs/releases/3.9.114.md).
+**Release candidate: 3.9.115, 2026-12-15.** Trophy capture now holds until two nearly identical inner-card frames are at least 180 ms apart, keeps the catch card open for the one bounded retry, and finishes once with a 1000 ms watchdog; the native-size viewer and 1024 device-px capture cap from 3.9.113 remain. Build **1,040,381 bytes / `60614a48…`**; full suite 996/996; focused 274/274; timing 68/68; typecheck 0. Not tagged or published yet. Details: [docs/releases/3.9.115.md](docs/releases/3.9.115.md).
+
+**Prior release: 3.9.114, published 2026-12-15.** Trophy expiry pruning now applies only to the active profile, so a save or list in one profile cannot delete another profile's expired cards; a focused cross-profile regression test covers it. Build **1,036,989 bytes / `b64cafe8…`**; source and mirror match, CI `49467025955` green, fresh-profile install/panel **PASS in 12.0 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.114). Details: [docs/releases/3.9.114.md](docs/releases/3.9.114.md).
 
 **Prior release: 3.9.113, published 2026-12-15.** Trophy cards show the saved PNG at its natural size instead of enlarging it to 465 px, the capture cap is 1024 device px, and a two-frame size check holds the capture until the card stops growing. Build **1,036,830 bytes / `fd612ee0…`**; source and mirror match, CI `49444088361` green, fresh-profile install/panel **PASS in 12.0 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.113). Details: [docs/releases/3.9.113.md](docs/releases/3.9.113.md).
 
