@@ -849,6 +849,16 @@ test('a settle-gate miss still stores the full card as a flagged late fallback',
   assert.equal(out.meta.encoded.y, 9, 'the tall card is centred inside the padded frame');
 });
 
+test('a wide native capture keeps its pixels below the 1024 cap', () => {
+  const base = { x: 40, y: 40, w: 600, h: 160 };
+  const out = runCaptureFixture({ W: 900, H: 400, base, fishRight: 700 });
+  assert.equal(out.reason, null, 'a 600px card still settles');
+  assert.ok(out.blob && out.blob.size > 0, 'a 600px card still saves');
+  assert.ok(out.meta.output.w > 480, 'the cleaned card is wider than the old cap');
+  assert.ok(out.meta.encoded.w > 480, 'the encoded frame keeps the native width');
+  assert.ok(out.meta.encoded.w <= 1024, 'the new cap still bounds the frame');
+});
+
 test('the fallback still refuses a transparent hole or a white flash', () => {
   const base = { x: 80, y: 120, w: 360, h: 436 };
   const hole = runCaptureFixture({
@@ -971,11 +981,11 @@ test('the late-capture flag is a visible badge with an honest title', () => {
   assert.ok(!plain.children.some((child) => child.textContent === 'Late capture'), 'a normal capture has no late badge');
 });
 
-test('a saved card uses the live catch-card height, and an art-trimmed card shows a note', () => {
+test('a saved card paints its saved PNG, and an art-trimmed card shows a note', () => {
   assert.match(src, /\.trophy-lb-figure\{position:relative;display:block;flex:0 1 auto;max-width:100%;max-height:100%;min-height:0\}/, 'the fitted figure owns the image box');
   assert.match(src, /\.trophy-lb-figure \.trophy-lb-img\{display:block;width:100%;height:100%/, 'the image fills the fitted figure');
   assert.match(src, /\.trophy-lb-stage\{[^}]*aspect-ratio:4\/5/, 'the stage is still 4:5');
-  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the viewer uses the 465px catch-card reference height');
+  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the placeholder keeps the 465px reference height');
 
   const rec = Object.assign(clippedRecord(), {
     blob: { size: 100, type: 'image/png' },
@@ -1011,7 +1021,7 @@ test('a saved card uses the live catch-card height, and an art-trimmed card show
 });
 
 test('the stage and meta dock are one centred shell block with a clear card', () => {
-  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the saved card uses the 465px catch-card reference height');
+  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the placeholder keeps the 465px catch-card reference height');
   assert.match(src, /\.trophy-lb-shell\{[^}]*display:flex;flex-direction:column[^}]*align-items:center;justify-content:center/,
     'the shell centres the stage and meta group');
   assert.ok(src.includes('trophyLbShell.append(trophyLbRow, trophyLbFoot, trophyLbHint)'),
@@ -1181,8 +1191,8 @@ test('a clipped capture shows the viewer placeholder and never resolves species 
   assert.match(src, /var missing = trophyMissingNode\(rec, rec\.captureClipped/, 'the clipped branch goes straight to the placeholder');
 });
 
-test('every saved card fits to the 465px reference height, including small captures', () => {
-  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the 3.9.100 card height is the reference');
+test('saved cards keep their natural pixels; a short stage scales them down', () => {
+  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the placeholder keeps the 465px reference');
   const fit = section('function trophyCardFit(', 'function clearTrophyLbIdle(');
   const sandbox = { Math };
   vm.runInNewContext('var trophyFit = null; var TROPHY_CARD_REF_W = 372; var TROPHY_CARD_REF_H = 465;\n' + fit +
@@ -1221,8 +1231,8 @@ test('every saved card fits to the 465px reference height, including small captu
   const legacyImg = { naturalWidth: 176, naturalHeight: 230, complete: true };
   const legacyStage = { getBoundingClientRect: function () { return { width: 433, height: 541 }; } };
   sandbox.api.size(legacy, legacyImg, legacyStage);
-  assert.equal(legacy.style.width, '356px', 'a small 176x230 capture scales up toward 465px');
-  assert.equal(legacy.style.height, '465px', 'the reference height is the minimum');
+  assert.equal(legacy.style.width, '176px', 'a small 176x230 capture keeps its native width');
+  assert.equal(legacy.style.height, '230px', 'a small capture is not enlarged to 465px');
 
   const large = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
   const largeImg = { naturalWidth: 480, naturalHeight: 600, complete: true };
@@ -1234,8 +1244,8 @@ test('every saved card fits to the 465px reference height, including small captu
   const framedImg = { naturalWidth: 289, naturalHeight: 317, complete: true };
   const framedStage = { getBoundingClientRect: function () { return { width: 504, height: 630 }; } };
   sandbox.api.size(framed, framedImg, framedStage, {});
-  assert.equal(framed.style.width, '424px', 'a 289x317 card scales up to the reference');
-  assert.equal(framed.style.height, '465px', 'the saved card reaches 465px');
+  assert.equal(framed.style.width, '289px', 'a 289x317 card keeps its native width');
+  assert.equal(framed.style.height, '317px', 'the saved card keeps its native height');
 
   const bigFrame = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
   const bigImg = { naturalWidth: 480, naturalHeight: 600, complete: true };
@@ -1260,7 +1270,29 @@ test('every saved card fits to the 465px reference height, including small captu
   assert.equal(missing.style.height, '200px', 'the short stage height limits the placeholder');
 });
 
-test('trophyCardFit keeps equal margins and contains taller cards', () => {
+test('the audited Secret sizes stay native; a tall card is contained', () => {
+  const fit = section('function trophyCardFit(', 'function sizeTrophyShot(');
+  const sandbox = { Math };
+  vm.runInNewContext('var TROPHY_CARD_REF_H = 465;\n' + fit + '\nthis.api = { fit: trophyCardFit };', sandbox);
+  const stageW = 533.392;
+  const stageH = 666.74;
+  for (const [w, h] of [[203, 254], [208, 260], [258, 322], [289, 317], [290, 363], [372, 465], [376, 470]]) {
+    const got = sandbox.api.fit(stageW, stageH, w, h, Math.min(h, stageH));
+    assert.equal(got.w, w, `a ${w}x${h} saved card keeps its native width`);
+    assert.equal(got.h, h, `a ${w}x${h} saved card keeps its native height`);
+    assert.equal(got.scale, 1, `a ${w}x${h} saved card is not enlarged`);
+  }
+  const tall = sandbox.api.fit(stageW, stageH, 430, 703, 666.74);
+  assert.ok(tall.scale < 1, 'a card taller than the stage is scaled down');
+  assert.equal(tall.w, 408, 'the tall card keeps its aspect');
+  assert.equal(tall.h, 667, 'the tall card is contained by the stage height');
+  const shortStage = sandbox.api.fit(300, 200, 290, 363, 200);
+  assert.ok(shortStage.scale < 1, 'a short stage scales a native card down');
+  assert.equal(shortStage.w, 160, 'the short stage keeps the card aspect');
+  assert.equal(shortStage.h, 200, 'the short stage height is the limit');
+});
+
+test('trophyCardFit keeps equal margins, never upscales, and contains taller cards', () => {
   const fit = section('function trophyCardFit(', 'function sizeTrophyShot(');
   const sandbox = { Math };
   vm.runInNewContext('var TROPHY_CARD_REF_H = 465;\n' + fit + '\nthis.api = { fit: trophyCardFit };', sandbox);
@@ -1273,8 +1305,9 @@ test('trophyCardFit keeps equal margins and contains taller cards', () => {
   assert.equal(full.top, (630 - 465) / 2, 'the vertical margin is the stage balance');
 
   const small = sandbox.api.fit(504, 630, 176, 230, 465);
-  assert.equal(small.w, 356, 'a small capture scales up with its aspect');
-  assert.equal(small.h, 465, 'a small capture reaches the reference height');
+  assert.equal(small.w, 176, 'a small capture keeps its native width');
+  assert.equal(small.h, 230, 'a small capture keeps its native height');
+  assert.equal(small.scale, 1, 'a small capture is not enlarged');
 
   const large = sandbox.api.fit(504, 630, 480, 600, 600);
   assert.equal(large.w, 480, 'a larger card keeps its natural width');

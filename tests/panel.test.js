@@ -1093,6 +1093,16 @@ test('the action block, trophy row and capture viewer carry the glass pass and t
 
 });
 
+test('the star strip covers the widest star at the 1024 capture cap', () => {
+  assert.ok(src.includes('At the 1024 px capture cap a star can be 20% wide'), 'the strip comment names the current cap');
+  assert.ok(!src.includes('A stored capture is at most 480 px wide'), 'the stale 480 px assumption is gone');
+  const m = src.match(/At the 1024 px capture cap[\s\S]{0,200}var scale = (\d+);/);
+  assert.ok(m, 'the star strip scale is explicit');
+  const starFrame = 20; // the game atlas frame width
+  const maxStar = Math.round(1024 * 0.2);
+  assert.ok(starFrame * Number(m[1]) >= maxStar, 'the strip source covers a 20% star at the cap: ' + maxStar + 'px');
+});
+
 test('the labeled Trophy cards row sits above Catch history and keeps the CSV action in the header', () => {
   assert.ok(src.includes("var trophyRowBtn = el('button', 'trophy-bar')"), 'the row is a real button');
   assert.ok(src.includes("uiIcon('trophy'") && src.includes("el('span', 'trophy-bar-label', 'Trophy cards')"), 'the row names itself');
@@ -1362,7 +1372,7 @@ test('trophy chrome is settled: no permanent tier boxes, no full-row hover wash,
   assert.ok(src.includes('@media (max-height:720px){.trophy-lb-hint{display:none!important}}'), 'the hint is hidden where it would overflow the fixed shell');
   assert.match(src, /\.trophy-lb-stage\{[^}]*flex:0 0 auto;[^}]*aspect-ratio:4\/5;max-height:74vh/, 'the stage is one fixed 4:5 box');
   assert.ok(!src.includes('.trophy-lb-img.trophy-sprite'), 'the viewer has no species-art sprite rule');
-  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the viewer uses the 465px reference height');
+  assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the placeholder uses the 465px reference height');
   assert.ok(!src.includes('--trophy-card-h'), 'the old card-height variable is gone');
   assert.match(src, /\.trophy-lb-dock\{[^}]*position:relative;z-index:2/, 'the dock is inside the centred stage and meta group');
   assert.match(src, /\.trophy-lb-hint\{[^}]*position:absolute;top:8px;left:50%;transform:translateX\(-50%\)/, 'the hint is pinned above the group, away from the dock');

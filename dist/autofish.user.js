@@ -8152,7 +8152,10 @@ const SPECIES = [
       const img = sctx.createImageData(cleaned.w, cleaned.h);
       img.data.set(cleaned.d.subarray(0, cleaned.w * cleaned.h * 4));
       sctx.putImageData(img, 0, 0);
-      const maxW = 480;
+      // The live 2026-12-14 audit found 508, 526 and 646 wide captures. The old 480 cap
+      // downscaled them before the viewer ever saw the pixels; 1024 keeps those frames native
+      // and still bounds a pathological crop.
+      const maxW = 1024;
       const scale = cleaned.w > maxW ? maxW / cleaned.w : 1;
       const dw = Math.max(1, Math.round(cleaned.w * scale));
       const dh = Math.max(1, Math.round(cleaned.h * scale));
@@ -14993,8 +14996,9 @@ const SPECIES = [
       }
       var union = lib.unionMasks(masks);
       if (!union) return null;
-      // A stored capture is at most 480 px wide, so a 6x strip is still small and stays crisp.
-      var scale = 6;
+      // At the 1024 px capture cap a star can be 20% wide (about 205 px), so a 12x source
+      // frame (240 px) covers it without upscaling the strip.
+      var scale = 12;
       var strip = document.createElement('canvas');
       strip.width = fw * hits.length * scale;
       strip.height = fh * scale;
@@ -15055,9 +15059,10 @@ const SPECIES = [
       cx.drawImage(bitmap, 0, 0, w, h);
       var frame;
       try { frame = cx.getImageData(0, 0, w, h); } catch (e) { return null; }
-      // A stored capture is at most 480 px wide and the printed star measures 12–18% of its
-      // width (60 px on the 380 px reference card). An earlier 1.8–6% window found only an 8x6
-      // fragment of the real sprite, so the range has to reach a fifth of the card.
+      // A stored capture is at most 1024 px wide and the printed star measures 12–18% of its
+      // width (60 px on the 380 px reference card, about 204 px at the 1024 px cap). An earlier
+      // 1.8–6% window found only an 8x6 fragment of the real sprite, so the range has to reach a
+      // fifth of the card.
       var hit = lib.findStar(frame, assets.union, lib.nameplateBounds(w, h), {
         minWidth: Math.max(11, Math.round(w * 0.03)),
         maxWidth: Math.max(20, Math.round(w * 0.2)),
@@ -15156,14 +15161,14 @@ const SPECIES = [
   }
 
   /**
-   * Contain-fit the saved PNG inside the available stage. The 3.9.100 reference card was
-   * 372x465, so a shorter card is scaled up to that height. A taller card keeps its natural
-   * size, and a short stage lowers the target. x/y are the equal margins on each axis.
+   * Contain-fit the saved PNG inside the available stage at its natural size. A saved card is
+   * never enlarged: the 2026-12-14 audit found 203x254 and 208x260 Secret captures that the
+   * old 465px minimum stretched 1.8x. A card larger than the stage is scaled down, and x/y are
+   * the equal margins on each axis. targetH remains part of the call shape for the placeholder.
    */
   function trophyCardFit(stageW, stageH, nw, nh, targetH) {
     if (!(stageW > 0) || !(stageH > 0) || !(nw > 0) || !(nh > 0)) return null;
-    var refH = targetH > 0 ? targetH : TROPHY_CARD_REF_H;
-    var scale = Math.min(stageW / nw, stageH / nh, refH / nh);
+    var scale = Math.min(stageW / nw, stageH / nh, 1);
     if (!(scale > 0)) return null;
     var w = Math.max(1, Math.round(nw * scale));
     var h = Math.max(1, Math.round(nh * scale));
@@ -15172,7 +15177,7 @@ const SPECIES = [
     return { w: w, h: h, scale: scale, x: x, y: y, left: x, right: x, top: y, bottom: y };
   }
 
-  /** Size the visible card box to the reference height, without a 1x ceiling. */
+  /** Size the visible card box to its natural pixels, contained by the stage. */
   function sizeTrophyShot(fig, img, stage, rec) {
     if (!fig || !img || !stage) return;
     trophyFit = { fig: fig, img: img, stage: stage, rec: rec || null };
@@ -15186,7 +15191,7 @@ const SPECIES = [
       var shot = fig.parentNode;
       var note = shot && shot.querySelector ? shot.querySelector('.trophy-lb-clipped-note') : null;
       var availH = Math.max(1, r.height - (note ? (note.offsetHeight || 0) + 8 : 0));
-      var targetH = Math.max(TROPHY_CARD_REF_H, Math.min(nh, availH));
+      var targetH = Math.min(nh, availH);
       var fit = trophyCardFit(r.width, availH, nw, nh, targetH);
       if (!fit) return;
       fig.style.width = fit.w + 'px';
@@ -17588,8 +17593,8 @@ const SPECIES = [
     '.trophy-lb-stage{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:min(82vw,calc(74vh*.8),520px,calc(100% - 96px));aspect-ratio:4/5;max-height:74vh;position:relative;z-index:0}',
     '.trophy-lb-shot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;max-width:100%;max-height:100%;min-height:0}',
     // One 4:5 stage for every saved card. The figure carries the fitted pixel box set by
-    // sizeTrophyShot(); the image fills it, so a 1.5x legacy upscale and a native card share
-    // the same stage. The overlay uses percentages of this box.
+    // sizeTrophyShot(); the image fills it at its natural size, so a small legacy card stays
+    // crisp instead of being enlarged. The overlay uses percentages of this box.
     '.trophy-lb-figure{position:relative;display:block;flex:0 1 auto;max-width:100%;max-height:100%;min-height:0}',
     '.trophy-lb-figure .trophy-lb-img{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}',
     '.trophy-lb-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}',

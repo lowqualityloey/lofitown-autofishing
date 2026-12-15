@@ -271,8 +271,18 @@ test('real Chrome layout: the stage and meta dock are centred; the card stays ne
 
   await target.evaluate('window.__size(176, 230)');
   const small = await target.evaluate('window.__measure()');
-  assert.equal(Math.round(small.fig.w), 356, 'a small capture scales up with its aspect');
-  assert.equal(Math.round(small.fig.h), 465, 'a small capture reaches the 465px reference height');
+  assert.equal(Math.round(small.fig.w), 176, 'a small capture keeps its native width');
+  assert.equal(Math.round(small.fig.h), 230, 'a small capture keeps its native height');
+
+  await target.evaluate('window.__size(203, 254)');
+  const secret = await target.evaluate('window.__measure()');
+  assert.equal(Math.round(secret.fig.w), 203, 'a 203x254 Secret capture keeps its native width');
+  assert.equal(Math.round(secret.fig.h), 254, 'a 203x254 Secret capture keeps its native height');
+
+  await target.evaluate('window.__size(258, 322)');
+  const mermaid = await target.evaluate('window.__measure()');
+  assert.equal(Math.round(mermaid.fig.w), 258, 'a 258x322 Mermaid? capture keeps its native width');
+  assert.equal(Math.round(mermaid.fig.h), 322, 'a 258x322 Mermaid? capture keeps its native height');
 
   await target.evaluate('window.__size(372, 465)');
   await setViewport(400);

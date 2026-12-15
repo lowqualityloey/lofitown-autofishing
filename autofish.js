@@ -2516,7 +2516,10 @@
       const img = sctx.createImageData(cleaned.w, cleaned.h);
       img.data.set(cleaned.d.subarray(0, cleaned.w * cleaned.h * 4));
       sctx.putImageData(img, 0, 0);
-      const maxW = 480;
+      // The live 2026-12-14 audit found 508, 526 and 646 wide captures. The old 480 cap
+      // downscaled them before the viewer ever saw the pixels; 1024 keeps those frames native
+      // and still bounds a pathological crop.
+      const maxW = 1024;
       const scale = cleaned.w > maxW ? maxW / cleaned.w : 1;
       const dw = Math.max(1, Math.round(cleaned.w * scale));
       const dh = Math.max(1, Math.round(cleaned.h * scale));
