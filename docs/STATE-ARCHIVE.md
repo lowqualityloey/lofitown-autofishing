@@ -525,3 +525,27 @@ Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the
 | Session | Turns | Measured in/out | Estimated context payload | Note |
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-14 (checkpoint flush) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=0; interventions=2 (owner requested the flush, then the commit/push/CI); verification=docs/STATE.md 146->140 lines, 5,520 tok before the flush, `pk:doctor` state-freshness re-read after; CI=not run at write time; outcome=accepted |
+
+## Archived 2026-12-16
+
+Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the `state-retention:` rule in `PROMPTKIT.md` (§0). Pre-flush `docs/STATE.md`: 147 lines / 5760 tok. No row was renumbered, re-sorted or reworded.
+
+### Section 8 — Session Continuity Log
+
+| Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
+| :--- | :--- | :--- | :--- |
+| 2026-12-15 | Buffy | 3.9.113 release | Trophy native-size viewer, 1024 px capture cap and two-frame size check; build 1,036,830 / `fd612ee0…`; 990/990; typecheck 0; tag `v3.9.113` → `93bcc71`; CI `49444088361`; source/mirror published; fresh-profile PASS 12.0 s. | `panel.js`; `src/timing.js`; `autofish.js`; `tests/timing.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.113*` |
+
+### Section 9 — Session Spend Ledger
+
+| Session | Turns | Measured in/out | Estimated context payload | Note |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-15 (3.9.113 release) | not tracked | host telemetry unavailable | not measured | verification=990/990, focused 224/224, timing 65/65, typecheck 0, build 1,036,830 / `fd612ee0…` twice, CI `49444088361` green, fresh-profile PASS 12.0 s; outcome=published |
+| 2026-12-15 (3.9.114 release) | not tracked | host telemetry unavailable | not measured | verification=991/991, focused 225/225, timing 65/65, typecheck 0, build 1,036,989 / `b64cafe8…` twice, CI `49467025955` green, fresh-profile PASS 12.0 s; outcome=published |
+| 2026-12-15 (3.9.115 release) | not tracked | host telemetry unavailable | not measured | verification=996/996, focused 274/274, timing 68/68, docs+fishserve 29/29, typecheck 0, build 1,040,381 / `60614a48…` twice, CI `49498033693` green, fresh-profile PASS 11.5 s; outcome=published |
+
+### Section 1 — Superseded Release Position (compacted 2026-12-16)
+
+Moved from `docs/STATE.md` §1 under the bounded Section 1 compaction path in `.promptkit/workflows/checkpoint.md` Phase 4 Step 0, at the owner's request to clear the `state-freshness` near-guard warning after the mechanical flush left it at 5456 tok. Pre-compaction `docs/STATE.md`: 143 lines / 5456 tok; post-compaction: 143 lines / 5340 tok (`state-freshness OK`).
+
+- 3.9.115 published 2026-12-15 holds trophy capture for two nearly identical inner-card frames at least 180 ms apart, keeps the card open for the one bounded retry, and hardens single-shot finish; build 1,040,381 / `60614a48…`; 996/996; typecheck 0. 3.9.114 published 2026-12-15 (tag `v3.9.114` → `6f7ec0a`; 1,036,989 / `b64cafe8…`; 991/991; profile-scoped trophy expiry pruning). 3.9.113 prior (tag `v3.9.113` → `93bcc71`; 1,036,830 / `fd612ee0…`; 990/990; native-size viewer, 1024 px capture cap, two-frame size check). Earlier releases are in `docs/STATE-ARCHIVE.md`.
