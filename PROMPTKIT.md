@@ -5,7 +5,7 @@
 ## 0. PromptKit OS Profile
 - **Profile**: balanced
 - **Profile written**: 2026-10-27
-- **Engine**: `./.promptkit` (PromptKit OS 2.12.1 courier install; this line is manual and the installer never rewrites it — the authoritative stamp is the `Engine:` line in `AGENTS.md`)
+- **Engine**: `./.promptkit` (PromptKit OS 2.12.2 courier install; this line is manual and the installer never rewrites it — the authoritative stamp is the `Engine:` line in `AGENTS.md`)
 - **Description**:
   - `lite`: 6 utility workflows (route, debug, commit, checkpoint, sync, profile) <1,500 tok, 80% value — onboarding
   - `balanced`: the full 26-workflow set, Level 0-3 adaptive ceremony (default) — teams, production

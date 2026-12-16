@@ -382,12 +382,23 @@ interface Rect {
     variants: number;
   }
 
+  interface SpeciesGroupCompletion {
+    id: string;
+    label: string;
+    kind: 'location' | 'event' | 'other';
+    total: number;
+    caught: number;
+    pct: number;
+    missing: string[];
+  }
+
   /** The in-memory projection cached on F.log(); never persisted and never a receipt field. */
   interface SpeciesCompletion {
     caught: number;
     total: number;
     pct: number;
     byRarity: SpeciesTierCompletion[];
+    groups: SpeciesGroupCompletion[];
     missing: string[];
     caughtSpecies: SpeciesCaught[];
     variants: { shiny: number; golden: number };
@@ -539,7 +550,7 @@ interface Rect {
     previewChime?(kind?: string): void;
     fastFirstPress?: boolean;
     overnight?: boolean;
-    /** The active profile's cached species completion; a read of F.log(), never a new scan. */
+    /** The active profile's cached species completion, including location/event groups; a read of F.log(), never a new scan. */
     species?(): SpeciesCompletion | null;
     dispatch?(fact: SessionFact): ReduceResult;
     unmount?(): void;

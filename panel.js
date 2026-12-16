@@ -4982,14 +4982,24 @@
     '.species-body{display:none;flex-direction:column;gap:4px;padding:0 0 6px}',
     '.speciesbox.open .species-body{display:flex}',
     '.species-line{font-size:11px;line-height:1.35;color:var(--af-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}',
-    '.species-tiers{display:flex;flex-direction:column;gap:3px}',
+    '.species-tiers,.species-groups{display:flex;flex-direction:column;gap:3px}',
+    '.species-subhead{font-size:11px;line-height:1.2;color:var(--af-muted);letter-spacing:.25px;text-transform:uppercase;opacity:.85}',
+    '.species-subhead-gap{margin-top:3px}',
     '.species-tier{display:grid;grid-template-columns:58px 38px minmax(0,1fr);align-items:center;gap:5px;font-size:11px;line-height:1.2}',
     '.species-tier-name{color:var(--af-muted);white-space:nowrap}',
     '.species-tier-count{color:var(--af-muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}',
     '.species-tier-track{height:4px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}',
     '.species-tier-fill{height:100%;border-radius:99px;min-width:0}',
+    '.species-loc{display:grid;grid-template-columns:68px 38px minmax(0,1fr);align-items:center;gap:5px;font-size:11px;line-height:1.2}',
+    '.species-loc-name{color:var(--af-muted);white-space:nowrap}',
+    '.species-loc-count{color:var(--af-muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}',
+    '.species-loc .species-tier-fill{background:#9aa4ae}',
     '.species-missing{max-height:132px;overflow:auto;padding-right:2px;font-size:11px;line-height:1.4;color:var(--af-muted);overflow-wrap:anywhere}',
     '.species-missing:focus-visible{outline:2px solid rgba(90,209,139,.55);outline-offset:2px}',
+    '.species-missing-total{font-size:11px;line-height:1.35;font-weight:600;color:var(--af-muted);margin-bottom:2px}',
+    '.species-missing-group{margin-bottom:3px}',
+    '.species-missing-label{font-weight:600;color:var(--af-text)}',
+    '.species-missing-names{color:var(--af-muted)}',
     '.receiptbox{display:flex;flex-direction:column;padding:6px 7px;margin-top:4px;border:1px solid rgba(255,255,255,.07);border-radius:8px}',
     '.receipt-head{display:flex;align-items:center;gap:5px;width:100%;min-height:28px;padding:0;border:0;background:transparent;color:var(--af-muted);font:inherit;font-size:11px;text-align:left;cursor:pointer;border-radius:6px}',
     '.receipt-head:hover{color:var(--af-text);background:rgba(255,255,255,.05)}',
@@ -5192,6 +5202,17 @@
     Common: '#aab4bf', Uncommon: '#7fd6a1', Rare: '#6cb6ff', Epic: '#b58cff',
     Legendary: '#f2c14e', Secret: '#ff8fa3', Halloween: '#ff9f5a', Christmas: '#8fe3e0'
   };
+  // Town Almanac locations use the 58/61/51/46 counters; Event pages are the Pier magazine's
+  // Halloween + Christmas pages; Other is Shared Betta (Swamp magazine) plus the 3 special fish.
+  var SPECIES_GROUP_ROWS = [
+    { key: 'pier', ids: ['pier'], label: 'Fishing Pier' },
+    { key: 'swamp', ids: ['swamp'], label: 'Swamp' },
+    { key: 'volcano', ids: ['volcano'], label: 'Volcano' },
+    { key: 'arctic', ids: ['arctic'], label: 'Arctic' },
+    { key: 'event', ids: ['halloween', 'christmas'], label: 'Event pages' },
+    { key: 'other', ids: ['shared', 'special'], label: 'Other' }
+  ];
+  var SPECIES_MISSING_GROUP_IDS = ['pier', 'swamp', 'volcano', 'arctic', 'halloween', 'christmas', 'shared', 'special'];
 
   function build() {
     ui = {};
@@ -5602,14 +5623,45 @@
       speciesTiers.appendChild(row);
       return { name: name, row: row, count: count, fill: fill };
     });
+    var speciesGroups = el('div', 'species-groups');
+    speciesGroups.appendChild(el('div', 'species-subhead', 'Locations'));
+    var speciesGroupRows = SPECIES_GROUP_ROWS.map(function (def) {
+      if (def.key === 'event') speciesGroups.appendChild(el('div', 'species-subhead species-subhead-gap', 'Events & other'));
+      var row = el('div', 'species-loc');
+      row.setAttribute('data-group', def.key);
+      row.setAttribute('role', 'group');
+      var label = el('span', 'species-loc-name', def.label);
+      var count = el('span', 'species-loc-count', '0/0');
+      var track = el('div', 'species-tier-track');
+      var fill = el('div', 'species-tier-fill');
+      fill.style.width = '0%';
+      track.appendChild(fill);
+      row.append(label, count, track);
+      speciesGroups.appendChild(row);
+      return { key: def.key, ids: def.ids, label: def.label, row: row, count: count, fill: fill };
+    });
     var speciesVariants = el('div', 'species-line', 'Shiny 0 · Golden 0 · Unknown 0');
     var speciesNew = el('div', 'species-line species-new hide', '');
     var speciesNote = el('div', 'species-line species-note', 'local ledger · not a game-wide dex');
     var speciesMissing = el('div', 'species-missing', '');
     speciesMissing.tabIndex = 0;
     speciesMissing.setAttribute('role', 'region');
-    speciesMissing.setAttribute('aria-label', 'Missing species, scrollable list');
-    speciesBody.append(speciesTiers, speciesVariants, speciesNew, speciesNote, speciesMissing);
+    speciesMissing.setAttribute('aria-label', 'Missing species by location, scrollable list');
+    var speciesMissingMessage = el('div', 'species-missing-message', '');
+    var speciesMissingTotal = el('div', 'species-missing-total hide', '');
+    var speciesMissingGroups = {};
+    var speciesMissingGroupBlocks = SPECIES_MISSING_GROUP_IDS.map(function (id) {
+      var block = el('div', 'species-missing-group hide');
+      block.setAttribute('data-group', id);
+      var label = el('span', 'species-missing-label', '');
+      var names = el('span', 'species-missing-names', '');
+      block.append(label, names);
+      speciesMissingGroups[id] = { block: block, label: label, names: names };
+      return block;
+    });
+    speciesMissing.append(speciesMissingMessage, speciesMissingTotal);
+    speciesMissingGroupBlocks.forEach(function (block) { speciesMissing.appendChild(block); });
+    speciesBody.append(speciesTiers, speciesGroups, speciesVariants, speciesNew, speciesNote, speciesMissing);
     speciesBox.append(speciesHead, speciesBody);
     body.appendChild(speciesBox);
     speciesHead.addEventListener('click', function () {
@@ -5945,7 +5997,10 @@
       tierCells: tierCells, unknownCell: unknownCell, lastCatch: lastCatch,
       trophyRowBtn: trophyRowBtn, trophyRowCount: trophyRowCount,
       speciesBox: speciesBox, speciesHead: speciesHead, speciesSummary: speciesSummary, speciesBody: speciesBody,
-      speciesTierRows: speciesTierRows, speciesVariants: speciesVariants, speciesNew: speciesNew, speciesNote: speciesNote, speciesMissing: speciesMissing,
+      speciesTierRows: speciesTierRows, speciesGroups: speciesGroups, speciesGroupRows: speciesGroupRows,
+      speciesVariants: speciesVariants, speciesNew: speciesNew, speciesNote: speciesNote,
+      speciesMissing: speciesMissing, speciesMissingMessage: speciesMissingMessage, speciesMissingTotal: speciesMissingTotal,
+      speciesMissingGroups: speciesMissingGroups,
       logCsvBtn: logCsvBtn, logToggle: logToggle, logTotal: logTotal, logMeta: logMeta,
       trophyPop: trophyPop, trophyTitle: trophyTitle, trophyStatus: trophyStatus, trophyTabs: trophyTabs, trophyList: trophyList, trophyHint: trophyHint,
       trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
@@ -6794,21 +6849,103 @@
       row.row.setAttribute('role', 'group');
       row.row.setAttribute('aria-label', row.name + ': ' + caught + ' of ' + total + ' caught');
     });
+    var groups = Array.isArray(c.groups) ? c.groups : null;
+    var groupById = {};
+    if (groups) {
+      for (var gi = 0; gi < groups.length; gi++) {
+        if (groups[gi] && groups[gi].id) groupById[groups[gi].id] = groups[gi];
+      }
+    }
+    ui.speciesGroups.classList.toggle('hide', !groups);
+    if (groups) {
+      ui.speciesGroupRows.forEach(function (row) {
+        var caught = 0, total = 0;
+        for (var k = 0; k < row.ids.length; k++) {
+          var g = groupById[row.ids[k]];
+          if (!g) continue;
+          caught += g.caught || 0;
+          total += g.total || 0;
+        }
+        var groupPct = total ? +((caught / total) * 100).toFixed(1) : 0;
+        row.count.textContent = caught + '/' + total;
+        row.fill.style.width = groupPct + '%';
+        if (row.key === 'event') {
+          var hall = groupById.halloween, xmas = groupById.christmas;
+          var hallTxt = hall ? (hall.caught + '/' + hall.total) : '0/0';
+          var xmasTxt = xmas ? (xmas.caught + '/' + xmas.total) : '0/0';
+          row.count.title = 'Halloween ' + hallTxt + ' · Christmas ' + xmasTxt + ' — event pages in the Pier magazine';
+          row.row.setAttribute('aria-label', 'Event pages: Halloween ' + (hall ? (hall.caught + ' of ' + hall.total) : '0 of 0') + ', Christmas ' + (xmas ? (xmas.caught + ' of ' + xmas.total) : '0 of 0') + '; ' + caught + ' of ' + total + ' caught');
+        } else if (row.key === 'other') {
+          var shared = groupById.shared, special = groupById.special;
+          var sharedTxt = shared ? (shared.caught + '/' + shared.total) : '0/0';
+          var specialTxt = special ? (special.caught + '/' + special.total) : '0/0';
+          row.count.title = 'Shared Betta ' + sharedTxt + ' — Swamp magazine; Special ' + specialTxt + ' — not in any magazine';
+          row.row.setAttribute('aria-label', 'Other: Shared Betta ' + (shared ? (shared.caught + ' of ' + shared.total) : '0 of 0') + ', Special ' + (special ? (special.caught + ' of ' + special.total) : '0 of 0') + '; ' + caught + ' of ' + total + ' caught');
+        } else {
+          row.count.title = row.label + ': ' + caught + ' of ' + total + ' caught';
+          row.row.setAttribute('aria-label', row.label + ': ' + caught + ' of ' + total + ' caught');
+        }
+      });
+    }
     var v = c.variants || { shiny: 0, golden: 0 };
     ui.speciesVariants.textContent = 'Shiny ' + (v.shiny || 0) + ' · Golden ' + (v.golden || 0) + ' · Unknown ' + (c.unknown || 0);
     var n = receiptNewSpecies(receiptLatest, c);
     ui.speciesNew.classList.toggle('hide', n == null);
     ui.speciesNew.textContent = n == null ? '' : 'Last run +' + n + ' new species';
+    var hideGroupedMissing = function () {
+      ui.speciesMissingTotal.classList.add('hide');
+      ui.speciesMissingTotal.textContent = '';
+      SPECIES_MISSING_GROUP_IDS.forEach(function (id) {
+        var block = ui.speciesMissingGroups[id];
+        block.block.classList.add('hide');
+        block.label.textContent = '';
+        block.names.textContent = '';
+      });
+    };
     if (!c.caught) {
       // A fresh profile has no names to list yet: keep the missing set empty in the UI while the
       // head still says how many catalogue species remain to find.
-      ui.speciesMissing.textContent = 'No species caught yet · ' + c.total + ' to find';
+      hideGroupedMissing();
+      ui.speciesMissingMessage.classList.remove('hide');
+      ui.speciesMissingMessage.textContent = 'No species caught yet · ' + c.total + ' to find';
       ui.speciesMissing.title = 'the local ledger has no species yet; the catalogue has ' + c.total + ' species';
     } else if (c.missing && c.missing.length) {
-      ui.speciesMissing.textContent = 'Missing ' + c.missing.length + ': ' + c.missing.join(' · ');
-      ui.speciesMissing.title = 'missing catalogue species in catalogue order (Common to Christmas)';
+      if (groups) {
+        ui.speciesMissingMessage.classList.add('hide');
+        ui.speciesMissingMessage.textContent = '';
+        ui.speciesMissingTotal.textContent = 'Missing ' + c.missing.length + ' by group';
+        ui.speciesMissingTotal.classList.remove('hide');
+        var shownGroups = 0;
+        SPECIES_MISSING_GROUP_IDS.forEach(function (id) {
+          var block = ui.speciesMissingGroups[id];
+          var group = groupById[id];
+          if (group && group.missing && group.missing.length) {
+            block.label.textContent = (group.label || id) + ' (' + group.missing.length + '): ';
+            block.names.textContent = group.missing.join(' · ');
+            block.block.classList.remove('hide');
+            shownGroups += 1;
+          } else {
+            block.label.textContent = '';
+            block.names.textContent = '';
+            block.block.classList.add('hide');
+          }
+        });
+        if (!shownGroups) {
+          ui.speciesMissingTotal.classList.add('hide');
+          ui.speciesMissingMessage.classList.remove('hide');
+          ui.speciesMissingMessage.textContent = 'Missing ' + c.missing.length + ': ' + c.missing.join(' · ');
+        }
+        ui.speciesMissing.title = 'missing catalogue species grouped by location and event, in catalogue order within each group';
+      } else {
+        hideGroupedMissing();
+        ui.speciesMissingMessage.classList.remove('hide');
+        ui.speciesMissingMessage.textContent = 'Missing ' + c.missing.length + ': ' + c.missing.join(' · ');
+        ui.speciesMissing.title = 'missing catalogue species in catalogue order (Common to Christmas)';
+      }
     } else {
-      ui.speciesMissing.textContent = 'All ' + c.total + ' species caught';
+      hideGroupedMissing();
+      ui.speciesMissingMessage.classList.remove('hide');
+      ui.speciesMissingMessage.textContent = 'All ' + c.total + ' species caught';
       ui.speciesMissing.title = 'every catalogue species is in this profile\'s local ledger';
     }
   }

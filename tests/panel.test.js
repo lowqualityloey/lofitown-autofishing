@@ -2767,6 +2767,15 @@ test('the Species row reads the cached completion and adds no storage or tracker
   assert.match(src, /new species \+' \+ newSpecies/, 'Last run derives the count at render time');
   assert.match(src, /typeof r\.endedAt !== 'number'/, 'a receipt without a closed end does not claim a new-species count');
   assert.equal(src.includes("'autofish:species"), false, 'the tracker adds no persistent key');
+  assert.match(src, /var speciesGroups = el\('div', 'species-groups'\)/, 'the group rows are built once with the panel');
+  assert.match(src, /SPECIES_GROUP_ROWS/, 'the location, event and other rows have a fixed order');
+  assert.match(src, /el\('div', 'species-loc'\)/, 'group rows use their own class, not the 8 tier rows');
+  assert.match(src, /SPECIES_MISSING_GROUP_IDS/, 'the grouped missing sections have a fixed order');
+  assert.match(src, /el\('div', 'species-missing-group hide'\)/, 'missing sections are built once and toggled in place');
+  assert.match(src, /Array\.isArray\(c\.groups\)/, 'the panel reads the cached group projection');
+  assert.match(src, /Missing species by location, scrollable list/, 'the scroll region names the grouped missing list');
+  assert.match(src, /Event pages/, 'event pages are visible');
+  assert.match(src, /not in any magazine/, 'special fish are labelled as outside the magazines');
 });
 
 test('panel layout and interaction: stable gutter, batched drag, chip spotlight, native trophy image menu', () => {

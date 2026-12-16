@@ -167,6 +167,87 @@ const SPECIES = [
   const SPECIES_BY_NAME = {};
   for (const row of SPECIES) SPECIES_BY_NAME[String(row[0]).toLowerCase()] = row;
 
+  /**
+   * Fisherman's Magazine / Town Almanac groups. Each catalogue species belongs to exactly one
+   * group, so the eight groups partition all 232 rows:
+   * - pier/swamp/volcano/arctic: the Town Almanac location counters (58/61/51/46)
+   * - halloween/christmas: event pages in the Pier (normal) magazine book
+   * - shared: Betta, on a Swamp magazine page but outside the Swamp location counter
+   * - special: Marlin's Boot, Lofee Bean Can and Pink Canny, outside every magazine book
+   */
+  const SPECIES_GROUPS = [
+    { id: 'pier', label: 'Fishing Pier', kind: 'location', names: [
+      'Bass', 'Cod', 'Shrimp', 'Sardine', 'Anchovy', 'Flounder', 'Star Fish', 'Sea Urchin', 'Catfish',
+      'Herring', 'Mackerel', 'Lobster', 'Puffer Fish', 'Trevally', 'Oyster', 'Tetra', 'Tuna', 'Eel',
+      'Moorish Idol', 'Salmon', 'Seahorse', 'Clown Fish', 'Squid', 'Goldfish', 'Koi Carp', 'Ribbon Moray',
+      'Blobfish', 'Flying Fish', 'Coelacanth', 'Stingray', 'Blue Lobster', 'Fried Egg Jellyfish', 'Tiger Shark',
+      'Manta Ray', 'Marlin', 'Octopus', 'Hammer Shark', 'Whale Shark', 'Lion Fish', 'Sun Fish',
+      'Horseshoe Crab', 'White Lobster', 'Golden Goldfish', 'Phantom Jellyfish', 'Ocean Man', 'Sperm Whale',
+      'Mermaid?', 'Cthulhu', 'Mermaid', 'Megalodon', 'Giant Squid', 'Red Handfish', 'Goblin Shark',
+      'Ghost Shark', 'Black Seadevil Anglerfish', "Devil's Hole Pupfish", 'Barreleye Fish', 'Gulper Eel',
+    ] },
+    { id: 'swamp', label: 'Swamp', kind: 'location', names: [
+      'Bluegills', 'Golden Shiner', 'Largemouth Bass', 'Leech', 'Minnow', 'Mud Crab', 'Snook', 'Swamp Barb',
+      'Tadpole', 'White Sucker', 'Yellow Perch', 'Alligator Gar', 'Asian Swamp Eel', 'Crawfish', 'European Toad',
+      'Larger Mouth Bass', 'Mudfish', 'Mudskipper', 'Rainbow Darter', 'Sturgeon', 'Tarpon', 'Walleye', 'Axolotl',
+      'Beaver', 'Bull Frog', 'Frog Fish', 'Lamprey', 'Mekong Catfish', 'Nurse Shark', 'Plant Fish', 'Platypus',
+      'Snapping Turtle', 'Softshell Turtle', 'Thats A Huge Mouth Bass', 'American Alligator', 'Arowana',
+      'Goliath Tigerfish', 'Lais Tembiring', 'Mushroom Jellyfish', 'Ogre Fish', 'Paddle Fish', 'Pike', 'Piranha',
+      'Swamp Chimera', 'Swamp Pupper', 'The Largest Mouth Bass', 'Wels Catfish', 'Anaconda', 'Arapaima',
+      'Definitely not Catfish', 'Dipterus', 'Kappa', 'Kelpie', 'Lush Witch', 'Nyarlathotep', 'Ogre King',
+      'Oh Boy Thats A Big Bass', 'Snapping Dragon', 'Swamp Monster', 'White Steel Eel', 'Billy Bass',
+    ] },
+    { id: 'volcano', label: 'Volcano', kind: 'location', names: [
+      'Riftia', 'Eyeless Shrimp', 'Eelpouts', 'Hawaiian Gregory', 'Boops', 'Keeltail Needlefish',
+      'Yellowstripe Goatfish', 'Sea Cucumber', 'Boxfish', "Bartlett's Anthias", 'Rocks with Mussels', 'Snailfish',
+      'Forceps Fish', 'Flagtail Blanquillo', 'Moon Jellyfish', 'Hawaiian Bigeye', 'Goby Fish', 'Yellow Tang',
+      'Roi Fish', 'Sea Sponge', 'Vulcanoctopus', 'Pompeii Worm', 'Longfin Batfish', 'Banded Pipefish', 'Pink Coral',
+      'Green Coral', 'Anemone', 'Surgeon Fish', 'Harlequin Shrimp', 'Unicorn Fish', 'Semicircle Angelfish',
+      'Great Barracuda', 'Parrotfish', 'Crown of Thorns', 'Twinspot Lionfish', 'Hermit Crab', 'Banana Moray',
+      'Yeti Crab', 'Mandarinfish', 'Pharooh Cuddlefish', 'Titan Triggerfish', 'Volcanic Snail', 'Ignis Cephalopod',
+      'Green Sea Turtle', 'Giant Clam', 'Mantis Shrimp', 'Sea Bunny', 'Humphead Wrasse', 'Moʻo', 'Menehune',
+      'Flowerhorn Cichlid',
+    ] },
+    { id: 'arctic', label: 'Arctic', kind: 'location', names: [
+      'Lantern Fish', 'Arctic Cod', 'Firefly Squid', 'Sand Lance', 'Capelin', 'The Deepest Rock', 'Hatched Fish',
+      'Frozen Fish', 'Black Sea Bass', 'Northern Shrimp', 'Greenland Halibut', 'Arctic Char', 'Spiny Dogfish',
+      'Snow Crab', 'Kelp Snailfish', 'Tubenose Poacher', 'Arctic Skate', 'Hagfish', 'Tripod Fish', 'Lumpsucker',
+      'Greenland Shark', 'Dumbo Octopus', 'Dragon Fish', 'Snipe Eel', 'Nautilus', 'Giant Isopod', 'Harp Seal',
+      'Pancake Batfish', 'Beluga Whale', 'Orca', 'Spider Crab', 'Anomalocaris', 'Stargazer Fish', 'Frilled Shark',
+      'Viperfish', 'Basking Shark', 'Polar Bear', 'Wolffish', 'Bowhead Whale', 'The Bloop', 'True Blobfish',
+      'Amarok', 'Akhlut', 'Berg', 'A Penguin?', 'Plankton',
+    ] },
+    { id: 'halloween', label: 'Halloween', kind: 'event', names: [
+      'Vampire Squid', 'Bobbit Worm', 'Siren', 'Nessie', 'Skeleton Fish', 'The Great Angler',
+    ] },
+    { id: 'christmas', label: 'Christmas', kind: 'event', names: [
+      'Pinecone Fish', 'Garden Eel', 'Ornated Jelly Fish', 'Fish-Deer', 'Walrus', 'Narwhal',
+    ] },
+    { id: 'shared', label: 'Shared Betta', kind: 'other', names: ['Betta'] },
+    { id: 'special', label: 'Special', kind: 'other', names: [
+      "Marlin's Boot", 'Lofee Bean Can', 'Pink Canny',
+    ] },
+  ];
+  // Load-time validation: a name typo or an ungrouped fish would make the location counts lie.
+  const SPECIES_GROUP_BY_NAME = {};
+  for (const group of SPECIES_GROUPS) {
+    for (const name of group.names) {
+      const row = SPECIES_BY_NAME[String(name).toLowerCase()];
+      if (!row || String(row[0]) !== name) {
+        throw new Error('species group ' + group.id + ' names an unknown catalogue species: ' + name);
+      }
+      if (SPECIES_GROUP_BY_NAME[name]) {
+        throw new Error('species group duplicate: ' + name);
+      }
+      SPECIES_GROUP_BY_NAME[name] = group.id;
+    }
+  }
+  for (const row of SPECIES) {
+    if (!SPECIES_GROUP_BY_NAME[String(row[0])]) {
+      throw new Error('species group missing catalogue species: ' + row[0]);
+    }
+  }
+
   const DISPLAY_ALIASES = [
     { name: 'Pharaoh Cuttlefish', base: 'Pharaoh Cuttlefish', row: 'Pharooh Cuddlefish', variant: '' },
     { name: 'Golden Canny', base: 'Pink Canny', row: 'Pink Canny', variant: 'Golden' },
@@ -410,6 +491,22 @@ const SPECIES = [
       const t = tiers[tier];
       return Object.assign({}, t, { pct: t.total ? +((t.caught / t.total) * 100).toFixed(1) : 0 });
     });
+    const groups = SPECIES_GROUPS.map((group) => ({
+      id: group.id, label: group.label, kind: group.kind,
+      total: group.names.length, caught: 0, pct: 0, missing: [],
+    }));
+    const groupById = {};
+    for (const group of groups) groupById[group.id] = group;
+    for (const row of SPECIES) {
+      const name = String(row[0]);
+      const group = groupById[SPECIES_GROUP_BY_NAME[name]];
+      if (!group) continue;
+      if (caught[name]) group.caught += 1;
+      else group.missing.push(name);
+    }
+    for (const group of groups) {
+      group.pct = group.total ? +((group.caught / group.total) * 100).toFixed(1) : 0;
+    }
     const caughtSpecies = Object.keys(caught).map((name) => caught[name]).sort((a, b) => {
       const ai = TIER_ORDER.indexOf(a.rarity), bi = TIER_ORDER.indexOf(b.rarity);
       if (ai !== bi) return ai - bi;
@@ -420,6 +517,7 @@ const SPECIES = [
       total,
       pct: total ? +((caughtCount / total) * 100).toFixed(1) : 0,
       byRarity,
+      groups,
       missing,
       caughtSpecies,
       variants: { shiny: Math.max(0, Math.round(finite(log.shiny) ? log.shiny : 0)), golden: Math.max(0, Math.round(finite(log.golden) ? log.golden : 0)) },
@@ -570,7 +668,7 @@ const SPECIES = [
 
   return {
     DIAL_KEY, dialRadiusBand, dialGeoFit, sameDial, createDialMemory,
-    SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, TIER_BY_LOWER, SPECIES_BY_NAME,
+    SPECIES, TIER_ORDER, SPECIES_GROUPS, LOG_KEY, LOG_PREFIX, TIER_BY_LOWER, SPECIES_BY_NAME,
     tidyName, normTier, parseWeightKg, splitVariant, speciesInfo, describeCatch,
     logDay, emptyLog, addToLog, trimLog, logSummary, unknownWorklist, csvCell, logCsv,
     canonicalSpecies, speciesCompletion, speciesNewSince, createLedger,
