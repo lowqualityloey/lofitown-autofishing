@@ -2,20 +2,21 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.119 release candidate 2026-12-16 (combined Batch A 3.9.118 follow-ups + Batch B held-gate code; build 1,118,930 / `0adcd40b…`; full 1059 tests, 1058 pass, 1 skipped; focused 149/149; approved to publish; live owner checks waived to 3.9.120, not passed). 3.9.117 published 2026-12-16 (tag `v3.9.117` → `ac850da`; CI `49715600290`; assets 1,065,135 / `f7d0aa63…`; fresh-profile PASS 15.0 s; installed live check passed); summaries in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.119 published 2026-12-16 (combined Batch A 3.9.118 follow-ups + Batch B held-gate code; build 1,118,930 / `0adcd40b…`; full 1059 tests, 1058 pass, 1 skipped; focused 149/149; tag `v3.9.119` → `3c2d3bb`; CI `49785928433`; source/mirror published; fresh-profile PASS 11.7 s; six owner live gates waived to 3.9.120, not passed). 3.9.117 prior published 2026-12-16 (tag `v3.9.117` → `ac850da`; CI `49715600290`; assets 1,065,135 / `f7d0aa63…`; installed live check passed); summaries in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.119 RELEASE CANDIDATE 2026-12-16 — APPROVED TO PUBLISH** — cached game collection with sync hint/labels, old trophy badge and safe replacement, shared repair helper, C1 structured calibration verdicts, A2 render caches and no neutral-tick layout reads, A3 bubble-scan fallback gating and manager cache, A1 measurement prep; publication plan `docs/releases/3.9.119-publication-plan.md`, manifest `docs/releases/3.9.119.json`; six owner live gates waived to 3.9.120, not passed; not tagged, pushed or published. 3.9.117 remains latest published (`v3.9.117` → `ac850da`; 1,065,135 / `f7d0aa63…`).
+- **Status**: **3.9.119 PUBLISHED 2026-12-16** — cached game collection with sync hint/labels, old trophy badge and safe replacement, shared repair helper, C1 structured calibration verdicts, A2 render caches and no neutral-tick layout reads, A3 bubble-scan fallback gating and manager cache, A1 measurement prep; tag `v3.9.119` → `3c2d3bb`; CI `49785928433` green; source `11:29:18Z`, mirror `11:29:39Z`, both 1,118,930 / `0adcd40b…`; `release.js --check` 0; fresh-profile PASS 11.7 s; `releases/latest` v3.9.119; details in `docs/releases/3.9.119.md` and its publication plan.
 - **Branch**: `main`; **Updated**: 2026-12-16.
 - **Engine Version**: v2.12.2 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.119
 tag: v3.9.119
-commit: 9aa823c806127778cb93a02baf50562056106718
-status: approved
-asset_size_bytes: 0
-asset_sha256:
+commit: 3c2d3bb8110aaaafdad60849dff4a6027ace9b78
+status: published
+asset_size_bytes: 1118930
+asset_sha256: 0adcd40ba6ed4b119acc1b5ef8af6bda8b594871b08ab441f1717d66a831f25a
 <!-- RELEASE-STATUS:END -->
+- **Owner live gates**: six gates are waived to 3.9.120 and **not passed** (fresh synced-Species README capture, cached Species reload, old trophy viewer, speed/calibration matrix, Firefox live session, field-watch runbook); details in `docs/releases/3.9.119-publication-plan.md`.
 ---
 
 ## 2. Milestone & Task Progress
@@ -26,8 +27,8 @@ asset_sha256:
 
 ## 3. Active Working Set
 - **Target Workspace / Package**: standalone repo, plain CommonJS + browser globals
-- **Active RFC / Spec**: 3.9.119 release candidate `docs/releases/3.9.119.md` and `docs/releases/3.9.119-publication-plan.md`; specs `docs/specs/2026-12-16-3.9.118-followups.md` + `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md` (§6); published 3.9.117 docs remain frozen; live owner runbook `docs/reviews/2026-12-16-owner-live-runbook.md`.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-16-3.9.118-followups.md` and `docs/tasks/TASK-2026-12-16-3.9.119-held-gate-code.md` (combined in 3.9.119; live checks waived to 3.9.120, not passed); 3.9.117 task remains published; earlier tasks in `docs/STATE-ARCHIVE.md`.
+- **Active RFC / Spec**: 3.9.119 published 2026-12-16 (`docs/releases/3.9.119.md`, `docs/releases/3.9.119-publication-plan.md`); specs `docs/specs/2026-12-16-3.9.118-followups.md` + `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md` (§6); published 3.9.117 docs remain frozen; post-release owner runbook `docs/reviews/2026-12-16-owner-live-runbook.md`.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-16-3.9.118-followups.md` and `docs/tasks/TASK-2026-12-16-3.9.119-held-gate-code.md` (published in 3.9.119; live checks waived to 3.9.120, not passed); 3.9.117 task remains published; earlier tasks in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files**: `autofish.js`, `src/game-journal.js`, `src/ledger.js`, `panel.js`, `build-userscript.js`, `types.d.ts`, `scripts/state-archive.js`, `tests/game-journal.test.js`, `tests/state-archive.test.js`, `dist/autofish.user.js`, `docs/*`.
 - **Verification Commands (Scoped)**: WSL `node node_modules/typescript/bin/tsc --noEmit`; `node --test`; `bash .promptkit/scripts/check-doctor.sh`; release: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js --mirror`, `bash .promptkit/scripts/check-doctor.sh --release`. `npm` fails on the UNC path (use WSL `node`); `release.js --check` requires a tagged release.
 
@@ -38,15 +39,15 @@ asset_sha256:
 - **Task Record**: `docs/tasks/TASK-2026-12-16-3.9.119-held-gate-code.md`
 - **Ceremony Level**: `2`
 - **Specification**: `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md` (extended with the 2026-12-16 task record); batch A companion `docs/specs/2026-12-16-3.9.118-followups.md`
-- **Execution Scope**: `autofish.js`, `panel.js`, `tests/detector-health-core.test.js`, `tests/detector-health.test.js`, `tests/panel-render.test.js`, `tests/panel.test.js`, `tests/perf.test.js`, `scripts/firefox-audit.js` (dev-only), docs, `dist/autofish.user.js` (3.9.119 release candidate build)
-- **Execution State**: C1/A2/A3 code and unit tests implemented, including Diagnostics source-key caches and shared module-scope threshold owner fallback; A1 no code change, measurement prep documented; combined 3.9.119 release candidate approved 2026-12-16; live matrix waived to 3.9.120, not passed
-- **Next Action**: execute `docs/releases/3.9.119-publication-plan.md` Gate 1; after publication run the owner speed/calibration matrix and Firefox/field-watch runbook (`docs/reviews/2026-12-16-owner-live-runbook.md`), waived to 3.9.120 and not passed.
-- **Mapped `pk:tasks` Status**: 3.9.119 release candidate approved 2026-12-16 (combined 3.9.118 follow-ups + held-gate code; build 1,118,930 / `0adcd40b…`; full 1059 tests, 1058 pass, 1 skipped; focused 149/149; six live-gate waivers deferred to 3.9.120); 3.9.117 published 2026-12-16 (tag `v3.9.117` → `ac850da`; CI `49715600290`; assets 1,065,135 / `f7d0aa63…`)
+- **Execution Scope**: `autofish.js`, `panel.js`, `tests/detector-health-core.test.js`, `tests/detector-health.test.js`, `tests/panel-render.test.js`, `tests/panel.test.js`, `tests/perf.test.js`, `scripts/firefox-audit.js` (dev-only), docs, `dist/autofish.user.js` (3.9.119 published build)
+- **Execution State**: C1/A2/A3 code and unit tests implemented, including Diagnostics source-key caches and shared module-scope threshold owner fallback; A1 no code change, measurement prep documented; 3.9.119 published 2026-12-16 (tag `v3.9.119` → `3c2d3bb`; CI `49785928433` green; source/mirror 1,118,930 / `0adcd40b…`; fresh-profile PASS 11.7 s); live matrix waived to 3.9.120, not passed
+- **Next Action**: after 3.9.119 publication, run the owner speed/calibration matrix and Firefox/field-watch runbook (`docs/reviews/2026-12-16-owner-live-runbook.md`), waived to 3.9.120 and not passed.
+- **Mapped `pk:tasks` Status**: 3.9.119 published 2026-12-16 (tag `v3.9.119` → `3c2d3bb`; CI `49785928433`; source/mirror 1,118,930 / `0adcd40b…`; fresh-profile PASS 11.7 s; six live-gate waivers deferred to 3.9.120, not passed); 3.9.117 prior published 2026-12-16 (tag `v3.9.117` → `ac850da`; CI `49715600290`; assets 1,065,135 / `f7d0aa63…`)
 - **Active Task Pointer**: `TASK-2026-12-16-3.9.119-held-gate-code`
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Start Time**: `2026-12-16`
-- **Current Revision**: 3.9.119 release candidate approved 2026-12-16; build 1,118,930 / `0adcd40b…` twice; full 1059 (1058 pass, 1 skipped); focused 149/149; typecheck 0; docs 4/4; validator/manifest green with six waivers deferred to 3.9.120; not yet tagged/published. Prior 3.9.117 published 2026-12-16 (tag `v3.9.117` → `ac850da`; CI `49715600290`; source/mirror 1,065,135 / `f7d0aa63…`; fresh-profile PASS 15.0 s; installed live check passed 225/232). Evidence in release note, plan and task records.
+- **Current Revision**: 3.9.119 published 2026-12-16; tag `v3.9.119` → `3c2d3bb`; CI `49785928433`; source `11:29:18Z`, mirror `11:29:39Z`; both 1,118,930 / `0adcd40b…`; `release.js --check` 0; fresh-profile PASS 11.7 s; `releases/latest` v3.9.119; full 1059 (1058 pass, 1 skipped); focused 149/149; typecheck 0; docs 4/4; validator/manifest published; six owner live gates waived to 3.9.120, not passed. Prior 3.9.117 published 2026-12-16. Evidence in release note, plan and task records.
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
@@ -96,8 +97,8 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 ---
 
 ## 7. Next Immediate Actions (Queued)
-1. 3.9.119 is approved to publish: execute `docs/releases/3.9.119-publication-plan.md` Gate 1 (tag/push, exact-SHA CI, source release, mirror, fresh-profile, stable URL, closeout). 3.9.117 remains latest published until both 3.9.119 assets are verified.
-2. After 3.9.119 publication, run the owner live checks in `docs/reviews/2026-12-16-owner-live-runbook.md` (C1/A1/A2/A3 matrix, Firefox session, cached Species reload, old trophy viewer, fresh synced-Species README capture). They were waived to 3.9.120 at release and are not passed. 3.9.110 L-01..L-11 unobserved/re-held, R-05/R-08 re-held, R-07/R-03/R-04 waived.
+1. 3.9.119 is published and verified; no release action remains. Monitor installed copies updating from `releases/latest`; the published build is 1,118,930 / `0adcd40b…`.
+2. Post-release owner live checks remain open in `docs/reviews/2026-12-16-owner-live-runbook.md` (C1/A1/A2/A3 matrix, Firefox session, cached Species reload, old trophy viewer, fresh synced-Species README capture). They were waived to 3.9.120 at release and are **not passed**. 3.9.110 L-01..L-11 unobserved/re-held, R-05/R-08 re-held, R-07/R-03/R-04 waived.
 3. Field watches remain open: anywhere-prompt false positives at untested sizes, the v3.9.74 fullscreen smoke test, field-only live catches and long-run budget edges, and the 3.9.109 exact friend viewport / real catch on the fixed build (watch the stop during a normal bite wait).
 4. Missions-bot remains signed off; the live claim action is still open.
 5. Published release tags, mirrors and frozen dist artifacts must not move; release history and accepted residuals are in `docs/releases/CHECKLIST.md` and `docs/STATE.md` §5.
@@ -127,9 +128,9 @@ Rows 2026-11-29..2026-12-02 and the 2026-12-05/06 3.9.91–3.9.94 rows archived 
 | 2026-12-07 (release-gate CI) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=1 (a `sed -i` deleted docs/STATE.md and it was restored from HEAD; two compaction scripts aborted before writing); interventions=not tracked; verification=CI `47925103619` green on both attempts (3 jobs), doctor 0 at 5,477 tok, manifest `VALID`, typecheck 0, 878/878; outcome=accepted |
 | 2026-12-16 (3.9.116 release) | not tracked | host telemetry unavailable | not measured | verification=1006 tests (1005 pass, 1 skipped), focused 200/200, typecheck 0, build 1,054,507 / `9fd7c14a…` twice, docs 4/4, doctor 0, CI `49696456613` green, fresh-profile PASS 9.9 s; in-game tab check waived to 3.9.117; outcome=published |
 | 2026-12-16 (3.9.117 release) | not tracked | host telemetry unavailable | not measured | verification=1019 tests (1018 pass, 1 skipped), focused 183/183, typecheck 0, build 1,065,135 / `f7d0aa63…` twice, docs 4/4, doctor 0, CI `49715600290` green, fresh-profile PASS 15.0 s, installed BrowserOS live check passed (225/232); outcome=published |
-| 2026-12-16 (3.9.119 release prep) | not tracked | host telemetry unavailable | not measured | verification=1059 tests (1058 pass, 1 skipped), focused 149/149, typecheck 0, build 1,118,930 / `0adcd40b…` twice, docs 4/4, validator/manifest approved with six 3.9.120 waivers, doctor 0; live gates not passed; outcome=incomplete |
+| 2026-12-16 (3.9.119 release) | not tracked | host telemetry unavailable | not measured | verification=1059 tests (1058 pass, 1 skipped), focused 149/149, typecheck 0, build 1,118,930 / `0adcd40b…` twice, docs 4/4, validator/manifest published, doctor `--release` MATCH, CI `49785928433` green, fresh-profile PASS 11.7 s; six live gates waived to 3.9.120, not passed; outcome=published |
 | 2026-12-16 (3.9.118/3.9.119 candidate code) | not tracked | host telemetry unavailable | not measured | verification=1057 tests (1056 pass, 1 skipped), focused 147/147, typecheck 0, build 1,118,930 / `d6c763c2…` twice, docs 4/4, doctor 0, `git diff --check` clean; no version bump/tag/push/publish; live owner checks pending; outcome=incomplete |
-| 2026-12-16 (3.9.119 release candidate) | not tracked | host telemetry unavailable | not measured | verification=1059 tests (1058 pass, 1 skipped), focused 149/149, typecheck 0, build 1,118,930 / `0adcd40b…` twice, docs 4/4, validator/manifest approved; six owner live gates waived to 3.9.120, not passed; outcome=incomplete |
+| 2026-12-16 (3.9.119 release) | not tracked | host telemetry unavailable | not measured | verification=1059 tests (1058 pass, 1 skipped), focused 149/149, typecheck 0, build 1,118,930 / `0adcd40b…` twice, docs 4/4, validator/manifest published, doctor 0, tag `v3.9.119` → `3c2d3bb`, CI `49785928433` green, fresh-profile PASS 11.7 s; six owner live gates waived to 3.9.120, not passed; outcome=published |
 
 - **Running total**: `not measured` on current session (host telemetry unavailable); 128k–240k heuristic context payload preserved on the 2026-11-22 historical row. Refreshed by `pk:checkpoint`; one row per real work session.
 - **Note evidence**: use `duration=<value>; repairs=<count or not tracked>; interventions=<count or not tracked>; verification=<result or not tracked>; outcome=<accepted | rejected | incomplete | blocked | not tracked>`. Never infer `0`, `passed`, or `accepted` from missing evidence.

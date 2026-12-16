@@ -2,7 +2,7 @@
 
 This runbook lists the live checks that cannot be run from the agent environment (no live game tab, no signed-in Firefox profile). None of the checks below is a pass until the raw evidence is saved and reviewed. Raw files go under `docs/images/live/<date>/` with a `SHA256SUMS` file in `sha256sum -c` format; JSON goes under `docs/perf/`.
 
-The 3.9.118 follow-ups and 3.9.119 held-gate code ship together in **3.9.119** (release candidate approved to publish 2026-12-16). At release these live checks were unrun and are recorded as six structured waivers deferred to **3.9.120** in `docs/releases/3.9.119.json`; none is passed. Run these checks on the published 3.9.119 build, not by overwriting a published asset.
+The 3.9.118 follow-ups and 3.9.119 held-gate code ship together in **3.9.119**, published 2026-12-16 (tag `v3.9.119` → `3c2d3bb`; CI `49785928433` green; source/mirror 1,118,930 / `0adcd40b…`; fresh-profile PASS 11.7 s). At release these live checks were unrun and are recorded as six structured waivers deferred to **3.9.120** in `docs/releases/3.9.119.json`; none is passed. Run these checks on the published 3.9.119 build, not by overwriting a published asset.
 
 ## 1. Firefox live session (items 2, 3-live)
 
