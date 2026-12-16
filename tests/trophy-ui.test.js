@@ -19,10 +19,11 @@ function retentionHelpers() {
     TROPHY_TTL_MS: TTL,
     TROPHY_CAP: CAP,
     TROPHY_GROUP_CAP: 3,
+    TROPHY_SMALL_CAPTURE_W: 320,
     isProtectedTrophyRow: (row) => row && (row.rarity === 'Legendary' || row.rarity === 'Secret' ||
       row.rarity === 'Halloween' || row.rarity === 'Christmas' || !!row.shiny || !!row.golden),
   };
-  vm.runInNewContext(src.slice(start, end) + '\nthis.api = { trophyEvictionRank, trophyEvictionOrder, trophyGroupKey, trophyPrunePlan, trophyRetention, trophySpan, trophyRetentionText };', sandbox);
+  vm.runInNewContext(src.slice(start, end) + '\nthis.api = { trophyEvictionRank, trophyEvictionOrder, trophyGroupKey, trophyCaptureWidth, isSmallOldTrophy, trophyPrunePlan, trophyRetention, trophySpan, trophyRetentionText };', sandbox);
   return sandbox.api;
 }
 
@@ -213,6 +214,89 @@ test('duplicate thinning never evicts the oldest copy when that copy is kept', (
   assert.equal(plan.kept.length, CAP, 'the hard cap still lands the store on 40');
   assert.equal(Array.from(plan.kept).filter((r) => r.species === 'Fish-Deer').length, 3,
     'the group thins to the cap with its kept copy in place');
+});
+
+test('old small captures are flagged by PNG width, never 480 px capped cards', () => {
+  const { isSmallOldTrophy, trophyCaptureWidth } = retentionHelpers();
+  const oldSmall = row('old', 1, { captureMeta: { output: { w: 203, h: 254 } } });
+  const oldEncoded = row('old2', 1, { captureMeta: { encoded: { w: 208, h: 320 } } });
+  const settled = row('settled', 1, { captureMeta: { encoded: { w: 357, h: 446 } } });
+  const capped = row('capped', 1, { captureMeta: { encoded: { w: 480, h: 600 } } });
+  assert.equal(trophyCaptureWidth(oldSmall), 203, 'output width is the fallback width');
+  assert.equal(trophyCaptureWidth(oldEncoded), 208, 'encoded width wins when present');
+  assert.equal(isSmallOldTrophy(oldSmall), true, '203 px old PNG is small');
+  assert.equal(isSmallOldTrophy(oldEncoded), true, '208 px old PNG is small');
+  assert.equal(isSmallOldTrophy(settled), false, 'settled 357 px PNG is not small');
+  assert.equal(isSmallOldTrophy(capped), false, '480 px capped card is not small');
+  assert.equal(isSmallOldTrophy(row('no-meta', 1)), false, 'no recorded width is not flagged');
+  assert.equal(isSmallOldTrophy(row('clipped', 1, { blob: null, captureClipped: true, captureMeta: { output: { w: 200 } } })), false);
+});
+
+test('a fresh complete capture replaces an old small unkept copy below the cap', () => {
+  const { trophyPrunePlan } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const oldSmall = row('secret-old', now - 3600_000, {
+    species: 'Black Seadevil', rarity: 'Secret', blob: {},
+    captureMeta: { output: { w: 203, h: 254 } },
+  });
+  const otherFish = row('tuna', now - 3600_000, { species: 'Tuna', rarity: 'Common' });
+  const incoming = row('secret-new', now, {
+    species: 'Black Seadevil', rarity: 'Secret', blob: {},
+    captureMeta: { encoded: { w: 480, h: 600 } },
+  });
+  const plan = trophyPrunePlan([oldSmall, otherFish, incoming], 'default', now, 'secret-new');
+  assert.deepEqual(Array.from(plan.remove), ['secret-old'], 'only the old small same-group copy is replaced, below the cap');
+  assert.deepEqual(Array.from(plan.kept).map((r) => r.id).sort(), ['secret-new', 'tuna']);
+});
+
+test('old smal replacement never removes kept, other-group, other-profile, or fallback cards', () => {
+  const { trophyPrunePlan } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const meta = { output: { w: 208, h: 260 } };
+  const keptOld = row('kept-old', now - 3600_000, { species: 'Black Seadevil', rarity: 'Secret', keep: true, captureMeta: meta });
+  const shinyOld = row('shiny-old', now - 3600_000, { species: 'Black Seadevil', rarity: 'Secret', shiny: true, captureMeta: meta });
+  const goldenOld = row('golden-old', now - 3600_000, { species: 'Black Seadevil', rarity: 'Secret', golden: true, captureMeta: meta });
+  const otherRarity = row('epic-old', now - 3600_000, { species: 'Black Seadevil', rarity: 'Epic', captureMeta: meta });
+  const altProfile = row('alt-old', now - 3600_000, { species: 'Black Seadevil', rarity: 'Secret', profile: 'alt', captureMeta: meta });
+  const ordinaryOld = row('plain-old', now - 3600_000, { species: 'Black Seadevil', rarity: 'Secret', captureMeta: meta });
+  const incoming = row('new', now, { species: 'Black Seadevil', rarity: 'Secret', blob: {}, captureMeta: { encoded: { w: 357, h: 446 } } });
+  const rows = [keptOld, shinyOld, goldenOld, otherRarity, altProfile, ordinaryOld, incoming];
+
+  const plan = trophyPrunePlan(rows, 'default', now, 'new');
+  assert.deepEqual(Array.from(plan.remove), ['plain-old'], 'only the matching unkept small copy is replaced');
+  assert.ok(plan.kept.some((r) => r.id === 'kept-old'), 'kept copy is never auto-removed');
+  assert.ok(plan.kept.some((r) => r.id === 'shiny-old'), 'variant must match');
+  assert.ok(plan.kept.some((r) => r.id === 'golden-old'), 'golden variant must match');
+  assert.ok(plan.kept.some((r) => r.id === 'epic-old'), 'rarity must match');
+  assert.ok(!Array.from(plan.remove).includes('alt-old'), 'other profile is untouched');
+  assert.ok(!plan.kept.some((r) => r.id === 'alt-old'), 'other profile records are out of this profile plan');
+
+  const fallback = row('fallback', now, { species: 'Black Seadevil', rarity: 'Secret', blob: {}, captureFallback: 'inner-not-settled', captureMeta: { encoded: { w: 357, h: 446 } } });
+  const clipped = row('clipped-new', now, { species: 'Black Seadevil', rarity: 'Secret', blob: {}, captureClipped: true });
+  const noBlob = row('no-blob', now, { species: 'Black Seadevil', rarity: 'Secret', blob: null });
+  const stillOld = row('old-still', now - 3600_000, { species: 'Black Seadevil', rarity: 'Secret', captureMeta: meta });
+  for (const bad of [fallback, clipped, noBlob]) {
+    const p = trophyPrunePlan([stillOld, bad], 'default', now, bad.id);
+    assert.deepEqual(Array.from(p.remove), [], bad.id + ' must not replace the old small copy');
+  }
+  const smallNew = row('small-new', now, { species: 'Black Seadevil', rarity: 'Secret', blob: {}, captureMeta: { encoded: { w: 258, h: 322 } } });
+  const pSmall = trophyPrunePlan([stillOld, smallNew], 'default', now, 'small-new');
+  assert.deepEqual(Array.from(pSmall.remove), [], 'a small newcomer does not replace another small card');
+});
+
+test('old small replacement still obeys the 40-card cap and the save limit', () => {
+  const { trophyPrunePlan } = retentionHelpers();
+  const now = 1_800_000_000_000;
+  const rows = [];
+  for (let i = 0; i < 40; i++) {
+    rows.push(row('fill' + i, now - (40 - i) * 60_000, { species: 'Fish' + i, rarity: 'Epic' }));
+  }
+  rows[0] = row('old-small', now - 3600_000, { species: 'Black Seadevil', rarity: 'Secret', captureMeta: { output: { w: 203 } } });
+  const incoming = row('new-secret', now, { species: 'Black Seadevil', rarity: 'Secret', blob: {}, captureMeta: { encoded: { w: 480, h: 600 } } });
+  const plan = trophyPrunePlan(rows.concat(incoming), 'default', now, 'new-secret');
+  assert.equal(plan.kept.length, CAP, 'the hard cap still lands on 40');
+  assert.ok(!Array.from(plan.remove).includes('new-secret'), 'the new capture survives');
+  assert.ok(!plan.kept.some((r) => r.id === 'old-small'), 'the old small copy is replaced');
 });
 
 test('a capture that joins a full group evicts an older copy, not itself', () => {

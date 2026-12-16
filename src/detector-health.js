@@ -3,8 +3,18 @@
  *
  * Observation only: this module never changes a threshold, a scan interval or a recovery gate,
  * never reads storage and never calls the network. The core owns the counters; the panel owns the
- * phase/opportunity facts it passes in. UMD: browser global AutoFishDetectorHealth.
+ * phase/opportunity facts it passes in. UMD: browser global AutoFishDetectorHealth. The frozen
+ * threshold owner lives at this module's top level so the core in the same script/closure
+ * shares the same object without needing a second browser global.
  */
+/** The one frozen threshold owner shared by the health API and the core's calibration fallback. */
+const detectorHealthThresholds = Object.freeze({
+  blindMs: 45000,
+  blindRepairMs: 180000,
+  driftRgb: 24,
+  minSamples: 12,
+  minChannelShare: 0.04,
+});
 /**
  * @param {any} root
  * @param {() => Record<string, any>} factory
@@ -12,12 +22,14 @@
 (function (root, factory) {
   var api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.AutoFishDetectorHealth = api;
+  else {
+    root.AutoFishDetectorHealth = api;
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const BLIND_MS = 45000;
-  const BLIND_REPAIR_MS = 180000;
+  const BLIND_MS = detectorHealthThresholds.blindMs;
+  const BLIND_REPAIR_MS = detectorHealthThresholds.blindRepairMs;
   const WARMUP_MS = BLIND_MS;
 
   // The dial's own reference palette. These are intentionally local to diagnostics: F.tune() and
@@ -29,9 +41,10 @@
     rim: [205, 205, 205],
   };
   const CLASSIFY_D2 = 1100;
-  const DRIFT_RGB = 24;
-  const MIN_SAMPLES = 12;
-  const MIN_CHANNEL_SHARE = 0.04;
+  const DRIFT_RGB = detectorHealthThresholds.driftRgb;
+  const MIN_SAMPLES = detectorHealthThresholds.minSamples;
+  const MIN_CHANNEL_SHARE = detectorHealthThresholds.minChannelShare;
+  const THRESHOLDS = detectorHealthThresholds;
 
   /** @param {any} n */
   function finite(n) {
@@ -184,29 +197,66 @@
       unclassified: unclassified,
       palette: palette,
       drift: drift,
-      thresholds: {
-        blindMs: BLIND_MS,
-        blindRepairMs: BLIND_REPAIR_MS,
-        driftRgb: DRIFT_RGB,
-        minSamples: MIN_SAMPLES,
-        minChannelShare: MIN_CHANNEL_SHARE,
-      },
+      thresholds: Object.assign({}, THRESHOLDS),
     };
   }
 
-  /** @param {any} facts */
-  function health(facts) {
-    const f = facts && typeof facts === 'object' ? facts : {};
-    const prompt = f.prompt && typeof f.prompt === 'object' ? f.prompt : {};
-    const dial = f.dial && typeof f.dial === 'object' ? f.dial : {};
-    const card = f.card && typeof f.card === 'object' ? f.card : {};
-    const readback = f.readback && typeof f.readback === 'object' ? f.readback : {};
-    const uiReadback = readback.ui && typeof readback.ui === 'object' ? readback.ui : {};
-    const snapReadback = readback.snapshot && typeof readback.snapshot === 'object' ? readback.snapshot : {};
-    const doctor = f.doctor && typeof f.doctor === 'object' ? f.doctor : {};
-    const calibration = f.calibration && typeof f.calibration === 'object' ? f.calibration : null;
-    const viewScale = finite(f.viewScale);
+  // Shared by health() and inputKey() so the cache key and the report cannot disagree on a
+  // finding boundary. These are diagnostic thresholds local to this module.
+  const BAD_COUNT = 3;
+  const BAD_SHARE = 0.5;
+  const DIAL_SAMPLE_MIN = 6;
+  const DIAL_FAILURE_MS = 30000;
+  const CARD_PARSE_STREAK = 2;
 
+  /** @param {any} prompt */
+  function promptGlyphBad(prompt) {
+    const confirmed = finite(prompt && prompt.confirmed) || 0;
+    const refused = finite(prompt && prompt.glyphRefused) || 0;
+    return refused >= BAD_COUNT && refused / Math.max(confirmed + refused, 1) >= BAD_SHARE;
+  }
+  /** @param {any} prompt */
+  function promptTagBad(prompt) {
+    const confirmed = finite(prompt && prompt.confirmed) || 0;
+    const blocked = finite(prompt && prompt.tagBlocked) || 0;
+    return blocked >= BAD_COUNT && blocked / Math.max(confirmed + blocked, 1) >= BAD_SHARE;
+  }
+  /** @param {any} dial */
+  function dialInvalidBad(dial) {
+    const invalid = finite(dial && dial.invalid) || 0;
+    const samples = finite(dial && dial.samples) || 0;
+    return invalid >= BAD_COUNT && samples >= DIAL_SAMPLE_MIN && invalid / samples >= BAD_SHARE;
+  }
+  /** @param {any} dial @param {any} at */
+  function dialAnywhereBad(dial, at) {
+    const fails = finite(dial && dial.anywhereFails) || 0;
+    const tries = Math.max(finite(dial && dial.anywhereTries) || 0, fails);
+    const lastFailAt = finite(dial && dial.lastFailAt);
+    const lastDialAt = finite(dial && dial.lastAt);
+    const failAge = lastFailAt != null && finite(at) != null ? Math.max(0, at - lastFailAt) : null;
+    const currentFailure = lastFailAt != null && failAge != null && failAge <= DIAL_FAILURE_MS &&
+      (lastDialAt == null || lastDialAt < lastFailAt);
+    return fails >= BAD_COUNT && fails / tries >= BAD_SHARE && currentFailure;
+  }
+  /** @param {any} card */
+  function cardParseBad(card) {
+    return (finite(card && card.parseFailStreak) || 0) >= CARD_PARSE_STREAK;
+  }
+  /** @param {any} f */
+  function readbackFlags(f) {
+    const readback = f.readback && typeof f.readback === 'object' ? f.readback : {};
+    const ui = readback.ui && typeof readback.ui === 'object' ? readback.ui : {};
+    const snap = readback.snapshot && typeof readback.snapshot === 'object' ? readback.snapshot : {};
+    const known = !!(f.readback && typeof f.readback === 'object');
+    const permanent = !!(ui.permanent || snap.permanent);
+    const fallback = !!(ui.path === 'canvas2d' || snap.path === 'canvas2d');
+    const unavailable = known &&
+      (!ui.path || ui.path === 'none') &&
+      (!snap.path || snap.path === 'none');
+    return { ui: ui, snap: snap, known: known, permanent: permanent, fallback: fallback, unavailable: unavailable };
+  }
+  /** @param {any} f */
+  function healthLifecycle(f) {
     const sincePrompt = age(f.sincePromptMs);
     const sinceDial = age(f.sinceDialMs);
     const runAge = age(f.runAgeMs);
@@ -242,6 +292,96 @@
     else if (f.traveling) hold = 'traveling';
     else if (!active) hold = phase === 'paused' ? (f.pauseReason || 'paused')
       : (f.paused ? (f.pauseReason || 'paused') : 'idle');
+    return {
+      sincePrompt: sincePrompt, sinceDial: sinceDial, runAge: runAge, pauseMs: pauseMs,
+      silenceMs: silenceMs, promptAge: promptAge, dialAge: dialAge, phase: phase, active: active, hold: hold,
+    };
+  }
+
+  /**
+   * Cheap raw-input key for the panel's detector-health cache. It uses the same lifecycle and
+   * finding predicates as health(), plus the doctor's verdict/severity/action, and includes only
+   * values that can change the displayed line/title or report state. No report object, finding
+   * list, channel object or formatted string is built.
+   * @param {any} facts
+   */
+  function inputKey(facts) {
+    const f = facts && typeof facts === 'object' ? facts : {};
+    const prompt = f.prompt && typeof f.prompt === 'object' ? f.prompt : {};
+    const dial = f.dial && typeof f.dial === 'object' ? f.dial : {};
+    const card = f.card && typeof f.card === 'object' ? f.card : {};
+    const doctor = f.doctor && typeof f.doctor === 'object' ? f.doctor : {};
+    const calibration = f.calibration && typeof f.calibration === 'object' ? f.calibration : null;
+    const lc = healthLifecycle(f);
+    const rb = readbackFlags(f);
+    const hold = lc.hold;
+    const promptBad = !!hold ? false : (promptGlyphBad(prompt) || promptTagBad(prompt));
+    const dialInvalid = !hold && dialInvalidBad(dial);
+    const dialAnywhere = !hold && dialAnywhereBad(dial, f.at);
+    const cardParse = !hold && cardParseBad(card);
+    const promptRecent = lc.promptAge != null && lc.promptAge <= BLIND_MS;
+    const dialRecent = lc.dialAge != null && lc.dialAge <= BLIND_MS;
+    const noSignals = lc.sincePrompt == null && lc.sinceDial == null;
+    const parts = [
+      'phase=' + (lc.phase == null ? '' : lc.phase), 'pr=' + (f.pauseReason == null ? '' : String(f.pauseReason)),
+      'hold=' + (hold == null ? '' : hold), 'active=' + (lc.active ? 1 : 0),
+      'flags=' + [
+        !!f.running, !!f.paused, f.visible !== false, !!f.stalled, !!f.hidden, !!f.needsSeat,
+        !!f.giftOpen, !!f.giftBlocked, !!f.typing, !!f.profileOpen, !!f.traveling,
+        !!f.resultMissing, !!card.pending,
+      ].join(','),
+      'ages=' + [
+        lc.runAge == null ? 'n' : Math.floor(lc.runAge / 1000),
+        lc.sincePrompt == null ? 'n' : Math.floor(lc.sincePrompt / 1000),
+        lc.sinceDial == null ? 'n' : Math.floor(lc.sinceDial / 1000),
+        lc.silenceMs == null ? 'n' : Math.round(lc.silenceMs / 1000),
+      ].join(','),
+      'bounds=' + [
+        promptRecent, dialRecent, noSignals,
+        lc.runAge != null && lc.runAge >= BLIND_MS,
+        lc.runAge != null && lc.runAge < WARMUP_MS,
+        lc.silenceMs != null && lc.silenceMs > BLIND_MS,
+        lc.silenceMs != null && lc.silenceMs >= BLIND_REPAIR_MS,
+        lc.dialAge != null && lc.promptAge != null && lc.dialAge > lc.promptAge,
+      ].join(','),
+      'view=' + (finite(f.viewScale) == null ? '' : String(finite(f.viewScale))),
+      'cal=' + (calibration ? String(calibration.status || '') + ':' + String(calibration.advice || '') : ''),
+      'rb=' + [rb.ui.path || '', !!rb.ui.permanent, rb.snap.path || '', !!rb.snap.permanent, rb.known].join(','),
+      'find=' + [
+        rb.permanent, !rb.permanent && rb.unavailable, !rb.permanent && !rb.unavailable && rb.fallback,
+        !!f.resultMissing, !hold && promptRecent, !hold && dialRecent,
+        promptBad && promptGlyphBad(prompt), promptBad && promptTagBad(prompt),
+        dialInvalid, dialAnywhere, cardParse,
+        dialInvalid ? String(dial.lastInvalid || '') : '',
+        calibration && calibration.status === 'drift', calibration && calibration.status === 'weak',
+      ].join(','),
+      'dialR=' + (finite(dial.lastR) == null ? '' : String(finite(dial.lastR))),
+      'doc=' + [String(doctor.verdict || ''), String(doctor.severity || ''), String(doctor.action || '')].join('|'),
+    ];
+    return parts.join(';');
+  }
+
+  /** @param {any} facts */
+  function health(facts) {
+    const f = facts && typeof facts === 'object' ? facts : {};
+    const prompt = f.prompt && typeof f.prompt === 'object' ? f.prompt : {};
+    const dial = f.dial && typeof f.dial === 'object' ? f.dial : {};
+    const card = f.card && typeof f.card === 'object' ? f.card : {};
+    const readback = f.readback && typeof f.readback === 'object' ? f.readback : {};
+    const uiReadback = readback.ui && typeof readback.ui === 'object' ? readback.ui : {};
+    const snapReadback = readback.snapshot && typeof readback.snapshot === 'object' ? readback.snapshot : {};
+    const doctor = f.doctor && typeof f.doctor === 'object' ? f.doctor : {};
+    const calibration = f.calibration && typeof f.calibration === 'object' ? f.calibration : null;
+    const viewScale = finite(f.viewScale);
+    const lc = healthLifecycle(f);
+    const sincePrompt = lc.sincePrompt;
+    const sinceDial = lc.sinceDial;
+    const runAge = lc.runAge;
+    const silenceMs = lc.silenceMs;
+    const promptAge = lc.promptAge;
+    const dialAge = lc.dialAge;
+    const active = lc.active;
+    const hold = lc.hold;
 
     const findings = [];
     /** @param {string} channel @param {'low'|'medium'|'high'} severity @param {string} code @param {string} action @param {any} evidence */
@@ -249,14 +389,12 @@
       findings.push({ channel: channel, severity: severity, code: code, action: action, evidence: evidence });
     }
 
-    const readbackPermanent = !!(uiReadback.permanent || snapReadback.permanent);
+    const rbFlags = readbackFlags(f);
+    const readbackPermanent = rbFlags.permanent;
     // A recovered transient failure is history, not a current finding. Only the path actually
     // serving the read now (or a permanent failure) is degraded; the fail counts stay in JSON.
-    const readbackFallback = !!(uiReadback.path === 'canvas2d' || snapReadback.path === 'canvas2d');
-    const readbackKnown = !!(f.readback && typeof f.readback === 'object');
-    const readbackUnavailable = readbackKnown &&
-      (!uiReadback.path || uiReadback.path === 'none') &&
-      (!snapReadback.path || snapReadback.path === 'none');
+    const readbackFallback = rbFlags.fallback;
+    const readbackUnavailable = rbFlags.unavailable;
     if (readbackPermanent) {
       finding('readback', 'high', 'readback-permanent', 'reload the game tab or check the canvas/readback path',
         { ui: uiReadback.reason || null, snapshot: snapReadback.reason || null });
@@ -280,17 +418,17 @@
       // denominator, or use the card's current streak, instead of treating an old count as today's.
       const confirmed = finite(prompt.confirmed) || 0;
       const glyphRefused = finite(prompt.glyphRefused) || 0;
-      if (glyphRefused >= 3 && glyphRefused / Math.max(confirmed + glyphRefused, 1) >= 0.5) {
+      if (promptGlyphBad(prompt)) {
         finding('prompt', 'medium', 'prompt-glyph-refused', 'check the prompt glyph/theme; the prompt was seen but refused',
           { refused: glyphRefused, confirmed: confirmed, lastPath: prompt.lastPath || null });
       }
       const tagBlocked = finite(prompt.tagBlocked) || 0;
-      if (tagBlocked >= 3 && tagBlocked / Math.max(confirmed + tagBlocked, 1) >= 0.5) {
+      if (promptTagBad(prompt)) {
         finding('prompt', 'medium', 'prompt-tag-blocked', 'check the prompt tag/theme; the prompt was seen but blocked',
           { blocked: tagBlocked, confirmed: confirmed, lastPath: prompt.lastPath || null });
       }
       const dialInvalid = finite(dial.invalid) || 0;
-      if (dialInvalid >= 3 && (finite(dial.samples) || 0) >= 6 && dialInvalid / dial.samples >= 0.5) {
+      if (dialInvalidBad(dial)) {
         finding('dial', 'medium', 'dial-invalid', 'center the dial and check the readback path',
           { invalid: dialInvalid, samples: dial.samples, lastReason: dial.lastInvalid || null });
       }
@@ -301,15 +439,13 @@
       // A failure is current only with a timestamp, inside 30 s, and not superseded by a later dial
       // lock. Cumulative counters or a no-live-dial window alone are history, not a finding.
       const failAge = lastFailAt != null && finite(f.at) != null ? Math.max(0, f.at - lastFailAt) : null;
-      const currentFailure = lastFailAt != null && failAge != null && failAge <= 30000 &&
-        (lastDialAt == null || lastDialAt < lastFailAt);
-      if (anywhereFails >= 3 && anywhereFails / anywhereTries >= 0.5 && currentFailure) {
+      if (dialAnywhereBad(dial, f.at)) {
         finding('dial', 'medium', 'dial-recovery-failed',
           'the dial was not found at this view size; recalibrate or reset the game view',
           { fails: anywhereFails, tries: anywhereTries, lastR: finite(dial.lastR), viewScale: viewScale, lastFailAt: lastFailAt, failAgeMs: failAge, lastAt: lastDialAt });
       }
       const parseStreak = finite(card.parseFailStreak) || 0;
-      if (parseStreak >= 2) {
+      if (cardParseBad(card)) {
         finding('card', 'medium', 'card-parse-failed', 'the card was found but its text was not readable',
           { fails: card.parseFails || 0, streak: parseStreak, lastWhy: card.lastParseWhy || null });
       }
@@ -422,8 +558,8 @@
       hold: hold,
       runAgeMs: runAge,
       silenceMs: silenceMs,
-      pauseMs: pauseMs,
-      phase: phase,
+      pauseMs: lc.pauseMs,
+      phase: lc.phase,
       viewScale: viewScale,
       findings: findings,
       channels: {
@@ -494,9 +630,14 @@
     BLIND_MS: BLIND_MS,
     BLIND_REPAIR_MS: BLIND_REPAIR_MS,
     WARMUP_MS: WARMUP_MS,
+    DRIFT_RGB: DRIFT_RGB,
+    MIN_SAMPLES: MIN_SAMPLES,
+    MIN_CHANNEL_SHARE: MIN_CHANNEL_SHARE,
+    THRESHOLDS: THRESHOLDS,
     PALETTE: PALETTE,
     classify: classify,
     paletteReport: paletteReport,
+    inputKey: inputKey,
     health: health,
   };
 });

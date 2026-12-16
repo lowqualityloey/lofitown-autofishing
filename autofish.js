@@ -97,7 +97,7 @@
    * average cost of each detector, so a change can be justified by numbers rather than a guess.
    */
   /** @type {FishPerf} */
-  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
+  const perf = { gaps: [], gapsRev: 0, n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, bubbleFallbackGated: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
   /* lockDial is one timer around five different kinds of work - a remembered circle, a GPU readback,
    * a rim mask, a 4,950-circle scan and the 40-sample refinement - and the sum of the parts that had
    * been measured separately (readback 7-9 ms, mask 0.38 ms, coarse scan 0.75 ms) did not reach the
@@ -138,10 +138,10 @@
    *  dial to have been locked inside this window - a readback that can only fail is pure cost. */
   const MEMO_RECENT_MS = 2000;
   function resetPerf() {
-    perf.gaps.length = 0; perf.n = 0; perf.last = 0; perf.startedAt = now(); perf.stoppedAt = 0;
+    perf.gaps.length = 0; perf.gapsRev = (perf.gapsRev || 0) + 1; perf.n = 0; perf.last = 0; perf.startedAt = now(); perf.stoppedAt = 0;
     perf.snap = 0; perf.snapN = 0; perf.bubble = 0; perf.bubbleN = 0;
     perf.bubbleFinds = 0; perf.bubbleSnapCalls = 0; perf.bubbleBandHits = 0; perf.bubbleBandMisses = 0; perf.bubbleRotations = 0;
-    perf.bubbleCastHits = 0; perf.bubbleReelHits = 0; perf.bubbleBoxHits = 0; perf.bubbleAltHits = 0; perf.bubbleAnywhereHits = 0; perf.bubbleMisses = 0;
+    perf.bubbleCastHits = 0; perf.bubbleReelHits = 0; perf.bubbleBoxHits = 0; perf.bubbleAltHits = 0; perf.bubbleAnywhereHits = 0; perf.bubbleMisses = 0; perf.bubbleFallbackGated = 0;
     perf.lock = 0; perf.lockN = 0; perf.sample = 0; perf.sampleN = 0;
     perf.card = 0; perf.cardN = 0;
     perf.readN = 0; perf.readGL = 0; perf.read2d = 0; perf.readMB = 0; perf.allocMB = 0;
@@ -1906,17 +1906,29 @@
    * node is exact: it is shown only for the local player seated within the fishing reach, and
    * hidden while the minigame runs. The pixel path stays as the fallback.
    */
+  /**
+   * The live FishingManager, cached on F.fishingMgr and shared by the cast and reel readers.
+   * Identity against game.gameObjects is the validity check: a scene rebuild replaces the manager
+   * and the old object drops out of the live list regardless of the scene name. The cache is not
+   * invalidated just because castUI is temporarily hidden during the reel minigame.
+   */
+  function fishingManager(game) {
+    if (!game) return null;
+    const objs = game.gameObjects || [];
+    let fm = F.fishingMgr;
+    if (fm && (fm.destroyed || objs.indexOf(fm) < 0)) fm = null;
+    if (!fm) {
+      fm = objs.find((o) => o && o.name === 'FishingManager') || null;
+      F.fishingMgr = fm;
+    }
+    return fm || null;
+  }
+
   function castPromptBubble() {
     try {
       const game = castGame();
       if (!game) return null;
-      // Identity against the live object list is the validity check: a scene rebuild replaces the
-      // manager, and the old object then drops out of gameObjects regardless of the scene name.
-      let fm = F.fishingMgr;
-      if (!fm || fm.destroyed || !fm.castUI || (game.gameObjects || []).indexOf(fm) < 0) {
-        fm = (game.gameObjects || []).find((o) => o && o.name === 'FishingManager') || null;
-        F.fishingMgr = fm;
-      }
+      const fm = fishingManager(game);
       const c = fm && fm.castUI && fm.castUI.container;
       if (!c || !c.visible) return null;
       let sp = /** @type {any} */ (null);
@@ -1957,11 +1969,7 @@
     try {
       const game = castGame();
       if (!game) return null;
-      let fm = F.fishingMgr;
-      if (!fm || fm.destroyed || (game.gameObjects || []).indexOf(fm) < 0) {
-        fm = (game.gameObjects || []).find((o) => o && o.name === 'FishingManager') || null;
-        F.fishingMgr = fm;
-      }
+      const fm = fishingManager(game);
       const sp = fm && fm.reelButton && fm.reelButton.sprite;
       if (!sp || !sp.visible) return null;
       const tex = sp.texture && (sp.texture.label || (sp.texture.textureCacheIds && sp.texture.textureCacheIds[0]));
@@ -2003,14 +2011,20 @@
     // fixed box misses. It reuses the snapshot findBubble just refreshed.
     const band = bubbleBandFirst();
     if (band) return band;
+    // Prompt opportunity: a locked dial, a gift box, a pending catch card or a standing
+    // character means the cast prompt cannot be showing. Both whole-layer fallbacks below cost a
+    // readback, so skip them when the game state already rules a prompt out. This changes no
+    // detector threshold or returned prompt; boxed and band scans above already ran.
+    const promptOpportunity = !F.geo && !F.giftOpen && !F.cardWait && !F.needsSeat;
+    if (!promptOpportunity) perf.bubbleFallbackGated = (perf.bubbleFallbackGated || 0) + 1;
     // This surface missed. Ask the other canvas before concluding there is no prompt; a miss costs
     // one boxed readback and it is throttled, while a wrong surface costs the whole session.
-    if (t - (F.altAt || 0) > 300) {
+    if (promptOpportunity && t - (F.altAt || 0) > 300) {
       F.altAt = t;
       const alt = probeOtherSurface();
       if (alt) { perf.bubbleAltHits++; return alt; }
     }
-    const anywhere = bubbleAnywhere();
+    const anywhere = promptOpportunity ? bubbleAnywhere() : null;
     if (anywhere) perf.bubbleAnywhereHits++; else perf.bubbleMisses++;
     return anywhere;
   };
@@ -4709,6 +4723,7 @@
     const frameAt = now();
     if (perf.last) {
       perf.gaps.push(frameAt - perf.last);
+      perf.gapsRev = (perf.gapsRev || 0) + 1;
       if (perf.gaps.length > 600) perf.gaps.shift();   // ~10 s at 60 fps
     }
     perf.last = frameAt; perf.n++;
@@ -4984,11 +4999,10 @@
    * would otherwise need five console commands to reconstruct. Pure read - it takes no samples and
    * starts no timer, so a panel may poll it.
    */
-  F.doctor = function (perfReport) {
+  /** Raw doctor inputs shared by F.doctor() and the cheap health-key doctor projection. */
+  function doctorInputs(p, t) {
     const s = F.stats || {};
-    const p = perfReport || F.perf();
-    const t = now();
-    return doctor({
+    return {
       running: !!F.running,
       paused: !!F.paused,
       hidden: !!F.hidden,
@@ -5019,7 +5033,13 @@
       held: s.firstPressHeld || 0,
       forced: s.firstPressForced || 0,
       holdPassesMax: s.holdPassesMax || 0,
-    });
+    };
+  }
+
+  F.doctor = function (perfReport) {
+    const p = perfReport || F.perf();
+    const t = now();
+    return doctor(doctorInputs(p, t));
   };
 
   /**
@@ -5131,6 +5151,68 @@
         ? 'narrow dials are losing more than half their fish; inspect marginDeg and leadMs before the general settings'
         : 'read byWidth/byBand after a session; a band needs five attempts before its rate means anything',
     };
+  };
+
+  /**
+   * Cheap cache key for F.detectorHealth() and the chip doctor: assembles the raw facts with the
+   * shared doctor helper and asks detector-health's inputKey() to key only the values that can
+   * change the displayed line/title, report state or doctor verdict/action. It never calls
+   * F.perf(), F.doctor(), F.accuracy() or detectorHealthApi.health().
+   */
+  F.healthKey = function (opts) {
+    try {
+      if (typeof detectorHealthApi.inputKey !== 'function') return null;
+      const o = opts || {};
+      const t = now();
+      const endT = (F.running || !perf.stoppedAt) ? t : perf.stoppedAt;
+      const uptime = perf.startedAt ? endT - perf.startedAt : 0;
+      const allocRate = uptime ? +(perf.allocMB / (uptime / 1000)).toFixed(2) : null;
+      let ltIn = 0;
+      for (const e of perf.ltRing) if (e && t - e.t <= 10000) ltIn++;
+      const ltMaxMs = Math.round(perf.ltMax || 0);
+      let worst = 0;
+      for (const g of perf.gaps) if (g > worst) worst = g;
+      const worstMs = worst ? +worst.toFixed(1) : 0;
+      const pCheap = {
+        snapshot: { gl: perf.snapGL || 0, canvas2d: perf.snap2d || 0 },
+        readback: { canvas2d: perf.read2d || 0, allocMBPerSec: allocRate },
+        longtasks: { inLast10s: ltIn, maxMs: ltMaxMs },
+        worst: worstMs,
+      };
+      const css = typeof uiCssSize === 'function' ? uiCssSize() : null;
+      const rbUI = readbackStatus(css && (css.sx !== 1 || css.sy !== 1) ? scaledHealth : glHealth,
+        t, uiCanvas ? (glCtx ? 'gl' : 'canvas2d') : 'none');
+      const rbSnap = readbackStatus(sglHealth, t, uiCanvas ? (sgl ? 'gl' : 'canvas2d') : 'none');
+      const facts = {
+        at: t,
+        phase: o.phase || (F.paused ? 'paused' : (F.running ? 'running' : 'idle')),
+        pauseReason: o.pauseReason || null,
+        running: !!F.running,
+        paused: !!F.paused,
+        visible: typeof document === 'undefined' || document.visibilityState === 'visible',
+        stalled: !!F.stalled,
+        hidden: !!F.hidden,
+        needsSeat: !!F.needsSeat,
+        giftOpen: !!F.giftOpen,
+        giftBlocked: !!F.giftBlocked,
+        typing: !!F.typing,
+        profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+        traveling: typeof F.travelActive === 'function' ? !!F.travelActive() : false,
+        resultMissing: !!F.resultMissing,
+        runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,
+        sincePromptMs: F.lastBubbleAt ? Math.round(t - F.lastBubbleAt) : null,
+        sinceDialMs: F.geoAt ? Math.round(t - F.geoAt) : null,
+        pauseMs: Number(o.pauseMs) > 0 ? Math.round(Number(o.pauseMs)) : 0,
+        viewScale: typeof viewScaleNow === 'function' ? viewScaleNow() : null,
+        prompt: detectorStats.prompt,
+        dial: detectorStats.dial,
+        card: Object.assign({ pending: !!F.cardWait }, detectorStats.card),
+        readback: { ui: rbUI, snapshot: rbSnap },
+        calibration: lastCalibration,
+        doctor: doctor(doctorInputs(pCheap, t)),
+      };
+      return detectorHealthApi.inputKey(facts);
+    } catch (e) { return null; }
   };
 
   /**
@@ -5268,11 +5350,22 @@
     const t = Date.now();
     // Read the game's already-loaded fishing collection. This is a cache read, never a fetch;
     // when the game has not loaded it yet, the panel falls back to the local ledger.
-    /** @type {{ names: string[], shiny: number, key: string } | null} */
+    /** @type {{ names: string[], shiny: number, key: string, savedAt?: number } | null} */
     let journal = null;
+    let source = 'local';
     try { journal = gameJournalReader.read(); } catch (e) { journal = null; }
+    if (journal) {
+      source = 'game';
+    } else if (typeof gameJournalReader.readCached === 'function') {
+      // No per-tick storage read: the reader loads this snapshot once and keeps it in memory.
+      try { journal = gameJournalReader.readCached(); } catch (e) { journal = null; }
+      if (journal) source = 'game-cache';
+    }
     const journalKey = journal ? journal.key : '';
-    const key = ledgerStore.getEpoch() + ':' + logDay(t) + ':' + journalKey;
+    const journalPart = journal
+      ? source + ':' + journalKey + (source === 'game-cache' ? ':' + String(journal.savedAt || '') : '')
+      : '';
+    const key = ledgerStore.getEpoch() + ':' + logDay(t) + ':' + journalPart;
     if (logSummaryVal && logSummaryKey === key) return logSummaryVal;
     const book = loadLedger();
     const summary = logSummary(book, t);
@@ -5282,8 +5375,9 @@
     // panel reads 232 catalogue rows once per change rather than once per paint.
     summary.completion = speciesCompletion(book);
     summary.gameCompletion = journal ? speciesCompletionFromNames(journal.names, { shiny: journal.shiny }) : null;
-    summary.speciesSource = journal ? 'game' : 'local';
+    summary.speciesSource = journal ? source : 'local';
     summary.speciesKey = journalKey;
+    summary.speciesSyncedAt = journal && typeof journal.savedAt === 'number' ? journal.savedAt : null;
     logSummaryKey = key;
     logSummaryVal = summary;
     return summary;
@@ -5498,49 +5592,101 @@
    * Run this first, then tighten GRN in this file to the values it prints.
    */
   F.calibrate = function () {
-    return new Promise((res) => requestAnimationFrame(() => {
+    return new Promise((res, rej) => requestAnimationFrame(() => {
+      try {
       const prior = calibrationBaseline;
-      const report = (samples) => typeof detectorHealthApi.paletteReport === 'function'
-        ? detectorHealthApi.paletteReport(samples, prior)
-        : { status: 'unavailable', advice: 'detector-health module unavailable', baseline: false, samples: 0, palette: null, drift: null };
-      const g = F.lockDial(F.hint.x, F.hint.y);
-      if (!g) {
-        const analysis = report([]);
-        lastCalibration = analysis;
-        return res({ error: 'no dial on screen', analysis, baseline: false });
-      }
-      const pad = 14, half = Math.round(g.R + pad);
-      const r = readUI(g.cx - half, g.cy - half, half * 2, half * 2);
-      if (!r) {
-        const analysis = Object.assign(report([]), {
-          status: 'unreadable',
-          advice: 'the dial read failed; check the readback path',
-        });
-        lastCalibration = analysis;
-        return res({ error: 'read failed', g, analysis, baseline: false });
-      }
-      const out = { geo: g, radii: {} };
-      const samples = [];
-      for (const f of [0.4, 0.5, 0.62, 0.74, 0.86]) {
-        const rr = Math.round(g.R * f);
-        const hist = {};
-        for (let k = 0; k < 72; k++) {
-          const a = k * 2 * Math.PI / 72;
-          const c = PX(r, Math.round(g.cx + rr * Math.sin(a)), Math.round(g.cy - rr * Math.cos(a)));
-          if (c[3] <= 60) continue;
-          const key = c[0] + ',' + c[1] + ',' + c[2];
-          hist[key] = (hist[key] || 0) + 1;
-          samples.push({ r: f, angle: k * 5, rgb: [c[0], c[1], c[2]], a: c[3] });
+      // Single owner: src/detector-health.js declares the frozen table at module top level, so
+      // the core in the same script/closure reads it directly. Bound, wrapped or plain stub
+      // method-only APIs still resolve every field without repeating numeric literals, using a
+      // hidden method property, or needing any global.
+      const thresholdValues = function () {
+        const owner = typeof detectorHealthThresholds !== 'undefined' ? detectorHealthThresholds : null;
+        if (owner && typeof owner === 'object' && typeof owner.blindMs === 'number' &&
+          typeof owner.blindRepairMs === 'number' && typeof owner.driftRgb === 'number' &&
+          typeof owner.minSamples === 'number' && typeof owner.minChannelShare === 'number') {
+          return owner;
         }
-        out.radii['r=' + f] = Object.entries(hist)
-          .sort((a, b) => b[1] - a[1]).slice(0, 6)
-          .map(([k, n]) => ({ rgb: k, degrees: n * 5 }));
+        // Never return the old terminal empty object when the shared owner is truly absent.
+        throw new Error('detector-health threshold table unavailable');
+      };
+      const fallback = (status, advice, count) => ({
+        status: status,
+        advice: advice,
+        baseline: false,
+        samples: count || 0,
+        classified: 0,
+        unclassified: 0,
+        palette: null,
+        drift: { wedge: null, base: null, rim: null, pin: null },
+        thresholds: Object.assign({}, thresholdValues()),
+      });
+      const report = (samples) => {
+        if (typeof detectorHealthApi.paletteReport !== 'function') {
+          return fallback('unavailable', 'detector-health module unavailable', 0);
+        }
+        try {
+          return detectorHealthApi.paletteReport(samples, prior);
+        } catch (e) {
+          return fallback('unreadable', 'detector-health palette analysis failed: ' + String((e && e.message) || e),
+            Array.isArray(samples) ? samples.length : 0);
+        }
+      };
+      const finish = (result) => {
+        lastCalibration = result.analysis;
+        res(Object.assign({ baseline: !prior && result.analysis.status === 'ok' }, result));
+      };
+      try {
+        /** @type {any} */
+        let g = null;
+        try { g = F.hint && typeof F.lockDial === 'function' ? F.lockDial(F.hint.x, F.hint.y) : null; } catch (e) { g = null; }
+        if (!g) {
+          const analysis = report([]);
+          if (analysis.status === 'no-dial') {
+            analysis.advice = 'no dial on screen (idle or hidden); keep the dial in view and run calibration again';
+          }
+          return finish({ error: 'no dial on screen', analysis });
+        }
+        const pad = 14, half = Math.round(g.R + pad);
+        /** @type {any} */
+        let r = null;
+        try { r = readUI(g.cx - half, g.cy - half, half * 2, half * 2); } catch (e) { r = null; }
+        if (!r) {
+          const analysis = Object.assign(report([]), {
+            status: 'unreadable',
+            advice: 'the dial read failed; check the readback path',
+            baseline: false,
+          });
+          return finish({ error: 'read failed', g, analysis });
+        }
+        const out = { geo: g, radii: {} };
+        const samples = [];
+        for (const f of [0.4, 0.5, 0.62, 0.74, 0.86]) {
+          const rr = Math.round(g.R * f);
+          const hist = {};
+          for (let k = 0; k < 72; k++) {
+            const a = k * 2 * Math.PI / 72;
+            const c = PX(r, Math.round(g.cx + rr * Math.sin(a)), Math.round(g.cy - rr * Math.cos(a)));
+            if (c[3] <= 60) continue;
+            const key = c[0] + ',' + c[1] + ',' + c[2];
+            hist[key] = (hist[key] || 0) + 1;
+            samples.push({ r: f, angle: k * 5, rgb: [c[0], c[1], c[2]], a: c[3] });
+          }
+          out.radii['r=' + f] = Object.entries(hist)
+            .sort((a, b) => b[1] - a[1]).slice(0, 6)
+            .map(([k, n]) => ({ rgb: k, degrees: n * 5 }));
+        }
+        // Analysis only: the five radii × 72 angles and this one readback are unchanged.
+        const analysis = report(samples);
+        if (analysis.status === 'ok' && !prior) calibrationBaseline = analysis;
+        finish(Object.assign(out, { analysis }));
+      } catch (e) {
+        const analysis = Object.assign(fallback('unreadable', 'calibration failed: ' + String((e && e.message) || e), 0), { baseline: false });
+        finish({ error: String((e && e.message) || e), analysis });
       }
-      // Analysis only: the five radii × 72 angles and this one readback are unchanged.
-      const analysis = report(samples);
-      if (analysis.status === 'ok' && !prior) calibrationBaseline = analysis;
-      lastCalibration = analysis;
-      res(Object.assign(out, { analysis, baseline: !prior && analysis.status === 'ok' }));
+      } catch (e) {
+        // A missing shared threshold owner must reject, not leave the calibration promise pending.
+        rej(e);
+      }
     }));
   };
 
@@ -5590,6 +5736,51 @@
   function phaseReport(total, samples) {
     return { ms: +total.toFixed(2), msPerCall: samples ? +(total / samples).toFixed(2) : null };
   }
+
+  /**
+   * Cheap cache key for renderPerf(): only the values its line and titles display. Raw frame
+   * counts/revisions, sub-display accuracy counters and sub-rounded ms/s shares do not invalidate
+   * it. It never calls F.perf() or F.accuracy().
+   */
+  F.perfKey = function () {
+    try {
+      const s = F.stats || {};
+      const end = (F.running || !perf.stoppedAt) ? now() : perf.stoppedAt;
+      const uptime = perf.startedAt ? end - perf.startedAt : 0;
+      const secs = uptime > 0 ? uptime / 1000 : 0;
+      const hasAcc = !!((s.attempts || 0) || (s.presses || 0));
+      const pv = s.pressVerdicts || {};
+      const obs = pv.observed || {}, assumed = pv.assumed || {}, timing = pv.timing || {};
+      const narrow = hasAcc && F.widths && F.widths.narrow && F.widths.narrow.band === 'narrow'
+        ? F.widths.narrow : null;
+      const hasFrames = !!perf.n;
+      /** @type {number | null} */ let fps = null;
+      /** @type {number | null} */ let p50 = null;
+      /** @type {number | null} */ let p95 = null;
+      /** @type {number | null} */ let worst = null;
+      const gaps = perf.gaps || [];
+      if (hasFrames && gaps.length) {
+        const sorted = gaps.slice().sort((a, b) => a - b);
+        const q = (p) => +sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))].toFixed(1);
+        let sum = 0;
+        for (let i = 0; i < sorted.length; i++) sum += sorted[i];
+        fps = +(1000 / (sum / sorted.length)).toFixed(1);
+        p50 = q(0.5); p95 = q(0.95); worst = +sorted[sorted.length - 1].toFixed(1);
+      }
+      // renderPerf rounds msPerSec to whole ms for display; key on that same rounded value.
+      const share = (ms) => secs ? Math.round(+(((ms || 0) / secs)).toFixed(1)) : null;
+      return [
+        hasAcc ? 1 : 0,
+        hasAcc ? (s.caught || 0) : 0, hasAcc ? (s.lost || 0) : 0,
+        hasAcc ? (obs.accepted || 0) : 0, hasAcc ? (obs.rejected || 0) : 0,
+        hasAcc ? (assumed.accepted || 0) : 0, hasAcc ? (assumed.rejected || 0) : 0,
+        hasAcc ? (timing.accepted || 0) : 0, hasAcc ? (timing.rejected || 0) : 0,
+        narrow ? 1 : 0, narrow ? (narrow.attempts || 0) : 0, narrow ? (narrow.caught || 0) : 0,
+        hasFrames ? 1 : 0, fps, p50, p95, worst,
+        share(perf.snap), share(perf.bubble), share(perf.lock), share(perf.card),
+      ].join('|');
+    } catch (e) { return null; }
+  };
 
   /**
    * Frame budget and per-detector cost, from the last ~10 s of frames.
@@ -5663,6 +5854,7 @@
         bandHits: perf.bubbleBandHits,
         bandMisses: perf.bubbleBandMisses,
         rotations: perf.bubbleRotations,
+        fallbackGated: perf.bubbleFallbackGated || 0,
         // Why a scan ended where it did. The sum (cast + box + band + alt + anywhere + miss)
         // accounts for every non-throttled findBubble call.
         reasons: {

@@ -559,6 +559,7 @@ test('paletteReport: a missing pin is weak even with the other channels', functi
   const out = paletteReport(samples);
   assert.equal(out.status, 'weak');
   assert.match(out.advice, /pin/);
+  assert.equal(out.baseline, false, 'a weak verdict does not record a baseline');
 });
 
 test('paletteReport: no samples is no-dial, partial coverage is weak', function () {
@@ -584,6 +585,8 @@ test('paletteReport: unknown colours are unreadable', function () {
   const out = paletteReport(samples);
   assert.equal(out.status, 'unreadable');
   assert.equal(out.classified, 0);
+  assert.equal(out.baseline, false, 'an unreadable verdict does not record a baseline');
+  assert.ok(out.thresholds && out.drift, 'the unreadable verdict is structured');
 });
 
 test('paletteReport: transparent and malformed samples are ignored without mutation', function () {
@@ -597,4 +600,43 @@ test('paletteReport: transparent and malformed samples are ignored without mutat
   const out = paletteReport(input);
   assert.equal(out.status, 'unreadable');
   assert.equal(out.samples, 1);
+});
+
+test('detector-health thresholds have one shared module-scope owner', function () {
+  assert.equal(healthApi.DRIFT_RGB, healthApi.THRESHOLDS.driftRgb);
+  assert.equal(healthApi.MIN_SAMPLES, healthApi.THRESHOLDS.minSamples);
+  assert.equal(healthApi.MIN_CHANNEL_SHARE, healthApi.THRESHOLDS.minChannelShare);
+  assert.equal(healthApi.BLIND_MS, healthApi.THRESHOLDS.blindMs);
+  assert.equal(healthApi.BLIND_REPAIR_MS, healthApi.THRESHOLDS.blindRepairMs);
+  assert.equal(healthApi.health.thresholds, undefined, 'no hidden property on health');
+  assert.equal(healthApi.inputKey.thresholds, undefined, 'no hidden property on inputKey');
+  assert.equal(healthApi.classify.thresholds, undefined, 'no hidden property on classify');
+  assert.equal(paletteReport.thresholds, undefined, 'no hidden property on paletteReport');
+  assert.deepEqual(healthApi.THRESHOLDS, {
+    blindMs: 45000,
+    blindRepairMs: 180000,
+    driftRgb: 24,
+    minSamples: 12,
+    minChannelShare: 0.04,
+  });
+  assert.ok(Object.isFrozen(healthApi.THRESHOLDS));
+  const out = paletteReport([]);
+  assert.deepEqual(out.thresholds, healthApi.THRESHOLDS, 'paletteReport copies the shared table');
+  assert.notEqual(out.thresholds, healthApi.THRESHOLDS, 'callers get their own thresholds object');
+});
+
+test('the health script shares its frozen threshold owner without a secondary global', function () {
+  const vm = require('node:vm');
+  const { readFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const src = readFileSync(join(__dirname, '..', 'src', 'detector-health.js'), 'utf8');
+  const root = {};
+  root.globalThis = root;
+  vm.createContext(root);
+  vm.runInContext(src, root);
+  assert.ok(root.AutoFishDetectorHealth, 'the health API global is set');
+  assert.equal(root.AutoFishDetectorThresholds, undefined, 'no secondary threshold global is created');
+  assert.equal(vm.runInContext('detectorHealthThresholds', root), root.AutoFishDetectorHealth.THRESHOLDS,
+    'the module-scope owner is the same object as the exported THRESHOLDS table');
+  assert.ok(Object.isFrozen(vm.runInContext('detectorHealthThresholds', root)), 'the shared owner stays frozen');
 });

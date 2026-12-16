@@ -690,6 +690,265 @@ test('findBubble reason counters account for each returned path exactly once', (
   }
 });
 
+test('the shared FishingManager lookup is cached across the cast and reel prompt readers', () => {
+  const fn = slice('function fishingManager(game)', 'function castPromptBubble()');
+  let finds = 0;
+  const manager = { name: 'FishingManager', destroyed: false };
+  const next = { name: 'FishingManager', destroyed: false };
+  const objs = [manager];
+  const game = { gameObjects: objs };
+  const F = {};
+  const sandbox = { F, now: () => 1000 };
+  vm.runInNewContext(fn + '\nthis.lookup = fishingManager;', sandbox);
+  assert.equal(sandbox.lookup(game), manager);
+  assert.equal(F.fishingMgr, manager, 'the manager is cached on F');
+  objs.find = () => { finds++; return next; };
+  assert.equal(sandbox.lookup(game), manager, 'a valid cached manager is reused');
+  assert.equal(sandbox.lookup(game), manager);
+  assert.equal(finds, 0, 'a valid cached manager does not repeat gameObjects.find');
+  manager.destroyed = true;
+  assert.equal(sandbox.lookup(game), next, 'a destroyed manager is re-resolved');
+  assert.equal(finds, 1, 'one lookup after invalidation');
+  assert.equal(F.fishingMgr, next);
+  const cast = slice('function castPromptBubble()', 'function reelPromptBubble()');
+  const reel = slice('function reelPromptBubble()', 'F.findBubble = function ()');
+  assert.match(cast, /fishingManager\(game\)/, 'the cast reader uses the shared manager lookup');
+  assert.match(reel, /fishingManager\(game\)/, 'the reel reader uses the shared manager lookup');
+  assert.equal((CORE.match(/name === 'FishingManager'/g) || []).length, 1, 'the manager search exists once');
+});
+
+test('findBubble gates the expensive fallbacks when no prompt can be present', () => {
+  const fn = fnBody('F.findBubble = function ()') + '\n  }';
+  const order = [fn.indexOf('castPromptBubble()'), fn.indexOf('snapshot()'), fn.indexOf('bubbleGate()'),
+    fn.indexOf('bubbleBandFirst()'), fn.indexOf('bubbleAnywhere()')];
+  assert.ok(order.every((v) => v >= 0), 'all prompt paths are present');
+  assert.deepEqual(order, order.slice().sort((a, b) => a - b), 'exact cast-ui runs first, then boxed/band on the snapshot, then anywhere');
+  function probe(extra) {
+    const calls = { alt: 0, anywhere: 0 };
+    const perf = {
+      bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0,
+      bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0,
+      bubbleMisses: 0, bubbleFallbackGated: 0,
+    };
+    const F = Object.assign({ bubbleScanAt: 0, altAt: 0, geo: null }, extra || {});
+    const context = {
+      F, perf, now: () => 2000,
+      castPromptBubble: () => null,
+      reelPromptBubble: () => null,
+      snapshot: () => true,
+      bubbleGate: () => false,
+      bubbleInBox: () => null,
+      bubbleBandFirst: () => null,
+      probeOtherSurface: () => { calls.alt++; return null; },
+      bubbleAnywhere: () => { calls.anywhere++; return null; },
+    };
+    vm.runInNewContext(fn, context);
+    return { result: F.findBubble(), perf, calls };
+  }
+  const gated = [
+    ['locked dial', { geo: { cx: 100, cy: 100, R: 70 } }],
+    ['gift box', { giftOpen: true }],
+    ['pending catch card', { cardWait: { at: 1 } }],
+    ['standing character', { needsSeat: true }],
+  ];
+  for (const [name, extra] of gated) {
+    const out = probe(extra);
+    assert.equal(out.result, null, name + ' still returns no prompt');
+    assert.equal(out.calls.alt, 0, name + ' skips probeOtherSurface');
+    assert.equal(out.calls.anywhere, 0, name + ' skips bubbleAnywhere');
+    assert.equal(out.perf.bubbleMisses, 1, name + ' still accounts for the scan as a miss');
+    assert.equal(out.perf.bubbleFallbackGated, 1, name + ' records the gated fallback');
+  }
+  const ready = probe({});
+  assert.equal(ready.calls.alt, 1, 'a normal cast opportunity still probes the other surface');
+  assert.equal(ready.calls.anywhere, 1, 'a normal cast opportunity still runs the rotated band');
+  assert.equal(ready.perf.bubbleMisses, 1);
+});
+
+test('A3 findBubble boxed, band, and anywhere paths match frozen fixture verdicts', () => {
+  const manifestPath = path.join(__dirname, 'fixtures', 'a4', 'manifest.json');
+  assert.ok(fs.existsSync(manifestPath), 'missing A3 fixture manifest: ' + manifestPath);
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const png = require('./fixtures/a4/png.js');
+  const vision = fs.readFileSync(path.join(__dirname, '..', 'src', 'vision.js'), 'utf8');
+  for (const name of ['prompt-pre', 'prompt-post', 'dial-pre']) {
+    assert.ok(manifest.frames && manifest.frames[name] && manifest.frames[name].file,
+      'fixture manifest is missing frame ' + name);
+  }
+  function between(src, start, end) {
+    const a = src.indexOf(start);
+    const b = src.indexOf(end, a + start.length);
+    assert.ok(a >= 0 && b > a, start + ' has stable boundaries');
+    return src.slice(a, b);
+  }
+  const glyph = between(vision, 'var GLYPH_OPAQUE_MAX', 'function glyphMetrics') +
+    between(vision, 'function glyphMetrics(', 'const WEIGHT');
+  const promptConstants = between(vision, 'const BUBBLE_BOX_REF', 'function promptBox');
+  const prompt = between(vision, 'function promptBox(', 'function seatPromptBox');
+  const seat = between(vision, 'function seatPromptBox(', 'const near4');
+  const inkMix = between(CORE, 'function inkMix(', 'let promptAt = 0;');
+  const scanBand = between(CORE, 'function scanBand(', 'function promptBandBox()');
+  const promptBandBox = between(CORE, 'function promptBandBox()', 'function bubbleBandFirst()');
+  const bubbleBandFirst = between(CORE, 'function bubbleBandFirst()', 'function bubbleAnywhere()');
+  const bubbleAnywhere = between(CORE, 'function bubbleAnywhere()', '/**\n   * Reading the UI layer');
+  const bubbleInBox = between(CORE, 'function bubbleInBox()', 'function bubbleGate()');
+  const bubbleGate = between(CORE, 'function bubbleGate()', '/* -------------------------------------------------- adaptive search');
+  const findBubble = between(CORE, 'F.findBubble = function () {', 'const findBubbleRaw');
+  function loadFrame(name) {
+    const meta = manifest.frames[name];
+    const file = path.join(__dirname, 'fixtures', 'a4', meta.file);
+    assert.ok(fs.existsSync(file), 'missing fixture frame ' + name + ': ' + meta.file);
+    const image = png.decode(fs.readFileSync(file));
+    assert.equal(image.w, meta.w, name + ' width');
+    assert.equal(image.h, meta.h, name + ' height');
+    return { d: image.d, w: meta.w, h: meta.h };
+  }
+  function crop(frame, x, y, w, h) {
+    x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
+    w = Math.min(frame.w - x, Math.round(w)); h = Math.min(frame.h - y, Math.round(h));
+    if (w <= 0 || h <= 0) return null;
+    const d = new Uint8Array(w * h * 4);
+    for (let row = 0; row < h; row++) {
+      const src = (y + row) * frame.w * 4 + x * 4;
+      d.set(frame.d.subarray(src, src + w * 4), row * w * 4);
+    }
+    return { d, w, h, x, y };
+  }
+  // Quarter-scale snapshot built from the frozen live pixels. Headless PNG has no canvas drawImage;
+  // sampling the centre 2x2 block of each 4x4 cell keeps the prompt's white core, matching the
+  // smooth downscale the live canvas path relies on. The scanners and readUI stay real.
+  function quarterSnapshot(frame) {
+    const w = Math.max(1, Math.floor(frame.w / 4));
+    const h = Math.max(1, Math.floor(frame.h / 4));
+    const d = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let r = 0, g = 0, b = 0, a = 0;
+        for (let yy = 1; yy <= 2; yy++) {
+          for (let xx = 1; xx <= 2; xx++) {
+            const i = ((y * 4 + yy) * frame.w + (x * 4 + xx)) * 4;
+            r += frame.d[i]; g += frame.d[i + 1]; b += frame.d[i + 2]; a += frame.d[i + 3];
+          }
+        }
+        const o = (y * w + x) * 4;
+        d[o] = r / 4; d[o + 1] = g / 4; d[o + 2] = b / 4; d[o + 3] = a / 4;
+      }
+    }
+    return { d, w, h };
+  }
+  function makeApi(frame, options) {
+    const opts = options || {};
+    const snap = quarterSnapshot(frame);
+    const code = [
+      glyph, promptConstants, prompt, seat,
+      'const SDOWN = 4;',
+      'var sdata = __snap.d; var sw = __snap.w, sh = __snap.h;',
+      'const WHT_S = (d, i) => d[i + 3] > 120 && d[i] >= 225 && d[i + 1] >= 225 && d[i + 2] >= 225;',
+      inkMix, scanBand, promptBandBox, bubbleBandFirst, bubbleAnywhere, bubbleInBox, bubbleGate,
+      'let promptAt = 0; let bandCols = null;',
+      'function uiCssSize() { return __size; }',
+      'function readUI(x, y, w, h) { return __read(x, y, w, h); }',
+      'const perf = { bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, bubbleCastHits: 0, bubbleReelHits: 0, bubbleFallbackGated: 0 };',
+      'function now() { return __now; }',
+      'function snapshot() { return true; }',
+      'function castPromptBubble() { return null; }',
+      'function reelPromptBubble() { return null; }',
+      'function probeOtherSurface() { __altCalls++; return null; }',
+      'function L() {}',
+      'const F = { lastGeo: null, bubbleScanAt: 0, altAt: 0, lastBubble: __lastBubble, bubbleRot: __rot, geo: null, giftOpen: false, cardWait: null, needsSeat: false };',
+      findBubble,
+      'this.api = { findBubble: F.findBubble, band: bubbleBandFirst, anywhere: bubbleAnywhere, perf, altCalls: function () { return __altCalls; } };',
+    ].join('\n');
+    const sandbox = {
+      __snap: snap,
+      __size: { w: frame.w, h: frame.h, sx: 1, sy: 1 },
+      __read: (x, y, w, h) => crop(frame, x, y, w, h),
+      __now: opts.now || 1000,
+      __lastBubble: opts.lastBubble || null,
+      __rot: opts.rot || 0,
+      __altCalls: 0,
+    };
+    vm.runInNewContext(code, sandbox);
+    return sandbox.api;
+  }
+  function selected(result, keys) {
+    const out = {};
+    for (const key of keys) out[key] = result[key];
+    return out;
+  }
+  const pre = loadFrame('prompt-pre');
+  const post = loadFrame('prompt-post');
+  const live = loadFrame('dial-pre');
+
+  // 1. Boxed path through the real dispatcher, gate, and bubbleInBox.
+  const preApi = makeApi(pre);
+  assert.equal(preApi.findBubble(), null, 'the frozen pre-prompt frame stays empty');
+  assert.equal(preApi.perf.bubbleBoxHits, 0, 'the pre frame never reports a boxed prompt');
+  const boxedApi = makeApi(post);
+  const boxed = boxedApi.findBubble();
+  assert.ok(boxed, 'the frozen prompt resolves through the boxed path');
+  assert.deepEqual(selected(boxed, ['cx', 'cy', 'w', 'h', 'glyph', 'via']),
+    { cx: 72, cy: 44, w: 111, h: 50, glyph: true, via: 'box' });
+  assert.equal(boxedApi.perf.bubbleBoxHits, 1);
+  assert.equal(boxedApi.perf.bubbleBandHits, 0);
+  assert.equal(boxedApi.perf.bubbleAnywhereHits, 0);
+
+  // 2. Band path: real scanBand/bubbleBandFirst on the frozen crops, plus the dispatcher route
+  // on the full live frame where the fixed box and gate miss and the band finds the prompt.
+  const bandPreApi = makeApi(pre);
+  assert.equal(bandPreApi.band(), null, 'the frozen pre-prompt frame has no band hit');
+  assert.equal(bandPreApi.perf.bubbleBandMisses, 1);
+  const bandApi = makeApi(post);
+  const banded = bandApi.band();
+  assert.ok(banded, 'the frozen prompt resolves through the band path');
+  assert.deepEqual(selected(banded, ['cx', 'cy', 'w', 'h', 'glyph']),
+    { cx: 70, cy: 44, w: 108, h: 48, glyph: true });
+  assert.equal(bandApi.perf.bubbleBandHits, 1);
+  assert.ok(Math.abs(banded.cx - boxed.cx) <= 4 && Math.abs(banded.cy - boxed.cy) <= 4,
+    'boxed and band find the same prompt centre within one quarter-scale cell');
+  assert.ok(Math.abs(banded.w - boxed.w) <= 4 && Math.abs(banded.h - boxed.h) <= 4,
+    'boxed and band agree on the prompt size within one quarter-scale cell');
+  assert.equal(banded.glyph, boxed.glyph);
+  const bandRouteApi = makeApi(live, { lastBubble: { cx: 562, cy: 409, w: 111, h: 50 } });
+  const bandRoute = bandRouteApi.findBubble();
+  assert.ok(bandRoute, 'the live frame band route finds the cast prompt');
+  assert.equal(bandRouteApi.perf.bubbleBandHits, 1);
+  assert.equal(bandRouteApi.perf.bubbleBoxHits, 0);
+  assert.equal(bandRouteApi.perf.bubbleAnywhereHits, 0);
+  assert.equal(bandRouteApi.perf.bubbleRotations, 0);
+  assert.equal(bandRoute.cx, 562);
+  assert.ok(Math.abs(bandRoute.cy - 409) <= 8, 'the band centre sits on the live prompt');
+
+  // 3. Anywhere path through the real dispatcher on a real crop of the live cast-prompt frame.
+  // The crop places the prompt in the second rotating third, outside the fixed box and default band.
+  const anywhereFrame = crop(live, 0, 80, 1118, 360);
+  assert.ok(anywhereFrame && anywhereFrame.w === 1118 && anywhereFrame.h === 360, 'live crop is in bounds');
+  const missApi = makeApi(anywhereFrame);
+  assert.equal(missApi.findBubble(), null, 'the other rotating third holds no prompt');
+  assert.equal(missApi.perf.bubbleAnywhereHits, 0);
+  assert.equal(missApi.perf.bubbleMisses, 1);
+  const anywhereApi = makeApi(anywhereFrame, { rot: 2 });
+  const anywhere = anywhereApi.findBubble();
+  assert.ok(anywhere, 'the live prompt resolves through the anywhere path');
+  assert.deepEqual(selected(anywhere, ['cx', 'cy', 'w', 'h', 'glyph', 'via']),
+    { cx: 562, cy: 330, w: 108, h: 52, glyph: true, via: 'anywhere' });
+  assert.equal(anywhereApi.perf.bubbleAnywhereHits, 1);
+  assert.equal(anywhereApi.perf.bubbleBandHits, 0);
+  assert.equal(anywhereApi.perf.bubbleBandMisses, 1);
+  assert.equal(anywhereApi.perf.bubbleBoxHits, 0);
+  assert.equal(anywhereApi.perf.bubbleRotations, 1);
+  assert.equal(anywhereApi.perf.bubbleSnapCalls, 1);
+  const boxedGlobal = { x: manifest.frames['prompt-post'].sourceRect.x + boxed.cx,
+    y: manifest.frames['prompt-post'].sourceRect.y + boxed.cy };
+  const anywhereGlobal = { x: anywhere.cx, y: 80 + anywhere.cy };
+  assert.ok(Math.abs(anywhereGlobal.x - boxedGlobal.x) <= 2 &&
+    Math.abs(anywhereGlobal.y - boxedGlobal.y) <= 2,
+    'boxed and anywhere find the same live prompt centre');
+  assert.ok(Math.abs(anywhere.w - boxed.w) <= 4 && Math.abs(anywhere.h - boxed.h) <= 4,
+    'boxed and anywhere agree on the prompt size within one quarter-scale cell');
+  assert.equal(anywhere.glyph, boxed.glyph);
+});
+
 test('idle prompt scans back off, and only the idle path is throttled', () => {
   assert.match(CORE, /bubbleIdleMs: 50/);
   assert.match(CORE, /bubbleDeepIdleMs: 200/);

@@ -135,8 +135,16 @@ is the earlier copied-profile smoke, explicitly **not gate-grade**.
 ## Re-running the Firefox harness
 
 The harness is [`../../scripts/firefox-audit.js`](../../scripts/firefox-audit.js), dev-only,
-deliberately kept uncommitted for audit reruns, and absent from the userscript bundle. It uses
-Node 22+'s built-in `WebSocket` client, so it adds no package or lockfile dependency:
+tracked for audit reruns, and absent from the userscript bundle. It uses Node 22+'s built-in
+`WebSocket` client, so it adds no package or lockfile dependency. The rebuilt 2026-12-16 harness
+supports `--mode probe` / `--mode fixed` (fixed states `pause`, `resume`, `drawer`),
+`--viewport 1459x954` and `--mode soak --soak-minutes 30 --sample-seconds 60` (with
+`--warmup-seconds`, default 300). It records rAF frame p50/p95/worst, `snapshot.cacheHits` /
+`realReads`, `bubbleScan.reasons` (plus `fallbackGated`), long tasks, `doctor()` and
+`__panel.guard()` errors, writing the JSON after every sample. It observes only and does not
+judge gates; the owner runbook is
+[`../reviews/2026-12-16-owner-live-runbook.md`](../reviews/2026-12-16-owner-live-runbook.md).
+On the real profile use:
 
 ```sh
 firefox.exe -profile C:/path/to/the/real/profile -no-remote --remote-debugging-port=9229
@@ -150,4 +158,7 @@ second game session and is disconnected by the server. The harness's fixed-state
 actions cover some states; the real pass additionally remounted the shipped panel once to capture
 its closed root for the collapsed/expanded/Diagnostics/viewer controls. The 1459×954 pass uses
 `--viewport 1459x954`; the soak uses `--mode soak --soak-minutes 30 --sample-seconds 60`. The result
-is judged against the pre-written gates in the audit report, not by the harness itself.
+is judged against the pre-written gates in the audit report, not by the harness itself. The
+2026-12-16 rebuild is unrun: no live-profile Firefox pass has been recorded for 3.9.119, and the
+Firefox live gate is waived to 3.9.120 (not passed), so the README/PRODUCT claim remains Chrome/Edge
+only until an owner session saves JSON and a review note.

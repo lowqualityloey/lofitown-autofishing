@@ -413,8 +413,9 @@ interface Rect {
     completion?: SpeciesCompletion;
     /** Game-wide completion from the game's fishing collection; absent until the game cache loads. */
     gameCompletion?: SpeciesCompletion | null;
-    speciesSource?: 'game' | 'local';
+    speciesSource?: 'game' | 'game-cache' | 'local';
     speciesKey?: string;
+    speciesSyncedAt?: number | null;
     [key: string]: unknown;
   }
 
@@ -478,11 +479,18 @@ interface Rect {
     BLIND_MS: number;
     BLIND_REPAIR_MS: number;
     WARMUP_MS: number;
+    DRIFT_RGB: number;
+    MIN_SAMPLES: number;
+    MIN_CHANNEL_SHARE: number;
+    THRESHOLDS: { blindMs: number; blindRepairMs: number; driftRgb: number; minSamples: number; minChannelShare: number };
     PALETTE: Record<string, number[]>;
     classify(rgb: number[]): string | null;
     paletteReport(samples: any, previous?: any): DetectorPaletteReport;
+    inputKey(facts: any): string;
     health(facts: any): DetectorHealthReport;
   }
+
+  declare const detectorHealthThresholds: Readonly<AutoFishDetectorHealthApi['THRESHOLDS']>;
 
   interface FishApi {
     version: string;

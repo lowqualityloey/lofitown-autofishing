@@ -13,6 +13,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
+const { performance } = require('node:perf_hooks');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const fakeIdb = require('fake-indexeddb');
 
@@ -23,6 +25,9 @@ const Ledger = require('../src/ledger.js');
 const Missions = require('../src/missions.js');
 const Timing = require('../src/timing.js');
 const Receipt = require('../src/receipt.js');
+const DetectorHealth = require('../src/detector-health.js');
+const Diagnostics = require('../src/diagnostics.js');
+const Vision = require('../src/vision.js');
 
 const TROPHY_DB = 'autofish:trophies:v1';
 const THUMB_W = 46;
@@ -35,9 +40,9 @@ function tick(ms = 0) {
 }
 
 async function waitFor(check, label, timeout = 2000) {
-  const start = Date.now();
+  const start = performance.now();
   let last;
-  while (Date.now() - start < timeout) {
+  while (performance.now() - start < timeout) {
     try {
       last = await check();
       if (last) return last;
@@ -127,56 +132,65 @@ async function mountPanel(options = {}) {
     virtualConsole,
   });
   const window = dom.window;
-  Object.defineProperty(window, 'innerWidth', { value: options.width || LIGHTBOX_W, configurable: true });
-  Object.defineProperty(window, 'innerHeight', { value: options.height || LIGHTBOX_H, configurable: true });
+  let panel;
+  let host;
+  let root;
+  try {
+    Object.defineProperty(window, 'innerWidth', { value: options.width || LIGHTBOX_W, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: options.height || LIGHTBOX_H, configurable: true });
 
-  window.alert = () => {};
-  window.confirm = () => false;
-  window.open = () => null;
-  window.fetch = async () => ({ ok: false, json: async () => ({}), text: async () => '' });
-  window.matchMedia = () => ({
-    matches: false,
-    addListener() {},
-    removeListener() {},
-    addEventListener() {},
-    removeEventListener() {},
-  });
-  window.URL.createObjectURL = () => 'blob:harness-card';
-  window.URL.revokeObjectURL = () => {};
-  window.AutoFishSession = Session;
-  window.AutoFishLayout = Layout;
-  window.AutoFishLedger = Ledger;
-  window.AutoFishMissions = Missions;
-  window.AutoFishTiming = Timing;
-  window.AutoFishReceipt = Receipt;
-  window.__fish = makeFish();
-  if (options.playerPos !== undefined) window.__fish.playerPos = options.playerPos;
-  if (options.log) window.__fish.log = options.log;
-  if (options.logProfile) window.__fish.logProfile = options.logProfile;
-  if (options.detectorHealth) window.__fish.detectorHealth = options.detectorHealth;
-  if (options.receipts) {
-    window.localStorage.setItem(Receipt.keyFor('default'), JSON.stringify(options.receipts));
+    window.alert = () => {};
+    window.confirm = () => false;
+    window.open = () => null;
+    window.fetch = async () => ({ ok: false, json: async () => ({}), text: async () => '' });
+    window.matchMedia = () => ({
+      matches: false,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+    });
+    window.URL.createObjectURL = () => 'blob:harness-card';
+    window.URL.revokeObjectURL = () => {};
+    window.AutoFishSession = Session;
+    window.AutoFishLayout = Layout;
+    window.AutoFishLedger = Ledger;
+    window.AutoFishMissions = Missions;
+    window.AutoFishTiming = Timing;
+    window.AutoFishReceipt = Receipt;
+    window.__fish = makeFish();
+    if (options.playerPos !== undefined) window.__fish.playerPos = options.playerPos;
+    if (options.log) window.__fish.log = options.log;
+    if (options.logProfile) window.__fish.logProfile = options.logProfile;
+    if (options.detectorHealth) window.__fish.detectorHealth = options.detectorHealth;
+    if (options.receipts) {
+      window.localStorage.setItem(Receipt.keyFor('default'), JSON.stringify(options.receipts));
+    }
+    if (options.receiptRaw != null) {
+      window.localStorage.setItem(Receipt.keyFor('default'), String(options.receiptRaw));
+    }
+
+    // The production root is closed.  jsdom's shadow roots are only reachable through the host
+    // when open, so this one test-only override opens it; panel code receives the same object.
+    const attachShadow = window.Element.prototype.attachShadow;
+    window.Element.prototype.attachShadow = function (init) {
+      return attachShadow.call(this, Object.assign({}, init, { mode: 'open' }));
+    };
+
+    await seedTrophies(window, options.trophies || []);
+
+    window.eval(PANEL);
+    panel = await waitFor(() => window.__panel, 'the panel API');
+    if (panel.mountError) throw new Error('panel mount failed: ' + panel.mountError);
+    host = await waitFor(() => window.document.getElementById('autofish-panel'), 'the panel host');
+    root = host.shadowRoot;
+    assert.ok(root, 'the harness can inspect the shadow root');
+    await tick(20);
+  } catch (e) {
+    try { if (window.__panel && typeof window.__panel.unmount === 'function') window.__panel.unmount(); } catch (ignored) {}
+    try { dom.window.close(); } catch (ignored) {}
+    throw e;
   }
-  if (options.receiptRaw != null) {
-    window.localStorage.setItem(Receipt.keyFor('default'), String(options.receiptRaw));
-  }
-
-  // The production root is closed.  jsdom's shadow roots are only reachable through the host
-  // when open, so this one test-only override opens it; panel code receives the same object.
-  const attachShadow = window.Element.prototype.attachShadow;
-  window.Element.prototype.attachShadow = function (init) {
-    return attachShadow.call(this, Object.assign({}, init, { mode: 'open' }));
-  };
-
-  await seedTrophies(window, options.trophies || []);
-
-  window.eval(PANEL);
-  const panel = await waitFor(() => window.__panel, 'the panel API');
-  if (panel.mountError) throw new Error('panel mount failed: ' + panel.mountError);
-  const host = await waitFor(() => window.document.getElementById('autofish-panel'), 'the panel host');
-  const root = host.shadowRoot;
-  assert.ok(root, 'the harness can inspect the shadow root');
-  await tick(20);
   return { dom, window, panel, host, root };
 }
 
@@ -283,6 +297,26 @@ function wideTrophy() {
     },
   });
 }
+
+test('waitFor still enforces a real timeout', async () => {
+  const start = performance.now();
+  await assert.rejects(waitFor(() => false, 'a missing value', 50), /timed out waiting for a missing value/);
+  assert.ok(performance.now() - start >= 30, 'the timeout waited in real time');
+});
+
+test('a forward wall-clock jump cannot time out the panel mount', async () => {
+  const realNow = Date.now;
+  let calls = 0;
+  Date.now = () => (++calls > 1 ? realNow() + 60 * 60 * 1000 : realNow());
+  let h;
+  try {
+    h = await mountPanel();
+    assert.equal(h.panel.mounted, true, 'the panel mounted despite the clock jump');
+  } finally {
+    Date.now = realNow;
+    if (h) closePanel(h);
+  }
+});
 
 test('Flow control renders static glass, no wave/gradient, and flips label + ARIA', async () => {
   const h = await mountPanel();
@@ -699,6 +733,631 @@ test('a core without detectorHealth leaves the line hidden without throwing', as
   }
 });
 
+test('Diagnostics caches formatted text, health line, rows and JSON until inputs change', async () => {
+  let health = {
+    state: 'healthy', reason: 'signals-current', severity: 'ok', action: 'wait for the bite',
+    channels: {
+      prompt: { state: 'ok' },
+      dial: { state: 'ok', lastR: 82 },
+      card: { state: 'ok' },
+      readback: { state: 'ok', ui: { path: 'gl' }, snapshot: { path: 'gl' } },
+    },
+    findings: [], silenceMs: 1200, viewScale: 3,
+  };
+  let accuracy = {
+    attempts: 2, caught: 2, lost: 0, catchRate: 1, presses: 2, pressAccepted: 2, pressRejected: 0,
+    byWidth: [{ band: 'narrow', caught: 1, attempts: 2 }],
+    pressVerdicts: { observed: { total: 2, accepted: 2 }, assumed: { total: 0 }, timing: { total: 0 } },
+  };
+  let perf = {
+    frames: 100, fps: 60, p50: 10, p95: 20, worst: 30,
+    rates: {
+      snapshot: { msPerSec: 12.4 }, findBubble: { msPerSec: 3.6 },
+      lockDial: { msPerSec: 1.2 }, findCatch: { msPerSec: 0.4 },
+    },
+  };
+  const calibration = { status: 'ok', advice: 'palette matches the reference dial; no retune needed', thresholds: {} };
+  const h = await mountPanel({ detectorHealth: () => health });
+  try {
+    h.window.__fish.accuracy = () => accuracy;
+    h.window.__fish.perf = () => perf;
+    h.window.__fish.calibration = () => calibration;
+    let pos = { x: 10, y: 20, seat: 'pier', anim: 'sitting', cameraLeft: 3.6 };
+    h.window.__fish.playerPos = () => pos;
+    openSection(h, 'Diagnostics');
+    const baseStatus = h.window.__fish.status();
+    let statusReads = 0;
+    let missingAttempt = { parseWhy: 'noprice', shapeWhy: null, cardFrac: null, sinceDialCloseMs: 8200 };
+    let giftState = {
+      open: true, blocked: true, stage: 'blocked', reason: 'claim-not-town-key',
+      blockedMs: 4200, retries: 1, dialog: { text: '', controls: [] },
+    };
+    h.window.__fish.status = () => Object.assign({}, baseStatus, {
+      stats: Object.assign({}, baseStatus.stats, { bubbles: ++statusReads }),
+      resultMissingAttempt: missingAttempt,
+      gift: giftState,
+    });
+    const perfBox = h.root.querySelector('.perfbox');
+    const perfNodes = perfBox.querySelectorAll('.perf');
+    const perfLine = perfNodes[0];
+    const accLine = perfNodes[1];
+    const accMore = perfNodes[2];
+    const perfMore = perfNodes[3];
+    const perfRate = perfNodes[4];
+    const detectorLine = perfBox.querySelector('.detector');
+    const perfJson = perfBox.querySelector('.perfjson');
+    const posLine = perfBox.querySelector('.diag-pos');
+    const holdLine = perfBox.querySelector('.diag-hold');
+    const giftLine = perfBox.querySelector('.diag-gift');
+    const receiptBox = h.root.querySelector('.receiptbox');
+    const receiptSummary = receiptBox.querySelector('.receipt-summary');
+    const receiptLines = receiptBox.querySelectorAll('.receipt-line');
+    const receiptStats = receiptLines[0];
+    const receiptPause = receiptLines[2];
+    const receiptReloads = receiptLines[3];
+    const receiptHealth = receiptLines[4];
+    h.panel.dispatch({ type: 'config', patch: { mode: 'flow' } });
+    const runAt = Date.now() - 180000;
+    h.panel.dispatch({ type: 'start', at: runAt });
+    h.panel.dispatch({ type: 'stop', at: runAt + 60000, reason: 'user' });
+
+    let paints = h.panel.tickPerf().paints;
+    await waitFor(() => h.panel.tickPerf().paints > paints, 'the first Diagnostics paint', 6000);
+    assert.equal(accLine.textContent, 'Caught 2 of 2 · 100%');
+    assert.equal(accMore.textContent, 'rare dials 1 of 2 · 2 of 2 presses landed');
+    assert.equal(perfLine.textContent, '60 fps · 10 ms typical · 20 ms slow · 30 ms worst');
+    assert.equal(perfMore.textContent, 'per second: scan 12 · bubble 4');
+    assert.equal(perfRate.textContent, 'dial 1 · card 0 ms');
+    assert.equal(detectorLine.textContent, 'Detector: healthy · prompt ok · dial ok · gl/gl');
+    assert.equal(detectorLine.title, 'wait for the bite · silence 1 s · dial R 82 · view 3×');
+    assert.equal(posLine.textContent, 'player 10, 20 · seat pier · sitting · cam 4');
+    assert.equal(holdLine.textContent, 'last hold: no card · parse noprice · 8.2 s after the dial');
+    assert.equal(giftLine.textContent, 'gift: blocked · reason=claim-not-town-key · age=4s · retries=1');
+    assert.equal(receiptBox.classList.contains('hide'), false, 'the last-run receipt is visible');
+    assert.ok(receiptSummary.textContent.includes('0/0 caught'), receiptSummary.textContent);
+    assert.ok(receiptStats.textContent.includes('0 caught · 0 attempts · 0 lost'), receiptStats.textContent);
+    assert.match(receiptHealth.textContent, /^Guard ticks /);
+    const stats0 = h.panel.diagFormatStats();
+    assert.ok(stats0.perf > 0 && stats0.health > 0 && stats0.rows > 0 && stats0.receipt > 0,
+      'the first paint formats each section');
+    const dom0 = {
+      acc: accLine.textContent, accTitle: accLine.title, accMore: accMore.textContent,
+      perf: perfLine.textContent, more: perfMore.textContent, rate: perfRate.textContent,
+      health: detectorLine.textContent, healthTitle: detectorLine.title, pos: posLine.textContent,
+      hold: holdLine.textContent, gift: giftLine.textContent,
+      rSummary: receiptSummary.textContent, rStats: receiptStats.textContent,
+      rPause: receiptPause.textContent, rReloads: receiptReloads.textContent, rHealth: receiptHealth.textContent,
+    };
+    const originalStringify = h.window.JSON.stringify;
+    let stringifyCalls = 0;
+    h.window.JSON.stringify = function () { stringifyCalls++; return originalStringify.apply(this, arguments); };
+    try {
+      // A status-only dirty repaint with unchanged Diagnostics inputs formats nothing and stays layout neutral.
+      paints = h.panel.tickPerf().paints;
+      await waitFor(() => h.panel.tickPerf().paints > paints, 'the unchanged Diagnostics paint', 6000);
+      assert.deepEqual(h.panel.diagFormatStats(), stats0,
+        'unchanged Diagnostics repaint rebuilds no perf/health/row strings and no JSON');
+      assert.equal(stringifyCalls, 0, 'a paint never formats the Diagnostics JSON');
+      assert.equal(accLine.textContent, dom0.acc);
+      assert.equal(accLine.title, dom0.accTitle);
+      assert.equal(accMore.textContent, dom0.accMore);
+      assert.equal(perfLine.textContent, dom0.perf);
+      assert.equal(perfMore.textContent, dom0.more);
+      assert.equal(perfRate.textContent, dom0.rate);
+      assert.equal(detectorLine.textContent, dom0.health);
+      assert.equal(detectorLine.title, dom0.healthTitle);
+      assert.equal(posLine.textContent, dom0.pos);
+      assert.equal(holdLine.textContent, dom0.hold);
+      assert.equal(giftLine.textContent, dom0.gift);
+      assert.equal(receiptSummary.textContent, dom0.rSummary);
+      assert.equal(receiptStats.textContent, dom0.rStats);
+      assert.equal(receiptPause.textContent, dom0.rPause);
+      assert.equal(receiptReloads.textContent, dom0.rReloads);
+      assert.equal(receiptHealth.textContent, dom0.rHealth);
+
+      // Open, close and reopen: the unchanged expanded report reuses the cached JSON string.
+      const stringifyBeforeOpen = stringifyCalls;
+      perfBox.click();
+      assert.equal(stringifyCalls, stringifyBeforeOpen + 1, 'the first open formats the report once');
+      const statsJson = h.panel.diagFormatStats();
+      assert.equal(statsJson.json, stats0.json + 1);
+      const json0 = perfJson.textContent;
+      const stringifyBeforeReopen = stringifyCalls;
+      perfBox.click();
+      perfBox.click();
+      assert.equal(stringifyCalls, stringifyBeforeReopen, 'reopening an unchanged report does not stringify again');
+      assert.equal(h.panel.diagFormatStats().json, statsJson.json);
+      assert.equal(perfJson.textContent, json0);
+
+      // Change every underlying input; the next repaint invalidates and reformats exactly those sections.
+      accuracy = {
+        attempts: 5, caught: 4, lost: 1, catchRate: 0.8, presses: 5, pressAccepted: 4, pressRejected: 1,
+        byWidth: [{ band: 'narrow', caught: 2, attempts: 3 }],
+        pressVerdicts: { observed: { total: 5, accepted: 4 }, assumed: { total: 1 }, timing: { total: 1 } },
+      };
+      perf = {
+        frames: 120, fps: 59, p50: 11, p95: 21, worst: 33,
+        rates: {
+          snapshot: { msPerSec: 14.4 }, findBubble: { msPerSec: 4.2 },
+          lockDial: { msPerSec: 1.9 }, findCatch: { msPerSec: 0.8 },
+        },
+      };
+      health = {
+        state: 'degraded', reason: 'dial-invalid', severity: 'medium', action: 'center the dial',
+        channels: {
+          prompt: { state: 'ok' },
+          dial: { state: 'degraded', lastR: 44 },
+          card: { state: 'ok' },
+          readback: { state: 'ok', ui: { path: 'gl' }, snapshot: { path: 'gl' } },
+        },
+        findings: [{ channel: 'dial', code: 'dial-invalid', action: 'center the dial', evidence: { lastReason: 'jump' } }],
+        silenceMs: 5200, viewScale: 3,
+      };
+      pos = { x: 14, y: 25, seat: 'pier', anim: 'standing', cameraLeft: 5.2 };
+      missingAttempt = { parseWhy: 'empty', shapeWhy: null, cardFrac: null, sinceDialCloseMs: 9100 };
+      giftState = {
+        open: true, blocked: true, stage: 'blocked', reason: 'claim-not-town-key',
+        blockedMs: 9000, retries: 2, escaped: true, escapeReason: 'claim-click-failed',
+        dialog: { text: 'Gift box — claim your Town Key', controls: [
+          { text: 'Claim Town Key', className: 'cozy-btn primary' },
+          { text: 'Close', className: 'cozy-btn ghost' },
+        ] },
+      };
+      const nextRunAt = Date.now() - 140000;
+      h.panel.dispatch({ type: 'start', at: nextRunAt });
+      h.panel.dispatch({ type: 'stop', at: nextRunAt + 120000, reason: 'user' });
+      paints = h.panel.tickPerf().paints;
+      await waitFor(() => h.panel.tickPerf().paints > paints, 'the changed Diagnostics paint', 6000);
+      const stats1 = h.panel.diagFormatStats();
+      assert.ok(stats1.perf > stats0.perf, 'a changed frame/accuracy value reformats the perf lines');
+      assert.ok(stats1.health > stats0.health, 'a changed health value reformats the Detector line and title');
+      assert.ok(stats1.rows > stats0.rows, 'a changed row value reformats that row only');
+      assert.ok(stats1.receipt > stats0.receipt, 'a changed receipt reformats the receipt rows');
+      assert.equal(accLine.textContent, 'Caught 4 of 5 · 80%');
+      assert.equal(perfLine.textContent, '59 fps · 11 ms typical · 21 ms slow · 33 ms worst');
+      assert.equal(perfMore.textContent, 'per second: scan 14 · bubble 4');
+      assert.equal(perfRate.textContent, 'dial 2 · card 1 ms');
+      assert.equal(detectorLine.textContent, 'Detector: degraded · prompt ok · dial weak · gl/gl');
+      assert.ok(/center the dial/.test(detectorLine.title) && /dial-invalid=jump/.test(detectorLine.title));
+      assert.equal(posLine.textContent, 'player 14, 25 · seat pier · standing · cam 5');
+      assert.equal(holdLine.textContent, 'last hold: no card text at all · 9.1 s after the dial');
+      assert.equal(giftLine.textContent, 'gift: blocked · reason=claim-not-town-key · age=9s · retries=2 · escaped=claim-click-failed · dialog="Gift box — claim your Town Key" · controls=Claim Town Key [cozy-btn], Close [cozy-btn]');
+      assert.notEqual(receiptSummary.textContent, dom0.rSummary, 'a new receipt updates the summary');
+      assert.notEqual(receiptStats.textContent, dom0.rStats, 'a new receipt updates the stats row');
+
+      // Reopening after the inputs changed rebuilds the JSON once with the new values.
+      const stringifyBeforeFinal = stringifyCalls;
+      perfBox.click();
+      perfBox.click();
+      assert.equal(stringifyCalls, stringifyBeforeFinal + 1, 'changed underlying values invalidate the cached report');
+      const rep = JSON.parse(perfJson.textContent);
+      assert.equal(rep.accuracy.caught, 4);
+      assert.equal(rep.perf.fps, 59);
+      assert.equal(rep.detectorHealth.state, 'degraded');
+      assert.equal(rep.calibration.status, 'ok');
+    } finally {
+      h.window.JSON.stringify = originalStringify;
+    }
+  } finally {
+    closePanel(h);
+  }
+});
+
+/**
+ * Real Diagnostics path for the cache proof: the core's own F.healthKey, F.perfKey,
+ * F.detectorHealth, F.perf, F.accuracy, report helpers and F.calibrate slices, plus the real
+ * src/detector-health.js health()/inputKey(), src/diagnostics.js doctor()/pressVerdictReport(),
+ * and src/vision.js readbackStatus(). Only call-count wrappers sit around the real functions.
+ * Nothing returns constant report objects: changing detectorStats or stats changes the real
+ * report and the rendered Detector/Perf lines.
+ */
+function makeRealHealthCore() {
+  const CORE = fs.readFileSync(path.join(__dirname, '..', 'autofish.js'), 'utf8');
+  function between(start, end) {
+    const a = CORE.indexOf(start);
+    assert.ok(a >= 0, 'core marker ' + start);
+    const b = CORE.indexOf(end, a + start.length);
+    assert.ok(b > a, 'core end marker ' + end);
+    return CORE.slice(a, b);
+  }
+  const detectorStats = {
+    prompt: { hits: 0, confirmed: 0, refused: 0, glyphRefused: 0, tagBlocked: 0, lastPath: null },
+    dial: { attempts: 0, hits: 0, memoHits: 0, samples: 0, invalid: 0, lastInvalid: null, anywhereTries: 0, anywhereFails: 0, lastR: null, lastAt: null, lastFailAt: null },
+    card: { checks: 0, gateHits: 0, boxHits: 0, shapeHits: 0, parseFails: 0, parseFailStreak: 0, lastParseWhy: null, textFallbacks: 0 },
+  };
+  const perf = {
+    gaps: new Array(100).fill(16.7), gapsRev: 1, n: 100, last: 0, startedAt: 990000, stoppedAt: 0,
+    snap: 124, snapN: 10, bubble: 36, bubbleN: 2, bubbleFinds: 0, bubbleSnapCalls: 0,
+    bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0,
+    bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0,
+    bubbleMisses: 0, bubbleFallbackGated: 0,
+    lock: 12, lockN: 1, sample: 0, sampleN: 0, card: 4, cardN: 1,
+    readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0,
+    snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0,
+    ltN: 0, ltMax: 0, ltRing: [],
+    lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0,
+    lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0,
+  };
+  const F = {
+    version: 'health-proof', running: true, paused: false, hidden: false, stalled: false,
+    needsSeat: false, giftOpen: false, giftBlocked: false, typing: false, resultMissing: false,
+    startedAt: 999000, lastBubbleAt: 999000, geoAt: 999000, lastTickAt: 999000,
+    _postRender: true, cardWait: true, bubblePrev: null, attempt: null, attempts: [],
+    profileOpen: function () { return false; }, travelActive: function () { return false; },
+    stats: {
+      attempts: 2, presses: 2, caught: 2, lost: 0, pressAccepted: 2, pressRejected: 0,
+      holdPassesMax: 0, shapeHits: 0,
+      pressVerdicts: {
+        observed: { accepted: 2, rejected: 0 },
+        assumed: { accepted: 0, rejected: 0 },
+        timing: { accepted: 0, rejected: 0 },
+      },
+    },
+    widths: { narrow: { band: 'narrow', attempts: 2, caught: 1, lost: 1, presses: 2, accepted: 2, rejected: 0, dialHits: 1, dialMisses: 1 } },
+    bands: {}, arms: {}, rarities: {},
+  };
+  const glHealth = Vision.createReadbackState();
+  const sglHealth = Vision.createReadbackState();
+  const scaledHealth = Vision.createReadbackState();
+  const sandbox = {
+    F: F,
+    detectorStats: detectorStats,
+    perf: perf,
+    now: function () { return 1000000; },
+    detectorHealthApi: DetectorHealth,
+    lastCalibration: { status: 'ok', advice: 'palette matches the reference dial; no retune needed', baseline: false, thresholds: DetectorHealth.THRESHOLDS, drift: { wedge: null, base: null, rim: null, pin: null } },
+    viewScaleNow: function () { return 3; },
+    document: { visibilityState: 'visible' },
+    readbackStatus: Vision.readbackStatus,
+    readScaleFor: Vision.readScaleFor,
+    perfRates: Timing.perfRates,
+    pressVerdictReport: Diagnostics.pressVerdictReport,
+    TIER_ORDER: [],
+    canvasDpr: function () { return 1; },
+    uiCssSize: function () { return null; },
+    uiCanvas: {},
+    glCtx: {},
+    sgl: {},
+    glHealth: glHealth,
+    sglHealth: sglHealth,
+    scaledHealth: scaledHealth,
+  };
+  sandbox.doctor = Diagnostics.doctor;
+  vm.runInNewContext([
+    'var glBuf = null; var scanCompiled = true; var scanCompileError = null;',
+    between('function longTaskReport()', '  /**\n   * Cheap cache key for renderPerf()'),
+    between('function doctorInputs(', '\n  F.doctor = function'),
+    between('F.bandReport = function ()', '\n  /**\n   * Per-arm performance'),
+    between('F.armReport = function ()', '\n  /** Fish attempts caught/lost per dial-width band'),
+    between('F.widthReport = function () {', '\n  /**\n   * Caught fish per rarity'),
+    between('F.rarityReport = function ()', '\n  /**\n   * The calibration surface'),
+    between('F.accuracy = function ()', '\n  /**\n   * The catch ledger'),
+    between('F.healthKey = function (opts)', '\n  /**\n   * Read-only health projection'),
+    between('F.perfKey = function ()', '\n  /**\n   * Frame budget and per-detector cost'),
+    between('F.detectorHealth = function (opts)', '/** Apply numeric timing knobs'),
+    between('F.perf = function ()', '\n  surfaces();'),
+    'this.healthKey = F.healthKey;',
+    'this.perfKey = F.perfKey;',
+    'this.doctorInputs = doctorInputs;',
+    'this.rawPerf = F.perf;',
+    'this.rawAccuracy = F.accuracy;',
+  ].join('\n'), sandbox);
+  const rawPerf = sandbox.rawPerf;
+  const rawAccuracy = sandbox.rawAccuracy;
+  let healthRebuilds = 0;
+  let healthPerfCalls = 0;
+  let healthDoctorCalls = 0;
+  let countHealth = false;
+  F.perf = function () {
+    if (countHealth) healthPerfCalls++;
+    return rawPerf();
+  };
+  F.doctor = function (perfReport) {
+    if (countHealth) healthDoctorCalls++;
+    const p = perfReport || F.perf();
+    return Diagnostics.doctor(sandbox.doctorInputs(p, 1000000));
+  };
+  return {
+    F: F,
+    detectorStats: detectorStats,
+    healthKey: sandbox.healthKey,
+    perfKey: sandbox.perfKey,
+    perf: function () { return rawPerf(); },
+    accuracy: function () { return rawAccuracy(); },
+    perfState: perf,
+    doctor: function () { return Diagnostics.doctor(sandbox.doctorInputs(rawPerf(), 1000000)); },
+    detectorHealth: function (opts) {
+      // The 5 s guard timer also reads detectorHealthNow for dial recovery; count only the
+      // Diagnostics paint path so long real-path steps stay deterministic.
+      const fromPaint = String(new Error().stack || '').indexOf('renderDetectorHealth') >= 0;
+      if (fromPaint) healthRebuilds++;
+      const prev = countHealth;
+      countHealth = fromPaint;
+      try { return F.detectorHealth(opts); } finally { countHealth = prev; }
+    },
+    stats: function () {
+      return { rebuilds: healthRebuilds, perfCalls: healthPerfCalls, doctorCalls: healthDoctorCalls };
+    },
+  };
+}
+
+test('unchanged Diagnostics repaint with a real health path rebuilds no health report and formats nothing', async () => {
+  const real = makeRealHealthCore();
+  const h = await mountPanel();
+  try {
+    const baseStatus = h.window.__fish.status();
+    let statusReads = 0;
+    h.window.__fish.status = () => Object.assign({}, baseStatus, {
+      running: true,
+      stats: Object.assign({}, baseStatus.stats, { bubbles: ++statusReads }),
+    });
+    let callOrder = [];
+    h.window.__fish.healthKey = (opts) => { callOrder.push('healthKey'); return real.healthKey(opts); };
+    h.window.__fish.perfKey = () => { callOrder.push('perfKey'); return real.perfKey(); };
+    h.window.__fish.detectorHealth = real.detectorHealth;
+    let panelPerfCalls = 0;
+    let panelAccuracyCalls = 0;
+    let panelDoctorCalls = 0;
+    h.window.__fish.perf = () => { callOrder.push('perf'); panelPerfCalls++; return real.perf(); };
+    h.window.__fish.accuracy = () => { callOrder.push('accuracy'); panelAccuracyCalls++; return real.accuracy(); };
+    h.window.__fish.doctor = () => { panelDoctorCalls++; return real.doctor(); };
+    h.window.__fish.calibration = () => null;
+    openSection(h, 'Diagnostics');
+    h.panel.dispatch({ type: 'config', patch: { mode: 'flow' } });
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    let paints = h.panel.tickPerf().paints;
+    await waitFor(() => h.panel.tickPerf().paints > paints, 'the first real-health Diagnostics paint', 6000);
+    const perfBox = h.root.querySelector('.perfbox');
+    const detectorLine = perfBox.querySelector('.detector');
+    const perfNodes = perfBox.querySelectorAll('.perf');
+    const perfLine = perfNodes[0];
+    const accLine = perfNodes[1];
+    const accMore = perfNodes[2];
+    assert.ok(detectorLine.textContent.startsWith('Detector: '), detectorLine.textContent);
+    assert.match(detectorLine.title, /silence 1 s/, detectorLine.title);
+    assert.equal(accLine.textContent, 'Caught 2 of 2 · 100%');
+    assert.match(accMore.textContent, /rare dials 1 of 2 · 2 of 2 presses landed/);
+    assert.match(accMore.title, /\(0 inferred verdicts excluded\)/);
+    assert.match(perfLine.textContent, /^\d+(?:\.\d+)? fps · 16\.7 ms typical/);
+    assert.ok(callOrder.includes('perfKey') && callOrder.includes('perf') && callOrder.includes('accuracy'),
+      'the first paint called the cheap perf key and the real sources');
+    assert.ok(callOrder.indexOf('perfKey') < callOrder.indexOf('perf'),
+      'runtime order: perfKey runs before F.perf()');
+    assert.ok(callOrder.indexOf('perfKey') < callOrder.indexOf('accuracy'),
+      'runtime order: perfKey runs before F.accuracy()');
+    assert.ok(real.stats().rebuilds >= 1, 'the first paint built the real health report');
+    const stats0 = h.panel.diagFormatStats();
+    const source0 = real.stats();
+    const perfCalls0 = panelPerfCalls;
+    const accCalls0 = panelAccuracyCalls;
+    const docCalls0 = panelDoctorCalls;
+    const line0 = detectorLine.textContent;
+    const title0 = detectorLine.title;
+    callOrder = [];
+    paints = h.panel.tickPerf().paints;
+    await waitFor(() => h.panel.tickPerf().paints > paints, 'the unchanged real-health Diagnostics paint', 6000);
+    assert.ok(callOrder.includes('perfKey'), 'the unchanged repaint still checked the cheap perf key');
+    assert.ok(!callOrder.includes('perf') && !callOrder.includes('accuracy'),
+      'the unchanged repaint never called F.perf() or F.accuracy()');
+    assert.equal(real.stats().rebuilds, source0.rebuilds, 'unchanged repaint rebuilt no health report');
+    assert.equal(real.stats().perfCalls, source0.perfCalls, 'unchanged repaint called no health F.perf()');
+    assert.equal(real.stats().doctorCalls, source0.doctorCalls, 'unchanged repaint called no health F.doctor()');
+    assert.equal(panelPerfCalls, perfCalls0, 'unchanged repaint called no panel F.perf()');
+    assert.equal(panelAccuracyCalls, accCalls0, 'unchanged repaint called no panel F.accuracy()');
+    assert.equal(panelDoctorCalls, docCalls0, 'unchanged repaint called no panel F.doctor()');
+    assert.deepEqual(h.panel.diagFormatStats(), stats0, 'unchanged repaint formatted no Diagnostics strings or JSON');
+    assert.equal(detectorLine.textContent, line0);
+    assert.equal(detectorLine.title, title0);
+
+    // Live frame counters, sub-display accuracy counters, and a sub-whole-ms rate change cannot
+    // alter the displayed Perf row: they must not rebuild either report or reformat anything.
+    const perfLine0 = perfLine.textContent;
+    const accLine0 = accLine.textContent;
+    const accMore0 = accMore.textContent;
+    const accMoreTitle0 = accMore.title;
+    real.perfState.n += 1;
+    real.perfState.gapsRev += 1;
+    real.perfState.snap = 121; // 12.1 ms/s still displays as the same 12 ms/s
+    real.F.stats.attempts = 5;
+    real.F.stats.presses = 5;
+    real.F.stats.pressAccepted = 4;
+    real.F.stats.pressRejected = 1;
+    callOrder = [];
+    paints = h.panel.tickPerf().paints;
+    await waitFor(() => h.panel.tickPerf().paints > paints, 'the live-raw-counter Diagnostics paint', 6000);
+    assert.ok(callOrder.includes('perfKey'), 'the raw-counter repaint checked the cheap perf key');
+    assert.ok(!callOrder.includes('perf') && !callOrder.includes('accuracy'),
+      'the raw-counter repaint never called F.perf() or F.accuracy()');
+    assert.equal(real.stats().rebuilds, source0.rebuilds, 'raw counters and sub-ms rate do not rebuild the health report');
+    assert.equal(panelPerfCalls, perfCalls0, 'raw counters and sub-ms rate do not call the panel F.perf()');
+    assert.equal(panelAccuracyCalls, accCalls0, 'raw counters and sub-ms rate do not call the panel F.accuracy()');
+    assert.equal(panelDoctorCalls, docCalls0, 'raw counters and sub-ms rate do not rebuild the chip doctor');
+    assert.deepEqual(h.panel.diagFormatStats(), stats0, 'raw counters and sub-ms rate format no Diagnostics strings or JSON');
+    assert.equal(perfLine.textContent, perfLine0);
+    assert.equal(accLine.textContent, accLine0);
+    assert.equal(accMore.textContent, accMore0);
+    assert.equal(accMore.title, accMoreTitle0);
+    assert.equal(detectorLine.textContent, line0);
+
+    // Change a real detector counter: the computed key changes, the real report rebuilds once,
+    // the line/title reformats, and the panel perf cache stays on the unchanged key.
+    const beforeChange = real.stats();
+    real.detectorStats.dial.invalid = 4;
+    real.detectorStats.dial.samples = 6;
+    real.detectorStats.dial.lastInvalid = 'jump';
+    paints = h.panel.tickPerf().paints;
+    await waitFor(() => h.panel.tickPerf().paints > paints, 'the changed real-health Diagnostics paint', 6000);
+    const afterChange = real.stats();
+    assert.equal(afterChange.rebuilds, beforeChange.rebuilds + 1, 'a changed input rebuilt the health report once');
+    assert.equal(afterChange.perfCalls, beforeChange.perfCalls + 1, 'the rebuild used one F.perf() snapshot');
+    assert.equal(afterChange.doctorCalls, beforeChange.doctorCalls + 1, 'the rebuild used one F.doctor() verdict');
+    assert.equal(panelPerfCalls, perfCalls0, 'an unrelated health change does not rebuild the perf report');
+    assert.equal(panelDoctorCalls, docCalls0 + 1, 'the changed cache key rebuilds the one chip doctor call');
+    assert.ok(h.panel.diagFormatStats().health > stats0.health, 'a changed health input reformats the Detector line');
+    assert.notEqual(detectorLine.textContent, line0);
+    assert.notEqual(detectorLine.title, title0);
+    assert.match(detectorLine.title, /dial-invalid=jump/, detectorLine.title);
+    assert.equal(detectorLine.textContent, 'Detector: degraded · prompt ok · dial weak · gl/gl');
+
+    // Each displayed Perf input changes the computed key: the real Perf row rebuilds its
+    // accuracy/perf report and reformats, while the unchanged Detector row and chip doctor
+    // cache do not rebuild. The accuracy title step proves a title-only change also reformats.
+    const beforePerfChange = real.stats();
+    const formatsAfterHealth = h.panel.diagFormatStats();
+    const lineBeforePerf = detectorLine.textContent;
+    let perfSteps = 0;
+    const expectPerfStep = async (label) => {
+      callOrder = [];
+      const stepPaints = h.panel.tickPerf().paints;
+      await waitFor(() => h.panel.tickPerf().paints > stepPaints, label, 6000);
+      perfSteps++;
+      assert.ok(callOrder.includes('perfKey') && callOrder.includes('perf') && callOrder.includes('accuracy'),
+        label + ': checks perfKey and calls both real sources');
+      assert.ok(callOrder.indexOf('perfKey') < callOrder.indexOf('perf'),
+        label + ': runtime order perfKey before F.perf()');
+      assert.ok(callOrder.indexOf('perfKey') < callOrder.indexOf('accuracy'),
+        label + ': runtime order perfKey before F.accuracy()');
+      assert.equal(panelPerfCalls, perfCalls0 + perfSteps, label + ': one real panel F.perf() rebuild');
+      assert.equal(panelAccuracyCalls, accCalls0 + perfSteps, label + ': one real panel F.accuracy() rebuild');
+      assert.equal(real.stats().rebuilds, beforePerfChange.rebuilds, label + ': no health report rebuild');
+      assert.equal(panelDoctorCalls, docCalls0 + 1, label + ': no chip doctor rebuild');
+      assert.equal(h.panel.diagFormatStats().perf, formatsAfterHealth.perf + perfSteps, label + ': one Perf reformat');
+      assert.equal(h.panel.diagFormatStats().health, formatsAfterHealth.health, label + ': no Detector reformat');
+      assert.equal(detectorLine.textContent, lineBeforePerf, label + ': Detector line stays unchanged');
+    };
+
+    const perfLineBefore = perfLine.textContent;
+    const accLineBefore = accLine.textContent;
+    const accMoreBefore = accMore.textContent;
+    real.perfState.gaps[0] = 30;
+    await expectPerfStep('the changed frame gap paint');
+    assert.notEqual(perfLine.textContent, perfLineBefore, 'a changed frame gap reformats the Perf line');
+    assert.match(perfLine.textContent, /30 ms worst/);
+    assert.equal(accLine.textContent, accLineBefore);
+    assert.equal(accMore.textContent, accMoreBefore);
+    const perfLineAfterGap = perfLine.textContent;
+
+    // Move p95 only: redistribute gaps so the sum (fps), median and maximum stay the same while
+    // the p95 gap changes. A percentile-only display change must rebuild and reformat once.
+    for (let i = 1; i <= 4; i++) real.perfState.gaps[i] = 17.2;
+    for (let i = 5; i <= 24; i++) real.perfState.gaps[i] = 16.6;
+    await expectPerfStep('the changed p95 percentile paint');
+    const perfLineAfterP95 = perfLine.textContent;
+    assert.equal(perfLineAfterGap, '59.4 fps · 16.7 ms typical · 16.7 ms slow · 30 ms worst');
+    assert.notEqual(perfLineAfterP95, perfLineAfterGap, 'the p95-only change must change the displayed Perf text');
+    assert.equal(perfLineAfterP95, '59.4 fps · 16.7 ms typical · 17.2 ms slow · 30 ms worst',
+      'only the displayed p95 changes; fps, p50 and worst stay identical');
+    assert.equal(accLine.textContent, accLineBefore);
+    assert.equal(accMore.textContent, accMoreBefore);
+
+    real.F.stats.caught = 3;
+    real.F.stats.attempts = 3;
+    await expectPerfStep('the changed caught-count paint');
+    assert.equal(accLine.textContent, 'Caught 3 of 3 · 100%');
+    assert.equal(perfLine.textContent, perfLineAfterP95);
+    assert.equal(accMore.textContent, accMoreBefore);
+    assert.match(accMore.title, /\(0 inferred verdicts excluded\)/);
+    const accLineAfterCaught = accLine.textContent;
+
+    real.F.widths.narrow.caught = 2;
+    await expectPerfStep('the changed narrow-dial paint');
+    assert.equal(accMore.textContent, 'rare dials 2 of 2 · 2 of 2 presses landed');
+    assert.equal(accLine.textContent, accLineAfterCaught);
+    assert.equal(perfLine.textContent, perfLineAfterP95);
+    const accMoreAfterNarrow = accMore.textContent;
+    const titleBeforeInferred = accMore.title;
+
+    real.F.stats.pressVerdicts.assumed.accepted = 1;
+    await expectPerfStep('the changed accuracy-title paint');
+    assert.notEqual(accMore.title, titleBeforeInferred, 'a changed inferred count reformats the Perf title');
+    assert.match(accMore.title, /\(1 inferred verdicts excluded\)/);
+    assert.equal(accMore.textContent, accMoreAfterNarrow);
+    assert.equal(accLine.textContent, accLineAfterCaught);
+    assert.equal(perfLine.textContent, perfLineAfterP95);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('Diagnostics rows and the chip doctor check their cheap key before any expensive source', () => {
+  const healthStart = PANEL.indexOf('function renderDetectorHealth() {');
+  assert.ok(healthStart >= 0);
+  const healthKey = PANEL.indexOf('f.healthKey({', healthStart);
+  const healthNow = PANEL.indexOf('h = detectorHealthNow();', healthStart);
+  assert.ok(healthKey > healthStart && healthKey < healthNow, 'renderDetectorHealth asks healthKey before detectorHealthNow');
+  const perfStart = PANEL.indexOf('function renderPerf() {');
+  assert.ok(perfStart >= 0);
+  const perfKey = PANEL.indexOf('var pk = f.perfKey();', perfStart);
+  const accuracy = PANEL.indexOf('f.accuracy()', perfStart);
+  const perfCall = PANEL.indexOf('fish().perf()', perfStart);
+  assert.ok(perfKey > perfStart && perfKey < accuracy && perfKey < perfCall,
+    'renderPerf asks perfKey before accuracy and perf');
+  const chipStart = PANEL.indexOf('var fdoc = null;');
+  assert.ok(chipStart >= 0);
+  const chipKey = PANEL.indexOf('fdoc.healthKey({', chipStart);
+  const chipDoctor = PANEL.indexOf('fdoc.doctor()', chipStart);
+  assert.ok(chipKey > chipStart && chipKey < chipDoctor, 'the chip doctor calls healthKey before doctor');
+});
+
+test('Detector health unavailable, null, throwing and health-error fallbacks retry on every paint', async () => {
+  let calls = 0;
+  const healthy = {
+    state: 'healthy', reason: 'signals-current', severity: 'ok', action: 'no action needed',
+    channels: {
+      prompt: { state: 'ok' }, dial: { state: 'ok' }, card: { state: 'ok' },
+      readback: { state: 'ok', ui: { path: 'gl' }, snapshot: { path: 'gl' } },
+    },
+    findings: [], silenceMs: 1000, viewScale: 3,
+  };
+  const h = await mountPanel();
+  try {
+    const baseStatus = h.window.__fish.status();
+    let statusReads = 0;
+    h.window.__fish.status = () => Object.assign({}, baseStatus, {
+      stats: Object.assign({}, baseStatus.stats, { bubbles: ++statusReads }),
+    });
+    h.window.__fish.healthKey = () => 'stable-key';
+    h.window.__fish.detectorHealth = () => {
+      // The 5 s guard timer also reads detectorHealthNow for dial recovery; count only the
+      // Diagnostics paint path so the retry sequence is deterministic.
+      const stack = String(new Error().stack || '');
+      if (stack.indexOf('renderDetectorHealth') < 0) return healthy;
+      calls++;
+      if (calls === 1) {
+        return { state: 'unavailable', reason: 'health-module-unavailable', severity: 'low', action: 'read __fish.doctor()', findings: [], channels: {} };
+      }
+      if (calls === 2) return null;
+      if (calls === 3) throw new Error('temporary health failure');
+      if (calls === 4) {
+        return { state: 'unavailable', reason: 'health-error', severity: 'low', action: 'read __fish.doctor()', findings: [], channels: {} };
+      }
+      return healthy;
+    };
+    h.window.__fish.doctor = () => null;
+    h.window.__fish.calibration = () => null;
+    openSection(h, 'Diagnostics');
+    const detectorLine = h.root.querySelector('.perfbox .detector');
+    const stages = [
+      ['unavailable health-module report', 'the unavailable-health paint'],
+      ['null report', 'the null-health paint'],
+      ['throwing source', 'the throwing-health paint'],
+      ['unavailable health-error report', 'the health-error paint'],
+    ];
+    for (let i = 0; i < stages.length; i++) {
+      let paints = h.panel.tickPerf().paints;
+      await waitFor(() => h.panel.tickPerf().paints > paints, stages[i][1], 6000);
+      assert.equal(calls, i + 1, stages[i][0] + ' is retried on this paint');
+      assert.equal(detectorLine.textContent, '', stages[i][0] + ' does not pin a stale line');
+    }
+    let paints = h.panel.tickPerf().paints;
+    await waitFor(() => h.panel.tickPerf().paints > paints, 'the recovered-health paint', 6000);
+    assert.equal(calls, 5, 'the real healthy report is read on the next paint after the fallbacks');
+    assert.equal(detectorLine.textContent, 'Detector: healthy · prompt ok · dial ok · gl/gl');
+  } finally {
+    closePanel(h);
+  }
+});
+
 test('tickPerf attributes every tick phase with bounded samples', async () => {
   const h = await mountPanel();
   try {
@@ -711,6 +1370,41 @@ test('tickPerf attributes every tick phase with bounded samples', async () => {
       assert.ok(phase.avgMs == null || phase.avgMs >= 0, name + ' has a per-call average');
       assert.ok(phase.share >= 0, name + ' has a share');
     }
+    assert.deepEqual(Object.keys(report.renderPhases).sort(),
+      ['banner', 'controls', 'diag', 'layout', 'log', 'perf', 'receipt', 'status'],
+      'render sub-phases are profiled separately');
+    for (const [name, phase] of Object.entries(report.renderPhases)) {
+      assert.ok(phase.totalMs >= 0, 'render phase ' + name + ' has a non-negative total');
+      assert.ok(phase.avgPerPaintMs == null || phase.avgPerPaintMs >= 0, 'render phase ' + name + ' has an average');
+    }
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a status-only repaint performs no layout reads and attributes the render phases', async () => {
+  const h = await mountPanel();
+  try {
+    const base = h.window.__fish.status();
+    let bubbles = 0;
+    h.window.__fish.status = () => Object.assign({}, base, {
+      stats: Object.assign({}, base.stats, { bubbles: ++bubbles }),
+    });
+    const before = h.panel.tickPerf();
+    const proto = h.window.Element.prototype;
+    const original = proto.getBoundingClientRect;
+    let reads = 0;
+    proto.getBoundingClientRect = function () { reads++; return original.call(this); };
+    try {
+      await tick(1180);
+    } finally {
+      proto.getBoundingClientRect = original;
+    }
+    const after = h.panel.tickPerf();
+    assert.ok(after.paints > before.paints, 'the status change scheduled a real paint');
+    assert.equal(reads, 0, 'a layout-neutral repaint (and the place timer) performs no layout reads');
+    assert.ok(after.renderPhases.status.totalMs >= 0);
+    assert.ok(after.renderPhases.banner.totalMs >= 0);
   } finally {
     closePanel(h);
   }
@@ -1062,7 +1756,7 @@ test('Species prefers the game collection and shows only the four locations', as
     assert.equal(box.querySelector('.species-loc[data-group="other"]'), null, 'Other is not rendered');
     assert.doesNotMatch(box.textContent, /Events & other|Event pages/);
     assert.match(box.querySelector('.species-note').textContent, /default · game collection · synced/);
-    assert.match(box.querySelector('.species-variants').textContent, /^Local ledger · Shiny 0 · Golden 0 · Unknown 0$/);
+    assert.match(box.querySelector('.species-variants').textContent, /^Game collection · Shiny 49 · Local ledger · Shiny 0 · Golden 0 · Unknown 0$/);
     assert.match(box.querySelector('.species-missing-total').textContent, /^Missing 7 by group$/);
     const visible = box.querySelectorAll('.species-missing-group:not(.hide)');
     assert.equal(visible.length, 4, 'only the four incomplete groups are visible');
@@ -1074,6 +1768,45 @@ test('Species prefers the game collection and shows only the four locations', as
     assert.equal(group('halloween').classList.contains('hide'), true);
     assert.equal(group('christmas').classList.contains('hide'), true);
     assert.equal(h.panel.species().caught, 225, 'the panel exposes the displayed game completion');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('Species labels cached game data with its time and sync hint, and shows game shiny separately', async () => {
+  const missing = new Set(['Ignis Cephalopod']);
+  const caught = Ledger.SPECIES.map((row) => row[0]).filter((name) => !missing.has(name));
+  const savedAt = Date.now() - 95_000;
+  const localBook = bookOf([{ species: 'Tuna', at: Date.now() - 5000 }]);
+  let summary = summaryOf(localBook);
+  summary.gameCompletion = Ledger.speciesCompletionFromNames(caught, { shiny: 49 });
+  summary.speciesSource = 'game-cache';
+  summary.speciesKey = 'cached-key';
+  summary.speciesSyncedAt = savedAt;
+  const h = await mountPanel({ log: () => summary });
+  try {
+    const box = h.root.querySelector('.speciesbox');
+    const head = box.querySelector('.species-head');
+    const local = summary.completion;
+    assert.match(head.textContent, /Species\s*231\/232 · 99%/, 'never claims 100% with a missing species');
+    assert.match(head.getAttribute('aria-label'), /saved game collection: 231 of 232 catalogue species/);
+    assert.match(head.getAttribute('aria-label'), /saved /);
+    assert.match(head.getAttribute('aria-label'), /Open Town Almanac → Fishing overview to sync/);
+    assert.match(head.title, /saved game collection/);
+    assert.match(head.title, /Open Town Almanac → Fishing overview to sync/);
+    assert.match(box.querySelector('.species-note').textContent, /default · game collection · saved .+Open Town Almanac → Fishing overview to sync/);
+    const expected = 'Game collection · Shiny 49 · Local ledger · Shiny ' + local.variants.shiny +
+      ' · Golden ' + local.variants.golden + ' · Unknown ' + local.unknown;
+    assert.equal(box.querySelector('.species-variants').textContent, expected);
+
+    summary.speciesSource = 'game';
+    summary.speciesSyncedAt = null;
+    summary.gameCompletion = Ledger.speciesCompletionFromNames(caught, { shiny: 50 });
+    await tick(1200);
+    assert.match(box.querySelector('.species-note').textContent, /default · game collection · synced/);
+    assert.doesNotMatch(box.querySelector('.species-note').textContent, /Open Town Almanac/);
+    assert.match(head.getAttribute('aria-label'), /^Species completion from the game collection: 231 of 232/);
+    assert.match(box.querySelector('.species-variants').textContent, /^Game collection · Shiny 50 · Local ledger · /);
   } finally {
     closePanel(h);
   }
@@ -1277,7 +2010,7 @@ test('a game-synced Species tab labels Last run and variants as local ledger dat
   try {
     const box = h.root.querySelector('.speciesbox');
     assert.match(box.querySelector('.species-head').textContent, /Species\s*230\/232 · 99%/);
-    assert.match(box.querySelector('.species-variants').textContent, /^Local ledger · Shiny 0 · Golden 0 · Unknown 0$/);
+    assert.match(box.querySelector('.species-variants').textContent, /^Game collection · Shiny 49 · Local ledger · Shiny 0 · Golden 0 · Unknown 0$/);
     assert.equal(box.querySelector('.species-new').classList.contains('hide'), false);
     assert.equal(box.querySelector('.species-new').textContent, 'Local ledger · Last run +1 new species');
   } finally {
@@ -1301,7 +2034,7 @@ test('a game-synced Species tab never borrows game numbers for a missing local c
   try {
     const box = h.root.querySelector('.speciesbox');
     assert.match(box.querySelector('.species-head').textContent, /Species\s*225\/232 · 97%/);
-    assert.match(box.querySelector('.species-variants').textContent, /^Local ledger · Shiny 0 · Golden 0 · Unknown 0$/);
+    assert.match(box.querySelector('.species-variants').textContent, /^Game collection · Shiny 49 · Local ledger · Shiny 0 · Golden 0 · Unknown 0$/);
     assert.equal(box.querySelector('.species-new').classList.contains('hide'), true, 'no Last run count without local completion');
   } finally {
     closePanel(h);
@@ -1402,6 +2135,27 @@ test('many catches stay bounded and trophy open/close/rebuild does not retain no
       await waitFor(() => !pop.classList.contains('hide') && pop.querySelectorAll('.trophy-item').length === 40, 'rebuild ' + i);
       assert.equal(nodes(), first, 'open/close/rebuild ' + i + ' does not retain nodes');
     }
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('an old small trophy shows the Old capture badge in the list and viewer', async () => {
+  const old = freshTrophy({
+    id: 'old-small', species: 'Black Seadevil', rarity: 'Secret',
+    captureMeta: { encoded: { w: 203, h: 254 }, output: { w: 203, h: 254 } },
+  });
+  const h = await mountPanel({ trophies: [old] });
+  try {
+    h.root.querySelector('.trophy-bar').click();
+    const pop = h.root.querySelector('.trophy-pop');
+    await waitFor(() => pop.querySelectorAll('.trophy-item').length === 1, 'the old trophy list row');
+    const item = pop.querySelector('.trophy-item');
+    assert.match(item.textContent, /Old capture/, 'the list row shows the honest badge');
+    assert.match(item.getAttribute('aria-label'), /old capture/, 'the row accessible name says old capture');
+    item.click();
+    const lb = h.root.querySelector('.trophy-lightbox');
+    await waitFor(() => !lb.classList.contains('hide') && lb.textContent.includes('Old capture'), 'the viewer badge');
   } finally {
     closePanel(h);
   }

@@ -6,6 +6,10 @@
  * Fisherman's Magazine. This module only reads that already-loaded cache: it never fetches, never
  * reads auth tokens, and never writes game state.
  *
+ * One bounded local snapshot keeps the last live collection across reloads until the player opens
+ * the overview again. It is written only when the live journal changes, validated on read, and
+ * scoped to the query uid so one account's collection cannot leak into another.
+ *
  * UMD: browser global AutoFishGameJournal, CommonJS require('./src/game-journal.js').
  */
 /**
@@ -18,6 +22,12 @@
   else root.AutoFishGameJournal = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+
+  var SNAPSHOT_KEY = 'autofish:game-journal:v1';
+  var SNAPSHOT_VERSION = 1;
+  var SNAPSHOT_MAX_NAMES = 600;
+  var SNAPSHOT_MAX_BYTES = 12000;
+  var SNAPSHOT_MAX_NAME_LEN = 80;
 
   /** @param {any} value */
   function looksLikeQueryClient(value) {
@@ -92,6 +102,19 @@
     return (hash >>> 0).toString(16);
   }
 
+  /** @param {string[]} names @param {number} shiny */
+  function completionKey(names, shiny) {
+    return names.length.toString(36) + '-' + hashText(names.join('\u001f') + '|' + shiny);
+  }
+
+  /** The query uid scope, or '' when the key carries no uid. @param {any} key */
+  function queryScope(key) {
+    if (!Array.isArray(key)) return '';
+    var raw = key[1];
+    if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+    return String(raw).trim().slice(0, 100);
+  }
+
   /**
    * Normalize a `fishingJournal` response/cache value into a small read-only snapshot.
    * Accepts `stats.uniqueFishCaught` (the field the game itself validates) and falls back to
@@ -136,8 +159,52 @@
     return {
       names: names,
       shiny: shiny,
-      key: names.length.toString(36) + '-' + hashText(names.join('\u001f') + '|' + shiny),
+      key: completionKey(names, shiny),
     };
+  }
+
+  /**
+   * Read the newest `fishingJournal` entry (data plus its uid scope) from a React Query client.
+   * @param {any} client
+   * @returns {{ data: any, scope: string, knownScope: string } | null}
+   */
+  function findJournalEntry(client) {
+    try {
+      if (!looksLikeQueryClient(client)) return null;
+      var cache = client.getQueryCache();
+      var queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
+      var best = null, bestAt = -1, bestScope = '', knownScope = '';
+      for (var i = 0; i < queries.length; i++) {
+        var query = queries[i];
+        var key = query && query.queryKey;
+        if (!Array.isArray(key) || key[0] !== 'fishingJournal') continue;
+        var scope = queryScope(key);
+        if (!knownScope && scope) knownScope = scope;
+        var data = query.state && query.state.data;
+        if (!data || typeof data !== 'object') continue;
+        var at = Number(query.state && query.state.dataUpdatedAt) || 0;
+        if (!best || at >= bestAt) { best = data; bestAt = at; bestScope = scope; }
+      }
+      if (!best) return null;
+      return { data: best, scope: bestScope || knownScope, knownScope: knownScope };
+    } catch (e) { return null; }
+  }
+
+  /** The scope carried by any loaded fishingJournal query, even before its data arrives. */
+  function journalScopeOf(client) {
+    try {
+      if (!looksLikeQueryClient(client)) return '';
+      var cache = client.getQueryCache();
+      var queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
+      for (var i = 0; i < queries.length; i++) {
+        var key = queries[i] && queries[i].queryKey;
+        if (Array.isArray(key) && key[0] === 'fishingJournal') {
+          var scope = queryScope(key);
+          if (scope) return scope;
+        }
+      }
+    } catch (e) {}
+    return '';
   }
 
   /**
@@ -145,27 +212,74 @@
    * @param {any} client
    */
   function findJournalData(client) {
+    var entry = findJournalEntry(client);
+    return entry ? entry.data : null;
+  }
+
+  /** @param {any} win */
+  function snapshotStorage(win) {
     try {
-      if (!looksLikeQueryClient(client)) return null;
-      var cache = client.getQueryCache();
-      var queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
-      var best = null, bestAt = -1;
-      for (var i = 0; i < queries.length; i++) {
-        var query = queries[i];
-        var key = query && query.queryKey;
-        if (!Array.isArray(key) || key[0] !== 'fishingJournal') continue;
-        var data = query.state && query.state.data;
-        if (!data || typeof data !== 'object') continue;
-        var at = Number(query.state && query.state.dataUpdatedAt) || 0;
-        if (!best || at >= bestAt) { best = data; bestAt = at; }
-      }
-      return best;
+      var st = win && win.localStorage;
+      if (!st || typeof st.getItem !== 'function' || typeof st.setItem !== 'function') return null;
+      return st;
     } catch (e) { return null; }
   }
 
   /**
-   * Reader with a cached QueryClient lookup. Reading the already-loaded cache is cheap; finding
-   * the client again is throttled so a 1 Hz panel tick does not walk the fiber tree every second.
+   * Validate one decoded local snapshot. Anything malformed, oversized, internally inconsistent
+   * (key mismatch) or from another account is ignored.
+   * @param {any} stored
+   * @param {string} expectedScope
+   * @returns {{ names: string[], shiny: number, key: string, scope: string, savedAt: number } | null}
+   */
+  function validateSnapshot(stored, expectedScope) {
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return null;
+    if (stored.v !== SNAPSHOT_VERSION) return null;
+    if (!Array.isArray(stored.names) || stored.names.length > SNAPSHOT_MAX_NAMES) return null;
+    /** @type {string[]} */
+    var names = [];
+    var seen = Object.create(null);
+    for (var i = 0; i < stored.names.length; i++) {
+      var value = stored.names[i];
+      if (typeof value !== 'string') return null;
+      var name = value.trim();
+      if (!name || name.length > SNAPSHOT_MAX_NAME_LEN) return null;
+      if (seen[name]) continue;
+      seen[name] = true;
+      names.push(name);
+    }
+    names.sort();
+    var shiny = Number(stored.shiny);
+    if (!isFinite(shiny) || shiny < 0 || Math.floor(shiny) !== shiny || shiny > 100000) return null;
+    var savedAt = Number(stored.savedAt);
+    if (!isFinite(savedAt) || savedAt <= 0) return null;
+    var scope = typeof stored.scope === 'string' ? stored.scope.trim().slice(0, 100) : '';
+    if (stored.scope != null && typeof stored.scope !== 'string') return null;
+    if (!scope) return null;
+    if (!expectedScope || scope !== expectedScope) return null;
+    var key = completionKey(names, shiny);
+    if (stored.key !== key) return null;
+    return { names: names, shiny: shiny, key: key, scope: scope, savedAt: savedAt };
+  }
+
+  /** @param {{ names: string[], shiny: number, key: string, scope: string, savedAt: number }} snap */
+  function encodeSnapshot(snap) {
+    return JSON.stringify({
+      v: SNAPSHOT_VERSION,
+      names: snap.names,
+      shiny: snap.shiny,
+      key: snap.key,
+      scope: snap.scope || '',
+      savedAt: snap.savedAt,
+    });
+  }
+
+  /**
+   * Reader with a cached QueryClient lookup and one bounded local snapshot.
+   *
+   * `read()` is the live cache reader (read-only). `readCached()` returns the last saved snapshot
+   * for this account when live data is not loaded. Neither method fetches, reads a token or writes
+   * game state; storage writes happen only when the live journal changes.
    * @param {any} win
    * @param {any} [doc]
    */
@@ -175,8 +289,35 @@
     var retryAt = -1;
     /** @type {any} */
     var lastData = null;
-    /** @type {{ names: string[], shiny: number, key: string } | null} */
+    /** @type {{ names: string[], shiny: number, key: string, scope: string, savedAt: number } | null} */
     var lastSnapshot = null;
+    /** @type {{ names: string[], shiny: number, key: string, scope: string, savedAt: number } | null} */
+    var cachedSnapshot = null;
+    var cacheLoaded = false;
+    var cacheScope = '';
+    var lastScope = '';
+
+    function loadStored(expectedScope) {
+      if (!expectedScope) return null;
+      var st = snapshotStorage(win);
+      if (!st) return null;
+      /** @type {any} */
+      var raw = null;
+      try { raw = st.getItem(SNAPSHOT_KEY); } catch (e) { return null; }
+      if (typeof raw !== 'string' || !raw || raw.length > SNAPSHOT_MAX_BYTES) return null;
+      var parsed;
+      try { parsed = JSON.parse(raw); } catch (e) { return null; }
+      return validateSnapshot(parsed, expectedScope || '');
+    }
+
+    function writeStored(snap) {
+      var st = snapshotStorage(win);
+      if (!st) return false;
+      if (!snap || snap.names.length > SNAPSHOT_MAX_NAMES) return false;
+      var json = encodeSnapshot(snap);
+      if (json.length > SNAPSHOT_MAX_BYTES) return false;
+      try { st.setItem(SNAPSHOT_KEY, json); return true; } catch (e) { return false; }
+    }
 
     function read() {
       var now = Date.now();
@@ -187,14 +328,34 @@
         if (!client) return null;
       }
       try {
-        var data = findJournalData(client);
-        if (!data) return null;
-        if (lastSnapshot && data === lastData) return lastSnapshot;
-        var snapshot = normalizeJournal(data);
+        var entry = findJournalEntry(client);
+        if (!entry) return null;
+        var scope = entry.scope || entry.knownScope || '';
+        lastScope = scope;
+        if (lastSnapshot && lastSnapshot.scope === scope && entry.data === lastData) return lastSnapshot;
+        var snapshot = normalizeJournal(entry.data);
         if (!snapshot) return null;
-        lastData = data;
-        lastSnapshot = snapshot;
-        return snapshot;
+        if (!cacheLoaded || cacheScope !== scope) {
+          cacheLoaded = true;
+          cacheScope = scope;
+          cachedSnapshot = scope ? loadStored(scope) : null;
+        }
+        lastData = entry.data;
+        var previous = lastSnapshot && lastSnapshot.scope === scope ? lastSnapshot : cachedSnapshot;
+        if (previous && previous.scope !== scope) previous = null;
+        var changed = !previous || previous.key !== snapshot.key || (previous.scope || '') !== scope;
+        if (!changed && lastSnapshot && lastSnapshot.scope === scope) return lastSnapshot;
+        var savedAt = changed ? Date.now() : (previous && previous.savedAt ? previous.savedAt : Date.now());
+        lastSnapshot = {
+          names: snapshot.names,
+          shiny: snapshot.shiny,
+          key: snapshot.key,
+          scope: scope,
+          savedAt: savedAt,
+        };
+        cachedSnapshot = lastSnapshot;
+        if (changed && scope) writeStored(lastSnapshot);
+        return lastSnapshot;
       } catch (e) {
         client = null;
         retryAt = Date.now() + 2000;
@@ -202,8 +363,33 @@
       }
     }
 
-    return { read: read };
+    function readCached() {
+      if (!client) client = findQueryClient(doc || (win && win.document));
+      var scope = journalScopeOf(client);
+      if (!scope) return null;
+      if (!cacheLoaded || cacheScope !== scope) {
+        cacheLoaded = true;
+        cacheScope = scope;
+        cachedSnapshot = loadStored(scope);
+      }
+      if (cachedSnapshot && cachedSnapshot.scope !== scope) cachedSnapshot = null;
+      if (!cachedSnapshot && lastSnapshot && lastSnapshot.scope === scope) cachedSnapshot = lastSnapshot;
+      return cachedSnapshot || null;
+    }
+
+    return { read: read, readCached: readCached };
   }
 
-  return { findQueryClient: findQueryClient, findJournalData: findJournalData, normalizeJournal: normalizeJournal, createReader: createReader };
+  return {
+    SNAPSHOT_KEY: SNAPSHOT_KEY,
+    SNAPSHOT_VERSION: SNAPSHOT_VERSION,
+    SNAPSHOT_MAX_BYTES: SNAPSHOT_MAX_BYTES,
+    SNAPSHOT_MAX_NAMES: SNAPSHOT_MAX_NAMES,
+    findQueryClient: findQueryClient,
+    findJournalData: findJournalData,
+    findJournalEntry: findJournalEntry,
+    normalizeJournal: normalizeJournal,
+    validateSnapshot: validateSnapshot,
+    createReader: createReader,
+  };
 });

@@ -1,0 +1,83 @@
+{
+  "schema_version": "2",
+  "repository": "lowqualityloey/lofitown-autofishing",
+  "version": "3.9.119",
+  "tag": "v3.9.119",
+  "commit_sha": "9aa823c806127778cb93a02baf50562056106718",
+  "status": "approved",
+  "created_at": "2026-12-16T11:15:35Z",
+  "approved_at": "2026-12-16T11:20:27Z",
+  "tagged_at": "",
+  "published_at": "",
+  "approval_ref": "docs/releases/3.9.119-publication-plan.md",
+  "ci_run_url": "",
+  "asset_path": "",
+  "asset_size_bytes": 0,
+  "asset_sha256": "",
+  "source_url": "",
+  "mirror_url": "",
+  "status_owners": [
+    "README.md",
+    "docs/STATE.md",
+    "docs/releases/3.9.119.md"
+  ],
+  "approval_recorded_at": "2026-12-16T11:20:27Z",
+  "source_published_at": "",
+  "mirror_published_at": "",
+  "waivers": [
+    {
+      "gate": "readme-synced-species-capture",
+      "status": "waived",
+      "reason": "Fresh README screenshot with synced Species was not captured at release; the 3.9.103 hero and panel images remain marked historical. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-16T11:20:27Z",
+      "defer_to": "3.9.120",
+      "evidence_ref": "docs/releases/3.9.119-publication-plan.md"
+    },
+    {
+      "gate": "species-reload-live-check",
+      "status": "waived",
+      "reason": "Reload without opening Town Almanac to Fishing overview was not observed live; cached Species row, sync hint and live resync are covered by unit tests only. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-16T11:20:27Z",
+      "defer_to": "3.9.120",
+      "evidence_ref": "docs/releases/3.9.119-publication-plan.md"
+    },
+    {
+      "gate": "old-trophy-cards-live-check",
+      "status": "waived",
+      "reason": "Old capture badge in the live trophy list and viewer and live replacement behavior were not observed; threshold, keep protection and group/cap rules pass unit tests only. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-16T11:20:27Z",
+      "defer_to": "3.9.120",
+      "evidence_ref": "docs/releases/3.9.119-publication-plan.md"
+    },
+    {
+      "gate": "speed-calibration-matrix",
+      "status": "waived",
+      "reason": "C1/A1/A2/A3 live matrix on installed 3.9.119 was not run; A1 has no code change and true device-pixel read cost remains unmeasured. Unit tests pass only. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-16T11:20:27Z",
+      "defer_to": "3.9.120",
+      "evidence_ref": "docs/releases/3.9.119-publication-plan.md"
+    },
+    {
+      "gate": "firefox-live-session",
+      "status": "waived",
+      "reason": "Signed-in Firefox live audit with scripts/firefox-audit.js was not run; README and PRODUCT keep the Chrome/Edge-only claim and Firefox is not claimed. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-16T11:20:27Z",
+      "defer_to": "3.9.120",
+      "evidence_ref": "docs/releases/3.9.119-publication-plan.md"
+    },
+    {
+      "gate": "field-watch-runbook",
+      "status": "waived",
+      "reason": "Remaining owner live checks (3.9.110 L-01..L-11, R-05/R-08, 3.9.109 friend viewport, fullscreen smoke, field-only catches and budget edges) were not rerun; carried open, not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-16T11:20:27Z",
+      "defer_to": "3.9.120",
+      "evidence_ref": "docs/releases/3.9.119-publication-plan.md"
+    }
+  ]
+}

@@ -32,7 +32,7 @@ function slice(startMarker, endMarker) {
 
 const ELIGIBLE = slice('function repairHold(status)', '/** The bounded reload gate');
 const LADDER = slice('function softEscape()', '/** The bounded reload gate');
-const REPAIR = slice('function runRepairReload(', 'function manualReloadGame(');
+const REPAIR = slice('function attemptRepairReload(', 'function manualReloadGame(');
 const BREAKER = {
   REPAIR_BREAKER_KEY: 'autofish:repair-breaker:v1',
   REPAIR_BREAKER_MS: 10 * 60 * 1000,
@@ -495,9 +495,18 @@ const PANEL_ERROR = slice('function maybeAutoReloadPanelError(', 'function manua
 
 test('both repair arms share one reload transaction', () => {
   assert.equal((PANEL.match(/function runRepairReload\(/g) || []).length, 1, 'one shared helper');
+  assert.equal((PANEL.match(/function attemptRepairReload\(/g) || []).length, 1, 'one shared reload transaction');
   assert.match(slice('function maybeAutoReloadBlind(', 'function maybeAutoReloadPanelError('), /queueRepairReload\('detector-blind'/, 'the blind arm queues it behind the soft ladder');
   assert.match(PANEL_ERROR, /queueRepairReload\('panel-error'/, 'the panel-error arm queues it behind the soft ladder');
   assert.equal((PANEL.match(/var priorGateTimes/g) || []).length, 1, 'the gate rollback lives in one place');
+  assert.equal((REPAIR.match(/window\.location\.reload\(\)/g) || []).length, 1, 'one navigation call in the shared helper');
+  const stall = slice('function stallRepairReload(', 'function manualReloadGame(');
+  assert.match(stall, /attemptRepairReload\('cast-stall'/, 'cast-stall uses the shared helper');
+  assert.doesNotMatch(stall, /\.reload\(\)/, 'cast-stall does not navigate on its own');
+  const manual = slice('function manualReloadGame()', 'function fillProfiles(');
+  assert.match(manual, /attemptRepairReload\('manual'/, 'manual reload uses the shared helper');
+  assert.doesNotMatch(manual, /\.reload\(\)/, 'manual reload does not navigate on its own');
+  assert.match(REPAIR, /writeRepairHeartbeat\(why\)/, 'the helper writes the continuation marker through one call');
 });
 
 function panelHarness(over) {
@@ -620,7 +629,7 @@ test('a refused panel-error gate stops with panel-error', () => {
   assert.deepEqual(h.calls.records, [{ why: 'panel-error', outcome: 'refused' }]);
 });
 
-const MANUAL = slice('function manualReloadGame()', 'function fillProfiles(');
+const MANUAL = slice('function attemptRepairReload(', 'function fillProfiles(');
 
 test('manual Reload game writes a continuation heartbeat and never consumes the gate', () => {
   const calls = { reloads: 0, beats: [], records: [], writes: [] };

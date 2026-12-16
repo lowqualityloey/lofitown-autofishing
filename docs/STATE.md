@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.117 published 2026-12-16; details in `docs/releases/3.9.117.md` and its publication plan; prior summaries in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.119 release candidate 2026-12-16 (combined Batch A 3.9.118 follow-ups + Batch B held-gate code; build 1,118,930 / `0adcd40b…`; full 1059 tests, 1058 pass, 1 skipped; focused 149/149; approved to publish; live owner checks waived to 3.9.120, not passed). 3.9.117 published 2026-12-16 (tag `v3.9.117` → `ac850da`; CI `49715600290`; assets 1,065,135 / `f7d0aa63…`; fresh-profile PASS 15.0 s; installed live check passed); summaries in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.117 PUBLISHED 2026-12-16** — Species tab synced from the game fishing collection with labelled local fallback, four locations only, rarity-colored missing names; tag `v3.9.117` → `ac850da`; CI `49715600290` green; source/mirror 1,065,135 / `f7d0aa63…`; fresh-profile PASS 15.0 s; installed live check passed (225/232; Flow continued).
+- **Status**: **3.9.119 RELEASE CANDIDATE 2026-12-16 — APPROVED TO PUBLISH** — cached game collection with sync hint/labels, old trophy badge and safe replacement, shared repair helper, C1 structured calibration verdicts, A2 render caches and no neutral-tick layout reads, A3 bubble-scan fallback gating and manager cache, A1 measurement prep; publication plan `docs/releases/3.9.119-publication-plan.md`, manifest `docs/releases/3.9.119.json`; six owner live gates waived to 3.9.120, not passed; not tagged, pushed or published. 3.9.117 remains latest published (`v3.9.117` → `ac850da`; 1,065,135 / `f7d0aa63…`).
 - **Branch**: `main`; **Updated**: 2026-12-16.
 - **Engine Version**: v2.12.2 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.117
-tag: v3.9.117
-commit: ac850da9d436c80d6315e883f7be69f1d7343c2a
-status: published
-asset_size_bytes: 1065135
-asset_sha256: f7d0aa6365c0d1c4c2f824f328901b2f35e9ae9ca4c4ce5377cc3c27b9b16a1b
+version: 3.9.119
+tag: v3.9.119
+commit: 9aa823c806127778cb93a02baf50562056106718
+status: approved
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 ---
 
@@ -26,27 +26,27 @@ asset_sha256: f7d0aa6365c0d1c4c2f824f328901b2f35e9ae9ca4c4ce5377cc3c27b9b16a1b
 
 ## 3. Active Working Set
 - **Target Workspace / Package**: standalone repo, plain CommonJS + browser globals
-- **Active RFC / Spec**: 3.9.117 published 2026-12-16 (`docs/specs/2026-12-16-3.9.117-species-game-sync.md`, `docs/releases/3.9.117.md`, `docs/releases/3.9.117-publication-plan.md`); release gate: `docs/releases/CHECKLIST.md`.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-16-3.9.117-species-game-sync.md` (published 2026-12-16); earlier tasks in `docs/STATE-ARCHIVE.md`.
+- **Active RFC / Spec**: 3.9.119 release candidate `docs/releases/3.9.119.md` and `docs/releases/3.9.119-publication-plan.md`; specs `docs/specs/2026-12-16-3.9.118-followups.md` + `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md` (§6); published 3.9.117 docs remain frozen; live owner runbook `docs/reviews/2026-12-16-owner-live-runbook.md`.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-16-3.9.118-followups.md` and `docs/tasks/TASK-2026-12-16-3.9.119-held-gate-code.md` (combined in 3.9.119; live checks waived to 3.9.120, not passed); 3.9.117 task remains published; earlier tasks in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files**: `autofish.js`, `src/game-journal.js`, `src/ledger.js`, `panel.js`, `build-userscript.js`, `types.d.ts`, `scripts/state-archive.js`, `tests/game-journal.test.js`, `tests/state-archive.test.js`, `dist/autofish.user.js`, `docs/*`.
 - **Verification Commands (Scoped)**: WSL `node node_modules/typescript/bin/tsc --noEmit`; `node --test`; `bash .promptkit/scripts/check-doctor.sh`; release: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js --mirror`, `bash .promptkit/scripts/check-doctor.sh --release`. `npm` fails on the UNC path (use WSL `node`); `release.js --check` requires a tagged release.
 
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-12-16-3.9.117-species-game-sync`
-- **Task Record**: `docs/tasks/TASK-2026-12-16-3.9.117-species-game-sync.md`
+- **Task ID**: `TASK-2026-12-16-3.9.119-held-gate-code`
+- **Task Record**: `docs/tasks/TASK-2026-12-16-3.9.119-held-gate-code.md`
 - **Ceremony Level**: `2`
-- **Specification**: approved user plan in this thread; spec docs/specs/2026-12-16-3.9.117-species-game-sync.md
-- **Execution Scope**: src/game-journal.js, src/ledger.js, autofish.js, panel.js, types.d.ts, build-userscript.js, tests/game-journal.test.js, tests/species.test.js, tests/panel-render.test.js, tests/panel.test.js, dist/autofish.user.js, docs/specs/2026-12-16-3.9.117-species-game-sync.md, docs/tasks/TASK-2026-12-16-3.9.117-species-game-sync.md, docs/releases/3.9.117.md, docs/releases/3.9.117-publication-plan.md, docs/releases/3.9.117.json, docs/releases/archive/3.9.116.json, docs/releases/CHECKLIST.md, docs/STATE.md, AUTOFISH.md, docs/README.md, README.md
-- **Execution State**: published 3.9.117 (2026-12-16; tag `v3.9.117` → `ac850da`; CI `49715600290` green; source/mirror 1,065,135 / `f7d0aa63…`; `release.js --check` 0; fresh-profile PASS 15.0 s; `releases/latest` v3.9.117); game-collection sync with local fallback, four locations only, rarity-colored missing names, local-only Last run/variant labels; full 1019 tests (1018 pass, 1 skipped), focused 183/183, typecheck 0, docs 4/4, build 1,065,135 / `f7d0aa63…` twice; installed 3.9.117 BrowserOS lofi.town live check passed (225/232, four locations, 7 colored missing names, Flow continued); validator/manifest green; doctor exit 0 with state-freshness near guard advisory
-- **Next Action**: 3.9.117 is published and verified; no release action remains; monitor installed copies updating from `releases/latest`; installed tab runs 3.9.117 with Species synced from the loaded game collection, and falls back to the labelled local ledger until the game loads the journal.
-- **Mapped `pk:tasks` Status**: 3.9.117 published 2026-12-16 (tag `v3.9.117` → `ac850da`; CI `49715600290`; assets 1,065,135 / `f7d0aa63…`; fresh-profile PASS 15.0 s; build 1,065,135 / `f7d0aa63…`; installed BrowserOS lofi.town live check passed, 225/232)
-- **Active Task Pointer**: `TASK-2026-12-16-3.9.117-species-game-sync`
+- **Specification**: `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md` (extended with the 2026-12-16 task record); batch A companion `docs/specs/2026-12-16-3.9.118-followups.md`
+- **Execution Scope**: `autofish.js`, `panel.js`, `tests/detector-health-core.test.js`, `tests/detector-health.test.js`, `tests/panel-render.test.js`, `tests/panel.test.js`, `tests/perf.test.js`, `scripts/firefox-audit.js` (dev-only), docs, `dist/autofish.user.js` (3.9.119 release candidate build)
+- **Execution State**: C1/A2/A3 code and unit tests implemented, including Diagnostics source-key caches and shared module-scope threshold owner fallback; A1 no code change, measurement prep documented; combined 3.9.119 release candidate approved 2026-12-16; live matrix waived to 3.9.120, not passed
+- **Next Action**: execute `docs/releases/3.9.119-publication-plan.md` Gate 1; after publication run the owner speed/calibration matrix and Firefox/field-watch runbook (`docs/reviews/2026-12-16-owner-live-runbook.md`), waived to 3.9.120 and not passed.
+- **Mapped `pk:tasks` Status**: 3.9.119 release candidate approved 2026-12-16 (combined 3.9.118 follow-ups + held-gate code; build 1,118,930 / `0adcd40b…`; full 1059 tests, 1058 pass, 1 skipped; focused 149/149; six live-gate waivers deferred to 3.9.120); 3.9.117 published 2026-12-16 (tag `v3.9.117` → `ac850da`; CI `49715600290`; assets 1,065,135 / `f7d0aa63…`)
+- **Active Task Pointer**: `TASK-2026-12-16-3.9.119-held-gate-code`
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Start Time**: `2026-12-16`
-- **Current Revision**: 3.9.117 published 2026-12-16; tag `v3.9.117` → `ac850da`; CI `49715600290`; source `04:07:59Z`, mirror `04:08:18Z`; both 1,065,135 / `f7d0aa63…`; `release.js --check` 0; fresh-profile PASS 15.0 s; `releases/latest` v3.9.117; full 1019 (1018 pass, 1 skipped); focused 183/183; typecheck 0; docs 4/4; installed BrowserOS live check passed (225/232; Flow continued). Evidence in release note, plan and task record.
+- **Current Revision**: 3.9.119 release candidate approved 2026-12-16; build 1,118,930 / `0adcd40b…` twice; full 1059 (1058 pass, 1 skipped); focused 149/149; typecheck 0; docs 4/4; validator/manifest green with six waivers deferred to 3.9.120; not yet tagged/published. Prior 3.9.117 published 2026-12-16 (tag `v3.9.117` → `ac850da`; CI `49715600290`; source/mirror 1,065,135 / `f7d0aa63…`; fresh-profile PASS 15.0 s; installed live check passed 225/232). Evidence in release note, plan and task records.
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
@@ -96,8 +96,8 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 ---
 
 ## 7. Next Immediate Actions (Queued)
-1. 3.9.117 is published and verified; no release action remains. Monitor installed copies updating from `releases/latest`; the installed tab runs 3.9.117 with Species synced from the loaded game collection and falls back to the labelled local ledger until the game loads the journal.
-2. Held-gate fix pass: R1 + H1 shipped in 3.9.110 (`docs/tasks/TASK-2026-12-10-held-gate-r1-h1.md`); C1, A1, A2, A3 and D1 remain DRAFT in `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md` and need live evidence. 3.9.110 live checks L-01..L-11 are unobserved/re-held, R-05/R-08 re-held and R-07/R-03/R-04 waived; Ego Lite Memory Saver exclusion is a manual user step.
+1. 3.9.119 is approved to publish: execute `docs/releases/3.9.119-publication-plan.md` Gate 1 (tag/push, exact-SHA CI, source release, mirror, fresh-profile, stable URL, closeout). 3.9.117 remains latest published until both 3.9.119 assets are verified.
+2. After 3.9.119 publication, run the owner live checks in `docs/reviews/2026-12-16-owner-live-runbook.md` (C1/A1/A2/A3 matrix, Firefox session, cached Species reload, old trophy viewer, fresh synced-Species README capture). They were waived to 3.9.120 at release and are not passed. 3.9.110 L-01..L-11 unobserved/re-held, R-05/R-08 re-held, R-07/R-03/R-04 waived.
 3. Field watches remain open: anywhere-prompt false positives at untested sizes, the v3.9.74 fullscreen smoke test, field-only live catches and long-run budget edges, and the 3.9.109 exact friend viewport / real catch on the fixed build (watch the stop during a normal bite wait).
 4. Missions-bot remains signed off; the live claim action is still open.
 5. Published release tags, mirrors and frozen dist artifacts must not move; release history and accepted residuals are in `docs/releases/CHECKLIST.md` and `docs/STATE.md` §5.
@@ -113,6 +113,7 @@ Compact record of pairing sessions (rows 2026-11-29..2026-12-06 archived in `doc
 | :--- | :--- | :--- | :--- |
 | 2026-12-16 | Buffy | 3.9.116 release | Species location/event groups, panel rows and grouped missing list; build 1,054,507 / `9fd7c14a…`; 1006 tests (1005 pass, 1 skipped); focused 200/200; typecheck 0; tag `v3.9.116` → `723466f`; CI `49696456613`; source/mirror published; fresh-profile PASS 9.9 s; in-game tab check waived to 3.9.117, not passed. | `src/ledger.js`; `panel.js`; `types.d.ts`; `tests/species.test.js`; `tests/panel-render.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.116*`; `docs/tasks/TASK-2026-12-15-3.9.116-species-locations.md` |
 | 2026-12-16 | Buffy | 3.9.117 release | Species tab synced from the game fishing collection with labelled local fallback, four locations only, rarity-colored missing names; build 1,065,135 / `f7d0aa63…`; 1019 tests (1018 pass, 1 skipped); focused 183/183; typecheck 0; docs 4/4; tag `v3.9.117` → `ac850da`; CI `49715600290`; source/mirror published; fresh-profile PASS 15.0 s; installed BrowserOS live check passed (225/232; Flow continued); no open waivers. | `src/game-journal.js`; `src/ledger.js`; `autofish.js`; `panel.js`; `types.d.ts`; `tests/game-journal.test.js`; `tests/species.test.js`; `tests/panel-render.test.js`; `tests/panel.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.117*`; `docs/tasks/TASK-2026-12-16-3.9.117-species-game-sync.md` |
+| 2026-12-16 | Buffy | 3.9.118/3.9.119 candidate code | Batch A: species snapshot cache + cached Species labels/hint, `Old capture` badge/refresh rule, repair reload helper, Chrome/Edge-only claims; Batch B: structured calibration verdicts/first-ok baseline, render phase attribution + Diagnostics text/health/rows/receipt/JSON formatting cache + no neutral-tick layout reads, bubble-scan fallback gating + shared manager cache + real boxed/band/anywhere fixture parity, single detector-health threshold owner; A1 no code change; dev-only Firefox BiDi harness rebuilt; no version bump/tag/push/publish. Build 1,118,930 / `d6c763c2…` twice (version stamp 3.9.117); focused 147/147; full 1057 (1056 pass, 1 skipped); typecheck 0; docs 4/4; doctor 0; live owner checks pending. | `src/game-journal.js`; `autofish.js`; `panel.js`; `types.d.ts`; `scripts/firefox-audit.js`; `README.md`; `PRODUCT.md`; `AUTOFISH.md`; `docs/specs/2026-12-16-3.9.118-followups.md`; `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md`; `docs/tasks/TASK-2026-12-16-3.9.118-followups.md`; `docs/tasks/TASK-2026-12-16-3.9.119-held-gate-code.md`; `docs/reviews/2026-12-16-owner-live-runbook.md`; `docs/perf/README.md`; `docs/README.md` |
 
 ---
 
@@ -126,6 +127,9 @@ Rows 2026-11-29..2026-12-02 and the 2026-12-05/06 3.9.91–3.9.94 rows archived 
 | 2026-12-07 (release-gate CI) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=1 (a `sed -i` deleted docs/STATE.md and it was restored from HEAD; two compaction scripts aborted before writing); interventions=not tracked; verification=CI `47925103619` green on both attempts (3 jobs), doctor 0 at 5,477 tok, manifest `VALID`, typecheck 0, 878/878; outcome=accepted |
 | 2026-12-16 (3.9.116 release) | not tracked | host telemetry unavailable | not measured | verification=1006 tests (1005 pass, 1 skipped), focused 200/200, typecheck 0, build 1,054,507 / `9fd7c14a…` twice, docs 4/4, doctor 0, CI `49696456613` green, fresh-profile PASS 9.9 s; in-game tab check waived to 3.9.117; outcome=published |
 | 2026-12-16 (3.9.117 release) | not tracked | host telemetry unavailable | not measured | verification=1019 tests (1018 pass, 1 skipped), focused 183/183, typecheck 0, build 1,065,135 / `f7d0aa63…` twice, docs 4/4, doctor 0, CI `49715600290` green, fresh-profile PASS 15.0 s, installed BrowserOS live check passed (225/232); outcome=published |
+| 2026-12-16 (3.9.119 release prep) | not tracked | host telemetry unavailable | not measured | verification=1059 tests (1058 pass, 1 skipped), focused 149/149, typecheck 0, build 1,118,930 / `0adcd40b…` twice, docs 4/4, validator/manifest approved with six 3.9.120 waivers, doctor 0; live gates not passed; outcome=incomplete |
+| 2026-12-16 (3.9.118/3.9.119 candidate code) | not tracked | host telemetry unavailable | not measured | verification=1057 tests (1056 pass, 1 skipped), focused 147/147, typecheck 0, build 1,118,930 / `d6c763c2…` twice, docs 4/4, doctor 0, `git diff --check` clean; no version bump/tag/push/publish; live owner checks pending; outcome=incomplete |
+| 2026-12-16 (3.9.119 release candidate) | not tracked | host telemetry unavailable | not measured | verification=1059 tests (1058 pass, 1 skipped), focused 149/149, typecheck 0, build 1,118,930 / `0adcd40b…` twice, docs 4/4, validator/manifest approved; six owner live gates waived to 3.9.120, not passed; outcome=incomplete |
 
 - **Running total**: `not measured` on current session (host telemetry unavailable); 128k–240k heuristic context payload preserved on the 2026-11-22 historical row. Refreshed by `pk:checkpoint`; one row per real work session.
 - **Note evidence**: use `duration=<value>; repairs=<count or not tracked>; interventions=<count or not tracked>; verification=<result or not tracked>; outcome=<accepted | rejected | incomplete | blocked | not tracked>`. Never infer `0`, `passed`, or `accepted` from missing evidence.

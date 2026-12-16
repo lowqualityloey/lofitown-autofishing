@@ -6,11 +6,13 @@
 
 [![Latest release](https://img.shields.io/github/v/release/lowqualityloey/lofitown-autofishing-dist?label=release&style=flat-square&color=5ad18b)](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest)
 [![Single-file userscript](https://img.shields.io/badge/userscript-single--file-5ad18b?style=flat-square)](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js)
-[![Desktop only](https://img.shields.io/badge/platform-desktop%20Chrome%20%7C%20Edge%20%7C%20Firefox-9aa4ae?style=flat-square)](#limits-and-requirements)
+[![Desktop only](https://img.shields.io/badge/platform-desktop%20Chrome%20%7C%20Edge-9aa4ae?style=flat-square)](#limits-and-requirements)
 
 [Why AutoFish](#why-autofish) · [Install](#install-and-first-catch) · [Status](#status) · [Troubleshooting](#nothing-happened) · [How it works](#how-it-works) · [Limits](#limits-and-requirements) · [Local capture](#optional-local-capture) · [Development](#development) · [Documentation](#documentation)
 
-<img src="docs/images/autofish-3.9.103-hero.jpg" alt="AutoFish 3.9.103 running in lofi.town: the panel reads RUNNING with 3 catches and 28 presses, above the catch ledger, Species 94/232 and the session guards, over the game's pier and water" width="100%" />
+<img src="docs/images/autofish-3.9.103-hero.jpg" alt="Historical AutoFish 3.9.103 screenshot: the panel reads RUNNING with 3 catches and 28 presses, above the catch ledger, Species 94/232 and the session guards, over the game's pier and water" width="100%" />
+
+<sub>Historical 3.9.103 capture. A fresh capture with the synced Species row is an open owner live-session action; see the [owner runbook](docs/reviews/2026-12-16-owner-live-runbook.md).</sub>
 
 </div>
 
@@ -22,17 +24,17 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.117 · published 2026-12-16 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.119 · release candidate 2026-12-16 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.117
-tag: v3.9.117
-commit: ac850da9d436c80d6315e883f7be69f1d7343c2a
-status: published
-asset_size_bytes: 1065135
-asset_sha256: f7d0aa6365c0d1c4c2f824f328901b2f35e9ae9ca4c4ce5377cc3c27b9b16a1b
+version: 3.9.119
+tag: v3.9.119
+commit: 9aa823c806127778cb93a02baf50562056106718
+status: approved
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 
-Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
+Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not verified yet and is not claimed as supported; the browser claim stays Chrome/Edge only until a signed-in live session passes (see the [owner runbook](docs/reviews/2026-12-16-owner-live-runbook.md)).
 
 ## Why AutoFish
 
@@ -62,11 +64,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.117`) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.119`) or this browser-console command:
 
 ```js
 __fish.version
-// "3.9.117"
+// "3.9.119"
 ```
 
 ### Nothing happened?
@@ -99,7 +101,7 @@ __fish.version
 
 **Prior: 3.9.107, published 2026-12-08.** A test/docs-only release: the GC-backed detached-node probe for the trophy drawer and log summary text nodes (1,014 row-subtree nodes and 6 log text nodes reclaimed, with positive and negative controls), **900/900**, `tsc --noEmit` clean, build **984,455 bytes / `ab06f72b…`**; source and mirror match, CI `48011968979` green, fresh-profile install/panel **PASS in 10.5 s**; runtime behavior is unchanged except the version stamp. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.107). Prior 3.9.106: tag `v3.9.106` → `d2937c1`; source and mirror **984,455 bytes / `88d16f8b…`**; CI run `47986547413` green; **899/899**; fresh-profile install and panel mount **PASS in 11.8 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.106). Prior 3.9.105: [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.105) · tag `v3.9.105` → `de4c43c` · **970,895 bytes** / `72a3a5f5…` on the source release, the mirror release and the anonymous stable URL · CI run `47794456061` green at that SHA · **877/877**, `tsc --noEmit` clean · fresh-profile install and panel mount **PASS in 22.0 s**. This is the build the install URL above serves: the re-seat reads the game's water raycast and the CAST prompt before it moves, takes the live route's `faceKey` or the next untried direction instead of a hard-coded key, reads every attempt back, ends two dry reads in the named seat pause, and a finished repair route no longer steers a later seat fix. It also no longer treats a re-sit `sit_up` as "already at the water" — 3.9.104's guard stalled the second direction on a dry seat, which the live pass caught. Live 2026-12-07 on a dry seat away from the shoreline: `face shore ArrowUp` → `face shore dry` → `face shore ArrowLeft` → `face shore dry` → `needs a seat {why:'re-seat exhausted'}`, two holds, no third walk.
 
-**Prior: 3.9.103, 2026-12-07** · tag `v3.9.103` → `950d99e` · 966,473 bytes / `fc9e2e14…` · 864/864 at the tag. A repair never walks a seated character, a page with no readable game cannot spend the reload gate, and a wrong-facing seat gets one water-checked attempt. The checkout matches the 3.9.105 tag; there is no unreleased candidate. The [release history](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases) is the authority.
+**Prior: 3.9.103, 2026-12-07** · tag `v3.9.103` → `950d99e` · 966,473 bytes / `fc9e2e14…` · 864/864 at the tag. A repair never walks a seated character, a page with no readable game cannot spend the reload gate, and a wrong-facing seat gets one water-checked attempt. Release history is historical; candidate work is uncommitted until approved. The [release history](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases) is the authority.
 
 **Actively maintained, desktop only.** [AUTOFISH.md](AUTOFISH.md) carries the measurements each version was accepted on.
 
@@ -117,18 +119,18 @@ The panel has four surfaces:
 The panel header turns green when an update is available (click to update in Tampermonkey). Console power users can still toggle `fastFirstPress` via `__fish.tune({ fastFirstPress: true })`. The main actions use a small inline Lucide static-path set; the icons ship inside the userscript, so there is no icon font, runtime package, or CDN request. The trophy lightbox keeps its card visible while the arrows and the glass dock (metadata plus Keep, Download, Close) fade after three idle seconds; moving the pointer, focusing the dock, or pressing a key brings them back, and the card itself never fades. Download saves the stored PNG only; a clipped or missing capture disables it. A flat dark scrim keeps the game sharp behind the card, and a card whose art reaches the screen edge shows species art with an honest clipped-capture note instead of a silently cut PNG.
 
 <p align="center">
-  <img src="docs/images/autofish-3.9.103-panel.jpg" alt="The AutoFish 3.9.103 panel at full height: RUNNING badge, 4 min flow timer, 3 catches, 58 presses, the catch ledger with COM UNC RAR EPI LEG SEC HAL CHR counts, Species 94/232, and the Session and guards controls" width="290" />
+  <img src="docs/images/autofish-3.9.103-panel.jpg" alt="Historical AutoFish 3.9.103 panel at full height: RUNNING badge, 4 min flow timer, 3 catches, 58 presses, the catch ledger with COM UNC RAR EPI LEG SEC HAL CHR counts, Species 94/232, and the Session and guards controls" width="290" />
   <br />
-  <sub>The 3.9.103 panel: timer, catches and presses, the catch ledger, species completion and the session guards.</sub>
+  <sub>Historical 3.9.103 panel; it predates the synced Species row. A fresh capture showing synced Species is pending the owner live session.</sub>
 </p>
 
-The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for 3.9.103. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).
+The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for later builds. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).
 
 ## Limits and requirements
 
 - **The tab must stay visible.** The game freezes its own timers when the page is hidden. Switching tabs or minimising cannot be helped. A covered window can sometimes be kept alive by turning off occlusion tracking:
-  - **Firefox / Zen:** set `widget.windows.window_occlusion_tracking.enabled` to `false` in `about:config`.
   - **Chrome / Edge:** launch with `--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows`, or set the `WindowOcclusionEnabled` policy to `0`.
+- **Browser support is Chrome/Edge only for now.** Firefox is under verification and not a supported claim until its signed-in live audit passes.
 - **You seat the character.** The bot cannot click a world object to sit for you.
 - **The game can still win.** Legendary and secret fish need several presses inside a tight timer; a missed click costs the previous gain and zeroes the streak bonus.
 - **One tab, one copy.** Loading the script twice mounts two panels.
@@ -172,7 +174,7 @@ node --test                 # full suite; never "node --test tests/"
 node build-userscript.js    # assemble src/ modules + core/panel/session/layout into dist/
 npm run serve               # start optional local capture server (node fishserve.js)
 node scripts/release.js --check
-node scripts/fresh-profile-check.js   # Chrome for Testing + Tampermonkey + install URL, 3.9.103
+node scripts/fresh-profile-check.js   # Chrome for Testing + Tampermonkey + install URL
 ```
 
 The fresh-profile check provisions Chrome for Testing and Tampermonkey 5.5.1 in a throwaway profile, enables Chrome's **Allow User Scripts**, installs from the stable URL, and exits non-zero unless `__fish.version`, `__panel.mounted` and `__panel.guard()` agree; it reports the panel box. `--version X --url <asset>` checks an older build; `--keep` keeps the temporary profile.

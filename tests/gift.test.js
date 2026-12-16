@@ -1111,7 +1111,7 @@ test('doctor names the gift before it names a generic pause or a missing seat', 
 test('the panel carries the gift fact, suppresses the chair note, and shows its own banner', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'panel.js'), 'utf8');
   const block = src.slice(src.indexOf('function seatNoteFor('), src.indexOf('function render()'));
-  const sandbox = {};
+  const sandbox = { diagMemo: { gift: { valid: false }, rowFormats: 0 } };
   vm.runInNewContext(block + '\nthis.seatNoteFor = seatNoteFor; this.giftNoteFor = giftNoteFor; this.giftBannerDiag = giftBannerDiag;'
     + '\nthis.giftDiagText = giftDiagText; this.giftExportDiag = giftExportDiag;', sandbox);
   const gift = { gift: { open: true, stage: 'blocked', blocked: true, reason: 'claim-not-town-key' }, needsSeat: true, giftBlocked: true };

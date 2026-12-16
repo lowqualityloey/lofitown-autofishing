@@ -606,9 +606,11 @@ test('the trophy list wiring keeps a blob-less clipped row usable and disables i
     clockTime: () => '12:00',
     place: () => {},
     openTrophyLightbox: () => { opened++; },
+    TROPHY_SMALL_CAPTURE_W: 320,
   };
   vm.runInNewContext(
-    section('function paintTrophyThumb(', 'async function renderTrophyPop(') +
+    section('function trophyCaptureWidth(', 'function trophyPrunePlan(') +
+      section('function paintTrophyThumb(', 'async function renderTrophyPop(') +
       section('async function renderTrophyPop(', 'function openTrophyPop(') +
       '\nthis.api = { renderTrophyPop };',
     sandbox
@@ -973,9 +975,10 @@ test('a fallback record keeps its flag, stays downloadable, and paints without t
 
 test('the late-capture flag is a visible badge with an honest title', () => {
   const container = fakeElement('div');
-  const sandbox = { el, TIER_COLORS: { Legendary: '#ffb020' } };
+  const sandbox = { el, TIER_COLORS: { Legendary: '#ffb020' }, TROPHY_SMALL_CAPTURE_W: 320 };
   vm.runInNewContext(
-    section('function trophyBadgeNode(', 'function paintTrophyLightboxArt(') +
+    section('function trophyCaptureWidth(', 'function trophyPrunePlan(') +
+      section('function trophyBadgeNode(', 'function paintTrophyLightboxArt(') +
       '\nthis.api = { buildTrophyBadges };',
     sandbox
   );
@@ -990,6 +993,37 @@ test('the late-capture flag is a visible badge with an honest title', () => {
   const plain = fakeElement('div');
   sandbox.api.buildTrophyBadges({ rarity: 'Legendary' }, plain);
   assert.ok(!plain.children.some((child) => child.textContent === 'Late capture'), 'a normal capture has no late badge');
+});
+
+test('an old small capture is a visible badge with a tooltip, and a 480 px card is not flagged', () => {
+  const sandbox = { el, TIER_COLORS: { Secret: '#ff8fa3' }, TROPHY_SMALL_CAPTURE_W: 320 };
+  vm.runInNewContext(
+    section('function trophyCaptureWidth(', 'function trophyPrunePlan(') +
+      section('function trophyBadgeNode(', 'function paintTrophyLightboxArt(') +
+      '\nthis.api = { buildTrophyBadges };',
+    sandbox
+  );
+  const oldBox = fakeElement('div');
+  sandbox.api.buildTrophyBadges({
+    rarity: 'Secret', blob: { size: 10 }, captureClipped: false,
+    captureMeta: { encoded: { w: 208, h: 260 } },
+  }, oldBox);
+  const oldBadge = oldBox.children.find((child) => child.textContent === 'Old capture');
+  assert.ok(oldBadge, 'the old small PNG gets a visible badge');
+  assert.match(oldBadge.title, /before the settle gate/);
+  assert.equal(oldBadge.style.color, '#f2c14e');
+  const cappedBox = fakeElement('div');
+  sandbox.api.buildTrophyBadges({
+    rarity: 'Secret', blob: { size: 10 }, captureClipped: false,
+    captureMeta: { encoded: { w: 480, h: 600 } },
+  }, cappedBox);
+  assert.ok(!cappedBox.children.some((child) => child.textContent === 'Old capture'), 'a 480 px capped capture is not flagged');
+  const settledBox = fakeElement('div');
+  sandbox.api.buildTrophyBadges({
+    rarity: 'Secret', blob: { size: 10 }, captureClipped: false,
+    captureMeta: { encoded: { w: 357, h: 446 } },
+  }, settledBox);
+  assert.ok(!settledBox.children.some((child) => child.textContent === 'Old capture'), 'a settled capture is not flagged');
 });
 
 test('a saved card paints its saved PNG, and an art-trimmed card shows a note', () => {
@@ -1101,9 +1135,11 @@ test('the renderer caps the catch list at 40 rows even when handed 60', async ()
     clockTime: () => '12:00',
     place: () => {},
     openTrophyLightbox: () => {},
+    TROPHY_SMALL_CAPTURE_W: 320,
   };
   vm.runInNewContext(
-    section('function paintTrophyThumb(', 'async function renderTrophyPop(') +
+    section('function trophyCaptureWidth(', 'function trophyPrunePlan(') +
+      section('function paintTrophyThumb(', 'async function renderTrophyPop(') +
       section('async function renderTrophyPop(', 'function openTrophyPop(') +
       '\nthis.api = { renderTrophyPop };',
     sandbox

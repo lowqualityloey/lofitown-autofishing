@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.117
+// @version      3.9.119
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -21,8 +21,18 @@ window.__autofishInstalled = true;
  *
  * Observation only: this module never changes a threshold, a scan interval or a recovery gate,
  * never reads storage and never calls the network. The core owns the counters; the panel owns the
- * phase/opportunity facts it passes in. UMD: browser global AutoFishDetectorHealth.
+ * phase/opportunity facts it passes in. UMD: browser global AutoFishDetectorHealth. The frozen
+ * threshold owner lives at this module's top level so the core in the same script/closure
+ * shares the same object without needing a second browser global.
  */
+/** The one frozen threshold owner shared by the health API and the core's calibration fallback. */
+const detectorHealthThresholds = Object.freeze({
+  blindMs: 45000,
+  blindRepairMs: 180000,
+  driftRgb: 24,
+  minSamples: 12,
+  minChannelShare: 0.04,
+});
 /**
  * @param {any} root
  * @param {() => Record<string, any>} factory
@@ -30,12 +40,14 @@ window.__autofishInstalled = true;
 (function (root, factory) {
   var api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.AutoFishDetectorHealth = api;
+  else {
+    root.AutoFishDetectorHealth = api;
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const BLIND_MS = 45000;
-  const BLIND_REPAIR_MS = 180000;
+  const BLIND_MS = detectorHealthThresholds.blindMs;
+  const BLIND_REPAIR_MS = detectorHealthThresholds.blindRepairMs;
   const WARMUP_MS = BLIND_MS;
 
   // The dial's own reference palette. These are intentionally local to diagnostics: F.tune() and
@@ -47,9 +59,10 @@ window.__autofishInstalled = true;
     rim: [205, 205, 205],
   };
   const CLASSIFY_D2 = 1100;
-  const DRIFT_RGB = 24;
-  const MIN_SAMPLES = 12;
-  const MIN_CHANNEL_SHARE = 0.04;
+  const DRIFT_RGB = detectorHealthThresholds.driftRgb;
+  const MIN_SAMPLES = detectorHealthThresholds.minSamples;
+  const MIN_CHANNEL_SHARE = detectorHealthThresholds.minChannelShare;
+  const THRESHOLDS = detectorHealthThresholds;
 
   /** @param {any} n */
   function finite(n) {
@@ -202,29 +215,66 @@ window.__autofishInstalled = true;
       unclassified: unclassified,
       palette: palette,
       drift: drift,
-      thresholds: {
-        blindMs: BLIND_MS,
-        blindRepairMs: BLIND_REPAIR_MS,
-        driftRgb: DRIFT_RGB,
-        minSamples: MIN_SAMPLES,
-        minChannelShare: MIN_CHANNEL_SHARE,
-      },
+      thresholds: Object.assign({}, THRESHOLDS),
     };
   }
 
-  /** @param {any} facts */
-  function health(facts) {
-    const f = facts && typeof facts === 'object' ? facts : {};
-    const prompt = f.prompt && typeof f.prompt === 'object' ? f.prompt : {};
-    const dial = f.dial && typeof f.dial === 'object' ? f.dial : {};
-    const card = f.card && typeof f.card === 'object' ? f.card : {};
-    const readback = f.readback && typeof f.readback === 'object' ? f.readback : {};
-    const uiReadback = readback.ui && typeof readback.ui === 'object' ? readback.ui : {};
-    const snapReadback = readback.snapshot && typeof readback.snapshot === 'object' ? readback.snapshot : {};
-    const doctor = f.doctor && typeof f.doctor === 'object' ? f.doctor : {};
-    const calibration = f.calibration && typeof f.calibration === 'object' ? f.calibration : null;
-    const viewScale = finite(f.viewScale);
+  // Shared by health() and inputKey() so the cache key and the report cannot disagree on a
+  // finding boundary. These are diagnostic thresholds local to this module.
+  const BAD_COUNT = 3;
+  const BAD_SHARE = 0.5;
+  const DIAL_SAMPLE_MIN = 6;
+  const DIAL_FAILURE_MS = 30000;
+  const CARD_PARSE_STREAK = 2;
 
+  /** @param {any} prompt */
+  function promptGlyphBad(prompt) {
+    const confirmed = finite(prompt && prompt.confirmed) || 0;
+    const refused = finite(prompt && prompt.glyphRefused) || 0;
+    return refused >= BAD_COUNT && refused / Math.max(confirmed + refused, 1) >= BAD_SHARE;
+  }
+  /** @param {any} prompt */
+  function promptTagBad(prompt) {
+    const confirmed = finite(prompt && prompt.confirmed) || 0;
+    const blocked = finite(prompt && prompt.tagBlocked) || 0;
+    return blocked >= BAD_COUNT && blocked / Math.max(confirmed + blocked, 1) >= BAD_SHARE;
+  }
+  /** @param {any} dial */
+  function dialInvalidBad(dial) {
+    const invalid = finite(dial && dial.invalid) || 0;
+    const samples = finite(dial && dial.samples) || 0;
+    return invalid >= BAD_COUNT && samples >= DIAL_SAMPLE_MIN && invalid / samples >= BAD_SHARE;
+  }
+  /** @param {any} dial @param {any} at */
+  function dialAnywhereBad(dial, at) {
+    const fails = finite(dial && dial.anywhereFails) || 0;
+    const tries = Math.max(finite(dial && dial.anywhereTries) || 0, fails);
+    const lastFailAt = finite(dial && dial.lastFailAt);
+    const lastDialAt = finite(dial && dial.lastAt);
+    const failAge = lastFailAt != null && finite(at) != null ? Math.max(0, at - lastFailAt) : null;
+    const currentFailure = lastFailAt != null && failAge != null && failAge <= DIAL_FAILURE_MS &&
+      (lastDialAt == null || lastDialAt < lastFailAt);
+    return fails >= BAD_COUNT && fails / tries >= BAD_SHARE && currentFailure;
+  }
+  /** @param {any} card */
+  function cardParseBad(card) {
+    return (finite(card && card.parseFailStreak) || 0) >= CARD_PARSE_STREAK;
+  }
+  /** @param {any} f */
+  function readbackFlags(f) {
+    const readback = f.readback && typeof f.readback === 'object' ? f.readback : {};
+    const ui = readback.ui && typeof readback.ui === 'object' ? readback.ui : {};
+    const snap = readback.snapshot && typeof readback.snapshot === 'object' ? readback.snapshot : {};
+    const known = !!(f.readback && typeof f.readback === 'object');
+    const permanent = !!(ui.permanent || snap.permanent);
+    const fallback = !!(ui.path === 'canvas2d' || snap.path === 'canvas2d');
+    const unavailable = known &&
+      (!ui.path || ui.path === 'none') &&
+      (!snap.path || snap.path === 'none');
+    return { ui: ui, snap: snap, known: known, permanent: permanent, fallback: fallback, unavailable: unavailable };
+  }
+  /** @param {any} f */
+  function healthLifecycle(f) {
     const sincePrompt = age(f.sincePromptMs);
     const sinceDial = age(f.sinceDialMs);
     const runAge = age(f.runAgeMs);
@@ -260,6 +310,96 @@ window.__autofishInstalled = true;
     else if (f.traveling) hold = 'traveling';
     else if (!active) hold = phase === 'paused' ? (f.pauseReason || 'paused')
       : (f.paused ? (f.pauseReason || 'paused') : 'idle');
+    return {
+      sincePrompt: sincePrompt, sinceDial: sinceDial, runAge: runAge, pauseMs: pauseMs,
+      silenceMs: silenceMs, promptAge: promptAge, dialAge: dialAge, phase: phase, active: active, hold: hold,
+    };
+  }
+
+  /**
+   * Cheap raw-input key for the panel's detector-health cache. It uses the same lifecycle and
+   * finding predicates as health(), plus the doctor's verdict/severity/action, and includes only
+   * values that can change the displayed line/title or report state. No report object, finding
+   * list, channel object or formatted string is built.
+   * @param {any} facts
+   */
+  function inputKey(facts) {
+    const f = facts && typeof facts === 'object' ? facts : {};
+    const prompt = f.prompt && typeof f.prompt === 'object' ? f.prompt : {};
+    const dial = f.dial && typeof f.dial === 'object' ? f.dial : {};
+    const card = f.card && typeof f.card === 'object' ? f.card : {};
+    const doctor = f.doctor && typeof f.doctor === 'object' ? f.doctor : {};
+    const calibration = f.calibration && typeof f.calibration === 'object' ? f.calibration : null;
+    const lc = healthLifecycle(f);
+    const rb = readbackFlags(f);
+    const hold = lc.hold;
+    const promptBad = !!hold ? false : (promptGlyphBad(prompt) || promptTagBad(prompt));
+    const dialInvalid = !hold && dialInvalidBad(dial);
+    const dialAnywhere = !hold && dialAnywhereBad(dial, f.at);
+    const cardParse = !hold && cardParseBad(card);
+    const promptRecent = lc.promptAge != null && lc.promptAge <= BLIND_MS;
+    const dialRecent = lc.dialAge != null && lc.dialAge <= BLIND_MS;
+    const noSignals = lc.sincePrompt == null && lc.sinceDial == null;
+    const parts = [
+      'phase=' + (lc.phase == null ? '' : lc.phase), 'pr=' + (f.pauseReason == null ? '' : String(f.pauseReason)),
+      'hold=' + (hold == null ? '' : hold), 'active=' + (lc.active ? 1 : 0),
+      'flags=' + [
+        !!f.running, !!f.paused, f.visible !== false, !!f.stalled, !!f.hidden, !!f.needsSeat,
+        !!f.giftOpen, !!f.giftBlocked, !!f.typing, !!f.profileOpen, !!f.traveling,
+        !!f.resultMissing, !!card.pending,
+      ].join(','),
+      'ages=' + [
+        lc.runAge == null ? 'n' : Math.floor(lc.runAge / 1000),
+        lc.sincePrompt == null ? 'n' : Math.floor(lc.sincePrompt / 1000),
+        lc.sinceDial == null ? 'n' : Math.floor(lc.sinceDial / 1000),
+        lc.silenceMs == null ? 'n' : Math.round(lc.silenceMs / 1000),
+      ].join(','),
+      'bounds=' + [
+        promptRecent, dialRecent, noSignals,
+        lc.runAge != null && lc.runAge >= BLIND_MS,
+        lc.runAge != null && lc.runAge < WARMUP_MS,
+        lc.silenceMs != null && lc.silenceMs > BLIND_MS,
+        lc.silenceMs != null && lc.silenceMs >= BLIND_REPAIR_MS,
+        lc.dialAge != null && lc.promptAge != null && lc.dialAge > lc.promptAge,
+      ].join(','),
+      'view=' + (finite(f.viewScale) == null ? '' : String(finite(f.viewScale))),
+      'cal=' + (calibration ? String(calibration.status || '') + ':' + String(calibration.advice || '') : ''),
+      'rb=' + [rb.ui.path || '', !!rb.ui.permanent, rb.snap.path || '', !!rb.snap.permanent, rb.known].join(','),
+      'find=' + [
+        rb.permanent, !rb.permanent && rb.unavailable, !rb.permanent && !rb.unavailable && rb.fallback,
+        !!f.resultMissing, !hold && promptRecent, !hold && dialRecent,
+        promptBad && promptGlyphBad(prompt), promptBad && promptTagBad(prompt),
+        dialInvalid, dialAnywhere, cardParse,
+        dialInvalid ? String(dial.lastInvalid || '') : '',
+        calibration && calibration.status === 'drift', calibration && calibration.status === 'weak',
+      ].join(','),
+      'dialR=' + (finite(dial.lastR) == null ? '' : String(finite(dial.lastR))),
+      'doc=' + [String(doctor.verdict || ''), String(doctor.severity || ''), String(doctor.action || '')].join('|'),
+    ];
+    return parts.join(';');
+  }
+
+  /** @param {any} facts */
+  function health(facts) {
+    const f = facts && typeof facts === 'object' ? facts : {};
+    const prompt = f.prompt && typeof f.prompt === 'object' ? f.prompt : {};
+    const dial = f.dial && typeof f.dial === 'object' ? f.dial : {};
+    const card = f.card && typeof f.card === 'object' ? f.card : {};
+    const readback = f.readback && typeof f.readback === 'object' ? f.readback : {};
+    const uiReadback = readback.ui && typeof readback.ui === 'object' ? readback.ui : {};
+    const snapReadback = readback.snapshot && typeof readback.snapshot === 'object' ? readback.snapshot : {};
+    const doctor = f.doctor && typeof f.doctor === 'object' ? f.doctor : {};
+    const calibration = f.calibration && typeof f.calibration === 'object' ? f.calibration : null;
+    const viewScale = finite(f.viewScale);
+    const lc = healthLifecycle(f);
+    const sincePrompt = lc.sincePrompt;
+    const sinceDial = lc.sinceDial;
+    const runAge = lc.runAge;
+    const silenceMs = lc.silenceMs;
+    const promptAge = lc.promptAge;
+    const dialAge = lc.dialAge;
+    const active = lc.active;
+    const hold = lc.hold;
 
     const findings = [];
     /** @param {string} channel @param {'low'|'medium'|'high'} severity @param {string} code @param {string} action @param {any} evidence */
@@ -267,14 +407,12 @@ window.__autofishInstalled = true;
       findings.push({ channel: channel, severity: severity, code: code, action: action, evidence: evidence });
     }
 
-    const readbackPermanent = !!(uiReadback.permanent || snapReadback.permanent);
+    const rbFlags = readbackFlags(f);
+    const readbackPermanent = rbFlags.permanent;
     // A recovered transient failure is history, not a current finding. Only the path actually
     // serving the read now (or a permanent failure) is degraded; the fail counts stay in JSON.
-    const readbackFallback = !!(uiReadback.path === 'canvas2d' || snapReadback.path === 'canvas2d');
-    const readbackKnown = !!(f.readback && typeof f.readback === 'object');
-    const readbackUnavailable = readbackKnown &&
-      (!uiReadback.path || uiReadback.path === 'none') &&
-      (!snapReadback.path || snapReadback.path === 'none');
+    const readbackFallback = rbFlags.fallback;
+    const readbackUnavailable = rbFlags.unavailable;
     if (readbackPermanent) {
       finding('readback', 'high', 'readback-permanent', 'reload the game tab or check the canvas/readback path',
         { ui: uiReadback.reason || null, snapshot: snapReadback.reason || null });
@@ -298,17 +436,17 @@ window.__autofishInstalled = true;
       // denominator, or use the card's current streak, instead of treating an old count as today's.
       const confirmed = finite(prompt.confirmed) || 0;
       const glyphRefused = finite(prompt.glyphRefused) || 0;
-      if (glyphRefused >= 3 && glyphRefused / Math.max(confirmed + glyphRefused, 1) >= 0.5) {
+      if (promptGlyphBad(prompt)) {
         finding('prompt', 'medium', 'prompt-glyph-refused', 'check the prompt glyph/theme; the prompt was seen but refused',
           { refused: glyphRefused, confirmed: confirmed, lastPath: prompt.lastPath || null });
       }
       const tagBlocked = finite(prompt.tagBlocked) || 0;
-      if (tagBlocked >= 3 && tagBlocked / Math.max(confirmed + tagBlocked, 1) >= 0.5) {
+      if (promptTagBad(prompt)) {
         finding('prompt', 'medium', 'prompt-tag-blocked', 'check the prompt tag/theme; the prompt was seen but blocked',
           { blocked: tagBlocked, confirmed: confirmed, lastPath: prompt.lastPath || null });
       }
       const dialInvalid = finite(dial.invalid) || 0;
-      if (dialInvalid >= 3 && (finite(dial.samples) || 0) >= 6 && dialInvalid / dial.samples >= 0.5) {
+      if (dialInvalidBad(dial)) {
         finding('dial', 'medium', 'dial-invalid', 'center the dial and check the readback path',
           { invalid: dialInvalid, samples: dial.samples, lastReason: dial.lastInvalid || null });
       }
@@ -319,15 +457,13 @@ window.__autofishInstalled = true;
       // A failure is current only with a timestamp, inside 30 s, and not superseded by a later dial
       // lock. Cumulative counters or a no-live-dial window alone are history, not a finding.
       const failAge = lastFailAt != null && finite(f.at) != null ? Math.max(0, f.at - lastFailAt) : null;
-      const currentFailure = lastFailAt != null && failAge != null && failAge <= 30000 &&
-        (lastDialAt == null || lastDialAt < lastFailAt);
-      if (anywhereFails >= 3 && anywhereFails / anywhereTries >= 0.5 && currentFailure) {
+      if (dialAnywhereBad(dial, f.at)) {
         finding('dial', 'medium', 'dial-recovery-failed',
           'the dial was not found at this view size; recalibrate or reset the game view',
           { fails: anywhereFails, tries: anywhereTries, lastR: finite(dial.lastR), viewScale: viewScale, lastFailAt: lastFailAt, failAgeMs: failAge, lastAt: lastDialAt });
       }
       const parseStreak = finite(card.parseFailStreak) || 0;
-      if (parseStreak >= 2) {
+      if (cardParseBad(card)) {
         finding('card', 'medium', 'card-parse-failed', 'the card was found but its text was not readable',
           { fails: card.parseFails || 0, streak: parseStreak, lastWhy: card.lastParseWhy || null });
       }
@@ -440,8 +576,8 @@ window.__autofishInstalled = true;
       hold: hold,
       runAgeMs: runAge,
       silenceMs: silenceMs,
-      pauseMs: pauseMs,
-      phase: phase,
+      pauseMs: lc.pauseMs,
+      phase: lc.phase,
       viewScale: viewScale,
       findings: findings,
       channels: {
@@ -512,9 +648,14 @@ window.__autofishInstalled = true;
     BLIND_MS: BLIND_MS,
     BLIND_REPAIR_MS: BLIND_REPAIR_MS,
     WARMUP_MS: WARMUP_MS,
+    DRIFT_RGB: DRIFT_RGB,
+    MIN_SAMPLES: MIN_SAMPLES,
+    MIN_CHANNEL_SHARE: MIN_CHANNEL_SHARE,
+    THRESHOLDS: THRESHOLDS,
     PALETTE: PALETTE,
     classify: classify,
     paletteReport: paletteReport,
+    inputKey: inputKey,
     health: health,
   };
 });
@@ -1573,6 +1714,10 @@ const SPECIES = [
  * Fisherman's Magazine. This module only reads that already-loaded cache: it never fetches, never
  * reads auth tokens, and never writes game state.
  *
+ * One bounded local snapshot keeps the last live collection across reloads until the player opens
+ * the overview again. It is written only when the live journal changes, validated on read, and
+ * scoped to the query uid so one account's collection cannot leak into another.
+ *
  * UMD: browser global AutoFishGameJournal, CommonJS require('./src/game-journal.js').
  */
 /**
@@ -1585,6 +1730,12 @@ const SPECIES = [
   else root.AutoFishGameJournal = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+
+  var SNAPSHOT_KEY = 'autofish:game-journal:v1';
+  var SNAPSHOT_VERSION = 1;
+  var SNAPSHOT_MAX_NAMES = 600;
+  var SNAPSHOT_MAX_BYTES = 12000;
+  var SNAPSHOT_MAX_NAME_LEN = 80;
 
   /** @param {any} value */
   function looksLikeQueryClient(value) {
@@ -1659,6 +1810,19 @@ const SPECIES = [
     return (hash >>> 0).toString(16);
   }
 
+  /** @param {string[]} names @param {number} shiny */
+  function completionKey(names, shiny) {
+    return names.length.toString(36) + '-' + hashText(names.join('\u001f') + '|' + shiny);
+  }
+
+  /** The query uid scope, or '' when the key carries no uid. @param {any} key */
+  function queryScope(key) {
+    if (!Array.isArray(key)) return '';
+    var raw = key[1];
+    if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+    return String(raw).trim().slice(0, 100);
+  }
+
   /**
    * Normalize a `fishingJournal` response/cache value into a small read-only snapshot.
    * Accepts `stats.uniqueFishCaught` (the field the game itself validates) and falls back to
@@ -1703,8 +1867,52 @@ const SPECIES = [
     return {
       names: names,
       shiny: shiny,
-      key: names.length.toString(36) + '-' + hashText(names.join('\u001f') + '|' + shiny),
+      key: completionKey(names, shiny),
     };
+  }
+
+  /**
+   * Read the newest `fishingJournal` entry (data plus its uid scope) from a React Query client.
+   * @param {any} client
+   * @returns {{ data: any, scope: string, knownScope: string } | null}
+   */
+  function findJournalEntry(client) {
+    try {
+      if (!looksLikeQueryClient(client)) return null;
+      var cache = client.getQueryCache();
+      var queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
+      var best = null, bestAt = -1, bestScope = '', knownScope = '';
+      for (var i = 0; i < queries.length; i++) {
+        var query = queries[i];
+        var key = query && query.queryKey;
+        if (!Array.isArray(key) || key[0] !== 'fishingJournal') continue;
+        var scope = queryScope(key);
+        if (!knownScope && scope) knownScope = scope;
+        var data = query.state && query.state.data;
+        if (!data || typeof data !== 'object') continue;
+        var at = Number(query.state && query.state.dataUpdatedAt) || 0;
+        if (!best || at >= bestAt) { best = data; bestAt = at; bestScope = scope; }
+      }
+      if (!best) return null;
+      return { data: best, scope: bestScope || knownScope, knownScope: knownScope };
+    } catch (e) { return null; }
+  }
+
+  /** The scope carried by any loaded fishingJournal query, even before its data arrives. */
+  function journalScopeOf(client) {
+    try {
+      if (!looksLikeQueryClient(client)) return '';
+      var cache = client.getQueryCache();
+      var queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
+      for (var i = 0; i < queries.length; i++) {
+        var key = queries[i] && queries[i].queryKey;
+        if (Array.isArray(key) && key[0] === 'fishingJournal') {
+          var scope = queryScope(key);
+          if (scope) return scope;
+        }
+      }
+    } catch (e) {}
+    return '';
   }
 
   /**
@@ -1712,27 +1920,74 @@ const SPECIES = [
    * @param {any} client
    */
   function findJournalData(client) {
+    var entry = findJournalEntry(client);
+    return entry ? entry.data : null;
+  }
+
+  /** @param {any} win */
+  function snapshotStorage(win) {
     try {
-      if (!looksLikeQueryClient(client)) return null;
-      var cache = client.getQueryCache();
-      var queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
-      var best = null, bestAt = -1;
-      for (var i = 0; i < queries.length; i++) {
-        var query = queries[i];
-        var key = query && query.queryKey;
-        if (!Array.isArray(key) || key[0] !== 'fishingJournal') continue;
-        var data = query.state && query.state.data;
-        if (!data || typeof data !== 'object') continue;
-        var at = Number(query.state && query.state.dataUpdatedAt) || 0;
-        if (!best || at >= bestAt) { best = data; bestAt = at; }
-      }
-      return best;
+      var st = win && win.localStorage;
+      if (!st || typeof st.getItem !== 'function' || typeof st.setItem !== 'function') return null;
+      return st;
     } catch (e) { return null; }
   }
 
   /**
-   * Reader with a cached QueryClient lookup. Reading the already-loaded cache is cheap; finding
-   * the client again is throttled so a 1 Hz panel tick does not walk the fiber tree every second.
+   * Validate one decoded local snapshot. Anything malformed, oversized, internally inconsistent
+   * (key mismatch) or from another account is ignored.
+   * @param {any} stored
+   * @param {string} expectedScope
+   * @returns {{ names: string[], shiny: number, key: string, scope: string, savedAt: number } | null}
+   */
+  function validateSnapshot(stored, expectedScope) {
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return null;
+    if (stored.v !== SNAPSHOT_VERSION) return null;
+    if (!Array.isArray(stored.names) || stored.names.length > SNAPSHOT_MAX_NAMES) return null;
+    /** @type {string[]} */
+    var names = [];
+    var seen = Object.create(null);
+    for (var i = 0; i < stored.names.length; i++) {
+      var value = stored.names[i];
+      if (typeof value !== 'string') return null;
+      var name = value.trim();
+      if (!name || name.length > SNAPSHOT_MAX_NAME_LEN) return null;
+      if (seen[name]) continue;
+      seen[name] = true;
+      names.push(name);
+    }
+    names.sort();
+    var shiny = Number(stored.shiny);
+    if (!isFinite(shiny) || shiny < 0 || Math.floor(shiny) !== shiny || shiny > 100000) return null;
+    var savedAt = Number(stored.savedAt);
+    if (!isFinite(savedAt) || savedAt <= 0) return null;
+    var scope = typeof stored.scope === 'string' ? stored.scope.trim().slice(0, 100) : '';
+    if (stored.scope != null && typeof stored.scope !== 'string') return null;
+    if (!scope) return null;
+    if (!expectedScope || scope !== expectedScope) return null;
+    var key = completionKey(names, shiny);
+    if (stored.key !== key) return null;
+    return { names: names, shiny: shiny, key: key, scope: scope, savedAt: savedAt };
+  }
+
+  /** @param {{ names: string[], shiny: number, key: string, scope: string, savedAt: number }} snap */
+  function encodeSnapshot(snap) {
+    return JSON.stringify({
+      v: SNAPSHOT_VERSION,
+      names: snap.names,
+      shiny: snap.shiny,
+      key: snap.key,
+      scope: snap.scope || '',
+      savedAt: snap.savedAt,
+    });
+  }
+
+  /**
+   * Reader with a cached QueryClient lookup and one bounded local snapshot.
+   *
+   * `read()` is the live cache reader (read-only). `readCached()` returns the last saved snapshot
+   * for this account when live data is not loaded. Neither method fetches, reads a token or writes
+   * game state; storage writes happen only when the live journal changes.
    * @param {any} win
    * @param {any} [doc]
    */
@@ -1742,8 +1997,35 @@ const SPECIES = [
     var retryAt = -1;
     /** @type {any} */
     var lastData = null;
-    /** @type {{ names: string[], shiny: number, key: string } | null} */
+    /** @type {{ names: string[], shiny: number, key: string, scope: string, savedAt: number } | null} */
     var lastSnapshot = null;
+    /** @type {{ names: string[], shiny: number, key: string, scope: string, savedAt: number } | null} */
+    var cachedSnapshot = null;
+    var cacheLoaded = false;
+    var cacheScope = '';
+    var lastScope = '';
+
+    function loadStored(expectedScope) {
+      if (!expectedScope) return null;
+      var st = snapshotStorage(win);
+      if (!st) return null;
+      /** @type {any} */
+      var raw = null;
+      try { raw = st.getItem(SNAPSHOT_KEY); } catch (e) { return null; }
+      if (typeof raw !== 'string' || !raw || raw.length > SNAPSHOT_MAX_BYTES) return null;
+      var parsed;
+      try { parsed = JSON.parse(raw); } catch (e) { return null; }
+      return validateSnapshot(parsed, expectedScope || '');
+    }
+
+    function writeStored(snap) {
+      var st = snapshotStorage(win);
+      if (!st) return false;
+      if (!snap || snap.names.length > SNAPSHOT_MAX_NAMES) return false;
+      var json = encodeSnapshot(snap);
+      if (json.length > SNAPSHOT_MAX_BYTES) return false;
+      try { st.setItem(SNAPSHOT_KEY, json); return true; } catch (e) { return false; }
+    }
 
     function read() {
       var now = Date.now();
@@ -1754,14 +2036,34 @@ const SPECIES = [
         if (!client) return null;
       }
       try {
-        var data = findJournalData(client);
-        if (!data) return null;
-        if (lastSnapshot && data === lastData) return lastSnapshot;
-        var snapshot = normalizeJournal(data);
+        var entry = findJournalEntry(client);
+        if (!entry) return null;
+        var scope = entry.scope || entry.knownScope || '';
+        lastScope = scope;
+        if (lastSnapshot && lastSnapshot.scope === scope && entry.data === lastData) return lastSnapshot;
+        var snapshot = normalizeJournal(entry.data);
         if (!snapshot) return null;
-        lastData = data;
-        lastSnapshot = snapshot;
-        return snapshot;
+        if (!cacheLoaded || cacheScope !== scope) {
+          cacheLoaded = true;
+          cacheScope = scope;
+          cachedSnapshot = scope ? loadStored(scope) : null;
+        }
+        lastData = entry.data;
+        var previous = lastSnapshot && lastSnapshot.scope === scope ? lastSnapshot : cachedSnapshot;
+        if (previous && previous.scope !== scope) previous = null;
+        var changed = !previous || previous.key !== snapshot.key || (previous.scope || '') !== scope;
+        if (!changed && lastSnapshot && lastSnapshot.scope === scope) return lastSnapshot;
+        var savedAt = changed ? Date.now() : (previous && previous.savedAt ? previous.savedAt : Date.now());
+        lastSnapshot = {
+          names: snapshot.names,
+          shiny: snapshot.shiny,
+          key: snapshot.key,
+          scope: scope,
+          savedAt: savedAt,
+        };
+        cachedSnapshot = lastSnapshot;
+        if (changed && scope) writeStored(lastSnapshot);
+        return lastSnapshot;
       } catch (e) {
         client = null;
         retryAt = Date.now() + 2000;
@@ -1769,10 +2071,35 @@ const SPECIES = [
       }
     }
 
-    return { read: read };
+    function readCached() {
+      if (!client) client = findQueryClient(doc || (win && win.document));
+      var scope = journalScopeOf(client);
+      if (!scope) return null;
+      if (!cacheLoaded || cacheScope !== scope) {
+        cacheLoaded = true;
+        cacheScope = scope;
+        cachedSnapshot = loadStored(scope);
+      }
+      if (cachedSnapshot && cachedSnapshot.scope !== scope) cachedSnapshot = null;
+      if (!cachedSnapshot && lastSnapshot && lastSnapshot.scope === scope) cachedSnapshot = lastSnapshot;
+      return cachedSnapshot || null;
+    }
+
+    return { read: read, readCached: readCached };
   }
 
-  return { findQueryClient: findQueryClient, findJournalData: findJournalData, normalizeJournal: normalizeJournal, createReader: createReader };
+  return {
+    SNAPSHOT_KEY: SNAPSHOT_KEY,
+    SNAPSHOT_VERSION: SNAPSHOT_VERSION,
+    SNAPSHOT_MAX_BYTES: SNAPSHOT_MAX_BYTES,
+    SNAPSHOT_MAX_NAMES: SNAPSHOT_MAX_NAMES,
+    findQueryClient: findQueryClient,
+    findJournalData: findJournalData,
+    findJournalEntry: findJournalEntry,
+    normalizeJournal: normalizeJournal,
+    validateSnapshot: validateSnapshot,
+    createReader: createReader,
+  };
 });
 
 // @ts-check
@@ -6117,7 +6444,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.117" };
+  const F = { version: "3.9.119" };
   const now = () => performance.now();
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const detectorHealthApi = /** @type {any} */ (window.AutoFishDetectorHealth) || {};
@@ -6166,7 +6493,7 @@ const SPECIES = [
    * average cost of each detector, so a change can be justified by numbers rather than a guess.
    */
   /** @type {FishPerf} */
-  const perf = { gaps: [], n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
+  const perf = { gaps: [], gapsRev: 0, n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, bubbleFallbackGated: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
   /* lockDial is one timer around five different kinds of work - a remembered circle, a GPU readback,
    * a rim mask, a 4,950-circle scan and the 40-sample refinement - and the sum of the parts that had
    * been measured separately (readback 7-9 ms, mask 0.38 ms, coarse scan 0.75 ms) did not reach the
@@ -6207,10 +6534,10 @@ const SPECIES = [
    *  dial to have been locked inside this window - a readback that can only fail is pure cost. */
   const MEMO_RECENT_MS = 2000;
   function resetPerf() {
-    perf.gaps.length = 0; perf.n = 0; perf.last = 0; perf.startedAt = now(); perf.stoppedAt = 0;
+    perf.gaps.length = 0; perf.gapsRev = (perf.gapsRev || 0) + 1; perf.n = 0; perf.last = 0; perf.startedAt = now(); perf.stoppedAt = 0;
     perf.snap = 0; perf.snapN = 0; perf.bubble = 0; perf.bubbleN = 0;
     perf.bubbleFinds = 0; perf.bubbleSnapCalls = 0; perf.bubbleBandHits = 0; perf.bubbleBandMisses = 0; perf.bubbleRotations = 0;
-    perf.bubbleCastHits = 0; perf.bubbleReelHits = 0; perf.bubbleBoxHits = 0; perf.bubbleAltHits = 0; perf.bubbleAnywhereHits = 0; perf.bubbleMisses = 0;
+    perf.bubbleCastHits = 0; perf.bubbleReelHits = 0; perf.bubbleBoxHits = 0; perf.bubbleAltHits = 0; perf.bubbleAnywhereHits = 0; perf.bubbleMisses = 0; perf.bubbleFallbackGated = 0;
     perf.lock = 0; perf.lockN = 0; perf.sample = 0; perf.sampleN = 0;
     perf.card = 0; perf.cardN = 0;
     perf.readN = 0; perf.readGL = 0; perf.read2d = 0; perf.readMB = 0; perf.allocMB = 0;
@@ -7975,17 +8302,29 @@ const SPECIES = [
    * node is exact: it is shown only for the local player seated within the fishing reach, and
    * hidden while the minigame runs. The pixel path stays as the fallback.
    */
+  /**
+   * The live FishingManager, cached on F.fishingMgr and shared by the cast and reel readers.
+   * Identity against game.gameObjects is the validity check: a scene rebuild replaces the manager
+   * and the old object drops out of the live list regardless of the scene name. The cache is not
+   * invalidated just because castUI is temporarily hidden during the reel minigame.
+   */
+  function fishingManager(game) {
+    if (!game) return null;
+    const objs = game.gameObjects || [];
+    let fm = F.fishingMgr;
+    if (fm && (fm.destroyed || objs.indexOf(fm) < 0)) fm = null;
+    if (!fm) {
+      fm = objs.find((o) => o && o.name === 'FishingManager') || null;
+      F.fishingMgr = fm;
+    }
+    return fm || null;
+  }
+
   function castPromptBubble() {
     try {
       const game = castGame();
       if (!game) return null;
-      // Identity against the live object list is the validity check: a scene rebuild replaces the
-      // manager, and the old object then drops out of gameObjects regardless of the scene name.
-      let fm = F.fishingMgr;
-      if (!fm || fm.destroyed || !fm.castUI || (game.gameObjects || []).indexOf(fm) < 0) {
-        fm = (game.gameObjects || []).find((o) => o && o.name === 'FishingManager') || null;
-        F.fishingMgr = fm;
-      }
+      const fm = fishingManager(game);
       const c = fm && fm.castUI && fm.castUI.container;
       if (!c || !c.visible) return null;
       let sp = /** @type {any} */ (null);
@@ -8026,11 +8365,7 @@ const SPECIES = [
     try {
       const game = castGame();
       if (!game) return null;
-      let fm = F.fishingMgr;
-      if (!fm || fm.destroyed || (game.gameObjects || []).indexOf(fm) < 0) {
-        fm = (game.gameObjects || []).find((o) => o && o.name === 'FishingManager') || null;
-        F.fishingMgr = fm;
-      }
+      const fm = fishingManager(game);
       const sp = fm && fm.reelButton && fm.reelButton.sprite;
       if (!sp || !sp.visible) return null;
       const tex = sp.texture && (sp.texture.label || (sp.texture.textureCacheIds && sp.texture.textureCacheIds[0]));
@@ -8072,14 +8407,20 @@ const SPECIES = [
     // fixed box misses. It reuses the snapshot findBubble just refreshed.
     const band = bubbleBandFirst();
     if (band) return band;
+    // Prompt opportunity: a locked dial, a gift box, a pending catch card or a standing
+    // character means the cast prompt cannot be showing. Both whole-layer fallbacks below cost a
+    // readback, so skip them when the game state already rules a prompt out. This changes no
+    // detector threshold or returned prompt; boxed and band scans above already ran.
+    const promptOpportunity = !F.geo && !F.giftOpen && !F.cardWait && !F.needsSeat;
+    if (!promptOpportunity) perf.bubbleFallbackGated = (perf.bubbleFallbackGated || 0) + 1;
     // This surface missed. Ask the other canvas before concluding there is no prompt; a miss costs
     // one boxed readback and it is throttled, while a wrong surface costs the whole session.
-    if (t - (F.altAt || 0) > 300) {
+    if (promptOpportunity && t - (F.altAt || 0) > 300) {
       F.altAt = t;
       const alt = probeOtherSurface();
       if (alt) { perf.bubbleAltHits++; return alt; }
     }
-    const anywhere = bubbleAnywhere();
+    const anywhere = promptOpportunity ? bubbleAnywhere() : null;
     if (anywhere) perf.bubbleAnywhereHits++; else perf.bubbleMisses++;
     return anywhere;
   };
@@ -10778,6 +11119,7 @@ const SPECIES = [
     const frameAt = now();
     if (perf.last) {
       perf.gaps.push(frameAt - perf.last);
+      perf.gapsRev = (perf.gapsRev || 0) + 1;
       if (perf.gaps.length > 600) perf.gaps.shift();   // ~10 s at 60 fps
     }
     perf.last = frameAt; perf.n++;
@@ -11053,11 +11395,10 @@ const SPECIES = [
    * would otherwise need five console commands to reconstruct. Pure read - it takes no samples and
    * starts no timer, so a panel may poll it.
    */
-  F.doctor = function (perfReport) {
+  /** Raw doctor inputs shared by F.doctor() and the cheap health-key doctor projection. */
+  function doctorInputs(p, t) {
     const s = F.stats || {};
-    const p = perfReport || F.perf();
-    const t = now();
-    return doctor({
+    return {
       running: !!F.running,
       paused: !!F.paused,
       hidden: !!F.hidden,
@@ -11088,7 +11429,13 @@ const SPECIES = [
       held: s.firstPressHeld || 0,
       forced: s.firstPressForced || 0,
       holdPassesMax: s.holdPassesMax || 0,
-    });
+    };
+  }
+
+  F.doctor = function (perfReport) {
+    const p = perfReport || F.perf();
+    const t = now();
+    return doctor(doctorInputs(p, t));
   };
 
   /**
@@ -11200,6 +11547,68 @@ const SPECIES = [
         ? 'narrow dials are losing more than half their fish; inspect marginDeg and leadMs before the general settings'
         : 'read byWidth/byBand after a session; a band needs five attempts before its rate means anything',
     };
+  };
+
+  /**
+   * Cheap cache key for F.detectorHealth() and the chip doctor: assembles the raw facts with the
+   * shared doctor helper and asks detector-health's inputKey() to key only the values that can
+   * change the displayed line/title, report state or doctor verdict/action. It never calls
+   * F.perf(), F.doctor(), F.accuracy() or detectorHealthApi.health().
+   */
+  F.healthKey = function (opts) {
+    try {
+      if (typeof detectorHealthApi.inputKey !== 'function') return null;
+      const o = opts || {};
+      const t = now();
+      const endT = (F.running || !perf.stoppedAt) ? t : perf.stoppedAt;
+      const uptime = perf.startedAt ? endT - perf.startedAt : 0;
+      const allocRate = uptime ? +(perf.allocMB / (uptime / 1000)).toFixed(2) : null;
+      let ltIn = 0;
+      for (const e of perf.ltRing) if (e && t - e.t <= 10000) ltIn++;
+      const ltMaxMs = Math.round(perf.ltMax || 0);
+      let worst = 0;
+      for (const g of perf.gaps) if (g > worst) worst = g;
+      const worstMs = worst ? +worst.toFixed(1) : 0;
+      const pCheap = {
+        snapshot: { gl: perf.snapGL || 0, canvas2d: perf.snap2d || 0 },
+        readback: { canvas2d: perf.read2d || 0, allocMBPerSec: allocRate },
+        longtasks: { inLast10s: ltIn, maxMs: ltMaxMs },
+        worst: worstMs,
+      };
+      const css = typeof uiCssSize === 'function' ? uiCssSize() : null;
+      const rbUI = readbackStatus(css && (css.sx !== 1 || css.sy !== 1) ? scaledHealth : glHealth,
+        t, uiCanvas ? (glCtx ? 'gl' : 'canvas2d') : 'none');
+      const rbSnap = readbackStatus(sglHealth, t, uiCanvas ? (sgl ? 'gl' : 'canvas2d') : 'none');
+      const facts = {
+        at: t,
+        phase: o.phase || (F.paused ? 'paused' : (F.running ? 'running' : 'idle')),
+        pauseReason: o.pauseReason || null,
+        running: !!F.running,
+        paused: !!F.paused,
+        visible: typeof document === 'undefined' || document.visibilityState === 'visible',
+        stalled: !!F.stalled,
+        hidden: !!F.hidden,
+        needsSeat: !!F.needsSeat,
+        giftOpen: !!F.giftOpen,
+        giftBlocked: !!F.giftBlocked,
+        typing: !!F.typing,
+        profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+        traveling: typeof F.travelActive === 'function' ? !!F.travelActive() : false,
+        resultMissing: !!F.resultMissing,
+        runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,
+        sincePromptMs: F.lastBubbleAt ? Math.round(t - F.lastBubbleAt) : null,
+        sinceDialMs: F.geoAt ? Math.round(t - F.geoAt) : null,
+        pauseMs: Number(o.pauseMs) > 0 ? Math.round(Number(o.pauseMs)) : 0,
+        viewScale: typeof viewScaleNow === 'function' ? viewScaleNow() : null,
+        prompt: detectorStats.prompt,
+        dial: detectorStats.dial,
+        card: Object.assign({ pending: !!F.cardWait }, detectorStats.card),
+        readback: { ui: rbUI, snapshot: rbSnap },
+        calibration: lastCalibration,
+        doctor: doctor(doctorInputs(pCheap, t)),
+      };
+      return detectorHealthApi.inputKey(facts);
+    } catch (e) { return null; }
   };
 
   /**
@@ -11337,11 +11746,22 @@ const SPECIES = [
     const t = Date.now();
     // Read the game's already-loaded fishing collection. This is a cache read, never a fetch;
     // when the game has not loaded it yet, the panel falls back to the local ledger.
-    /** @type {{ names: string[], shiny: number, key: string } | null} */
+    /** @type {{ names: string[], shiny: number, key: string, savedAt?: number } | null} */
     let journal = null;
+    let source = 'local';
     try { journal = gameJournalReader.read(); } catch (e) { journal = null; }
+    if (journal) {
+      source = 'game';
+    } else if (typeof gameJournalReader.readCached === 'function') {
+      // No per-tick storage read: the reader loads this snapshot once and keeps it in memory.
+      try { journal = gameJournalReader.readCached(); } catch (e) { journal = null; }
+      if (journal) source = 'game-cache';
+    }
     const journalKey = journal ? journal.key : '';
-    const key = ledgerStore.getEpoch() + ':' + logDay(t) + ':' + journalKey;
+    const journalPart = journal
+      ? source + ':' + journalKey + (source === 'game-cache' ? ':' + String(journal.savedAt || '') : '')
+      : '';
+    const key = ledgerStore.getEpoch() + ':' + logDay(t) + ':' + journalPart;
     if (logSummaryVal && logSummaryKey === key) return logSummaryVal;
     const book = loadLedger();
     const summary = logSummary(book, t);
@@ -11351,8 +11771,9 @@ const SPECIES = [
     // panel reads 232 catalogue rows once per change rather than once per paint.
     summary.completion = speciesCompletion(book);
     summary.gameCompletion = journal ? speciesCompletionFromNames(journal.names, { shiny: journal.shiny }) : null;
-    summary.speciesSource = journal ? 'game' : 'local';
+    summary.speciesSource = journal ? source : 'local';
     summary.speciesKey = journalKey;
+    summary.speciesSyncedAt = journal && typeof journal.savedAt === 'number' ? journal.savedAt : null;
     logSummaryKey = key;
     logSummaryVal = summary;
     return summary;
@@ -11567,49 +11988,101 @@ const SPECIES = [
    * Run this first, then tighten GRN in this file to the values it prints.
    */
   F.calibrate = function () {
-    return new Promise((res) => requestAnimationFrame(() => {
+    return new Promise((res, rej) => requestAnimationFrame(() => {
+      try {
       const prior = calibrationBaseline;
-      const report = (samples) => typeof detectorHealthApi.paletteReport === 'function'
-        ? detectorHealthApi.paletteReport(samples, prior)
-        : { status: 'unavailable', advice: 'detector-health module unavailable', baseline: false, samples: 0, palette: null, drift: null };
-      const g = F.lockDial(F.hint.x, F.hint.y);
-      if (!g) {
-        const analysis = report([]);
-        lastCalibration = analysis;
-        return res({ error: 'no dial on screen', analysis, baseline: false });
-      }
-      const pad = 14, half = Math.round(g.R + pad);
-      const r = readUI(g.cx - half, g.cy - half, half * 2, half * 2);
-      if (!r) {
-        const analysis = Object.assign(report([]), {
-          status: 'unreadable',
-          advice: 'the dial read failed; check the readback path',
-        });
-        lastCalibration = analysis;
-        return res({ error: 'read failed', g, analysis, baseline: false });
-      }
-      const out = { geo: g, radii: {} };
-      const samples = [];
-      for (const f of [0.4, 0.5, 0.62, 0.74, 0.86]) {
-        const rr = Math.round(g.R * f);
-        const hist = {};
-        for (let k = 0; k < 72; k++) {
-          const a = k * 2 * Math.PI / 72;
-          const c = PX(r, Math.round(g.cx + rr * Math.sin(a)), Math.round(g.cy - rr * Math.cos(a)));
-          if (c[3] <= 60) continue;
-          const key = c[0] + ',' + c[1] + ',' + c[2];
-          hist[key] = (hist[key] || 0) + 1;
-          samples.push({ r: f, angle: k * 5, rgb: [c[0], c[1], c[2]], a: c[3] });
+      // Single owner: src/detector-health.js declares the frozen table at module top level, so
+      // the core in the same script/closure reads it directly. Bound, wrapped or plain stub
+      // method-only APIs still resolve every field without repeating numeric literals, using a
+      // hidden method property, or needing any global.
+      const thresholdValues = function () {
+        const owner = typeof detectorHealthThresholds !== 'undefined' ? detectorHealthThresholds : null;
+        if (owner && typeof owner === 'object' && typeof owner.blindMs === 'number' &&
+          typeof owner.blindRepairMs === 'number' && typeof owner.driftRgb === 'number' &&
+          typeof owner.minSamples === 'number' && typeof owner.minChannelShare === 'number') {
+          return owner;
         }
-        out.radii['r=' + f] = Object.entries(hist)
-          .sort((a, b) => b[1] - a[1]).slice(0, 6)
-          .map(([k, n]) => ({ rgb: k, degrees: n * 5 }));
+        // Never return the old terminal empty object when the shared owner is truly absent.
+        throw new Error('detector-health threshold table unavailable');
+      };
+      const fallback = (status, advice, count) => ({
+        status: status,
+        advice: advice,
+        baseline: false,
+        samples: count || 0,
+        classified: 0,
+        unclassified: 0,
+        palette: null,
+        drift: { wedge: null, base: null, rim: null, pin: null },
+        thresholds: Object.assign({}, thresholdValues()),
+      });
+      const report = (samples) => {
+        if (typeof detectorHealthApi.paletteReport !== 'function') {
+          return fallback('unavailable', 'detector-health module unavailable', 0);
+        }
+        try {
+          return detectorHealthApi.paletteReport(samples, prior);
+        } catch (e) {
+          return fallback('unreadable', 'detector-health palette analysis failed: ' + String((e && e.message) || e),
+            Array.isArray(samples) ? samples.length : 0);
+        }
+      };
+      const finish = (result) => {
+        lastCalibration = result.analysis;
+        res(Object.assign({ baseline: !prior && result.analysis.status === 'ok' }, result));
+      };
+      try {
+        /** @type {any} */
+        let g = null;
+        try { g = F.hint && typeof F.lockDial === 'function' ? F.lockDial(F.hint.x, F.hint.y) : null; } catch (e) { g = null; }
+        if (!g) {
+          const analysis = report([]);
+          if (analysis.status === 'no-dial') {
+            analysis.advice = 'no dial on screen (idle or hidden); keep the dial in view and run calibration again';
+          }
+          return finish({ error: 'no dial on screen', analysis });
+        }
+        const pad = 14, half = Math.round(g.R + pad);
+        /** @type {any} */
+        let r = null;
+        try { r = readUI(g.cx - half, g.cy - half, half * 2, half * 2); } catch (e) { r = null; }
+        if (!r) {
+          const analysis = Object.assign(report([]), {
+            status: 'unreadable',
+            advice: 'the dial read failed; check the readback path',
+            baseline: false,
+          });
+          return finish({ error: 'read failed', g, analysis });
+        }
+        const out = { geo: g, radii: {} };
+        const samples = [];
+        for (const f of [0.4, 0.5, 0.62, 0.74, 0.86]) {
+          const rr = Math.round(g.R * f);
+          const hist = {};
+          for (let k = 0; k < 72; k++) {
+            const a = k * 2 * Math.PI / 72;
+            const c = PX(r, Math.round(g.cx + rr * Math.sin(a)), Math.round(g.cy - rr * Math.cos(a)));
+            if (c[3] <= 60) continue;
+            const key = c[0] + ',' + c[1] + ',' + c[2];
+            hist[key] = (hist[key] || 0) + 1;
+            samples.push({ r: f, angle: k * 5, rgb: [c[0], c[1], c[2]], a: c[3] });
+          }
+          out.radii['r=' + f] = Object.entries(hist)
+            .sort((a, b) => b[1] - a[1]).slice(0, 6)
+            .map(([k, n]) => ({ rgb: k, degrees: n * 5 }));
+        }
+        // Analysis only: the five radii × 72 angles and this one readback are unchanged.
+        const analysis = report(samples);
+        if (analysis.status === 'ok' && !prior) calibrationBaseline = analysis;
+        finish(Object.assign(out, { analysis }));
+      } catch (e) {
+        const analysis = Object.assign(fallback('unreadable', 'calibration failed: ' + String((e && e.message) || e), 0), { baseline: false });
+        finish({ error: String((e && e.message) || e), analysis });
       }
-      // Analysis only: the five radii × 72 angles and this one readback are unchanged.
-      const analysis = report(samples);
-      if (analysis.status === 'ok' && !prior) calibrationBaseline = analysis;
-      lastCalibration = analysis;
-      res(Object.assign(out, { analysis, baseline: !prior && analysis.status === 'ok' }));
+      } catch (e) {
+        // A missing shared threshold owner must reject, not leave the calibration promise pending.
+        rej(e);
+      }
     }));
   };
 
@@ -11659,6 +12132,51 @@ const SPECIES = [
   function phaseReport(total, samples) {
     return { ms: +total.toFixed(2), msPerCall: samples ? +(total / samples).toFixed(2) : null };
   }
+
+  /**
+   * Cheap cache key for renderPerf(): only the values its line and titles display. Raw frame
+   * counts/revisions, sub-display accuracy counters and sub-rounded ms/s shares do not invalidate
+   * it. It never calls F.perf() or F.accuracy().
+   */
+  F.perfKey = function () {
+    try {
+      const s = F.stats || {};
+      const end = (F.running || !perf.stoppedAt) ? now() : perf.stoppedAt;
+      const uptime = perf.startedAt ? end - perf.startedAt : 0;
+      const secs = uptime > 0 ? uptime / 1000 : 0;
+      const hasAcc = !!((s.attempts || 0) || (s.presses || 0));
+      const pv = s.pressVerdicts || {};
+      const obs = pv.observed || {}, assumed = pv.assumed || {}, timing = pv.timing || {};
+      const narrow = hasAcc && F.widths && F.widths.narrow && F.widths.narrow.band === 'narrow'
+        ? F.widths.narrow : null;
+      const hasFrames = !!perf.n;
+      /** @type {number | null} */ let fps = null;
+      /** @type {number | null} */ let p50 = null;
+      /** @type {number | null} */ let p95 = null;
+      /** @type {number | null} */ let worst = null;
+      const gaps = perf.gaps || [];
+      if (hasFrames && gaps.length) {
+        const sorted = gaps.slice().sort((a, b) => a - b);
+        const q = (p) => +sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))].toFixed(1);
+        let sum = 0;
+        for (let i = 0; i < sorted.length; i++) sum += sorted[i];
+        fps = +(1000 / (sum / sorted.length)).toFixed(1);
+        p50 = q(0.5); p95 = q(0.95); worst = +sorted[sorted.length - 1].toFixed(1);
+      }
+      // renderPerf rounds msPerSec to whole ms for display; key on that same rounded value.
+      const share = (ms) => secs ? Math.round(+(((ms || 0) / secs)).toFixed(1)) : null;
+      return [
+        hasAcc ? 1 : 0,
+        hasAcc ? (s.caught || 0) : 0, hasAcc ? (s.lost || 0) : 0,
+        hasAcc ? (obs.accepted || 0) : 0, hasAcc ? (obs.rejected || 0) : 0,
+        hasAcc ? (assumed.accepted || 0) : 0, hasAcc ? (assumed.rejected || 0) : 0,
+        hasAcc ? (timing.accepted || 0) : 0, hasAcc ? (timing.rejected || 0) : 0,
+        narrow ? 1 : 0, narrow ? (narrow.attempts || 0) : 0, narrow ? (narrow.caught || 0) : 0,
+        hasFrames ? 1 : 0, fps, p50, p95, worst,
+        share(perf.snap), share(perf.bubble), share(perf.lock), share(perf.card),
+      ].join('|');
+    } catch (e) { return null; }
+  };
 
   /**
    * Frame budget and per-detector cost, from the last ~10 s of frames.
@@ -11732,6 +12250,7 @@ const SPECIES = [
         bandHits: perf.bubbleBandHits,
         bandMisses: perf.bubbleBandMisses,
         rotations: perf.bubbleRotations,
+        fallbackGated: perf.bubbleFallbackGated || 0,
         // Why a scan ended where it did. The sum (cast + box + band + alt + anywhere + miss)
         // accounts for every non-throttled findBubble call.
         reasons: {
@@ -13042,6 +13561,9 @@ const SPECIES = [
   // The list groups identical species+variant cards as xN, so a handful of copies is enough
   // history. Without this bound one common event fish could fill every slot.
   var TROPHY_GROUP_CAP = 3;
+  // Settled cards are about 341 px content wide (357+ px PNGs); pre-settle cards were 203-322 px.
+  // Flag only older small PNGs, never a 480 px capped capture.
+  var TROPHY_SMALL_CAPTURE_W = 320;
   var TICK_MS = 1000;
   var LB_IDLE_MS = 3000;
   // The 3.9.100 reference card was 372x465 in the 4:5 stage. Every saved card uses that height as
@@ -13196,6 +13718,9 @@ const SPECIES = [
   var dragging = null;
   var placed = false;         // keep a clear position instead of snapping back when a card clears
   var collapsed = false;
+  var layoutDirty = true;     // place only when layout, viewport or fishing zone changed
+  var lastLayoutViewport = '';
+  var lastLayoutZone = '';
   // The owner opened it. The game's zones can leave the layout no room, and that used to collapse
   // the panel again inside the same place() call - a pill that looks clickable and does nothing.
   // An overlapping panel the owner asked for beats a panel that refuses to open.
@@ -14011,6 +14536,7 @@ const SPECIES = [
     ui.inlinePromptOnCancel = cfg.onCancel || null;
     ui.inlinePromptOnExtra = cfg.onExtra || null;
     ui.inlinePrompt.classList.remove('hide');
+    layoutDirty = true;
     place();
     try {
       if (cfg.input) { ui.inlinePromptIn.focus(); ui.inlinePromptIn.select(); }
@@ -14024,6 +14550,7 @@ const SPECIES = [
     ui.inlinePromptOnCancel = null;
     ui.inlinePromptOnExtra = null;
     ui.inlinePrompt.classList.add('hide');
+    layoutDirty = true;
     place();
   }
 
@@ -14745,6 +15272,24 @@ const SPECIES = [
       '|' + (rec && rec.shiny ? 's' : '') + '|' + (rec && rec.golden ? 'g' : '');
   }
 
+  /** Width of the saved PNG from its capture metadata, or 0 when no width was recorded. */
+  function trophyCaptureWidth(rec) {
+    if (!rec || !rec.captureMeta) return 0;
+    var meta = rec.captureMeta;
+    var encoded = meta.encoded && Number(meta.encoded.w);
+    if (encoded > 0 && isFinite(encoded)) return encoded;
+    var output = meta.output && Number(meta.output.w);
+    if (output > 0 && isFinite(output)) return output;
+    return 0;
+  }
+
+  /** An old small PNG from before the settle gate; capped 480 px cards are never small. */
+  function isSmallOldTrophy(rec) {
+    if (!rec || !rec.blob || rec.captureClipped || rec.captureFallback) return false;
+    var w = trophyCaptureWidth(rec);
+    return w > 0 && w < TROPHY_SMALL_CAPTURE_W;
+  }
+
   /**
    * Decide which records one trophy write removes, without touching IndexedDB.
    *
@@ -14775,6 +15320,34 @@ const SPECIES = [
       if (!rec.keep && expired) { remove.push(rec.id); return; }
       kept.push(rec);
     });
+    // A complete, non-fallback capture refreshes an older small unkept copy of the same
+    // species/rarity/variant even when the store is below the 40-card cap. Kept cards are never
+    // auto-removed, and a fallback/clipped/small newcomer does not replace anything.
+    if (keepId) {
+      /** @type {any} */
+      var incoming = null;
+      for (var ii = 0; ii < all.length; ii++) {
+        if (all[ii] && all[ii].id === keepId) { incoming = all[ii]; break; }
+      }
+      var incomingComplete = !!(incoming && (incoming.profile || 'default') === target && incoming.blob &&
+        !incoming.captureClipped && !incoming.captureFallback && !isSmallOldTrophy(incoming));
+      if (incomingComplete) {
+        var incomingW = trophyCaptureWidth(incoming);
+        var incomingGroup = trophyGroupKey(incoming);
+        var dropped = {};
+        kept.forEach(function (rec) {
+          if (!rec || rec.id === keepId || rec.keep) return;
+          if ((rec.profile || 'default') !== target) return;
+          if (trophyGroupKey(rec) !== incomingGroup) return;
+          if (!isSmallOldTrophy(rec)) return;
+          var oldW = trophyCaptureWidth(rec);
+          if (incomingW && oldW && incomingW <= oldW) return;
+          remove.push(rec.id);
+          dropped[rec.id] = 1;
+        });
+        if (remove.length) kept = kept.filter(function (rec) { return !dropped[rec.id]; });
+      }
+    }
     if (kept.length > TROPHY_CAP) {
       /** @type {Record<string, any[]>} */
       var groups = {};
@@ -15974,6 +16547,7 @@ const SPECIES = [
     // A stored card whose settle gate missed but which is still a real frame. The PNG is shown as
     // normal; the badge explains why the card may look mid-animation.
     if (rec.captureFallback) addBadge('Late capture', '#f2c14e', 'Saved after the settle gate timed out; the card may be mid-animation.');
+    if (isSmallOldTrophy(rec)) addBadge('Old capture', '#f2c14e', 'Saved before the settle gate; a new catch of this fish replaces this card.');
   }
 
   /** Paint the stage with the saved catch screenshot, or an honest empty card. */
@@ -16185,6 +16759,7 @@ const SPECIES = [
         ui.trophyPop.classList.add('hide');
         ui.trophyPop.classList.remove('closing', 'opening');
       }
+      layoutDirty = true;
       place();
     };
     if (ui.trophyPop) {
@@ -16448,6 +17023,7 @@ const SPECIES = [
         ? 'No saved trophy cards match “' + String(trophyQuery || '').trim() + '”.'
         : trophyEmptyText(trophyFilter, eventLedgerCounts());
       ui.trophyList.appendChild(el('div', 'trophy-empty', empty));
+      layoutDirty = true;
       place();
       return;
     }
@@ -16461,7 +17037,7 @@ const SPECIES = [
         if (rowDelay) item.style.animationDelay = rowDelay + 'ms';
       }
       var groupKept = group.count > 1 && group.records.some(function (r) { return !!(r && r.keep); });
-      item.setAttribute('aria-label', 'Preview ' + rec.species + (rec.rarity ? ' (' + rec.rarity + ')' : '') + ' catch card' + (group.count > 1 ? '; ' + group.count + ' in this group' : '') + (groupKept && !rec.keep ? '; includes a kept card' : ''));
+      item.setAttribute('aria-label', 'Preview ' + rec.species + (rec.rarity ? ' (' + rec.rarity + ')' : '') + ' catch card' + (group.count > 1 ? '; ' + group.count + ' in this group' : '') + (groupKept && !rec.keep ? '; includes a kept card' : '') + (isSmallOldTrophy(rec) ? '; old capture' : ''));
       item.title = 'Click to view full card preview' + (group.count > 1 ? ' · ' + group.count + ' cards in this group' : '');
       var thumb = el('div', rec.golden ? 'trophy-thumb golden' : 'trophy-thumb');
       paintTrophyThumb(thumb, item, rec);
@@ -16484,6 +17060,7 @@ const SPECIES = [
       ui.trophyList.appendChild(item);
     });
     retargetCardView();
+    layoutDirty = true;
     place();
   }
 
@@ -16502,6 +17079,7 @@ const SPECIES = [
         try { ui.trophyPop.focus(); } catch (e) {}
       }
     }, function () {
+      layoutDirty = true;
       place();
     });
     renderTrophyPop();
@@ -16866,12 +17444,52 @@ const SPECIES = [
   }
 
   /**
-   * One reload transaction for the blind and panel-error repairs. The caller owns eligibility and
-   * the per-arm latch/streak; this function owns the gate, continuation heartbeat, navigation and
-   * the rollback that keeps a failed navigation from spending a gate slot. The optional onLatch
-   * callback pins the blind caller's latch at the exact pre-helper points, including a throwing stop
-   * or heartbeat; the panel arm passes none.
+   * One reload transaction shared by the blind, panel-error, cast-stall and manual paths. The
+   * caller owns eligibility, breaker/gate refusal and its own banner/stop wording. This helper
+   * owns the repeated gate slot, continuation heartbeat, receipt reload event, navigation and the
+   * rollback that keeps a refused navigation from spending a gate slot or a failed-repair mark.
+   * @param {string} why
+   * @param {number} at
+   * @param {{ gated?: boolean, gateTimes?: number[], status?: any, blindMs?: number | null,
+   *   onLatch?: (() => void) | null, trackBlind?: boolean, clearBanner?: boolean,
+   *   restoreGateOnFailure?: boolean }} [opts]
    */
+  function attemptRepairReload(why, at, opts) {
+    opts = opts || {};
+    var gated = !!opts.gated;
+    var status = opts.status || null;
+    var blindMs = opts.blindMs == null ? null : opts.blindMs;
+    var trackBlind = opts.trackBlind !== false;
+    var priorGateTimes = gated ? readJSON(RELOAD_GUARD_KEY, []) : null;
+    if (gated) {
+      noteRepairAttempt(why, at);
+      writeJSON(RELOAD_GUARD_KEY, opts.gateTimes || []);
+    }
+    if (trackBlind) recordBlindReload(why, 'reloaded', status, blindMs);
+    if (opts.onLatch) opts.onLatch();
+    if (opts.clearBanner !== false) banner = '';
+    autoReloadAt = at;
+    heartbeatAt = at;
+    writeRepairHeartbeat(why);
+    recordReceiptReload(why, 'reloaded', true, at);
+    persistReceiptDraft(at);
+    try {
+      window.location.reload();
+      return true;
+    } catch (e) {
+      if (gated && opts.restoreGateOnFailure !== false) {
+        clearRepairAttempt(why);
+        writeJSON(RELOAD_GUARD_KEY, priorGateTimes);
+      } else if (gated) {
+        clearRepairAttempt(why);
+      }
+      if (trackBlind) recordBlindReload(why, 'reload-failed', status, blindMs);
+      amendReceiptReload('reload-failed', false, at);
+      persistReceiptDraft(at);
+      return false;
+    }
+  }
+
   function runRepairReload(why, status, blindMs, now, onLatch) {
     // The same repair twice inside ten minutes is not a page fault any more. Do not spend the
     // second reload; name the outcome and stop.
@@ -16894,63 +17512,39 @@ const SPECIES = [
       dispatch({ type: 'stop', at: now, reason: why, diag: guardDiag() });
       return 'refused';
     }
-    var priorGateTimes = readJSON(RELOAD_GUARD_KEY, []);
-    noteRepairAttempt(why, now);
-    writeJSON(RELOAD_GUARD_KEY, gate.times);
-    recordBlindReload(why, 'reloaded', status, blindMs);
-    if (onLatch) onLatch();
-    banner = '';
-    autoReloadAt = now;
-    heartbeatAt = now;
-    writeRepairHeartbeat(why);
-    recordReceiptReload(why, 'reloaded', true, now);
-    persistReceiptDraft(now);
-    try {
-      window.location.reload();
-      return 'reloaded';
-    } catch (e) {
-      // A refused navigation did not spend a reload; put the gate back so repeated attempts
-      // cannot exhaust the 2/hour budget without a single page load. It also did not count as a
-      // failed repair.
-      clearRepairAttempt(why);
-      writeJSON(RELOAD_GUARD_KEY, priorGateTimes);
-      recordBlindReload(why, 'reload-failed', status, blindMs);
-      amendReceiptReload('reload-failed', false, now);
-      persistReceiptDraft(now);
-      banner = why === 'detector-blind'
-        ? 'detector blind — the page would not reload; reload the game tab'
-        : 'panel error — the page would not reload; reload the game tab';
-      dispatch({ type: 'stop', at: now, reason: why, diag: guardDiag() });
-      return 'reload-failed';
-    }
+    var ok = attemptRepairReload(why, now, {
+      gated: true,
+      gateTimes: gate.times,
+      status: status,
+      blindMs: blindMs,
+      onLatch: onLatch,
+      trackBlind: true,
+      clearBanner: true,
+      restoreGateOnFailure: true,
+    });
+    if (ok) return 'reloaded';
+    banner = why === 'detector-blind'
+      ? 'detector blind — the page would not reload; reload the game tab'
+      : 'panel error — the page would not reload; reload the game tab';
+    dispatch({ type: 'stop', at: now, reason: why, diag: guardDiag() });
+    return 'reload-failed';
   }
 
   /** The spent cast-stall reload, after the soft ladder found a readable, hold-free page. */
   function stallRepairReload(at) {
-    var gateFn = window.AutoFishSession && window.AutoFishSession.reloadGate;
-    var gate = gateFn ? gateFn(readJSON(RELOAD_GUARD_KEY, []), at) : { allow: false, times: [] };
+    var gate = repairGate(at);
+    var reloaded = false;
     if (gate.allow) {
-      noteRepairAttempt('cast-stall', at);
-      banner = '';
-      writeJSON(RELOAD_GUARD_KEY, gate.times);
       // No row here: this is a repair, not the end of the run. The reloaded page continues the
       // same run, and an interrupted row would count the run twice.
-      writeJSON(LIVE_KEY, Object.assign(liveHeartbeat(), {
-        pauseReason: 'cast-stall',
-        autoReload: true,
-        autoReloadWhy: 'cast-stall',
-        returnSpot: returnSpotPref || undefined
-      }));
-      autoReloadAt = at;
-      heartbeatAt = at;
-      recordReceiptReload('cast-stall', 'reloaded', true, at);
-      persistReceiptDraft(at);
-      try { window.location.reload(); return; } catch (e) {
-        clearRepairAttempt('cast-stall');
-        amendReceiptReload('reload-failed', false, at);
-        persistReceiptDraft(at);
-        /* a refused reload ends the run below */
-      }
+      reloaded = attemptRepairReload('cast-stall', at, {
+        gated: true,
+        gateTimes: gate.times,
+        trackBlind: false,
+        clearBanner: true,
+        restoreGateOnFailure: false,
+      });
+      if (reloaded) return;
     }
     // The stop has to carry its own fact: the banner outranks the worded last-stop line, and
     // without the silence it would say "no prompt" while hiding how long that silence was.
@@ -16965,18 +17559,15 @@ const SPECIES = [
   function manualReloadGame() {
     if (!state || (state.phase !== 'running' && state.phase !== 'paused')) return;
     var now = Date.now();
-        recordBlindReload('manual', 'reloaded', null, null);
-    autoReloadAt = now;
-    heartbeatAt = now;
-    writeRepairHeartbeat('manual');
-    recordReceiptReload('manual', 'reloaded', true, now);
-    persistReceiptDraft(now);
-    try {
-      window.location.reload();
-    } catch (e) {
-      recordBlindReload('manual', 'reload-failed', null, null);
-      amendReceiptReload('reload-failed', false, now);
-      persistReceiptDraft(now);
+    var ok = attemptRepairReload('manual', now, {
+      gated: false,
+      status: null,
+      blindMs: null,
+      trackBlind: true,
+      clearBanner: false,
+      restoreGateOnFailure: false,
+    });
+    if (!ok) {
       banner = 'the page would not reload; reload the game tab';
       markPanelDirty();
     }
@@ -18179,6 +18770,7 @@ const SPECIES = [
 
   function build() {
     ui = {};
+    resetDiagMemo();
     accordionSections = [];
     host = document.createElement('div');
     host.id = 'autofish-panel';
@@ -18753,6 +19345,7 @@ const SPECIES = [
       receiptBox.classList.toggle('open', receiptBoxOpen);
       receiptHead.setAttribute('aria-expanded', receiptBoxOpen ? 'true' : 'false');
       receiptBody.setAttribute('aria-hidden', receiptBoxOpen ? 'false' : 'true');
+      layoutDirty = true;
       place();
     });
     receiptCopyBtn.addEventListener('click', copyReceipt);
@@ -18969,7 +19562,7 @@ const SPECIES = [
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
       trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbDownload: trophyLbDownload, trophyLbClose: trophyLbClose,
       diagPos: diagPos,
-      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, detectorLine: detectorLine, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, diagTravel: diagTravel, diagBlind: diagBlind, perfJson: perfJson
+      perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, detectorLine: detectorLine, diagBody: diagSec.body, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, diagTravel: diagTravel, diagBlind: diagBlind, perfJson: perfJson
     });
 
     inlinePromptCancel.addEventListener('click', function () {
@@ -19017,7 +19610,9 @@ const SPECIES = [
       togglePerf();
     });
     function togglePerf() {
-      // Expand, then read: the report is a snapshot of the last ~10 s, not a live feed.
+      // Expand, then read: the report is a snapshot of the last ~10 s, not a live feed. The text
+      // is cached by a deep comparison of the raw report, so reopening an unchanged report does
+      // not rebuild its JSON; a paint never formats it at all.
       var hidden = perfJson.classList.toggle('hide');
       perfBox.setAttribute('aria-expanded', hidden ? 'false' : 'true');
       if (!hidden) {
@@ -19029,9 +19624,15 @@ const SPECIES = [
             calibration: f.calibration ? f.calibration() : null,
             detectorHealth: detectorHealthNow(),
           };
-          perfJson.textContent = JSON.stringify(rep, null, 1);
-        } catch (e) { perfJson.textContent = String((e && e.message) || e); }
+          if (diagMemo.jsonText == null || !samePlain(rep, diagMemo.jsonData)) {
+            diagMemo.jsonData = clonePlain(rep);
+            diagMemo.jsonText = JSON.stringify(rep, null, 1);
+            diagMemo.jsonFormats++;
+          }
+          setDomText(perfJson, diagMemo.jsonText);
+        } catch (e) { setDomText(perfJson, String((e && e.message) || e)); }
       }
+      layoutDirty = true;
       place();
     }
     primary.addEventListener('click', function () {
@@ -19520,6 +20121,7 @@ const SPECIES = [
         });
       }
       setSectionOpen(entry, open);
+      layoutDirty = true;
       place();
     });
     box.append(toggle, rows);
@@ -19811,21 +20413,49 @@ const SPECIES = [
    * Species is a read-only completion row. It prefers the game's fishing collection when the
    * core provides one, and falls back to the local ledger with a clear source label.
    */
+  /** Compact local date + time for the saved game collection label. */
+  function speciesSyncedLabel(ts) {
+    if (typeof ts !== 'number' || !isFinite(ts) || ts <= 0) return '';
+    try {
+      var d = new Date(ts);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' ' + clockTime(ts);
+    } catch (e) { return clockTime(ts); }
+  }
+
   function renderSpecies(book) {
     if (!ui.speciesBox) return;
     var local = (book && book.completion) || null;
-    var synced = !!(book && book.gameCompletion && book.speciesSource !== 'local');
-    var c = synced ? book.gameCompletion : local;
+    var hasGame = !!(book && book.gameCompletion && book.speciesSource !== 'local');
+    var cachedGame = hasGame && book.speciesSource === 'game-cache';
+    var synced = hasGame && !cachedGame;
+    var c = hasGame ? book.gameCompletion : local;
+    var speciesHiddenBefore = ui.speciesBox.classList.contains('hide');
     ui.speciesBox.classList.toggle('hide', !c);
+    if (speciesHiddenBefore !== !c) layoutDirty = true;
     if (!c) return;
     // Never claim 100% while even one catalogue species is missing: 231/232 rounds to 99.6 and
     // would otherwise print/announce 100% beside a one-name missing list.
     var pct = c.caught >= c.total ? 100 : Math.min(99, Math.round(c.pct || 0));
+    var savedLabel = cachedGame ? speciesSyncedLabel(book && book.speciesSyncedAt) : '';
+    var sourceLabel = synced ? 'the game collection' : (cachedGame ? 'the saved game collection' : 'the local ledger');
     ui.speciesSummary.textContent = c.caught + '/' + c.total + ' · ' + pct + '%';
-    ui.speciesHead.setAttribute('aria-label', 'Species completion from ' + (synced ? 'the game collection' : 'the local ledger') + ': ' + c.caught + ' of ' + c.total + ' catalogue species, ' + pct + ' percent');
+    var speciesAria = 'Species completion from ' + sourceLabel + ': ' + c.caught + ' of ' + c.total +
+      ' catalogue species, ' + pct + ' percent';
+    if (cachedGame) {
+      speciesAria += savedLabel ? ', saved ' + savedLabel : ', saved earlier';
+      speciesAria += '; Open Town Almanac → Fishing overview to sync';
+    }
+    ui.speciesHead.setAttribute('aria-label', speciesAria);
     if (synced) {
       ui.speciesHead.title = c.caught + ' of ' + c.total + ' catalogue species in the game\'s fishing collection';
       ui.speciesNote.textContent = profileName() + ' · game collection · synced';
+    } else if (cachedGame) {
+      ui.speciesHead.title = c.caught + ' of ' + c.total + ' catalogue species in the saved game collection' +
+        (savedLabel ? ' (saved ' + savedLabel + ')' : '') +
+        '; Open Town Almanac → Fishing overview to sync';
+      ui.speciesNote.textContent = profileName() + ' · game collection · saved ' + (savedLabel || 'earlier') +
+        ' · Open Town Almanac → Fishing overview to sync';
     } else {
       ui.speciesHead.title = c.caught + ' of ' + c.total + ' catalogue species in this browser profile\'s local ledger';
       ui.speciesNote.textContent = profileName() + ' · local ledger · game data not loaded';
@@ -19868,11 +20498,16 @@ const SPECIES = [
     }
     var localVariants = (local && local.variants) || { shiny: 0, golden: 0 };
     var localUnknown = local ? (local.unknown || 0) : 0;
-    ui.speciesVariants.textContent = (synced ? 'Local ledger · ' : '') +
-      'Shiny ' + (localVariants.shiny || 0) + ' · Golden ' + (localVariants.golden || 0) + ' · Unknown ' + localUnknown;
+    var localBits = 'Shiny ' + (localVariants.shiny || 0) + ' · Golden ' + (localVariants.golden || 0) + ' · Unknown ' + localUnknown;
+    if (hasGame) {
+      var gameShiny = c.variants && typeof c.variants.shiny === 'number' ? c.variants.shiny : 0;
+      ui.speciesVariants.textContent = 'Game collection · Shiny ' + gameShiny + ' · Local ledger · ' + localBits;
+    } else {
+      ui.speciesVariants.textContent = localBits;
+    }
     var n = receiptNewSpecies(receiptLatest, local);
     ui.speciesNew.classList.toggle('hide', n == null);
-    ui.speciesNew.textContent = n == null ? '' : (synced ? 'Local ledger · Last run +' : 'Last run +') + n + ' new species';
+    ui.speciesNew.textContent = n == null ? '' : (hasGame ? 'Local ledger · Last run +' : 'Last run +') + n + ' new species';
     var hideGroupedMissing = function () {
       ui.speciesMissingTotal.classList.add('hide');
       ui.speciesMissingTotal.textContent = '';
@@ -19883,7 +20518,7 @@ const SPECIES = [
         block.names.textContent = '';
       });
     };
-    var sourceName = synced ? 'the game fishing collection' : 'the local ledger';
+    var sourceName = synced ? 'the game fishing collection' : (cachedGame ? 'the saved game collection' : 'the local ledger');
     if (!c.caught) {
       // A fresh profile has no names to list yet: keep the missing set empty in the UI while the
       // head still says how many catalogue species remain to find.
@@ -20032,38 +20667,254 @@ const SPECIES = [
   }
 
   /**
+   * Formatted Diagnostics cache. Each entry stores the underlying inputs and the strings already
+   * formatted from them; a paint compares primitives field by field and does no string, array-key
+   * or JSON formatting when nothing changed. jsonText is the expanded report, invalidated only by
+   * a deep value comparison when the box is opened. The format counters are exposed read-only on
+   * __panel so tests can prove that an unchanged repaint formats nothing.
+   */
+  /** @type {any[]} */
+  var DIAG_EMPTY_FINDINGS = [];
+  /** @type {any} */
+  var diagMemo = {
+    perf: { valid: false },
+    health: { valid: false },
+    doctor: { valid: false },
+    hold: { valid: false },
+    stall: { valid: false },
+    gift: { valid: false },
+    travel: { valid: false },
+    pos: { valid: false },
+    blind: { valid: false },
+    receipt: { valid: false },
+    perfFormats: 0,
+    healthFormats: 0,
+    rowFormats: 0,
+    receiptFormats: 0,
+    jsonFormats: 0,
+    jsonData: null,
+    jsonText: null,
+  };
+  function resetDiagMemo() {
+    diagMemo.perf = { valid: false };
+    diagMemo.health = { valid: false };
+    diagMemo.doctor = { valid: false };
+    diagMemo.hold = { valid: false };
+    diagMemo.stall = { valid: false };
+    diagMemo.gift = { valid: false };
+    diagMemo.travel = { valid: false };
+    diagMemo.pos = { valid: false };
+    diagMemo.blind = { valid: false };
+    diagMemo.receipt = { valid: false };
+    diagMemo.perfFormats = 0;
+    diagMemo.healthFormats = 0;
+    diagMemo.rowFormats = 0;
+    diagMemo.receiptFormats = 0;
+    diagMemo.jsonFormats = 0;
+    diagMemo.jsonData = null;
+    diagMemo.jsonText = null;
+  }
+  function diagFormatStats() {
+    return {
+      perf: diagMemo.perfFormats,
+      health: diagMemo.healthFormats,
+      rows: diagMemo.rowFormats,
+      receipt: diagMemo.receiptFormats,
+      json: diagMemo.jsonFormats,
+    };
+  }
+  function setDomText(el, text) {
+    if (el && el.textContent !== text) el.textContent = text;
+  }
+  function setDomTitle(el, title) {
+    if (el && el.title !== title) el.title = title;
+  }
+  /** Deep equality and copy for the click-only expanded JSON; never runs on a paint. */
+  function samePlain(a, b) {
+    if (a === b) return true;
+    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+    var aArr = Array.isArray(a), bArr = Array.isArray(b);
+    if (aArr !== bArr) return false;
+    if (aArr) {
+      if (a.length !== b.length) return false;
+      for (var ai = 0; ai < a.length; ai++) if (!samePlain(a[ai], b[ai])) return false;
+      return true;
+    }
+    var ak = Object.keys(a), bk = Object.keys(b);
+    if (ak.length !== bk.length) return false;
+    for (var ki = 0; ki < ak.length; ki++) {
+      var k = ak[ki];
+      if (!Object.prototype.hasOwnProperty.call(b, k) || !samePlain(a[k], b[k])) return false;
+    }
+    return true;
+  }
+  function clonePlain(v) {
+    if (v === null || typeof v !== 'object') return v;
+    if (Array.isArray(v)) {
+      var arr = [];
+      for (var i = 0; i < v.length; i++) arr.push(clonePlain(v[i]));
+      return arr;
+    }
+    var out = {};
+    var keys = Object.keys(v);
+    for (var j = 0; j < keys.length; j++) out[keys[j]] = clonePlain(v[keys[j]]);
+    return out;
+  }
+  function diagnosticsOpen() {
+    return !!(ui.diagBody && ui.diagBody.parentNode && ui.diagBody.parentNode.classList &&
+      ui.diagBody.parentNode.classList.contains('open'));
+  }
+  function setDiagText(el, text, title) {
+    if (!el) return;
+    var oldLen = el.textContent ? el.textContent.length : 0;
+    var changed = el.textContent !== text;
+    if (changed) el.textContent = text;
+    var hidden = el.classList.contains('hide');
+    if (hidden !== !text) {
+      el.classList.toggle('hide', !text);
+      if (diagnosticsOpen()) layoutDirty = true;
+    } else if (changed && text && text.length !== oldLen && diagnosticsOpen()) {
+      layoutDirty = true;
+    }
+    if (title != null && el.title !== title) el.title = title;
+  }
+
+  /**
    * One compact Diagnostics line. It intentionally carries no ages or counters: those change on
    * nearly every scan and would turn the 3.9.97 dirty/rAF paint back into a ticker. The expanded
-   * JSON has the full health/calibration report.
+   * JSON has the full health/calibration report. All raw inputs are compared as primitives; the
+   * line and title are formatted only when at least one input changed, and a Diagnostics
+   * visibility/text change marks layout dirty only while that section is open so closed-panel
+   * ticks stay layout-read free.
    */
   function renderDetectorHealth() {
     if (!ui.detectorLine) return;
-    var h = detectorHealthNow();
+    /** @type {any} */
+    var f = null;
+    try { f = fish(); } catch (e) { f = null; }
+    /** @type {string | null} */
+    var cheapKey = null;
+    if (f && typeof f.healthKey === 'function') {
+      try {
+        var k = f.healthKey({
+          phase: state && state.phase,
+          pauseReason: state && state.pauseReason,
+          pauseMs: state && state.blindPauseMs,
+        });
+        if (typeof k === 'string') cheapKey = k;
+      } catch (e) { cheapKey = null; }
+    }
+    var m = diagMemo.health;
+    /** @type {any} */
+    var h;
+    if (cheapKey != null && m.sourceKeyValid && m.sourceKey === cheapKey &&
+      m.sourceFish === f && m.sourceHealthFn === f.detectorHealth && m.sourceKeyFn === f.healthKey) {
+      h = m.sourceReport;
+    } else {
+      h = detectorHealthNow();
+      // Keep the old retry-every-paint behavior for null/unavailable fallbacks: only a real
+      // report is cached, so a health-module or API failure can recover without an input change.
+      if (cheapKey != null && h && h.state !== 'unavailable') {
+        m.sourceKeyValid = true;
+        m.sourceKey = cheapKey;
+        m.sourceFish = f;
+        m.sourceHealthFn = f.detectorHealth;
+        m.sourceKeyFn = f.healthKey;
+        m.sourceReport = h;
+      } else {
+        m.sourceKeyValid = false;
+      }
+    }
+    var ch = h && h.channels ? h.channels : {};
+    var rb = ch.readback ? ch.readback : null;
+    var findings = h && h.findings ? h.findings : DIAG_EMPTY_FINDINGS;
+    var fLen = findings.length;
+    var findingsSame = !!m.valid && m.findingCount === fLen;
+    if (findingsSame) {
+      for (var i = 0; i < fLen; i++) {
+        var fx = findings[i] || {};
+        var fe = fx.evidence || {};
+        if (m.findingCodes[i] !== fx.code || m.findingReasons[i] !== (fe.lastReason || '')) {
+          findingsSame = false;
+          break;
+        }
+      }
+    }
+    var present = !!h;
+    var state = h && h.state != null ? h.state : '';
+    var held = !!(h && h.held);
+    var hasChannels = !!(h && h.channels);
+    var promptState = ch && ch.prompt && ch.prompt.state ? ch.prompt.state : '';
+    var dialState = ch && ch.dial && ch.dial.state ? ch.dial.state : '';
+    var cardState = ch && ch.card && ch.card.state ? ch.card.state : '';
+    var uiPath = rb && rb.ui && rb.ui.path ? rb.ui.path : '–';
+    var snapPath = rb && rb.snapshot && rb.snapshot.path ? rb.snapshot.path : '–';
+    var action = h && h.action ? h.action : '';
+    var silenceSec = h && h.silenceMs != null ? Math.round(h.silenceMs / 1000) : null;
+    var dialLastR = ch && ch.dial && ch.dial.lastR != null ? ch.dial.lastR : null;
+    var viewScale = h && h.viewScale != null ? h.viewScale : null;
+    var calStatus = h && h.calibration && h.calibration.advice ? h.calibration.status : null;
+    var calAdvice = h && h.calibration && h.calibration.advice ? h.calibration.advice : null;
+    var same = !!m.valid && m.present === present && m.state === state && m.held === held &&
+      m.hasChannels === hasChannels && m.promptState === promptState && m.dialState === dialState &&
+      m.cardState === cardState && m.uiPath === uiPath && m.snapPath === snapPath &&
+      m.action === action && m.silenceSec === silenceSec && m.dialLastR === dialLastR &&
+      m.viewScale === viewScale && m.calStatus === calStatus && m.calAdvice === calAdvice &&
+      findingsSame;
+    if (same) return;
     var text = '';
-    if (h && h.state && !h.held && h.state !== 'held' && h.state !== 'unavailable' && h.channels) {
-      var ch = h.channels || {};
+    if (present && state && !held && state !== 'held' && state !== 'unavailable' && hasChannels) {
       var prompt = detectorChannelLabel(ch.prompt);
       var dial = detectorChannelLabel(ch.dial);
       var card = detectorChannelLabel(ch.card);
-      var rb = ch.readback || {};
-      var uiPath = rb.ui && rb.ui.path ? rb.ui.path : '–';
-      var snapPath = rb.snapshot && rb.snapshot.path ? rb.snapshot.path : '–';
-      text = 'Detector: ' + h.state + ' · prompt ' + prompt + ' · dial ' + dial;
+      text = 'Detector: ' + state + ' · prompt ' + prompt + ' · dial ' + dial;
       if (card !== 'ok' && card !== '–') text += ' · card ' + card;
       text += ' · ' + uiPath + '/' + snapPath;
     }
-    if (ui.detectorLine.textContent !== text) ui.detectorLine.textContent = text;
-    ui.detectorLine.classList.toggle('hide', !text);
     var bits = [];
-    if (h && h.action) bits.push(h.action);
-    if (h && h.findings && h.findings.length) {
-      bits.push(h.findings.map(function (x) { return x.code + (x.evidence && x.evidence.lastReason ? '=' + x.evidence.lastReason : ''); }).join(', '));
+    if (action) bits.push(action);
+    if (fLen) {
+      var fp = [];
+      for (var fi = 0; fi < fLen; fi++) {
+        var item = findings[fi] || {};
+        var iev = item.evidence || {};
+        fp.push(item.code + (iev.lastReason ? '=' + iev.lastReason : ''));
+      }
+      bits.push(fp.join(', '));
     }
-    if (h && h.silenceMs != null) bits.push('silence ' + Math.round(h.silenceMs / 1000) + ' s');
-    if (h && h.channels && h.channels.dial && h.channels.dial.lastR != null) bits.push('dial R ' + h.channels.dial.lastR);
-    if (h && h.viewScale != null) bits.push('view ' + h.viewScale + '×');
-    if (h && h.calibration && h.calibration.advice) bits.push('calibration ' + h.calibration.status + ': ' + h.calibration.advice);
-    ui.detectorLine.title = bits.join(' · ');
+    if (silenceSec != null) bits.push('silence ' + silenceSec + ' s');
+    if (dialLastR != null) bits.push('dial R ' + dialLastR);
+    if (viewScale != null) bits.push('view ' + viewScale + '×');
+    if (calStatus != null && calAdvice) bits.push('calibration ' + calStatus + ': ' + calAdvice);
+    var title = bits.join(' · ');
+    var codes = [], reasons = [];
+    for (var fj = 0; fj < fLen; fj++) {
+      var fitem = findings[fj] || {};
+      var fev = fitem.evidence || {};
+      codes.push(fitem.code);
+      reasons.push(fev.lastReason || '');
+    }
+    m.valid = true;
+    m.present = present;
+    m.state = state;
+    m.held = held;
+    m.hasChannels = hasChannels;
+    m.promptState = promptState;
+    m.dialState = dialState;
+    m.cardState = cardState;
+    m.uiPath = uiPath;
+    m.snapPath = snapPath;
+    m.action = action;
+    m.silenceSec = silenceSec;
+    m.dialLastR = dialLastR;
+    m.viewScale = viewScale;
+    m.calStatus = calStatus;
+    m.calAdvice = calAdvice;
+    m.findingCount = fLen;
+    m.findingCodes = codes;
+    m.findingReasons = reasons;
+    diagMemo.healthFormats++;
+    setDiagText(ui.detectorLine, text, title);
   }
 
   /**
@@ -20071,53 +20922,165 @@ const SPECIES = [
    * percentiles, then each detector's share of wall time in ms per second. The share is the
    * currency that decides a fix - 8 ms/s is noise, 800 ms/s is the frame.
    */
+  function perfShareLabel(n) { return n == null ? '–' : n; }
   function renderPerf() {
     if (!ui.perfLine) return;
-    if (ui.accLine) {
-      /** @type {any} */
-      var a = null;
-      try { a = (fish() && fish().accuracy) ? fish().accuracy() : null; } catch (e) { a = null; }
-      if (!a || (!a.attempts && !a.presses)) {
-        ui.accLine.textContent = 'No attempts yet';
-        if (ui.accMore) ui.accMore.textContent = '';
-      } else {
-        var n = (a.caught || 0) + (a.lost || 0);
-        var rate = a.catchRate == null ? '' : ' · ' + Math.round(a.catchRate * 100) + '%';
-        var narrow = (a.byWidth || []).filter(function (w) { return w.band === 'narrow'; })[0];
-        var pv = a.pressVerdicts && a.pressVerdicts.observed;
-        var sent = pv ? pv.total : (a.pressAccepted || 0) + (a.pressRejected || 0);
-        var hit = pv ? pv.accepted : (a.pressAccepted || 0);
-        var inferred = a.pressVerdicts ? a.pressVerdicts.assumed.total + a.pressVerdicts.timing.total : 0;
-        ui.accLine.textContent = 'Caught ' + (a.caught || 0) + ' of ' + n + rate;
-        // Two counts, both said as "x of y" so neither needs a legend: which dials it missed,
-        // and whether the presses landed.
-        var detail = [];
-        if (narrow) detail.push('rare dials ' + narrow.caught + ' of ' + narrow.attempts);
-        if (sent) detail.push(hit + ' of ' + sent + ' presses landed');
-        if (ui.accMore) ui.accMore.textContent = detail.join(' · ');
-        ui.accLine.title = 'fish landed out of fish attempted; the rate is catches over attempts';
-        if (ui.accMore) {
-          ui.accMore.title = 'rare dials are the narrow ones the rare fish paint; "presses landed" counts only the presses the game answered with a new triangle (' + inferred + ' inferred verdicts excluded)';
-        }
-      }
+    /** @type {any} */
+    var f = null;
+    try { f = fish(); } catch (e) { f = null; }
+    /** @type {string | null} */
+    var perfKey = null;
+    if (f && typeof f.perfKey === 'function') {
+      try {
+        var pk = f.perfKey();
+        if (typeof pk === 'string') perfKey = pk;
+      } catch (e) { perfKey = null; }
     }
+    var m = diagMemo.perf;
+    /** @type {any} */
+    var a = null;
     /** @type {any} */
     var p = null;
-    try { p = (fish() && fish().perf) ? fish().perf() : null; } catch (e) { p = null; }
-    if (!p || !p.frames) { ui.perfLine.textContent = 'No frames measured yet'; ui.perfMore.textContent = ''; ui.perfRate.textContent = ''; return; }
-    ui.perfLine.textContent = p.fps + ' fps · ' + p.p50 + ' ms typical · ' + p.p95 + ' ms slow · ' + p.worst + ' ms worst';
-    var r = p.rates || {};
-    // Whole ms only: the tenths pushed this line to 256 px in a 244 px card and clipped the last
-    // field on a live run, and at these magnitudes a tenth was never the deciding digit.
-    function share(key) { return (r[key] && r[key].msPerSec != null) ? Math.round(r[key].msPerSec) : '–'; }
-    ui.perfMore.textContent = 'per second: scan ' + share('snapshot') + ' · bubble ' + share('findBubble');
-    ui.perfRate.textContent = 'dial ' + share('lockDial') + ' · card ' + share('findCatch') + ' ms';
+    if (perfKey != null && m.sourceKeyValid && m.sourceKey === perfKey &&
+      m.sourceFish === f && m.sourcePerfFn === f.perf && m.sourceAccFn === f.accuracy && m.sourceKeyFn === f.perfKey) {
+      a = m.sourceAcc;
+      p = m.sourcePerf;
+    } else {
+      try { a = (f && f.accuracy) ? f.accuracy() : null; } catch (e) { a = null; }
+      try { p = fish().perf(); } catch (e) { p = null; }
+      // A failed perf/accuracy read is retried next paint, exactly like the uncached path.
+      if (perfKey != null && p && a) {
+        m.sourceKeyValid = true;
+        m.sourceKey = perfKey;
+        m.sourceFish = f;
+        m.sourcePerfFn = f.perf;
+        m.sourceAccFn = f.accuracy;
+        m.sourceKeyFn = f.perfKey;
+        m.sourceAcc = a;
+        m.sourcePerf = p;
+      } else {
+        m.sourceKeyValid = false;
+      }
+    }
+    var hasAcc = !!(a && (a.attempts || a.presses));
+    var caught = hasAcc ? (a.caught || 0) : 0;
+    var lost = hasAcc ? (a.lost || 0) : 0;
+    var catchRate = hasAcc && a.catchRate != null ? a.catchRate : null;
+    /** @type {any} */
+    var narrow = null;
+    if (hasAcc && a.byWidth) {
+      for (var wi = 0; wi < a.byWidth.length; wi++) {
+        var wrow = a.byWidth[wi];
+        if (wrow && wrow.band === 'narrow') { narrow = wrow; break; }
+      }
+    }
+    var narrowCaught = narrow ? narrow.caught : null;
+    var narrowAttempts = narrow ? narrow.attempts : null;
+    var pv = hasAcc && a.pressVerdicts ? a.pressVerdicts.observed : null;
+    var pressAccepted = hasAcc ? (a.pressAccepted || 0) : 0;
+    var pressRejected = hasAcc ? (a.pressRejected || 0) : 0;
+    var sent = pv ? pv.total : pressAccepted + pressRejected;
+    var hit = pv ? pv.accepted : pressAccepted;
+    var inferred = hasAcc && a.pressVerdicts ? a.pressVerdicts.assumed.total + a.pressVerdicts.timing.total : 0;
+    var hasFrames = !!(p && p.frames);
+    var fps = hasFrames ? p.fps : null;
+    var p50 = hasFrames ? p.p50 : null;
+    var p95 = hasFrames ? p.p95 : null;
+    var worst = hasFrames ? p.worst : null;
+    var r = (p && p.rates) || {};
+    function share(key) {
+      var s = r && r[key];
+      return s && s.msPerSec != null ? Math.round(r[key].msPerSec) : null;
+    }
+    var scanMs = hasFrames ? share('snapshot') : null;
+    var bubbleMs = hasFrames ? share('findBubble') : null;
+    var lockMs = hasFrames ? share('lockDial') : null;
+    var cardMs = hasFrames ? share('findCatch') : null;
+    var same = !!m.valid && m.hasAcc === hasAcc && m.caught === caught && m.lost === lost &&
+      m.catchRate === catchRate && m.narrowCaught === narrowCaught && m.narrowAttempts === narrowAttempts &&
+      m.sent === sent && m.hit === hit && m.inferred === inferred &&
+      m.hasFrames === hasFrames && m.fps === fps && m.p50 === p50 && m.p95 === p95 &&
+      m.worst === worst && m.scanMs === scanMs && m.bubbleMs === bubbleMs &&
+      m.lockMs === lockMs && m.cardMs === cardMs;
+    if (same) return;
+    var accLineText = 'No attempts yet';
+    var accMoreText = '';
+    /** @type {string | null} */
+    var accLineTitle = null;
+    /** @type {string | null} */
+    var accMoreTitle = null;
+    if (hasAcc) {
+      var n = caught + lost;
+      var rate = catchRate == null ? '' : ' · ' + Math.round(catchRate * 100) + '%';
+      accLineText = 'Caught ' + caught + ' of ' + n + rate;
+      // Two counts, both said as "x of y" so neither needs a legend: which dials it missed,
+      // and whether the presses landed.
+      var detail = [];
+      if (narrow) detail.push('rare dials ' + narrowCaught + ' of ' + narrowAttempts);
+      if (sent) detail.push(hit + ' of ' + sent + ' presses landed');
+      accMoreText = detail.join(' · ');
+      accLineTitle = 'fish landed out of fish attempted; the rate is catches over attempts';
+      accMoreTitle = 'rare dials are the narrow ones the rare fish paint; "presses landed" counts only the presses the game answered with a new triangle (' + inferred + ' inferred verdicts excluded)';
+    }
+    var perfLineText = 'No frames measured yet';
+    var perfMoreText = '';
+    var perfRateText = '';
+    if (hasFrames) {
+      perfLineText = fps + ' fps · ' + p50 + ' ms typical · ' + p95 + ' ms slow · ' + worst + ' ms worst';
+      // Whole ms only: the tenths pushed this line to 256 px in a 244 px card and clipped the last
+      // field on a live run, and at these magnitudes a tenth was never the deciding digit.
+      perfMoreText = 'per second: scan ' + perfShareLabel(scanMs) + ' · bubble ' + perfShareLabel(bubbleMs);
+      perfRateText = 'dial ' + perfShareLabel(lockMs) + ' · card ' + perfShareLabel(cardMs) + ' ms';
+    }
+    m.valid = true;
+    m.hasAcc = hasAcc;
+    m.caught = caught;
+    m.lost = lost;
+    m.catchRate = catchRate;
+    m.narrowCaught = narrowCaught;
+    m.narrowAttempts = narrowAttempts;
+    m.sent = sent;
+    m.hit = hit;
+    m.inferred = inferred;
+    m.hasFrames = hasFrames;
+    m.fps = fps;
+    m.p50 = p50;
+    m.p95 = p95;
+    m.worst = worst;
+    m.scanMs = scanMs;
+    m.bubbleMs = bubbleMs;
+    m.lockMs = lockMs;
+    m.cardMs = cardMs;
+    diagMemo.perfFormats++;
+    if (ui.accLine) {
+      setDomText(ui.accLine, accLineText);
+      if (accLineTitle != null) setDomTitle(ui.accLine, accLineTitle);
+    }
+    if (ui.accMore) {
+      setDomText(ui.accMore, accMoreText);
+      if (accMoreTitle != null) setDomTitle(ui.accMore, accMoreTitle);
+    }
+    setDomText(ui.perfLine, perfLineText);
+    setDomText(ui.perfMore, perfMoreText);
+    if (ui.perfRate) ui.perfRate.textContent = perfRateText;
   }
 
   /** One line from the latch's own evidence: the fact that separates a silent game from a card the
    * bot could not read. It stays after the hold clears, so a recovered hold is still readable. */
   function holdEvidenceText(ev) {
     if (!ev) return '';
+    var parseRaw = ev.parseWhy || '';
+    var shapeRaw = ev.shapeWhy || '';
+    var cardFrac = typeof ev.cardFrac === 'number' ? ev.cardFrac : null;
+    var sinceDial = typeof ev.sinceDialCloseMs === 'number' ? ev.sinceDialCloseMs : null;
+    var m = diagMemo.hold;
+    if (m.valid && m.parseRaw === parseRaw && m.shapeRaw === shapeRaw &&
+      m.cardFrac === cardFrac && m.sinceDial === sinceDial) return m.text;
+    m.valid = true;
+    m.parseRaw = parseRaw;
+    m.shapeRaw = shapeRaw;
+    m.cardFrac = cardFrac;
+    m.sinceDial = sinceDial;
     var parse = ev.parseWhy && ev.parseWhy !== 'ok' ? ev.parseWhy : '';
     // 'empty' is the game drawing no card at all (a real client lock); any other parse failure is
     // a card the scanners saw but could not read - the fact a live report could not tell apart.
@@ -20126,24 +21089,22 @@ const SPECIES = [
     if (ev.shapeWhy) bits.push('shape ' + ev.shapeWhy);
     if (typeof ev.cardFrac === 'number') bits.push('cream ' + ev.cardFrac);
     if (typeof ev.sinceDialCloseMs === 'number') bits.push((ev.sinceDialCloseMs / 1000).toFixed(1) + ' s after the dial');
-    return bits.join(' · ');
+    m.text = bits.join(' · ');
+    diagMemo.rowFormats++;
+    return m.text;
   }
 
   function renderDiagHold(status) {
     if (!ui.diagHold) return;
     var ev = status && (status.resultMissingAttempt || status.lastResultMissing);
     var text = holdEvidenceText(ev);
-    if (ui.diagHold.textContent !== text) ui.diagHold.textContent = text;
-    ui.diagHold.classList.toggle('hide', !text);
-    ui.diagHold.title = text ? 'what the catch-card detectors reported when the result went missing' : '';
+    setDiagText(ui.diagHold, text, text ? 'what the catch-card detectors reported when the result went missing' : '');
   }
 
   function renderDiagGift(status) {
     if (!ui.diagGift) return;
     var text = giftDiagText(status);
-    if (ui.diagGift.textContent !== text) ui.diagGift.textContent = text;
-    ui.diagGift.classList.toggle('hide', !text);
-    ui.diagGift.title = text ? 'what the gift classifier read from the blocking dialog' : '';
+    setDiagText(ui.diagGift, text, text ? 'what the gift classifier read from the blocking dialog' : '');
   }
 
   /* ------------------------------------------------------- last receipt --- */
@@ -20179,35 +21140,129 @@ const SPECIES = [
     }).join(' · ');
   }
 
+  function sameReceiptPauses(a, b) {
+    var al = a && a.length ? a.length : 0;
+    var bl = b && b.length ? b.length : 0;
+    if (al !== bl) return false;
+    for (var i = 0; i < al; i++) {
+      if ((a[i].reason || '') !== (b[i].reason || '') || a[i].ms !== b[i].ms) return false;
+    }
+    return true;
+  }
+  function cloneReceiptPauses(list) {
+    var out = [];
+    if (!list) return out;
+    for (var i = 0; i < list.length; i++) out.push({ reason: list[i].reason, ms: list[i].ms });
+    return out;
+  }
+  function sameReceiptReloads(a, b) {
+    var al = a && a.length ? a.length : 0;
+    var bl = b && b.length ? b.length : 0;
+    if (al !== bl) return false;
+    for (var i = 0; i < al; i++) {
+      if ((a[i].reason || '') !== (b[i].reason || '') ||
+        (a[i].outcome || '') !== (b[i].outcome || '') ||
+        (a[i].continued === false) !== (b[i].continued === false)) return false;
+    }
+    return true;
+  }
+  function cloneReceiptReloads(list) {
+    var out = [];
+    if (!list) return out;
+    for (var i = 0; i < list.length; i++) {
+      out.push({ reason: list[i].reason, outcome: list[i].outcome, continued: list[i].continued === false });
+    }
+    return out;
+  }
+
   function renderReceipt() {
     if (!ui.receiptBox) return;
     var r = receiptLatest;
+    var receiptHiddenBefore = ui.receiptBox.classList.contains('hide');
     ui.receiptBox.classList.toggle('hide', !r);
-    if (!r) { ui.receiptSummary.textContent = ''; if (ui.receiptNew) ui.receiptNew.classList.add('hide'); return; }
-    var rate = r.catchRate == null ? '–' : Math.round(r.catchRate * 100) + '%';
-    var best = r.bestCatch
-      ? ' · best ' + r.bestCatch.species + (r.bestCatch.weightKg != null ? ' ' + r.bestCatch.weightKg + ' kg' : (r.bestCatch.rarity ? ' (' + r.bestCatch.rarity + ')' : ''))
-      : '';
-    var stop = r.stopReason ? receiptStopText(r.stopReason) : '';
-    ui.receiptSummary.textContent = minutesText(r.durationMs) + ' · ' +
-      r.catches + '/' + r.attempts + ' caught' + (stop ? ' · ' + stop : '');
-    ui.receiptStats.textContent = 'Duration ' + minutesText(r.durationMs) + ' · fished ' + minutesText(r.fishingMs) +
-      ' · ' + r.catches + ' caught · ' + r.attempts + ' attempts · ' + r.losses + ' lost · ' + rate + best;
-    var newSpecies = receiptNewSpecies(r, (currentLog() || {}).completion);
-    if (ui.receiptNew) {
-      ui.receiptNew.classList.toggle('hide', newSpecies == null);
-      ui.receiptNew.textContent = newSpecies == null ? '' : 'new species +' + newSpecies;
-      ui.receiptNew.title = 'base species whose first ledger catch is inside this run\'s start and end; variants do not double-count';
+    if (receiptHiddenBefore !== !r) layoutDirty = true;
+    var m = diagMemo.receipt;
+    if (!r) {
+      if (m.valid && !m.has) return;
+      setDomText(ui.receiptSummary, '');
+      if (ui.receiptNew) ui.receiptNew.classList.add('hide');
+      m.valid = true;
+      m.has = false;
+      diagMemo.receiptFormats++;
+      return;
     }
-    ui.receiptPause.textContent = receiptPauseText(r);
-    ui.receiptReloads.textContent = receiptReloadText(r);
+    var best = r.bestCatch || null;
+    var bestSpecies = best && best.species != null ? String(best.species) : null;
+    var bestWeight = best && best.weightKg != null ? best.weightKg : null;
+    var bestRarity = best && best.rarity ? best.rarity : null;
+    var stopReason = r.stopReason || null;
+    var catchRate = r.catchRate == null ? null : r.catchRate;
     var guard = r.guard || {};
     var blind = r.blind || {};
-    ui.receiptHealth.textContent = 'Guard ticks ' + (guard.tickErrors == null ? '–' : guard.tickErrors) +
+    var guardTickErrors = guard.tickErrors == null ? null : guard.tickErrors;
+    var guardRevives = guard.revives == null ? null : guard.revives;
+    var blindWarning = !!blind.warning;
+    var version = r.version || null;
+    var storeError = receiptStoreError || null;
+    var newSpecies = receiptNewSpecies(r, (currentLog() || {}).completion);
+    var newSpeciesVal = newSpecies == null ? null : newSpecies;
+    var same = !!(m.valid && m.has === true &&
+      m.durationMs === r.durationMs && m.fishingMs === r.fishingMs &&
+      m.catches === r.catches && m.attempts === r.attempts && m.losses === r.losses &&
+      m.catchRate === catchRate && m.stopReason === stopReason &&
+      m.bestHas === !!best && m.bestSpecies === bestSpecies &&
+      m.bestWeight === bestWeight && m.bestRarity === bestRarity &&
+      m.startedAt === r.startedAt && m.endedAt === r.endedAt &&
+      m.newSpecies === newSpeciesVal && m.guardTickErrors === guardTickErrors &&
+      m.guardRevives === guardRevives && m.blindWarning === blindWarning &&
+      m.version === version && m.storeError === storeError &&
+      sameReceiptPauses(m.pauses, r.pauses) && sameReceiptReloads(m.reloads, r.reloads));
+    if (same) return;
+    m.valid = true;
+    m.has = true;
+    m.durationMs = r.durationMs;
+    m.fishingMs = r.fishingMs;
+    m.catches = r.catches;
+    m.attempts = r.attempts;
+    m.losses = r.losses;
+    m.catchRate = catchRate;
+    m.stopReason = stopReason;
+    m.bestHas = !!best;
+    m.bestSpecies = bestSpecies;
+    m.bestWeight = bestWeight;
+    m.bestRarity = bestRarity;
+    m.startedAt = r.startedAt;
+    m.endedAt = r.endedAt;
+    m.newSpecies = newSpeciesVal;
+    m.guardTickErrors = guardTickErrors;
+    m.guardRevives = guardRevives;
+    m.blindWarning = blindWarning;
+    m.version = version;
+    m.storeError = storeError;
+    m.pauses = cloneReceiptPauses(r.pauses);
+    m.reloads = cloneReceiptReloads(r.reloads);
+    var rate = r.catchRate == null ? '–' : Math.round(r.catchRate * 100) + '%';
+    var bestText = best
+      ? ' · best ' + best.species + (best.weightKg != null ? ' ' + best.weightKg + ' kg' : (best.rarity ? ' (' + best.rarity + ')' : ''))
+      : '';
+    var stop = r.stopReason ? receiptStopText(r.stopReason) : '';
+    setDomText(ui.receiptSummary, minutesText(r.durationMs) + ' · ' +
+      r.catches + '/' + r.attempts + ' caught' + (stop ? ' · ' + stop : ''));
+    setDomText(ui.receiptStats, 'Duration ' + minutesText(r.durationMs) + ' · fished ' + minutesText(r.fishingMs) +
+      ' · ' + r.catches + ' caught · ' + r.attempts + ' attempts · ' + r.losses + ' lost · ' + rate + bestText);
+    if (ui.receiptNew) {
+      ui.receiptNew.classList.toggle('hide', newSpecies == null);
+      setDomText(ui.receiptNew, newSpecies == null ? '' : 'new species +' + newSpecies);
+      setDomTitle(ui.receiptNew, 'base species whose first ledger catch is inside this run\'s start and end; variants do not double-count');
+    }
+    setDomText(ui.receiptPause, receiptPauseText(r));
+    setDomText(ui.receiptReloads, receiptReloadText(r));
+    setDomText(ui.receiptHealth, 'Guard ticks ' + (guard.tickErrors == null ? '–' : guard.tickErrors) +
       ' · revives ' + (guard.revives == null ? '–' : guard.revives) +
       ' · blind ' + (blind.warning ? 'warning' : 'ok') +
-      ' · v' + (r.version || '?') + (receiptStoreError ? ' · storage ' + receiptStoreError : '');
-    ui.receiptStats.title = 'counts come from this run\'s __fish.exportRun() attempts; duration includes pauses, fished does not';
+      ' · v' + (r.version || '?') + (receiptStoreError ? ' · storage ' + receiptStoreError : ''));
+    setDomTitle(ui.receiptStats, 'counts come from this run\'s __fish.exportRun() attempts; duration includes pauses, fished does not');
+    diagMemo.receiptFormats++;
   }
 
   function receiptJSON() {
@@ -20307,6 +21362,32 @@ const SPECIES = [
   /** One Diagnostics line from the stall's own facts. */
   function stallEvidenceText(ev) {
     if (!ev) return '';
+    var sinceBubble = ev.sinceBubbleMs;
+    var sinceDial = ev.sinceDialMs;
+    var seat = ev.seat || '';
+    var profileOpen = ev.profileOpen ? 1 : 0;
+    var presses = ev.presses;
+    var landed = ev.pressesLanded;
+    var playerBlocked = ev.playerBlocked ? 1 : 0;
+    var typing = ev.typing ? 1 : 0;
+    var hidden = ev.visible === false ? 1 : 0;
+    var attemptWhy = ev.attemptWhy || '';
+    var m = diagMemo.stall;
+    if (m.valid && m.sinceBubble === sinceBubble && m.sinceDial === sinceDial &&
+      m.seat === seat && m.profileOpen === profileOpen && m.presses === presses &&
+      m.landed === landed && m.playerBlocked === playerBlocked && m.typing === typing &&
+      m.hidden === hidden && m.attemptWhy === attemptWhy) return m.text;
+    m.valid = true;
+    m.sinceBubble = sinceBubble;
+    m.sinceDial = sinceDial;
+    m.seat = seat;
+    m.profileOpen = profileOpen;
+    m.presses = presses;
+    m.landed = landed;
+    m.playerBlocked = playerBlocked;
+    m.typing = typing;
+    m.hidden = hidden;
+    m.attemptWhy = attemptWhy;
     var bits = ['last stall: ' + (typeof ev.sinceBubbleMs === 'number'
       ? 'no prompt for ' + Math.round(ev.sinceBubbleMs / 1000) + ' s'
       : 'no prompt seen')];
@@ -20319,15 +21400,15 @@ const SPECIES = [
     if (ev.typing) bits.push('typing');
     if (ev.visible === false) bits.push('tab hidden');
     if (ev.attemptWhy) bits.push('last loss ' + ev.attemptWhy);
-    return bits.join(' · ');
+    m.text = bits.join(' · ');
+    diagMemo.rowFormats++;
+    return m.text;
   }
 
   function renderDiagStall() {
     if (!ui.diagStall) return;
     var text = stallEvidenceText(lastStall);
-    if (ui.diagStall.textContent !== text) ui.diagStall.textContent = text;
-    ui.diagStall.classList.toggle('hide', !text);
-    ui.diagStall.title = text ? 'what the detectors and the page showed when the cast never landed' : '';
+    setDiagText(ui.diagStall, text, text ? 'what the detectors and the page showed when the cast never landed' : '');
   }
 
   /** One Diagnostics line for the reload repair's walk; hidden when no walk has run. */
@@ -20336,29 +21417,59 @@ const SPECIES = [
     /** @type {any} */
     var t = null;
     try { t = fish() && fish().travelState ? fish().travelState() : null; } catch (e) { t = null; }
-    var text = '';
-    if (t) {
-      var secs = Math.max(0, Math.round((t.elapsedMs || 0) / 1000));
-      text = t.phase === 'failed'
-        ? 'return to seat failed: ' + (t.reason || 'unknown') + ' · sit manually'
-        : t.phase === 'done'
-          ? 'returned to the seat in ' + secs + ' s · fishing'
-          : 'return to seat: ' + t.phase + ' · ' + secs + ' s' + (t.lastAction ? ' · ' + t.lastAction : '');
+    var has = !!t;
+    var phaseRaw = has ? t.phase : null;
+    var secs = has ? Math.max(0, Math.round((t.elapsedMs || 0) / 1000)) : 0;
+    var reasonRaw = has ? (t.reason || '') : '';
+    var lastActionRaw = has ? (t.lastAction || '') : '';
+    var m = diagMemo.travel;
+    if (m.valid && m.has === has && m.phaseRaw === phaseRaw && m.secs === secs &&
+      m.reasonRaw === reasonRaw && m.lastActionRaw === lastActionRaw) {
+      setDiagText(ui.diagTravel, m.text, m.title);
+      return;
     }
-    if (ui.diagTravel.textContent !== text) ui.diagTravel.textContent = text;
-    ui.diagTravel.classList.toggle('hide', !text);
-    ui.diagTravel.title = text ? 'the reload repair walking back to the Vivid Swamp seat' : '';
+    m.valid = true;
+    m.has = has;
+    m.phaseRaw = phaseRaw;
+    m.secs = secs;
+    m.reasonRaw = reasonRaw;
+    m.lastActionRaw = lastActionRaw;
+    m.text = '';
+    if (has) {
+      m.text = phaseRaw === 'failed'
+        ? 'return to seat failed: ' + (reasonRaw || 'unknown') + ' · sit manually'
+        : phaseRaw === 'done'
+          ? 'returned to the seat in ' + secs + ' s · fishing'
+          : 'return to seat: ' + phaseRaw + ' · ' + secs + ' s' + (lastActionRaw ? ' · ' + lastActionRaw : '');
+    }
+    m.title = m.text ? 'the reload repair walking back to the Vivid Swamp seat' : '';
+    diagMemo.rowFormats++;
+    setDiagText(ui.diagTravel, m.text, m.title);
   }
 
   /** The game's own player position line; empty when the game object cannot be read. */
   /** @param {any} pp */
   function diagPosText(pp) {
     if (!pp || typeof pp.x !== 'number' || typeof pp.y !== 'number') return '';
+    var seatRaw = pp.seat || '';
+    var animRaw = pp.anim || '';
+    var cam = typeof pp.cameraLeft === 'number' && isFinite(pp.cameraLeft) ? pp.cameraLeft : null;
+    var m = diagMemo.pos;
+    if (m.valid && m.x === pp.x && m.y === pp.y && m.seatRaw === seatRaw &&
+      m.animRaw === animRaw && m.cam === cam) return m.text;
+    m.valid = true;
+    m.x = pp.x;
+    m.y = pp.y;
+    m.seatRaw = seatRaw;
+    m.animRaw = animRaw;
+    m.cam = cam;
     var bits = ['player ' + Math.round(pp.x) + ', ' + Math.round(pp.y)];
     if (pp.seat) bits.push('seat ' + pp.seat);
     bits.push(pp.anim || 'standing');
-    if (typeof pp.cameraLeft === 'number' && isFinite(pp.cameraLeft)) bits.push('cam ' + Math.round(pp.cameraLeft));
-    return bits.join(' · ');
+    if (cam != null) bits.push('cam ' + Math.round(cam));
+    m.text = bits.join(' · ');
+    diagMemo.rowFormats++;
+    return m.text;
   }
 
   function renderDiagPos() {
@@ -20367,9 +21478,7 @@ const SPECIES = [
     var pp = null;
     try { pp = fish() && fish().playerPos ? fish().playerPos() : null; } catch (e) { pp = null; }
     var text = diagPosText(pp);
-    if (ui.diagPos.textContent !== text) ui.diagPos.textContent = text;
-    ui.diagPos.classList.toggle('hide', !text);
-    ui.diagPos.title = text ? 'local player position reported by the game, not a detector scan' : '';
+    setDiagText(ui.diagPos, text, text ? 'local player position reported by the game, not a detector scan' : '');
   }
 
   /** One Diagnostics line for the last blind/panel repair, including a refused gate. */
@@ -20377,30 +21486,64 @@ const SPECIES = [
     if (!ui.diagBlind) return;
     /** @type {any} */
     var r = lastBlindReload;
+    var has = !!r;
+    var outcome = has ? r.outcome : null;
+    var why = has ? r.why : null;
+    var blindMin = has && r.blindMs != null ? Math.max(1, Math.round(r.blindMs / 60000)) : null;
+    var phase = has ? r.phase : null;
+    var pauseReason = has ? r.pauseReason : null;
+    var tickErrors = has ? r.tickErrors : null;
+    var atPresent = has && !!r.at;
+    var ageMin = atPresent ? Math.max(0, Math.round((Date.now() - r.at) / 60000)) : null;
+    var sinceBubbleSec = has && r.sinceBubbleMs != null ? Math.round(r.sinceBubbleMs / 1000) : null;
+    var sinceDialSec = has && r.sinceDialMs != null ? Math.round(r.sinceDialMs / 1000) : null;
+    var retries = has ? r.retries : null;
+    var lastTickError = has ? r.lastTickError : null;
+    var m = diagMemo.blind;
+    if (m.valid && m.has === has && m.outcome === outcome && m.why === why &&
+      m.blindMin === blindMin && m.phase === phase && m.pauseReason === pauseReason &&
+      m.tickErrors === tickErrors && m.atPresent === atPresent && m.ageMin === ageMin &&
+      m.sinceBubbleSec === sinceBubbleSec && m.sinceDialSec === sinceDialSec &&
+      m.retries === retries && m.lastTickError === lastTickError) {
+      setDiagText(ui.diagBlind, m.text, m.title);
+      return;
+    }
+    m.valid = true;
+    m.has = has;
+    m.outcome = outcome;
+    m.why = why;
+    m.blindMin = blindMin;
+    m.phase = phase;
+    m.pauseReason = pauseReason;
+    m.tickErrors = tickErrors;
+    m.atPresent = atPresent;
+    m.ageMin = ageMin;
+    m.sinceBubbleSec = sinceBubbleSec;
+    m.sinceDialSec = sinceDialSec;
+    m.retries = retries;
+    m.lastTickError = lastTickError;
     var text = '';
-    if (r) {
-      var age = r.blindMs == null ? '' : ' · blind ' + Math.max(1, Math.round(r.blindMs / 60000)) + ' min';
-      text = 'blind repair: ' + r.outcome + ' · ' + (r.why === 'manual' ? 'manual reload' : r.why) + age;
-      if (r.outcome === 'refused') text += ' · gate full';
-      if (r.phase) text += ' · ' + r.phase + (r.pauseReason ? '/' + r.pauseReason : '');
-      if (r.tickErrors) text += ' · tickErrors ' + r.tickErrors;
-      if (r.at) {
-        var ageMin = Math.max(0, Math.round((Date.now() - r.at) / 60000));
-        text += ' · ' + (ageMin < 1 ? 'just now' : ageMin + ' min ago');
-      }
+    if (has) {
+      var age = blindMin == null ? '' : ' · blind ' + blindMin + ' min';
+      text = 'blind repair: ' + outcome + ' · ' + (why === 'manual' ? 'manual reload' : why) + age;
+      if (outcome === 'refused') text += ' · gate full';
+      if (phase) text += ' · ' + phase + (pauseReason ? '/' + pauseReason : '');
+      if (tickErrors) text += ' · tickErrors ' + tickErrors;
+      if (atPresent && ageMin != null) text += ' · ' + (ageMin < 1 ? 'just now' : ageMin + ' min ago');
     }
-    if (ui.diagBlind.textContent !== text) ui.diagBlind.textContent = text;
-    ui.diagBlind.classList.toggle('hide', !text);
-    if (!text) {
-      ui.diagBlind.title = '';
-    } else {
+    var title = '';
+    if (text) {
       var details = [];
-      if (r.sinceBubbleMs != null) details.push('bubble ' + Math.round(r.sinceBubbleMs / 1000) + ' s');
-      if (r.sinceDialMs != null) details.push('dial ' + Math.round(r.sinceDialMs / 1000) + ' s');
-      if (r.retries) details.push('retries ' + r.retries);
-      if (r.lastTickError) details.push('last tick error: ' + r.lastTickError);
-      ui.diagBlind.title = 'the last blind or panel repair decision' + (details.length ? ' · ' + details.join(' · ') : '');
+      if (sinceBubbleSec != null) details.push('bubble ' + sinceBubbleSec + ' s');
+      if (sinceDialSec != null) details.push('dial ' + sinceDialSec + ' s');
+      if (retries) details.push('retries ' + retries);
+      if (lastTickError) details.push('last tick error: ' + lastTickError);
+      title = 'the last blind or panel repair decision' + (details.length ? ' · ' + details.join(' · ') : '');
     }
+    m.text = text;
+    m.title = title;
+    diagMemo.rowFormats++;
+    setDiagText(ui.diagBlind, text, title);
   }
 
   /** The chair warning is only for a seat problem; a gift hold or focus owns the banner. */
@@ -20438,25 +21581,42 @@ const SPECIES = [
    * The banner keeps its short sentence; the title/accessible name carry the evidence that used to
    * require __fish.giftProbe(): stage, reason, control labels/classes, and the prompt/box points.
    */
+  function giftControlLabels(controls, max) {
+    var out = [];
+    var list = Array.isArray(controls) ? controls : [];
+    for (var i = 0; i < list.length && i < max; i++) {
+      var c = list[i] || {};
+      var cls = String(c.className || '').split(/\s+/).filter(Boolean)[0];
+      out.push(String(c.text || '?') + (cls ? ' [' + cls + ']' : ''));
+    }
+    return out;
+  }
+
+  var giftBannerMemoKey = '', giftBannerMemoText = '';
   function giftBannerDiag(status) {
     var g = status && status.gift;
     if (!g) return '';
+    var d = g.dialog;
+    var p = g.prompt;
+    var key = [g.stage || '', g.reason || '', d && d.text ? String(d.text).slice(0, 60) : '',
+      d && d.controls ? d.controls.length : 0,
+      giftControlLabels(d && d.controls, 6).join(','),
+      p ? [p.cx, p.cy, p.w, p.h].join(',') : '',
+      g.boxPoint ? g.boxPoint.x + ',' + g.boxPoint.y : ''].join('|');
+    if (key === giftBannerMemoKey) return giftBannerMemoText;
     var bits = [];
     if (g.stage) bits.push('stage=' + g.stage);
     if (g.reason) bits.push('reason=' + g.reason);
-    var d = g.dialog;
     if (d) {
       if (d.text) bits.push('dialog="' + String(d.text).slice(0, 60) + '"');
-      var controls = (d.controls || []).slice(0, 6).map(function (c) {
-        var cls = String((c && c.className) || '').split(/\s+/).filter(Boolean)[0];
-        return String((c && c.text) || '?') + (cls ? ' [' + cls + ']' : '');
-      });
+      var controls = giftControlLabels(d.controls, 6);
       if (controls.length) bits.push('controls=' + controls.join(', '));
     }
-    var p = g.prompt;
     if (p) bits.push('prompt=' + [p.cx, p.cy, p.w, p.h].join(','));
     if (g.boxPoint) bits.push('box=' + g.boxPoint.x + ',' + g.boxPoint.y);
-    return bits.join(' · ');
+    giftBannerMemoKey = key;
+    giftBannerMemoText = bits.join(' · ');
+    return giftBannerMemoText;
   }
 
   /**
@@ -20490,19 +21650,58 @@ const SPECIES = [
   function giftDiagText(status) {
     var g = status && status.gift;
     if (!g || !g.open) return '';
+    var d = g.dialog;
+    var blocked = g.blocked ? 1 : 0;
+    var stage = g.stage || '';
+    var reason = g.reason || '';
+    var blockedMs = g.blockedMs || 0;
+    var retries = g.retries || 0;
+    var escaped = g.escaped ? 1 : 0;
+    var escapeReason = g.escapeReason || '';
+    var dialogRaw = d && d.text ? d.text : '';
+    var controlsRaw = d && Array.isArray(d.controls) ? d.controls : null;
+    var ctlLen = controlsRaw ? Math.min(4, controlsRaw.length) : 0;
+    var m = diagMemo.gift;
+    var ctlSame = !!m.valid && m.ctlLen === ctlLen;
+    if (ctlSame) {
+      for (var ci = 0; ci < ctlLen; ci++) {
+        var c = controlsRaw[ci] || {};
+        var ct = c.text != null ? c.text : '';
+        var cc = c.className != null ? c.className : '';
+        if (m.ctlText[ci] !== ct || m.ctlClass[ci] !== cc) { ctlSame = false; break; }
+      }
+    }
+    if (ctlSame && m.valid && m.blocked === blocked && m.stage === stage && m.reason === reason &&
+      m.blockedMs === blockedMs && m.retries === retries && m.escaped === escaped &&
+      m.escapeReason === escapeReason && m.dialogRaw === dialogRaw) return m.text;
+    m.valid = true;
+    m.blocked = blocked;
+    m.stage = stage;
+    m.reason = reason;
+    m.blockedMs = blockedMs;
+    m.retries = retries;
+    m.escaped = escaped;
+    m.escapeReason = escapeReason;
+    m.dialogRaw = dialogRaw;
+    m.ctlLen = ctlLen;
+    m.ctlText = [];
+    m.ctlClass = [];
+    for (var cj = 0; cj < ctlLen; cj++) {
+      var cr = controlsRaw[cj] || {};
+      m.ctlText.push(cr.text != null ? cr.text : '');
+      m.ctlClass.push(cr.className != null ? cr.className : '');
+    }
     var bits = ['gift: ' + (g.blocked ? 'blocked' : (g.stage || 'open'))];
     if (g.reason) bits.push('reason=' + g.reason);
     if (g.blocked && g.blockedMs) bits.push('age=' + Math.round(g.blockedMs / 1000) + 's');
     if (g.retries) bits.push('retries=' + g.retries);
     if (g.escaped) bits.push('escaped=' + (g.escapeReason || 'yes'));
-    var d = g.dialog;
     if (d && d.text) bits.push('dialog="' + String(d.text).slice(0, 80) + '"');
-    var controls = (d && d.controls ? d.controls : []).slice(0, 4).map(function (c) {
-      var cls = String((c && c.className) || '').split(/\s+/).filter(Boolean)[0];
-      return String((c && c.text) || '?') + (cls ? ' [' + cls + ']' : '');
-    });
+    var controls = giftControlLabels(d && d.controls, 4);
     if (controls.length) bits.push('controls=' + controls.join(', '));
-    return bits.join(' · ');
+    m.text = bits.join(' · ');
+    diagMemo.rowFormats++;
+    return m.text;
   }
 
   /* The phase chip says "paused"; it never said why or since when, and that answer lived in
@@ -20670,7 +21869,36 @@ const SPECIES = [
     // "snapshot-fallback") is worth more than "running" when the bot has silently stopped working.
     /** @type {any} */
     var doc = null;
-    try { doc = (fish() && fish().doctor) ? fish().doctor() : null; } catch (e) { doc = null; }
+    /** @type {any} */
+    var fdoc = null;
+    try { fdoc = fish(); } catch (e) { fdoc = null; }
+    /** @type {string | null} */
+    var docKey = null;
+    if (fdoc && typeof fdoc.healthKey === 'function' && typeof fdoc.doctor === 'function') {
+      try {
+        var dk = fdoc.healthKey({
+          phase: state && state.phase,
+          pauseReason: state && state.pauseReason,
+          pauseMs: state && state.blindPauseMs,
+        });
+        if (typeof dk === 'string') docKey = dk;
+      } catch (e) { docKey = null; }
+    }
+    var dm = diagMemo.doctor;
+    if (docKey != null && dm.valid && dm.key === docKey && dm.fish === fdoc && dm.fn === fdoc.doctor) {
+      doc = dm.report;
+    } else {
+      try { doc = (fdoc && fdoc.doctor) ? fdoc.doctor() : null; } catch (e) { doc = null; }
+      if (docKey != null && doc && typeof doc === 'object') {
+        dm.valid = true;
+        dm.key = docKey;
+        dm.fish = fdoc;
+        dm.fn = fdoc.doctor;
+        dm.report = doc;
+      } else {
+        dm.valid = false;
+      }
+    }
     var alarm = !!(doc && doc.severity === 'high' && !stalled);
     // The doctor's verdict for a stuck catch is the honest one, but the chip is what the player reads
     // at a glance: name the state instead of the detector's internal id.
@@ -20681,6 +21909,7 @@ const SPECIES = [
     ui.chip.title = alarm ? doc.action
       : (stopCode ? 'last stop: ' + ((STOP_WHY && STOP_WHY[String(state.stopReason)]) || state.stopReason) : '');
     ui.dot.className = 'dot ' + (stalled ? 'stalled' : phase);
+    renderMark('status');
     var flow = state.mode === 'flow';
     if (ui.modeToggle) {
       if (ui.modeName) ui.modeName.textContent = flow ? 'Flow' : 'Timed';
@@ -20763,16 +21992,21 @@ const SPECIES = [
     ui.mToday.textContent = flow
       ? minutesText((state.todayMs || 0) + todaySessionMs())
       : minutesText((state.todayMs || 0) + todaySessionMs()) + ' / ' + minutesText(state.dailyCapMs);
+    renderMark('controls');
     renderLog();
+    renderMark('log');
     renderPerf();
+    renderMark('perf');
     renderDetectorHealth();
     renderDiagHold(status);
     renderDiagStall();
     renderDiagGift(status);
-        renderDiagTravel();
+    renderDiagTravel();
     renderDiagPos();
     renderDiagBlind();
+    renderMark('diag');
     renderReceipt();
+    renderMark('receipt');
 
 
     var resultMissing = chipMissing;
@@ -20846,7 +22080,11 @@ const SPECIES = [
       resultNote = 'no result for ' + heldSecs + ' s — the game has not answered the last catch; the clock is held' + tail;
     }
     var giftNote = giftNoteFor(status, phase, focusOn);
-    if (ui.giftBar) ui.giftBar.classList.toggle('hide', !giftNote);
+    if (ui.giftBar) {
+      var giftBarWasHidden = ui.giftBar.classList.contains('hide');
+      ui.giftBar.classList.toggle('hide', !giftNote);
+      if (giftBarWasHidden !== !giftNote) layoutDirty = true;
+    }
     // A focused text field is a deliberate pause, not a seat problem: the game ignores the cast
     // key while it has focus, and the run resumes on its own when focus leaves.
     var typingNote = status && status.typing
@@ -20899,15 +22137,20 @@ const SPECIES = [
     // above blind in both the text and the colour chain.
     var panelErrorVisible = banner.indexOf('panel error') === 0;
     var note = stallNote || resultNote || typingNote || giftNote || seatNote || focusModeNote || focusNote || playerNote || (panelErrorVisible ? banner : '') || blindNote || castNote || pauseNote || banner || stopNote;
+    var bannerNoteBefore = ui.banner.textContent;
     ui.banner.textContent = note;
+    if (bannerNoteBefore !== note) layoutDirty = true;
     if (ui.reloadBar) {
       var reloadHatch = !!(blindNote || panelErrorVisible) && (phase === 'running' || phase === 'paused');
+      var reloadBarWasHidden = ui.reloadBar.classList.contains('hide');
       ui.reloadBar.classList.toggle('hide', !reloadHatch);
+      if (reloadBarWasHidden !== !reloadHatch) layoutDirty = true;
     }
     var giftDiag = giftNote ? giftBannerDiag(status) : '';
     ui.banner.title = giftDiag ? 'gift diagnostics — ' + giftDiag : '';
     if (giftDiag) ui.banner.setAttribute('aria-label', note + '. ' + giftDiag);
     else ui.banner.removeAttribute('aria-label');
+    var bannerClassBefore = ui.banner.className;
     if (stallNote) ui.banner.className = 'banner stall';
     else if (resultNote) ui.banner.className = 'banner result';
     else if (typingNote) ui.banner.className = 'banner typing';
@@ -20920,7 +22163,10 @@ const SPECIES = [
     else if ((pauseNote || stopNote) && !banner) ui.banner.className = 'banner info';
     else if (banner && bannerTone === 'success') ui.banner.className = 'banner success';
     else ui.banner.className = 'banner';
+    if (bannerClassBefore !== ui.banner.className) layoutDirty = true;
+    var bannerDisplayBefore = ui.banner.style.display;
     ui.banner.style.display = note ? '' : 'none';
+    if (bannerDisplayBefore !== ui.banner.style.display) layoutDirty = true;
 
     // Observable from the outside even though the shadow root is closed.
     if (host) {
@@ -20940,7 +22186,9 @@ const SPECIES = [
       if ((status && status.profileOpen) || state.pauseReason === 'profile-open') host.dataset.profileOpen = '1'; else delete host.dataset.profileOpen;
     }
 
-    place();
+    renderMark('banner');
+    if (layoutDirty) place();
+    renderMark('layout');
   }
 
   /* ------------------------------------------------------------ layout ---- */
@@ -20975,10 +22223,25 @@ const SPECIES = [
     ui.body.style.maxHeight = Math.max(0, Math.round(targetBody - padding)) + 'px';
   }
 
+  function layoutZoneSig(zone) {
+    return zone ? [Math.round(zone.x), Math.round(zone.y), Math.round(zone.w), Math.round(zone.h)].join(',') : '';
+  }
+
+  /** Cheap change detection: no DOM layout reads, only viewport and game-zone numbers. */
+  function noteLayoutChange() {
+    var vp = window.innerWidth + 'x' + window.innerHeight;
+    if (vp !== lastLayoutViewport) { lastLayoutViewport = vp; layoutDirty = true; }
+    var zs = layoutZoneSig(zoneRect());
+    if (zs !== lastLayoutZone) { lastLayoutZone = zs; layoutDirty = true; }
+  }
+
   function place() {
     if (!host || dragging || cardViewAnim) return;
     var L = window.AutoFishLayout;
     if (!L) return;
+    noteLayoutChange();
+    if (placed && !layoutDirty) return;
+    layoutDirty = false;
     fitBodyToViewport();
     var size = collapsed ? { w: 48, h: 48 } : { w: 264, h: ui.card.getBoundingClientRect().height || 300 };
     var zone = zoneRect();
@@ -21029,6 +22292,7 @@ const SPECIES = [
 
   function setCollapsed(next) {
     collapsed = next;
+    layoutDirty = true;
     ui.card.classList.toggle('hide', collapsed);
     ui.pill.classList.toggle('hide', !collapsed);
     var pos = readJSON(POS_KEY, {}) || {};
@@ -21110,6 +22374,7 @@ const SPECIES = [
     dragging = null;
     // Layout may clamp or re-place the card after the release. Persist the position that is
     // actually rendered, not the raw pointer drop, so the stored position matches the screen.
+    layoutDirty = true;
     place();
     if (host) {
       var finalX = parseFloat(host.style.left);
@@ -21132,6 +22397,18 @@ const SPECIES = [
     calls: 0, totalMs: 0, last: 0, worst: 0, ring: tickPerfRing, pendingPaintMs: 0,
     phases: { focus: 0, heal: 0, status: 0, dispatch: 0, stall: 0, diag: 0, heartbeat: 0, render: 0 }
   };
+  var TICK_RENDER_PHASES = ['status', 'controls', 'log', 'perf', 'diag', 'receipt', 'banner', 'layout'];
+  /** @type {Record<string, number>} */
+  var renderPhaseTotals = {};
+  TICK_RENDER_PHASES.forEach(function (k) { renderPhaseTotals[k] = 0; });
+  var renderPhaseAt = 0, renderPhaseOn = false;
+  /** Attribute one render sub-phase; renders only run on a dirty rAF paint. */
+  function renderMark(name) {
+    if (!renderPhaseOn) return;
+    var t = performance.now();
+    renderPhaseTotals[name] = (renderPhaseTotals[name] || 0) + Math.max(0, t - renderPhaseAt);
+    renderPhaseAt = t;
+  }
 
   /** Close one phase at now, accumulating into the per-tick map. */
   function tickMark(tp, name, from) {
@@ -21190,6 +22467,8 @@ const SPECIES = [
     pendingStatus = null;
     preStatus = s || null;
     var started = performance.now();
+    renderPhaseOn = true;
+    renderPhaseAt = started;
     try { render(); } catch (e) {
       // A paint failure is a panel failure, but re-marking here would make rAF retry every frame.
       // Record it and let the next 1 Hz tick's changed banner schedule the retry.
@@ -21197,6 +22476,7 @@ const SPECIES = [
       lastTickError = 'paint: ' + ((e && e.message) || e);
       if (banner.indexOf('panel error') === -1) banner = 'panel error — ' + lastTickError;
     } finally {
+      renderPhaseOn = false;
       preStatus = null;
       var paintMs = Math.max(0, performance.now() - started);
       tickPerf.phases.render = (tickPerf.phases.render || 0) + paintMs;
@@ -21245,14 +22525,16 @@ const SPECIES = [
       profileName(),
       (function () {
         var log = currentLog();
-        var c = log && (log.gameCompletion || log.completion);
+        var game = log && log.gameCompletion;
         var local = log && log.completion;
-        /** @type {any} */
-        var v = (local && local.variants) || (c && c.variants) || {};
-        var unknown = local ? local.unknown : (c && c.unknown);
-        return c ? [c.caught, c.total, c.missing.length, v.shiny, v.golden, unknown,
-          (log && log.speciesKey) || '',
-          (log && (log.updatedAt || log.since)) || null].join('~') : '';
+        var c = game || local;
+        if (!c) return '';
+        var lv = (local && local.variants) || { shiny: 0, golden: 0 };
+        var gv = (game && game.variants) || { shiny: 0, golden: 0 };
+        return [c.caught, c.total, c.missing.length, gv.shiny, gv.golden, lv.shiny, lv.golden,
+          local ? local.unknown : 0, (log && log.speciesSource) || 'local',
+          (log && log.speciesKey) || '', (log && log.speciesSyncedAt) || null,
+          (log && (log.updatedAt || log.since)) || null].join('~');
       })(),
       receiptLatest ? [receiptLatest.startedAt, receiptLatest.endedAt, receiptLatest.catches,
         receiptLatest.attempts, receiptLatest.losses, receiptLatest.pauseMs, receiptLatest.reloadCount,
@@ -21284,6 +22566,16 @@ const SPECIES = [
         share: tickPerf.totalMs ? +(total / tickPerf.totalMs).toFixed(3) : 0
       };
     }
+    /** @type {Record<string, any>} */
+    var renderPhases = {};
+    for (var rp = 0; rp < TICK_RENDER_PHASES.length; rp++) {
+      var rk = TICK_RENDER_PHASES[rp];
+      var rtotal = renderPhaseTotals[rk] || 0;
+      renderPhases[rk] = {
+        totalMs: +rtotal.toFixed(2),
+        avgPerPaintMs: panelPaints ? +(rtotal / panelPaints).toFixed(3) : null
+      };
+    }
     return {
       calls: tickPerf.calls,
       p50: pct(0.5), p95: pct(0.95),
@@ -21291,7 +22583,8 @@ const SPECIES = [
       last: +tickPerf.last.toFixed(2),
       paints: panelPaints,
       skips: panelSkips,
-      phases: phases
+      phases: phases,
+      renderPhases: renderPhases
     };
   }
 
@@ -21897,6 +23190,7 @@ const SPECIES = [
     window.__panel.trophyLayout = trophyLayout;
     window.__panel.checkUpdate = checkForUpdate;
     window.__panel.tickPerf = tickPerfReport;
+    window.__panel.diagFormatStats = diagFormatStats;
     window.__panel.previewChime = function (kind) { playCatchChime(String(kind || 'legendary'), true); };
     if (fish()) {
       fish().exportDiag = exportDiag;

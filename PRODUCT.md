@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Solo desktop `lofi.town` (`app.lofi.town`) players using Chrome, Edge, or Firefox with Tampermonkey (or Violentmonkey), running either casual daytime sessions or unattended overnight sessions.
+Solo desktop `lofi.town` (`app.lofi.town`) players using Chrome or Edge with Tampermonkey (or Violentmonkey), running either casual daytime sessions or unattended overnight sessions. Firefox is not verified yet and is not claimed as supported until its signed-in live audit passes.
 
 - **Balanced surface priority**: Keep zero-server Tampermonkey simplicity on the primary HUD surface (`Start / Pause`, `Stop`, timer, counters, Catch history), while housing power-user session guards, profile switches, and overnight telemetry (`fishserve.js` + `/dashboard`) cleanly inside foldable sections and the local companion dashboard.
 
@@ -40,7 +40,7 @@ A **single-file, zero-server-required** userscript (`dist/autofish.user.js`) who
 
 ## Evidence on Hand
 
-- Live browser screenshots and documentation in [README.md](README.md), [AUTOFISH.md](AUTOFISH.md), `docs/images/in-game-3.9.77.jpg`, and `docs/images/panel-3.9.77.jpg`.
+- Live browser screenshots and documentation in [README.md](README.md), [AUTOFISH.md](AUTOFISH.md), `docs/reviews/2026-12-16-owner-live-runbook.md`, and historical `docs/images/` captures (a fresh synced-Species capture is pending the owner live session).
 - Architecture specs, release notes, and living state tracker in [docs/STATE.md](docs/STATE.md) and `docs/specs/`.
 - Live soak telemetry & test suite (`446/446` `node --test` passing; `v3.9.65` Flow live soak `81/82` caught `98.8%`; overnight `147/151` `97.4%` observed in `/dashboard`).
 - **Absences not to fabricate**: Do not invent external user testimonials, server uptime promises, ban immunity claims, or mobile support.

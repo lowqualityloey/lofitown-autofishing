@@ -2089,8 +2089,11 @@ test('a stuck-cast reload is labeled for the reloaded page', () => {
   assert.ok(STALL_REPAIR.length > 0, 'the repair path has a stable boundary');
   assert.match(STALL_REPAIR, /queueRepairReload\('cast-stall'/);
   const stallReload = src.slice(src.indexOf('function stallRepairReload('), src.indexOf('function manualReloadGame('));
-  assert.match(stallReload, /autoReloadWhy: 'cast-stall'/);
-  assert.match(stallReload, /reloadGate/);
+  const reloadHelper = src.slice(src.indexOf('function attemptRepairReload('), src.indexOf('function runRepairReload('));
+  assert.match(stallReload, /attemptRepairReload\('cast-stall'/);
+  assert.match(stallReload, /repairGate\(at\)/);
+  assert.match(reloadHelper, /writeRepairHeartbeat\(why\)/);
+  assert.match(src.slice(src.indexOf('function writeRepairHeartbeat('), src.indexOf('function restoreBlindReload(')), /autoReloadWhy: why/);
   assert.match(AUTO_RELOAD_CHECK, /live\.autoReloadWhy === 'cast-stall'/);
   assert.match(AUTO_RELOAD_CHECK, /game reloaded after a stuck cast · run continued/);
 });
@@ -2126,8 +2129,8 @@ test('the periodic heartbeat cannot overwrite the repair heartbeat in the same t
   assert.match(AUTO_RELOAD_HEARTBEAT, /localStorage\.removeItem\(LIVE_KEY\)/);
   assert.ok(AUTO_RELOAD_HEARTBEAT.indexOf("state.phase === 'running'") < AUTO_RELOAD_HEARTBEAT.indexOf('autoReloadAt < 5000'),
     'the suppression sits inside the live branch, so a cooldown stop still clears');
-  const stallReload = src.slice(src.indexOf('function stallRepairReload('), src.indexOf('function manualReloadGame('));
-  assert.match(stallReload, /autoReloadAt = at;/);
+  const reloadHelper = src.slice(src.indexOf('function attemptRepairReload('), src.indexOf('function runRepairReload('));
+  assert.match(reloadHelper, /autoReloadAt = at;/);
   assert.match(AUTO_RELOAD_AUTO, /autoReloadAt = now;/);
 });
 
@@ -2637,7 +2640,8 @@ test('the last-stall line names the facts that explain it', () => {
   const at = src.indexOf('function stallEvidenceText(ev)');
   assert.ok(at >= 0, 'stallEvidenceText exists');
   const box = {};
-  vm.runInNewContext(src.slice(at, src.indexOf('\n  }', at) + 4) + '\nthis.text = stallEvidenceText;', box);
+  vm.runInNewContext('var diagMemo = { stall: { valid: false }, rowFormats: 0 };\n' +
+    src.slice(at, src.indexOf('\n  }', at) + 4) + '\nthis.text = stallEvidenceText;', box);
   assert.equal(
     box.text({ sinceBubbleMs: 92_000, sinceDialMs: 95_000, seat: 'seated', profileOpen: false, presses: 61, pressesLanded: 50, visible: true }),
     'last stall: no prompt for 92 s · no dial · seated · no profile · 61 presses · 50 landed');
@@ -2662,7 +2666,8 @@ test('the last-hold line names what the detectors actually saw', () => {
   const at = src.indexOf('function holdEvidenceText(ev)');
   assert.ok(at >= 0, 'holdEvidenceText exists');
   const box = {};
-  vm.runInNewContext(src.slice(at, src.indexOf('\n  }', at) + 4) + '\nthis.text = holdEvidenceText;', box);
+  vm.runInNewContext('var diagMemo = { hold: { valid: false }, rowFormats: 0 };\n' +
+    src.slice(at, src.indexOf('\n  }', at) + 4) + '\nthis.text = holdEvidenceText;', box);
   assert.equal(
     box.text({ parseWhy: 'noprice', shapeWhy: null, cardFrac: null, sinceDialCloseMs: 8200 }),
     'last hold: no card · parse noprice · 8.2 s after the dial',
