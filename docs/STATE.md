@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.116 local candidate (committed locally, not published) adds Town Almanac location and magazine event groups to Species; build 1,054,507 / `9fd7c14a…`; full 1000 tests (999 pass, 1 skipped); typecheck 0; read-only Ego preview check passed on the live 135/232 snapshot at 266 px; active 3.9.115 run untouched; in-game tab check pending. Latest published is 3.9.115 (`docs/releases/3.9.115.md`); prior release summaries are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.116 release candidate 2026-12-16 adds Species location and magazine event groups; build 1,054,507 / `9fd7c14a…`; full 1006 (1005 pass, 1 skipped); focused 200/200; typecheck 0; Ego preview passed at 266 px on live 135/232; active 3.9.115 run untouched; in-game tab check pending/waived to 3.9.117; approved to publish. 3.9.115 latest published (`docs/releases/3.9.115.md`); prior summaries in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.116 LOCAL CANDIDATE — NOT PUBLISHED (2026-12-15)** — Species location/event groups, panel rows and grouped missing list; build 1,054,507 / `9fd7c14a…`; full 1000 tests (999 pass, 1 skipped); focused 200/200; typecheck 0; read-only Ego preview check passes at 266 px on the live 135/232 snapshot; active 3.9.115 run stayed running and untouched; in-game 3.9.116 tab check pending until reload; local commit only, no tag, push or publish. 3.9.115 remains latest published (`v3.9.115` → `9ffd999`; CI `49498033693`; 1,040,381 / `60614a48…`; fresh-profile PASS 11.5 s). PromptKit OS upgraded to v2.12.2. Details are in `docs/releases/3.9.116.md`.
+- **Status**: **3.9.116 RELEASE CANDIDATE 2026-12-16** — Species location/event groups, panel rows and grouped missing list; build 1,054,507 / `9fd7c14a…`; full 1006 (1005 pass, 1 skipped); focused 200/200; typecheck 0; Ego preview pass at 266 px on live 135/232, active 3.9.115 run untouched; in-game 3.9.116 tab check pending, waived to 3.9.117 (not passed); approved to publish, not tagged or published yet. 3.9.115 published (`v3.9.115` → `9ffd999`; CI `49498033693`; 1,040,381 / `60614a48…`; fresh-profile PASS 11.5 s). PromptKit OS v2.12.2. Details in `docs/releases/3.9.116.md` and `docs/releases/3.9.116-publication-plan.md`.
 - **Branch**: `main`; **Updated**: 2026-12-16.
 - **Engine Version**: v2.12.2 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.115
-tag: v3.9.115
-commit: 9ffd9993474c48cd4136707058e54e92153faeb9
-status: published
-asset_size_bytes: 1040381
-asset_sha256: 60614a4839edcc6e1192e554d0d2feccf82cbcfa3eace793fe8167d1f6c313ff
+version: 3.9.116
+tag: v3.9.116
+commit: c7d4978dcfb43b6bb1094267f19db7f60bc54801
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 ---
 
@@ -26,11 +26,11 @@ asset_sha256: 60614a4839edcc6e1192e554d0d2feccf82cbcfa3eace793fe8167d1f6c313ff
 
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
-- **Active RFC / Spec**: 3.9.116 local candidate (`docs/specs/2026-12-15-3.9.116-species-locations.md`, `docs/releases/3.9.116.md`); 3.9.115 remains latest published (`docs/releases/3.9.115.md`); the trophy audit is `docs/reviews/2026-12-15-trophy-card-quality.md`. `docs/releases/CHECKLIST.md` is the release gate.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-15-3.9.116-species-locations.md` (AC-01..AC-07; AC-07 preview pass, in-game pending; 1000 tests, 999 pass, 1 skipped; 1,054,507 / `9fd7c14a…`; local candidate). Prior 3.9.111/110/109/108 tasks are published; 3.9.99/98/97 remain held; earlier records in `docs/STATE-ARCHIVE.md`.
+- **Active RFC / Spec**: 3.9.116 release candidate (`docs/specs/2026-12-15-3.9.116-species-locations.md`, `docs/releases/3.9.116.md`, `docs/releases/3.9.116-publication-plan.md`); 3.9.115 prior published; `docs/releases/CHECKLIST.md` is the release gate.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-15-3.9.116-species-locations.md` (AC-01..AC-07; AC-07 preview pass, in-game pending/waived to 3.9.117; 1006 tests, 1005 pass, 1 skipped; 1,054,507 / `9fd7c14a…`; release candidate). Prior 3.9.111/110/109/108 tasks published; 3.9.99/98/97 held; earlier in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files (working tree)**: `autofish.js`, `src/detector-health.js`, `src/diagnostics.js`, `src/vision.js`, `src/receipt.js`, `src/ledger.js`, `panel.js`, `src/loop.js`, `tests/detector-health.test.js`, `tests/detector-health-guards.test.js`, `tests/doctor.test.js`, `tests/panel-render.test.js`, `build-userscript.js`, `scripts/state-archive.js`, `tests/state-archive.test.js`, `dist/autofish.user.js`, `docs/*`.
 - **Prior release file inventories (3.9.88–3.9.93)**: archived byte-for-byte in `docs/STATE-ARCHIVE.md` § Archived 2026-12-06.
-- **Verification Commands (Scoped)**: `wsl.exe -d Ubuntu -- bash -lc 'cd ~/personal/lofitown-autofishing && node node_modules/typescript/bin/tsc --noEmit && node --test'`, then `bash .promptkit/scripts/check-doctor.sh`; `npm run typecheck` and `npm test` fail from this shell (npm starts `cmd.exe` on the UNC path, and the local `typescript` install is for Linux); `node scripts/release.js --check` only after a tagged source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.115.json` is the published manifest; `docs/releases/archive/3.9.114.json` is the prior published manifest.
+- **Verification Commands (Scoped)**: `wsl.exe -d Ubuntu -- bash -lc 'cd ~/personal/lofitown-autofishing && node node_modules/typescript/bin/tsc --noEmit && node --test'`, then `bash .promptkit/scripts/check-doctor.sh`; `npm run typecheck` and `npm test` fail from this shell (npm starts `cmd.exe` on the UNC path, and the local `typescript` install is for Linux); `node scripts/release.js --check` only after a tagged source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.116.json` is the release-candidate manifest; `docs/releases/archive/3.9.115.json` is the prior published manifest.
 
 ---
 ## 3A. Execution-Control Projection (Optional)
@@ -39,15 +39,15 @@ asset_sha256: 60614a4839edcc6e1192e554d0d2feccf82cbcfa3eace793fe8167d1f6c313ff
 - **Task Record**: `docs/tasks/TASK-2026-12-15-3.9.116-species-locations.md`
 - **Ceremony Level**: `2`
 - **Specification**: approved PromptKit L2 plan in this thread; spec docs/specs/2026-12-15-3.9.116-species-locations.md
-- **Execution Scope**: src/ledger.js, panel.js, types.d.ts, tests/species.test.js, tests/panel-render.test.js, tests/panel.test.js, dist/autofish.user.js, docs/specs/2026-12-15-3.9.116-species-locations.md, docs/tasks/TASK-2026-12-15-3.9.116-species-locations.md, docs/releases/3.9.116.md; tooling upgrade updates .github/workflows/test.yml, PROMPTKIT.md, docs/STATE.md, AUTOFISH.md, docs/README.md
-- **Execution State**: implemented locally as 3.9.116; location/event groups, panel rows and grouped missing list; full suite 1000 tests (999 pass, 1 skipped), typecheck 0, build 1,054,507 bytes / 9fd7c14a… twice; read-only Ego preview check passed on the live 135/232 snapshot at 266 px with the active 3.9.115 run left running and untouched; in-game 3.9.116 tab check pending until reload is safe; committed locally; not pushed or published
-- **Next Action**: Owner review of the 3.9.116 local candidate; in-game 3.9.116 tab check remains pending until the active run can be reloaded; local commit made; no push or publish without approval.
-- **Mapped `pk:tasks` Status**: 3.9.116 local commit; preview checked; not published
+- **Execution Scope**: src/ledger.js, panel.js, types.d.ts, tests/species.test.js, tests/panel-render.test.js, tests/panel.test.js, dist/autofish.user.js, docs/specs/2026-12-15-3.9.116-species-locations.md, docs/tasks/TASK-2026-12-15-3.9.116-species-locations.md, docs/releases/3.9.116.md, docs/releases/3.9.116-publication-plan.md, docs/releases/3.9.116.json, docs/releases/archive/3.9.115.json; tooling upgrade updates .github/workflows/test.yml, PROMPTKIT.md, docs/STATE.md, AUTOFISH.md, docs/README.md
+- **Execution State**: implemented as 3.9.116; location/event groups, panel rows and grouped missing list; full suite 1006 tests (1005 pass, 1 skipped), focused 200/200, typecheck 0, build 1,054,507 bytes / 9fd7c14a… twice; read-only Ego preview check passed on the live 135/232 snapshot at 266 px; active 3.9.115 run untouched; in-game 3.9.116 tab check pending, opened as a waiver deferred to 3.9.117; approved to publish; release candidate 2026-12-16
+- **Next Action**: Execute the 3.9.116 publication plan: commit and tag, run CI, publish source and mirror releases, run fresh-profile check, record publication; in-game 3.9.116 tab check remains pending and is waived to 3.9.117, not passed.
+- **Mapped `pk:tasks` Status**: 3.9.116 release candidate 2026-12-16; preview checked; in-game pending (waived); approved to publish
 - **Active Task Pointer**: `TASK-2026-12-15-3.9.116-species-locations`
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Start Time**: `2026-12-15`
-- **Current Revision**: 3.9.116 local candidate 2026-12-15; build 1,054,507 / `9fd7c14a…`; 1000 tests (999 pass, 1 skipped); typecheck 0; PromptKit OS v2.12.2; Ego preview check passed on live 135/232 snapshot, in-game tab check pending; not published; 3.9.115 prior published (v3.9.115 → 9ffd999). Full evidence is in the release draft and task record.
+- **Current Revision**: 3.9.116 release candidate 2026-12-16; build 1,054,507 / `9fd7c14a…`; 1006 (1005 pass, 1 skipped); focused 200/200; typecheck 0; PromptKit OS v2.12.2; Ego preview pass on live 135/232; in-game tab check pending/waived to 3.9.117; approved to publish; 3.9.115 prior published (`v3.9.115` → `9ffd999`). Evidence in release note, plan and task record.
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
