@@ -549,3 +549,9 @@ Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the
 Moved from `docs/STATE.md` §1 under the bounded Section 1 compaction path in `.promptkit/workflows/checkpoint.md` Phase 4 Step 0, at the owner's request to clear the `state-freshness` near-guard warning after the mechanical flush left it at 5456 tok. Pre-compaction `docs/STATE.md`: 143 lines / 5456 tok; post-compaction: 143 lines / 5340 tok (`state-freshness OK`).
 
 - 3.9.115 published 2026-12-15 holds trophy capture for two nearly identical inner-card frames at least 180 ms apart, keeps the card open for the one bounded retry, and hardens single-shot finish; build 1,040,381 / `60614a48…`; 996/996; typecheck 0. 3.9.114 published 2026-12-15 (tag `v3.9.114` → `6f7ec0a`; 1,036,989 / `b64cafe8…`; 991/991; profile-scoped trophy expiry pruning). 3.9.113 prior (tag `v3.9.113` → `93bcc71`; 1,036,830 / `fd612ee0…`; 990/990; native-size viewer, 1024 px capture cap, two-frame size check). Earlier releases are in `docs/STATE-ARCHIVE.md`.
+
+### Section 8 — Session Continuity Log
+
+| Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
+| :--- | :--- | :--- | :--- |
+| 2026-12-15 | Buffy | 3.9.114 release | Profile-scoped trophy expiry pruning and focused cross-profile test; build 1,036,989 / `b64cafe8…`; 991/991; focused 225/225; typecheck 0; tag `v3.9.114` → `6f7ec0a`; CI `49467025955`; source/mirror published; fresh-profile PASS 12.0 s. | `panel.js`; `tests/trophy-ui.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.114*`; `docs/reviews/2026-12-15-trophy-card-quality.md` |

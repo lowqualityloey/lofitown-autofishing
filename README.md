@@ -22,14 +22,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.116 · release candidate 2026-12-16 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.116 · published 2026-12-16 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.116
 tag: v3.9.116
-commit: c7d4978dcfb43b6bb1094267f19db7f60bc54801
-status: candidate
-asset_size_bytes: 0
-asset_sha256:
+commit: 723466f27231f93c3edbae0c5bae982a863f7f37
+status: published
+asset_size_bytes: 1054507
+asset_sha256: 9fd7c14ace947560ab6a3d162c9bd3575cf98f499c806d3b15fe9a99b22f26c5
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
@@ -85,7 +85,7 @@ __fish.version
 
 ## Status
 
-**Release candidate: 3.9.116, 2026-12-16.** Species now shows Town Almanac location rows (Fishing Pier, Swamp, Volcano, Arctic), Event pages and Other rows, and a grouped missing list. Build **1,054,507 bytes / `9fd7c14a…`**; full suite 1006 (1005 pass, 1 skipped); focused 200/200; typecheck 0. The isolated Ego preview passed at 266 px on the live 135/232 snapshot; the in-game 3.9.116 tab check is pending and waived to 3.9.117, not passed. Not tagged or published yet. Details: [docs/releases/3.9.116.md](docs/releases/3.9.116.md).
+**Shipped: 3.9.116, published 2026-12-16.** Species now shows Town Almanac location rows (Fishing Pier, Swamp, Volcano, Arctic), Event pages and Other rows, and a grouped missing list. Build **1,054,507 bytes / `9fd7c14a…`**; source and mirror match, CI `49696456613` green, fresh-profile install/panel **PASS in 9.9 s**. The in-game 3.9.116 tab check is pending and waived for the next release, not passed. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.116). Details: [docs/releases/3.9.116.md](docs/releases/3.9.116.md).
 
 **Prior release: 3.9.115, published 2026-12-15.** Trophy capture holds until two nearly identical inner-card frames are at least 180 ms apart, keeps the catch card open for the one bounded retry, and hardens single-shot finish; the native-size viewer and 1024 device-px capture cap remain. Build **1,040,381 bytes / `60614a48…`**; source and mirror match, CI `49498033693` green, fresh-profile install/panel **PASS in 11.5 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.115). Details: [docs/releases/3.9.115.md](docs/releases/3.9.115.md).
 

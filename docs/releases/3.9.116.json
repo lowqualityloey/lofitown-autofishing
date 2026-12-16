@@ -3,26 +3,36 @@
   "repository": "lowqualityloey/lofitown-autofishing",
   "version": "3.9.116",
   "tag": "v3.9.116",
-  "commit_sha": "c7d4978dcfb43b6bb1094267f19db7f60bc54801",
-  "status": "candidate",
+  "commit_sha": "723466f27231f93c3edbae0c5bae982a863f7f37",
+  "status": "published",
   "created_at": "2026-12-16T01:46:18Z",
-  "approved_at": "",
-  "tagged_at": "",
-  "published_at": "",
-  "approval_ref": "",
-  "ci_run_url": "",
-  "asset_path": "",
-  "asset_size_bytes": 0,
-  "asset_sha256": "",
-  "source_url": "",
-  "mirror_url": "",
+  "approved_at": "2026-12-16T01:46:18Z",
+  "tagged_at": "2026-12-16T01:51:45Z",
+  "published_at": "2026-12-16T01:52:59Z",
+  "approval_ref": "docs/releases/3.9.116-publication-plan.md",
+  "ci_run_url": "https://github.com/lowqualityloey/lofitown-autofishing/actions/runs/49696456613",
+  "asset_path": "dist/autofish.user.js",
+  "asset_size_bytes": 1054507,
+  "asset_sha256": "9fd7c14ace947560ab6a3d162c9bd3575cf98f499c806d3b15fe9a99b22f26c5",
+  "source_url": "https://github.com/lowqualityloey/lofitown-autofishing/releases/download/v3.9.116/autofish.user.js",
+  "mirror_url": "https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/download/v3.9.116/autofish.user.js",
   "status_owners": [
     "README.md",
     "docs/STATE.md",
     "docs/releases/3.9.116.md"
   ],
-  "approval_recorded_at": "",
-  "source_published_at": "",
-  "mirror_published_at": "",
-  "waivers": []
+  "approval_recorded_at": "2026-12-16T01:46:18Z",
+  "source_published_at": "2026-12-16T01:52:49Z",
+  "mirror_published_at": "2026-12-16T01:52:59Z",
+  "waivers": [
+    {
+      "gate": "in-game-tab-check",
+      "status": "waived",
+      "reason": "In-game 3.9.116 tab check not observed: the active lofi.town tab ran 3.9.115 with an active run and was not reloaded; the isolated Ego 3.9.116 preview passed at 266 px on the live 135/232 snapshot. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-16T01:46:18Z",
+      "defer_to": "3.9.117",
+      "evidence_ref": "docs/releases/3.9.116-publication-plan.md"
+    }
+  ]
 }
