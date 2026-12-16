@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.117 release candidate 2026-12-16 (Species tab synced from the game fishing collection; four locations only; rarity-colored missing names; full 1019 tests, 1018 pass, 1 skipped; build 1,065,135 / `f7d0aa63…`; installed BrowserOS live check passed; plan prepared, awaiting approval; not tagged, pushed or published). 3.9.116 published 2026-12-16 (tag `v3.9.116` → `723466f`; CI `49696456613`; assets 1,054,507 / `9fd7c14a…`; fresh-profile PASS 9.9 s); its in-game tab check was waived to 3.9.117 and observed on installed 3.9.117 (not separately on 3.9.116). 3.9.115 prior published; summaries in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.117 published 2026-12-16 (Species tab synced from the game fishing collection with labelled local fallback, four locations only, rarity-colored missing names; full 1019 tests, 1018 pass, 1 skipped; build 1,065,135 / `f7d0aa63…`; installed BrowserOS live check passed; tag `v3.9.117` → `ac850da`; CI `49715600290`; source `04:07:59Z`, mirror `04:08:18Z`; fresh-profile PASS 15.0 s; `release.js --check` 0). 3.9.116 prior published (tag `v3.9.116` → `723466f`; waived in-game check observed on installed 3.9.117, not separately on 3.9.116); 3.9.115 prior; summaries in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.117 RELEASE CANDIDATE 2026-12-16 — APPROVED TO PUBLISH** — Species tab synced from the game fishing collection with labelled local fallback, four location rows only (`Events & other` removed) and rarity-colored missing names; installed 3.9.117 live check passed in BrowserOS lofi.town (225/232; Flow continued); publication plan `docs/releases/3.9.117-publication-plan.md`, candidate manifest `docs/releases/3.9.117.json`; not tagged, pushed or published. 3.9.116 remains latest published (tag `v3.9.116` → `723466f`; CI `49696456613`; assets 1,054,507 / `9fd7c14a…`; fresh-profile PASS 9.9 s); details in `docs/releases/3.9.116.md`.
+- **Status**: **3.9.117 PUBLISHED 2026-12-16** — Species tab synced from the game fishing collection with labelled local fallback, four locations only (`Events & other` removed), rarity-colored missing names; tag `v3.9.117` → `ac850da`; CI `49715600290` green; source `04:07:59Z`, mirror `04:08:18Z`; both 1,065,135 / `f7d0aa63…`; `release.js --check` 0; fresh-profile PASS 15.0 s (panel mounted, guard 0, 266×589 px); `releases/latest` v3.9.117; installed 3.9.117 live check passed (225/232; Flow continued); details in `docs/releases/3.9.117.md` and its publication plan.
 - **Branch**: `main`; **Updated**: 2026-12-16.
 - **Engine Version**: v2.12.2 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.117
 tag: v3.9.117
-commit: 5ed809072f8bf270433f8ca13ae85a847adbf36e
-status: approved
-asset_size_bytes: 0
-asset_sha256:
+commit: ac850da9d436c80d6315e883f7be69f1d7343c2a
+status: published
+asset_size_bytes: 1065135
+asset_sha256: f7d0aa6365c0d1c4c2f824f328901b2f35e9ae9ca4c4ce5377cc3c27b9b16a1b
 <!-- RELEASE-STATUS:END -->
 ---
 
@@ -26,11 +26,11 @@ asset_sha256:
 
 ## 3. Active Working Set
 - **Target Workspace / Package (if Monorepo)**: standalone repo, no bundler, plain CommonJS + browser globals
-- **Active RFC / Spec**: 3.9.117 release candidate 2026-12-16 (`docs/specs/2026-12-16-3.9.117-species-game-sync.md`, `docs/releases/3.9.117.md`, `docs/releases/3.9.117-publication-plan.md`); 3.9.116 published (`docs/releases/3.9.116.md`, `docs/releases/3.9.116-publication-plan.md`); 3.9.115 prior published; `docs/releases/CHECKLIST.md` is the release gate.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-16-3.9.117-species-game-sync.md` (release candidate 2026-12-16; plan prepared, awaiting owner approval; installed BrowserOS live check passed; full 1019 tests, 1018 pass, 1 skipped; build 1,065,135 / `f7d0aa63…`). 3.9.116 `docs/tasks/TASK-2026-12-15-3.9.116-species-locations.md` (AC-01..AC-07; published 2026-12-16; AC-07 preview pass, in-game waived to 3.9.117 and observed on installed 3.9.117; 1006 tests, 1005 pass, 1 skipped; 1,054,507 / `9fd7c14a…`). Prior 3.9.111/110/109/108 tasks published; 3.9.99/98/97 held; earlier in `docs/STATE-ARCHIVE.md`.
+- **Active RFC / Spec**: 3.9.117 published 2026-12-16 (`docs/specs/2026-12-16-3.9.117-species-game-sync.md`, `docs/releases/3.9.117.md`, `docs/releases/3.9.117-publication-plan.md`); 3.9.116 prior (`docs/releases/3.9.116.md`); 3.9.115 prior; `docs/releases/CHECKLIST.md` is the release gate.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-16-3.9.117-species-game-sync.md` (published 2026-12-16; installed BrowserOS live check passed; full 1019 tests, 1018 pass, 1 skipped; build 1,065,135 / `f7d0aa63…`; tag `v3.9.117` → `ac850da`; CI `49715600290`). 3.9.116 `docs/tasks/TASK-2026-12-15-3.9.116-species-locations.md` published 2026-12-16; in-game waived to 3.9.117 and observed on installed 3.9.117. Prior 3.9.111/110/109/108 tasks published; 3.9.99/98/97 held; earlier in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files (working tree)**: `autofish.js`, `src/detector-health.js`, `src/diagnostics.js`, `src/vision.js`, `src/receipt.js`, `src/ledger.js`, `src/game-journal.js`, `panel.js`, `src/loop.js`, `tests/detector-health.test.js`, `tests/detector-health-guards.test.js`, `tests/doctor.test.js`, `tests/panel-render.test.js`, `tests/game-journal.test.js`, `build-userscript.js`, `scripts/state-archive.js`, `tests/state-archive.test.js`, `dist/autofish.user.js`, `docs/*`.
 - **Prior release file inventories (3.9.88–3.9.93)**: archived byte-for-byte in `docs/STATE-ARCHIVE.md` § Archived 2026-12-06.
-- **Verification Commands (Scoped)**: `wsl.exe -d Ubuntu -- bash -lc 'cd ~/personal/lofitown-autofishing && node node_modules/typescript/bin/tsc --noEmit && node --test'`, then `bash .promptkit/scripts/check-doctor.sh`; `npm run typecheck` and `npm test` fail from this shell (npm starts `cmd.exe` on the UNC path, and the local `typescript` install is for Linux); `node scripts/release.js --check` only after a tagged source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.117.json` is the candidate manifest; `docs/releases/archive/3.9.116.json` is the prior published manifest.
+- **Verification Commands (Scoped)**: `wsl.exe -d Ubuntu -- bash -lc 'cd ~/personal/lofitown-autofishing && node node_modules/typescript/bin/tsc --noEmit && node --test'`, then `bash .promptkit/scripts/check-doctor.sh`; `npm run typecheck` and `npm test` fail from this shell (npm starts `cmd.exe` on the UNC path, and the local `typescript` install is for Linux); `node scripts/release.js --check` only after a tagged source release exists (it fails before that by design). Release gate: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js [--mirror]`, `bash .promptkit/scripts/check-doctor.sh --release`; `docs/releases/3.9.117.json` is the published manifest; `docs/releases/archive/3.9.116.json` is the prior published manifest.
 
 ---
 ## 3A. Execution-Control Projection (Optional)
@@ -40,14 +40,14 @@ asset_sha256:
 - **Ceremony Level**: `2`
 - **Specification**: approved user plan in this thread; spec docs/specs/2026-12-16-3.9.117-species-game-sync.md
 - **Execution Scope**: src/game-journal.js, src/ledger.js, autofish.js, panel.js, types.d.ts, build-userscript.js, tests/game-journal.test.js, tests/species.test.js, tests/panel-render.test.js, tests/panel.test.js, dist/autofish.user.js, docs/specs/2026-12-16-3.9.117-species-game-sync.md, docs/tasks/TASK-2026-12-16-3.9.117-species-game-sync.md, docs/releases/3.9.117.md, docs/releases/3.9.117-publication-plan.md, docs/releases/3.9.117.json, docs/releases/archive/3.9.116.json, docs/releases/CHECKLIST.md, docs/STATE.md, AUTOFISH.md, docs/README.md, README.md
-- **Execution State**: release candidate 3.9.117 (2026-12-16; plan prepared, awaiting owner approval; not tagged, pushed or published); game-collection sync with local fallback, four locations only, rarity-colored missing names, local-only Last run/variant labels; audit fixes applied; full 1019 tests (1018 pass, 1 skipped), focused 183/183, typecheck 0, docs 4/4, build 1,065,135 / `f7d0aa63…` twice; installed 3.9.117 live check passed in BrowserOS lofi.town (225/232, four locations, 7 colored missing names, Flow continued); validator/manifest green; doctor exit 0 with state-freshness near guard advisory
-- **Next Action**: owner to approve the 3.9.117 publication plan (`docs/releases/3.9.117-publication-plan.md`), then tag `v3.9.117`, push, run CI, publish source and mirror releases, run fresh-profile check and record publication; not tagged, pushed or published; installed tab runs 3.9.117 with Species synced from the loaded game collection, and falls back to the labelled local ledger until the game loads the journal.
-- **Mapped `pk:tasks` Status**: 3.9.117 release candidate 2026-12-16 (plan prepared, awaiting owner approval; audit fixes applied; full 1019, focused 183/183; build 1,065,135 / `f7d0aa63…`; installed BrowserOS lofi.town live check passed, 225/232; not tagged or published)
+- **Execution State**: published 3.9.117 (2026-12-16; tag `v3.9.117` → `ac850da`; CI `49715600290` green; source/mirror 1,065,135 / `f7d0aa63…`; `release.js --check` 0; fresh-profile PASS 15.0 s; `releases/latest` v3.9.117); game-collection sync with local fallback, four locations only, rarity-colored missing names, local-only Last run/variant labels; full 1019 tests (1018 pass, 1 skipped), focused 183/183, typecheck 0, docs 4/4, build 1,065,135 / `f7d0aa63…` twice; installed 3.9.117 BrowserOS lofi.town live check passed (225/232, four locations, 7 colored missing names, Flow continued); validator/manifest green; doctor exit 0 with state-freshness near guard advisory
+- **Next Action**: 3.9.117 is published and verified; no release action remains; monitor installed copies updating from `releases/latest`; installed tab runs 3.9.117 with Species synced from the loaded game collection, and falls back to the labelled local ledger until the game loads the journal.
+- **Mapped `pk:tasks` Status**: 3.9.117 published 2026-12-16 (tag `v3.9.117` → `ac850da`; CI `49715600290`; assets 1,065,135 / `f7d0aa63…`; fresh-profile PASS 15.0 s; build 1,065,135 / `f7d0aa63…`; installed BrowserOS lofi.town live check passed, 225/232)
 - **Active Task Pointer**: `TASK-2026-12-16-3.9.117-species-game-sync`
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Start Time**: `2026-12-16`
-- **Current Revision**: 3.9.117 release candidate 2026-12-16; plan prepared, awaiting owner approval; not tagged, pushed or published; build 1,065,135 / `f7d0aa63…`; full 1019 (1018 pass, 1 skipped); focused 183/183; typecheck 0; docs 4/4; installed BrowserOS lofi.town live check passed (v3.9.117 running, 225/232, 7 missing). 3.9.116 remains latest published (tag `v3.9.116` → `723466f`). Evidence in release note, plan and task record.
+- **Current Revision**: 3.9.117 published 2026-12-16; tag `v3.9.117` → `ac850da`; CI `49715600290`; source `04:07:59Z`, mirror `04:08:18Z`; both 1,065,135 / `f7d0aa63…`; `release.js --check` 0; fresh-profile PASS 15.0 s; `releases/latest` v3.9.117; full 1019 (1018 pass, 1 skipped); focused 183/183; typecheck 0; docs 4/4; installed BrowserOS live check passed (225/232; Flow continued). Evidence in release note, plan and task record.
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
