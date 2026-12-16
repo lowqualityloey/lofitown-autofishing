@@ -55,7 +55,7 @@
   const {
     SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, tidyName, normTier, parseWeightKg, splitVariant,
     speciesInfo, describeCatch, logDay, emptyLog, addToLog, trimLog, logSummary, unknownWorklist,
-    speciesCompletion, csvCell, logCsv, DIAL_KEY,
+    speciesCompletion, speciesCompletionFromNames, csvCell, logCsv, DIAL_KEY,
     dialGeoFit, sameDial, createDialMemory, createLedger,
   } = /** @type {any} */ (window.AutoFishLedger);
   const {
@@ -82,6 +82,10 @@
   });
   const ledgerStore = createLedger(window);
   const { loadLedger, saveLedger, logProfiles, logKey } = ledgerStore;
+  const gameJournalReader = /** @type {any} */ (window.AutoFishGameJournal) &&
+    typeof /** @type {any} */ (window.AutoFishGameJournal).createReader === 'function'
+    ? /** @type {any} */ (window.AutoFishGameJournal).createReader(window, document)
+    : { read: function () { return null; } };
   let logProfile = 'default';
   const _resultMissing = createResultMissing(F, function (msg, extra) { L(msg, extra); });
   const clearResultMissing = _resultMissing.clear;
@@ -5262,15 +5266,24 @@
   let logSummaryVal = null;
   F.log = function () {
     const t = Date.now();
-    const key = ledgerStore.getEpoch() + ':' + logDay(t);
+    // Read the game's already-loaded fishing collection. This is a cache read, never a fetch;
+    // when the game has not loaded it yet, the panel falls back to the local ledger.
+    /** @type {{ names: string[], shiny: number, key: string } | null} */
+    let journal = null;
+    try { journal = gameJournalReader.read(); } catch (e) { journal = null; }
+    const journalKey = journal ? journal.key : '';
+    const key = ledgerStore.getEpoch() + ':' + logDay(t) + ':' + journalKey;
     if (logSummaryVal && logSummaryKey === key) return logSummaryVal;
     const book = loadLedger();
     const summary = logSummary(book, t);
     // The raw unknown map is cumulative history; the worklist says what is still a gap today.
     summary.worklist = unknownWorklist(book);
-    // The completion projection is cached with the summary (same ledger epoch/day), so the panel
-    // reads 232 catalogue rows once per ledger change rather than once per paint.
+    // Both projections are cached with the summary (same ledger epoch/day/game snapshot), so the
+    // panel reads 232 catalogue rows once per change rather than once per paint.
     summary.completion = speciesCompletion(book);
+    summary.gameCompletion = journal ? speciesCompletionFromNames(journal.names, { shiny: journal.shiny }) : null;
+    summary.speciesSource = journal ? 'game' : 'local';
+    summary.speciesKey = journalKey;
     logSummaryKey = key;
     logSummaryVal = summary;
     return summary;

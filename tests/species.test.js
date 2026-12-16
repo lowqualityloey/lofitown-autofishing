@@ -250,3 +250,46 @@ test('group completion counts variants and aliases once and keeps the group sums
   assert.equal(c.groups.reduce((n, g) => n + g.caught, 0), c.caught);
   assert.equal(c.groups.reduce((n, g) => n + g.missing.length, 0), c.missing.length);
 });
+
+test('game-collection completion mirrors the 232 catalogue and its groups', () => {
+  const missing = new Set([
+    'Ignis Cephalopod', 'Lofee Bean Can', "Marlin's Boot", 'Pink Canny',
+    'White Steel Eel', 'Gulper Eel', 'Red Handfish',
+  ]);
+  const names = Ledger.SPECIES.map((row) => row[0]).filter((name) => !missing.has(name));
+  const c = Ledger.speciesCompletionFromNames(names, { shiny: 49 });
+  assert.equal(c.caught, 225);
+  assert.equal(c.total, 232);
+  assert.equal(c.pct, 97);
+  assert.deepEqual(c.missing.slice().sort(), Array.from(missing).sort());
+  assert.deepEqual(c.byRarity.map((t) => [t.rarity, t.caught, t.total]), [
+    ['Common', 43, 43], ['Uncommon', 41, 41], ['Rare', 39, 39], ['Epic', 45, 45],
+    ['Legendary', 37, 42], ['Secret', 8, 10], ['Halloween', 6, 6], ['Christmas', 6, 6],
+  ]);
+  const byId = {};
+  for (const g of c.groups) byId[g.id] = g;
+  assert.deepEqual([byId.pier.caught, byId.pier.total], [56, 58]);
+  assert.deepEqual([byId.swamp.caught, byId.swamp.total], [60, 61]);
+  assert.deepEqual([byId.volcano.caught, byId.volcano.total], [50, 51]);
+  assert.deepEqual([byId.arctic.caught, byId.arctic.total], [46, 46]);
+  assert.deepEqual(byId.pier.missing, ['Gulper Eel', 'Red Handfish']);
+  assert.deepEqual(byId.special.missing, ['Lofee Bean Can', "Marlin's Boot", 'Pink Canny']);
+  assert.equal(byId.halloween.caught, 6);
+  assert.equal(byId.christmas.caught, 6);
+  assert.deepEqual(c.variants, { shiny: 49, golden: 0 });
+});
+
+test('game-collection completion ignores duplicates and unknown names', () => {
+  const c = Ledger.speciesCompletionFromNames([
+    'Tuna', 'Shiny Tuna', 'Tuna', 'Mystery Fish', '', null, 'Betta', 'Golden Canny',
+  ], { shiny: 2 });
+  assert.equal(c.caught, 3, 'Tuna, Betta and Pink Canny count once each');
+  assert.equal(c.missing.length, 229);
+  assert.equal(c.unknown, 1, 'Mystery Fish stays outside the 232');
+  const byId = {};
+  for (const g of c.groups) byId[g.id] = g;
+  assert.equal(byId.pier.caught, 1);
+  assert.equal(byId.shared.caught, 1);
+  assert.equal(byId.special.caught, 1);
+  assert.equal(c.missing.includes('Pink Canny'), false);
+});

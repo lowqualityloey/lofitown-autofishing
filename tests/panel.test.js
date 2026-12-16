@@ -2753,9 +2753,12 @@ test('the Species row reads the cached completion and adds no storage or tracker
   assert.match(src, /speciesHead\.setAttribute\('aria-expanded', 'false'\)/, 'the row is collapsed by default');
   assert.match(src, /speciesHead\.addEventListener\('click'/, 'the head is the expand control');
   assert.match(src, /speciesBox\.classList\.toggle\('open', speciesBoxOpen\)/, 'the body opens on demand');
-  assert.match(src, /var c = \(book && book\.completion\) \|\| null;/, 'the panel reads completion from F.log()');
+  assert.match(src, /var local = \(book && book\.completion\) \|\| null;/, 'the panel keeps the local completion from F.log()');
+  assert.match(src, /book\.gameCompletion/, 'the panel prefers the game collection when the core provides it');
+  assert.match(src, /book\.speciesSource !== 'local'/, 'the panel honors an explicit local source even if a completion was passed');
   assert.match(src, /window\.AutoFishLedger[\s\S]{0,120}speciesNewSince/, 'the receipt boundary uses the pure helper');
-  assert.match(src, /Last run \+' \+ n \+ ' new species/, 'the row can say how many species the last run added');
+  assert.match(src, /Local ledger · Last run \+' : 'Last run \+'\) \+ n \+ ' new species/, 'Last run is labelled local only in game-synced mode');
+  assert.match(src, /receiptNewSpecies\(receiptLatest, local\)/, 'Last run always derives from the local completion, never the game collection');
   const tracker = src.slice(src.indexOf('function currentLog'), src.indexOf('function renderLog'));
   assert.match(tracker, /fish\(\)\.log/, 'the tracker reads the cached log');
   assert.ok(!/localStorage|fetch\(/.test(tracker), 'the tracker never touches storage or the network');
@@ -2768,14 +2771,19 @@ test('the Species row reads the cached completion and adds no storage or tracker
   assert.match(src, /typeof r\.endedAt !== 'number'/, 'a receipt without a closed end does not claim a new-species count');
   assert.equal(src.includes("'autofish:species"), false, 'the tracker adds no persistent key');
   assert.match(src, /var speciesGroups = el\('div', 'species-groups'\)/, 'the group rows are built once with the panel');
-  assert.match(src, /SPECIES_GROUP_ROWS/, 'the location, event and other rows have a fixed order');
+  assert.match(src, /SPECIES_GROUP_ROWS/, 'the four location rows have a fixed order');
+  assert.ok(!src.includes('Events & other'), 'the unwanted Events & other block is gone');
+  assert.ok(!src.includes('Event pages'), 'the unwanted Event pages row is gone');
+  assert.ok(!src.includes("label: 'Other'"), 'the unwanted Other row is gone');
   assert.match(src, /el\('div', 'species-loc'\)/, 'group rows use their own class, not the 8 tier rows');
   assert.match(src, /SPECIES_MISSING_GROUP_IDS/, 'the grouped missing sections have a fixed order');
   assert.match(src, /el\('div', 'species-missing-group hide'\)/, 'missing sections are built once and toggled in place');
   assert.match(src, /Array\.isArray\(c\.groups\)/, 'the panel reads the cached group projection');
   assert.match(src, /Missing species by location, scrollable list/, 'the scroll region names the grouped missing list');
-  assert.match(src, /Event pages/, 'event pages are visible');
-  assert.match(src, /not in any magazine/, 'special fish are labelled as outside the magazines');
+  assert.match(src, /function renderMissingNames/, 'missing names render as individual colored spans');
+  assert.match(src, /species-missing-name/, 'missing fish names have their own span class');
+  assert.match(src, /TIER_COLORS\[rarity\]/, 'missing names use the rarity color map');
+  assert.match(src, /game collection · synced/, 'the note names the synced game source');
 });
 
 test('panel layout and interaction: stable gutter, batched drag, chip spotlight, native trophy image menu', () => {

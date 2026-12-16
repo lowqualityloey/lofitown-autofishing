@@ -1,0 +1,28 @@
+{
+  "schema_version": "2",
+  "repository": "lowqualityloey/lofitown-autofishing",
+  "version": "3.9.117",
+  "tag": "v3.9.117",
+  "commit_sha": "5ed809072f8bf270433f8ca13ae85a847adbf36e",
+  "status": "approved",
+  "created_at": "2026-12-16T03:50:16Z",
+  "approved_at": "2026-12-16T04:06:10Z",
+  "tagged_at": "",
+  "published_at": "",
+  "approval_ref": "docs/releases/3.9.117-publication-plan.md",
+  "ci_run_url": "",
+  "asset_path": "",
+  "asset_size_bytes": 0,
+  "asset_sha256": "",
+  "source_url": "",
+  "mirror_url": "",
+  "status_owners": [
+    "README.md",
+    "docs/STATE.md",
+    "docs/releases/3.9.117.md"
+  ],
+  "approval_recorded_at": "2026-12-16T04:06:10Z",
+  "source_published_at": "",
+  "mirror_published_at": "",
+  "waivers": []
+}

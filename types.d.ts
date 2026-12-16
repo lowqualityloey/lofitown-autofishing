@@ -411,6 +411,10 @@ interface Rect {
     profile?: string;
     worklist?: unknown;
     completion?: SpeciesCompletion;
+    /** Game-wide completion from the game's fishing collection; absent until the game cache loads. */
+    gameCompletion?: SpeciesCompletion | null;
+    speciesSource?: 'game' | 'local';
+    speciesKey?: string;
     [key: string]: unknown;
   }
 
@@ -781,6 +785,7 @@ interface Rect {
     AutoFishVision?: Record<string, any>;
     AutoFishTravel?: Record<string, any>;
     AutoFishLedger?: Record<string, any>;
+    AutoFishGameJournal?: Record<string, any>;
     AutoFishMissions?: Record<string, any>;
     AutoFishGift?: Record<string, any>;
     AutoFishTrophyStar?: Record<string, any>;

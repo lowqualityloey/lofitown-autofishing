@@ -4984,7 +4984,6 @@
     '.species-line{font-size:11px;line-height:1.35;color:var(--af-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}',
     '.species-tiers,.species-groups{display:flex;flex-direction:column;gap:3px}',
     '.species-subhead{font-size:11px;line-height:1.2;color:var(--af-muted);letter-spacing:.25px;text-transform:uppercase;opacity:.85}',
-    '.species-subhead-gap{margin-top:3px}',
     '.species-tier{display:grid;grid-template-columns:58px 38px minmax(0,1fr);align-items:center;gap:5px;font-size:11px;line-height:1.2}',
     '.species-tier-name{color:var(--af-muted);white-space:nowrap}',
     '.species-tier-count{color:var(--af-muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}',
@@ -5000,6 +4999,7 @@
     '.species-missing-group{margin-bottom:3px}',
     '.species-missing-label{font-weight:600;color:var(--af-text)}',
     '.species-missing-names{color:var(--af-muted)}',
+    '.species-missing-sep{color:var(--af-muted)}',
     '.receiptbox{display:flex;flex-direction:column;padding:6px 7px;margin-top:4px;border:1px solid rgba(255,255,255,.07);border-radius:8px}',
     '.receipt-head{display:flex;align-items:center;gap:5px;width:100%;min-height:28px;padding:0;border:0;background:transparent;color:var(--af-muted);font:inherit;font-size:11px;text-align:left;cursor:pointer;border-radius:6px}',
     '.receipt-head:hover{color:var(--af-text);background:rgba(255,255,255,.05)}',
@@ -5202,15 +5202,13 @@
     Common: '#aab4bf', Uncommon: '#7fd6a1', Rare: '#6cb6ff', Epic: '#b58cff',
     Legendary: '#f2c14e', Secret: '#ff8fa3', Halloween: '#ff9f5a', Christmas: '#8fe3e0'
   };
-  // Town Almanac locations use the 58/61/51/46 counters; Event pages are the Pier magazine's
-  // Halloween + Christmas pages; Other is Shared Betta (Swamp magazine) plus the 3 special fish.
+  // The game's Town Almanac Fishing overview shows only these four location counters
+  // (58/61/51/46). Events and extras stay in the missing list, not as extra summary rows.
   var SPECIES_GROUP_ROWS = [
     { key: 'pier', ids: ['pier'], label: 'Fishing Pier' },
     { key: 'swamp', ids: ['swamp'], label: 'Swamp' },
     { key: 'volcano', ids: ['volcano'], label: 'Volcano' },
-    { key: 'arctic', ids: ['arctic'], label: 'Arctic' },
-    { key: 'event', ids: ['halloween', 'christmas'], label: 'Event pages' },
-    { key: 'other', ids: ['shared', 'special'], label: 'Other' }
+    { key: 'arctic', ids: ['arctic'], label: 'Arctic' }
   ];
   var SPECIES_MISSING_GROUP_IDS = ['pier', 'swamp', 'volcano', 'arctic', 'halloween', 'christmas', 'shared', 'special'];
 
@@ -5626,7 +5624,6 @@
     var speciesGroups = el('div', 'species-groups');
     speciesGroups.appendChild(el('div', 'species-subhead', 'Locations'));
     var speciesGroupRows = SPECIES_GROUP_ROWS.map(function (def) {
-      if (def.key === 'event') speciesGroups.appendChild(el('div', 'species-subhead species-subhead-gap', 'Events & other'));
       var row = el('div', 'species-loc');
       row.setAttribute('data-group', def.key);
       row.setAttribute('role', 'group');
@@ -5640,9 +5637,9 @@
       speciesGroups.appendChild(row);
       return { key: def.key, ids: def.ids, label: def.label, row: row, count: count, fill: fill };
     });
-    var speciesVariants = el('div', 'species-line', 'Shiny 0 · Golden 0 · Unknown 0');
+    var speciesVariants = el('div', 'species-line species-variants', 'Shiny 0 · Golden 0 · Unknown 0');
     var speciesNew = el('div', 'species-line species-new hide', '');
-    var speciesNote = el('div', 'species-line species-note', 'local ledger · not a game-wide dex');
+    var speciesNote = el('div', 'species-line species-note', 'local ledger · game data not loaded');
     var speciesMissing = el('div', 'species-missing', '');
     speciesMissing.tabIndex = 0;
     speciesMissing.setAttribute('role', 'region');
@@ -6820,23 +6817,54 @@
     try { return api.speciesNewSince(c, r.startedAt, r.endedAt); } catch (e) { return null; }
   }
 
+  /** Paint missing fish names as individual spans colored by their catalogue rarity. */
+  function renderMissingNames(container, names) {
+    container.textContent = '';
+    var api = /** @type {any} */ (window.AutoFishLedger);
+    for (var i = 0; i < names.length; i++) {
+      if (i) {
+        var sep = document.createElement('span');
+        sep.className = 'species-missing-sep';
+        sep.textContent = ' · ';
+        container.appendChild(sep);
+      }
+      var name = names[i];
+      /** @type {any} */
+      var info = null;
+      try { info = api && api.speciesInfo ? api.speciesInfo(name) : null; } catch (e) { info = null; }
+      var rarity = info && info.rarity;
+      var span = document.createElement('span');
+      span.className = 'species-missing-name';
+      span.style.color = (rarity && TIER_COLORS[rarity]) || 'var(--af-muted)';
+      if (rarity) span.title = name + ' · ' + rarity;
+      span.textContent = name;
+      container.appendChild(span);
+    }
+  }
+
   /**
-   * Species is a read-only completion row. Its head is always 0/232 rather than absent when the
-   * ledger is empty; if an older core has no completion projection there is nothing honest to
-   * show, so the row stays hidden until the matching core provides one.
+   * Species is a read-only completion row. It prefers the game's fishing collection when the
+   * core provides one, and falls back to the local ledger with a clear source label.
    */
   function renderSpecies(book) {
     if (!ui.speciesBox) return;
-    var c = (book && book.completion) || null;
+    var local = (book && book.completion) || null;
+    var synced = !!(book && book.gameCompletion && book.speciesSource !== 'local');
+    var c = synced ? book.gameCompletion : local;
     ui.speciesBox.classList.toggle('hide', !c);
     if (!c) return;
     // Never claim 100% while even one catalogue species is missing: 231/232 rounds to 99.6 and
     // would otherwise print/announce 100% beside a one-name missing list.
     var pct = c.caught >= c.total ? 100 : Math.min(99, Math.round(c.pct || 0));
     ui.speciesSummary.textContent = c.caught + '/' + c.total + ' · ' + pct + '%';
-    ui.speciesHead.setAttribute('aria-label', 'Species completion: ' + c.caught + ' of ' + c.total + ' catalogue species, ' + pct + ' percent');
-    ui.speciesHead.title = c.caught + ' of ' + c.total + ' catalogue species in this browser profile\'s local ledger; not a game-wide dex';
-    ui.speciesNote.textContent = profileName() + ' · local ledger · not a game-wide dex';
+    ui.speciesHead.setAttribute('aria-label', 'Species completion from ' + (synced ? 'the game collection' : 'the local ledger') + ': ' + c.caught + ' of ' + c.total + ' catalogue species, ' + pct + ' percent');
+    if (synced) {
+      ui.speciesHead.title = c.caught + ' of ' + c.total + ' catalogue species in the game\'s fishing collection';
+      ui.speciesNote.textContent = profileName() + ' · game collection · synced';
+    } else {
+      ui.speciesHead.title = c.caught + ' of ' + c.total + ' catalogue species in this browser profile\'s local ledger';
+      ui.speciesNote.textContent = profileName() + ' · local ledger · game data not loaded';
+    }
     var tiers = c.byRarity || [];
     ui.speciesTierRows.forEach(function (row) {
       /** @type {SpeciesTierCompletion | null} */
@@ -6869,29 +6897,17 @@
         var groupPct = total ? +((caught / total) * 100).toFixed(1) : 0;
         row.count.textContent = caught + '/' + total;
         row.fill.style.width = groupPct + '%';
-        if (row.key === 'event') {
-          var hall = groupById.halloween, xmas = groupById.christmas;
-          var hallTxt = hall ? (hall.caught + '/' + hall.total) : '0/0';
-          var xmasTxt = xmas ? (xmas.caught + '/' + xmas.total) : '0/0';
-          row.count.title = 'Halloween ' + hallTxt + ' · Christmas ' + xmasTxt + ' — event pages in the Pier magazine';
-          row.row.setAttribute('aria-label', 'Event pages: Halloween ' + (hall ? (hall.caught + ' of ' + hall.total) : '0 of 0') + ', Christmas ' + (xmas ? (xmas.caught + ' of ' + xmas.total) : '0 of 0') + '; ' + caught + ' of ' + total + ' caught');
-        } else if (row.key === 'other') {
-          var shared = groupById.shared, special = groupById.special;
-          var sharedTxt = shared ? (shared.caught + '/' + shared.total) : '0/0';
-          var specialTxt = special ? (special.caught + '/' + special.total) : '0/0';
-          row.count.title = 'Shared Betta ' + sharedTxt + ' — Swamp magazine; Special ' + specialTxt + ' — not in any magazine';
-          row.row.setAttribute('aria-label', 'Other: Shared Betta ' + (shared ? (shared.caught + ' of ' + shared.total) : '0 of 0') + ', Special ' + (special ? (special.caught + ' of ' + special.total) : '0 of 0') + '; ' + caught + ' of ' + total + ' caught');
-        } else {
-          row.count.title = row.label + ': ' + caught + ' of ' + total + ' caught';
-          row.row.setAttribute('aria-label', row.label + ': ' + caught + ' of ' + total + ' caught');
-        }
+        row.count.title = row.label + ': ' + caught + ' of ' + total + ' caught';
+        row.row.setAttribute('aria-label', row.label + ': ' + caught + ' of ' + total + ' caught');
       });
     }
-    var v = c.variants || { shiny: 0, golden: 0 };
-    ui.speciesVariants.textContent = 'Shiny ' + (v.shiny || 0) + ' · Golden ' + (v.golden || 0) + ' · Unknown ' + (c.unknown || 0);
-    var n = receiptNewSpecies(receiptLatest, c);
+    var localVariants = (local && local.variants) || { shiny: 0, golden: 0 };
+    var localUnknown = local ? (local.unknown || 0) : 0;
+    ui.speciesVariants.textContent = (synced ? 'Local ledger · ' : '') +
+      'Shiny ' + (localVariants.shiny || 0) + ' · Golden ' + (localVariants.golden || 0) + ' · Unknown ' + localUnknown;
+    var n = receiptNewSpecies(receiptLatest, local);
     ui.speciesNew.classList.toggle('hide', n == null);
-    ui.speciesNew.textContent = n == null ? '' : 'Last run +' + n + ' new species';
+    ui.speciesNew.textContent = n == null ? '' : (synced ? 'Local ledger · Last run +' : 'Last run +') + n + ' new species';
     var hideGroupedMissing = function () {
       ui.speciesMissingTotal.classList.add('hide');
       ui.speciesMissingTotal.textContent = '';
@@ -6902,13 +6918,14 @@
         block.names.textContent = '';
       });
     };
+    var sourceName = synced ? 'the game fishing collection' : 'the local ledger';
     if (!c.caught) {
       // A fresh profile has no names to list yet: keep the missing set empty in the UI while the
       // head still says how many catalogue species remain to find.
       hideGroupedMissing();
       ui.speciesMissingMessage.classList.remove('hide');
       ui.speciesMissingMessage.textContent = 'No species caught yet · ' + c.total + ' to find';
-      ui.speciesMissing.title = 'the local ledger has no species yet; the catalogue has ' + c.total + ' species';
+      ui.speciesMissing.title = sourceName + ' has no species yet; the catalogue has ' + c.total + ' species';
     } else if (c.missing && c.missing.length) {
       if (groups) {
         ui.speciesMissingMessage.classList.add('hide');
@@ -6921,7 +6938,7 @@
           var group = groupById[id];
           if (group && group.missing && group.missing.length) {
             block.label.textContent = (group.label || id) + ' (' + group.missing.length + '): ';
-            block.names.textContent = group.missing.join(' · ');
+            renderMissingNames(block.names, group.missing);
             block.block.classList.remove('hide');
             shownGroups += 1;
           } else {
@@ -6935,7 +6952,7 @@
           ui.speciesMissingMessage.classList.remove('hide');
           ui.speciesMissingMessage.textContent = 'Missing ' + c.missing.length + ': ' + c.missing.join(' · ');
         }
-        ui.speciesMissing.title = 'missing catalogue species grouped by location and event, in catalogue order within each group';
+        ui.speciesMissing.title = 'missing catalogue species from ' + sourceName + ', grouped by location and event, in catalogue order within each group';
       } else {
         hideGroupedMissing();
         ui.speciesMissingMessage.classList.remove('hide');
@@ -6946,7 +6963,7 @@
       hideGroupedMissing();
       ui.speciesMissingMessage.classList.remove('hide');
       ui.speciesMissingMessage.textContent = 'All ' + c.total + ' species caught';
-      ui.speciesMissing.title = 'every catalogue species is in this profile\'s local ledger';
+      ui.speciesMissing.title = 'every catalogue species is in ' + sourceName;
     }
   }
 
@@ -8263,8 +8280,13 @@
       profileName(),
       (function () {
         var log = currentLog();
-        var c = log && log.completion;
-        return c ? [c.caught, c.total, c.missing.length, c.variants.shiny, c.variants.golden, c.unknown,
+        var c = log && (log.gameCompletion || log.completion);
+        var local = log && log.completion;
+        /** @type {any} */
+        var v = (local && local.variants) || (c && c.variants) || {};
+        var unknown = local ? local.unknown : (c && c.unknown);
+        return c ? [c.caught, c.total, c.missing.length, v.shiny, v.golden, unknown,
+          (log && log.speciesKey) || '',
           (log && (log.updatedAt || log.since)) || null].join('~') : '';
       })(),
       receiptLatest ? [receiptLatest.startedAt, receiptLatest.endedAt, receiptLatest.catches,
@@ -8892,7 +8914,10 @@
     window.__panel.lastExternalReload = function () { return lastExternalReload; };
     window.__panel.receipts = function () { return receiptRows.slice(); };
     window.__panel.lastReceipt = function () { return receiptLatest; };
-    window.__panel.species = function () { return (currentLog() || {}).completion || null; };
+    window.__panel.species = function () {
+      var log = currentLog();
+      return (log && (log.gameCompletion || log.completion)) || null;
+    };
     window.__panel.copyReceipt = copyReceipt;
     window.__panel.downloadReceipt = downloadReceipt;
     window.__panel.lastTravel = function () { try { return fish().travelState ? fish().travelState() : null; } catch (e) { return null; } };

@@ -438,40 +438,13 @@ const SPECIES = [
   }
 
   /**
-   * Local-ledger species completion. A receipt or a profile never changes this shape: it is a
-   * projection of the catalogue and the ledger's species map, not a second history.
-   * Variants count toward their base species; unknown names stay outside the 232.
-   * @param {any} book
+   * Project one caught-species map into the shared completion shape. Both the local ledger and
+   * the game's own fishing collection use this so the panel sees identical totals and groups.
+   * @param {Record<string, any>} caught
+   * @param {any} variants
+   * @param {number} unknown
    */
-  function speciesCompletion(book) {
-    const log = book && book.v === 1 ? book : emptyLog();
-    /** @type {Record<string, any>} */
-    const caught = {};
-    let unknown = 0;
-    for (const name of Object.keys(log.species || {})) {
-      const s = log.species[name];
-      if (!s) continue;
-      const n = finite(s.n) ? Math.round(s.n) : 0;
-      // A zero/negative count is malformed storage, not a caught species. Do not create a phantom
-      // completion entry (or let it remove a name from `missing`).
-      if (n <= 0) continue;
-      const info = speciesInfo(name);
-      if (!info.known || !info.catalogue) {
-        unknown += n;
-        continue;
-      }
-      const canonical = info.catalogue;
-      const row = SPECIES_BY_NAME[canonical.toLowerCase()];
-      if (!row) continue;
-      const entry = caught[canonical] || (caught[canonical] = {
-        name: canonical, rarity: row[1], first: null, last: null, n: 0, variants: 0,
-      });
-      entry.n += n;
-      if (finite(s.first) && s.first > 0 && (entry.first == null || s.first < entry.first)) entry.first = s.first;
-      if (finite(s.last) && s.last > 0 && (entry.last == null || s.last > entry.last)) entry.last = s.last;
-      if (info.shiny || info.golden) entry.variants += 1;
-    }
-
+  function projectCompletion(caught, variants, unknown) {
     /** @type {Record<string, any>} */
     const tiers = {};
     for (const tier of TIER_ORDER) tiers[tier] = { rarity: tier, total: 0, caught: 0, pct: 0 };
@@ -520,9 +493,78 @@ const SPECIES = [
       groups,
       missing,
       caughtSpecies,
-      variants: { shiny: Math.max(0, Math.round(finite(log.shiny) ? log.shiny : 0)), golden: Math.max(0, Math.round(finite(log.golden) ? log.golden : 0)) },
+      variants: {
+        shiny: Math.max(0, Math.round(finite(variants && variants.shiny) ? variants.shiny : 0)),
+        golden: Math.max(0, Math.round(finite(variants && variants.golden) ? variants.golden : 0)),
+      },
       unknown,
     };
+  }
+
+  /**
+   * Local-ledger species completion. A receipt or a profile never changes this shape: it is a
+   * projection of the catalogue and the ledger's species map, not a second history.
+   * Variants count toward their base species; unknown names stay outside the 232.
+   * @param {any} book
+   */
+  function speciesCompletion(book) {
+    const log = book && book.v === 1 ? book : emptyLog();
+    /** @type {Record<string, any>} */
+    const caught = {};
+    let unknown = 0;
+    for (const name of Object.keys(log.species || {})) {
+      const s = log.species[name];
+      if (!s) continue;
+      const n = finite(s.n) ? Math.round(s.n) : 0;
+      // A zero/negative count is malformed storage, not a caught species. Do not create a phantom
+      // completion entry (or let it remove a name from `missing`).
+      if (n <= 0) continue;
+      const info = speciesInfo(name);
+      if (!info.known || !info.catalogue) {
+        unknown += n;
+        continue;
+      }
+      const canonical = info.catalogue;
+      const row = SPECIES_BY_NAME[canonical.toLowerCase()];
+      if (!row) continue;
+      const entry = caught[canonical] || (caught[canonical] = {
+        name: canonical, rarity: row[1], first: null, last: null, n: 0, variants: 0,
+      });
+      entry.n += n;
+      if (finite(s.first) && s.first > 0 && (entry.first == null || s.first < entry.first)) entry.first = s.first;
+      if (finite(s.last) && s.last > 0 && (entry.last == null || s.last > entry.last)) entry.last = s.last;
+      if (info.shiny || info.golden) entry.variants += 1;
+    }
+    return projectCompletion(caught, { shiny: log.shiny, golden: log.golden }, unknown);
+  }
+
+  /**
+   * Game-collection completion from the game's own fishing journal (Fishing overview / Fisherman's
+   * Magazine). `names` is the game's unique caught species list. Unknown names stay outside the 232.
+   * @param {any} names
+   * @param {any} [opts]
+   */
+  function speciesCompletionFromNames(names, opts) {
+    /** @type {Record<string, any>} */
+    const caught = {};
+    let unknown = 0;
+    if (Array.isArray(names)) {
+      for (const raw of names) {
+        if (typeof raw !== 'string' || !raw.trim()) continue;
+        const info = speciesInfo(raw);
+        if (!info.known || !info.catalogue) {
+          unknown += 1;
+          continue;
+        }
+        const canonical = info.catalogue;
+        const row = SPECIES_BY_NAME[canonical.toLowerCase()];
+        if (!row) continue;
+        if (!caught[canonical]) {
+          caught[canonical] = { name: canonical, rarity: row[1], first: null, last: null, n: 1, variants: 0 };
+        }
+      }
+    }
+    return projectCompletion(caught, { shiny: opts && opts.shiny, golden: 0 }, unknown);
   }
 
   /**
@@ -671,6 +713,6 @@ const SPECIES = [
     SPECIES, TIER_ORDER, SPECIES_GROUPS, LOG_KEY, LOG_PREFIX, TIER_BY_LOWER, SPECIES_BY_NAME,
     tidyName, normTier, parseWeightKg, splitVariant, speciesInfo, describeCatch,
     logDay, emptyLog, addToLog, trimLog, logSummary, unknownWorklist, csvCell, logCsv,
-    canonicalSpecies, speciesCompletion, speciesNewSince, createLedger,
+    canonicalSpecies, speciesCompletion, speciesCompletionFromNames, speciesNewSince, createLedger,
   };
 });

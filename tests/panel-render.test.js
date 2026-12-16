@@ -998,19 +998,16 @@ test('Species is a collapsed local-ledger row after Trophy cards and before Catc
     assert.equal(box.querySelectorAll('.species-tier').length, 8, 'all eight catalogue tiers render');
     assert.match(box.querySelector('.species-tier').textContent, /Common\s*0\/43/);
     assert.match(box.textContent, /Shiny 1 · Golden 0 · Unknown 0/);
-    assert.equal(box.querySelectorAll('.species-loc').length, 6, 'four Town Almanac locations plus Event pages and Other');
+    assert.equal(box.querySelectorAll('.species-loc').length, 4, 'only the four Town Almanac location rows render');
     const loc = (key) => box.querySelector('.species-loc[data-group="' + key + '"]');
     assert.match(loc('pier').textContent, /Fishing Pier\s*2\/58/);
     assert.match(loc('swamp').textContent, /Swamp\s*0\/61/);
     assert.match(loc('volcano').textContent, /Volcano\s*0\/51/);
     assert.match(loc('arctic').textContent, /Arctic\s*0\/46/);
-    assert.match(loc('event').textContent, /Event pages\s*0\/12/);
-    assert.match(loc('other').textContent, /Other\s*0\/4/);
     assert.equal(loc('pier').getAttribute('aria-label'), 'Fishing Pier: 2 of 58 caught');
-    assert.equal(loc('event').getAttribute('aria-label'), 'Event pages: Halloween 0 of 6, Christmas 0 of 6; 0 of 12 caught');
-    assert.equal(loc('other').getAttribute('aria-label'), 'Other: Shared Betta 0 of 1, Special 0 of 3; 0 of 4 caught');
-    assert.equal(loc('event').querySelector('.species-loc-count').title, 'Halloween 0/6 · Christmas 0/6 — event pages in the Pier magazine');
-    assert.equal(loc('other').querySelector('.species-loc-count').title, 'Shared Betta 0/1 — Swamp magazine; Special 0/3 — not in any magazine');
+    assert.equal(box.querySelector('.species-loc[data-group="event"]'), null, 'Event pages row is gone');
+    assert.equal(box.querySelector('.species-loc[data-group="other"]'), null, 'Other row is gone');
+    assert.doesNotMatch(box.textContent, /Events & other|Event pages/);
     const missingEl = box.querySelector('.species-missing');
     assert.match(missingEl.textContent, /^Missing 230 by group/);
     assert.equal(missingEl.tabIndex, 0, 'the bounded list is keyboard-focusable');
@@ -1023,13 +1020,103 @@ test('Species is a collapsed local-ledger row after Trophy cards and before Catc
     assert.match(missingGroup('christmas').textContent, /^Christmas \(6\): /);
     assert.match(missingGroup('special').textContent, /^Special \(3\): /);
     assert.equal(box.querySelector('.species-tier').getAttribute('aria-label'), 'Common: 0 of 43 caught');
-    assert.match(box.textContent, /local ledger · not a game-wide dex/);
+    assert.match(box.textContent, /default · local ledger · game data not loaded/);
   } finally {
     closePanel(h);
   }
 });
 
-test('Species groups show Town Almanac locations, event pages and magazine extras from the cached completion', async () => {
+test('Species prefers the game collection and shows only the four locations', async () => {
+  const missing = new Set([
+    'Ignis Cephalopod', 'Lofee Bean Can', "Marlin's Boot", 'Pink Canny',
+    'White Steel Eel', 'Gulper Eel', 'Red Handfish',
+  ]);
+  const caught = Ledger.SPECIES.map((row) => row[0]).filter((name) => !missing.has(name));
+  const gameCompletion = Ledger.speciesCompletionFromNames(caught, { shiny: 49 });
+  assert.equal(gameCompletion.caught, 225, 'the live game collection size');
+  const localBook = bookOf([{ species: 'Tuna', at: Date.now() - 5000 }]);
+  const summary = summaryOf(localBook);
+  summary.gameCompletion = gameCompletion;
+  summary.speciesSource = 'game';
+  summary.speciesKey = 'game-test';
+  const h = await mountPanel({ log: () => summary });
+  try {
+    const box = h.root.querySelector('.speciesbox');
+    const head = box.querySelector('.species-head');
+    assert.match(head.textContent, /Species\s*225\/232 · 97%/, 'the head uses the game collection, not the local ledger');
+    assert.match(head.getAttribute('aria-label'), /game collection/);
+    head.click();
+    const tier = (name) => Array.from(box.querySelectorAll('.species-tier')).find((row) => row.querySelector('.species-tier-name').textContent === name);
+    assert.match(tier('Common').textContent, /43\/43/);
+    assert.match(tier('Legendary').textContent, /37\/42/);
+    assert.match(tier('Secret').textContent, /8\/10/);
+    assert.match(tier('Halloween').textContent, /6\/6/, 'Halloween is synced from the game collection');
+    assert.match(tier('Christmas').textContent, /6\/6/);
+    assert.equal(box.querySelectorAll('.species-loc').length, 4, 'only four location rows render');
+    const loc = (key) => box.querySelector('.species-loc[data-group="' + key + '"]');
+    assert.match(loc('pier').textContent, /Fishing Pier\s*56\/58/);
+    assert.match(loc('swamp').textContent, /Swamp\s*60\/61/);
+    assert.match(loc('volcano').textContent, /Volcano\s*50\/51/);
+    assert.match(loc('arctic').textContent, /Arctic\s*46\/46/);
+    assert.equal(box.querySelector('.species-loc[data-group="event"]'), null, 'Event pages is not rendered');
+    assert.equal(box.querySelector('.species-loc[data-group="other"]'), null, 'Other is not rendered');
+    assert.doesNotMatch(box.textContent, /Events & other|Event pages/);
+    assert.match(box.querySelector('.species-note').textContent, /default · game collection · synced/);
+    assert.match(box.querySelector('.species-variants').textContent, /^Local ledger · Shiny 0 · Golden 0 · Unknown 0$/);
+    assert.match(box.querySelector('.species-missing-total').textContent, /^Missing 7 by group$/);
+    const visible = box.querySelectorAll('.species-missing-group:not(.hide)');
+    assert.equal(visible.length, 4, 'only the four incomplete groups are visible');
+    const group = (id) => box.querySelector('.species-missing-group[data-group="' + id + '"]');
+    assert.equal(group('pier').textContent, 'Fishing Pier (2): Gulper Eel · Red Handfish');
+    assert.equal(group('swamp').textContent, 'Swamp (1): White Steel Eel');
+    assert.equal(group('volcano').textContent, 'Volcano (1): Ignis Cephalopod');
+    assert.equal(group('special').textContent, 'Special (3): Lofee Bean Can · Marlin\'s Boot · Pink Canny');
+    assert.equal(group('halloween').classList.contains('hide'), true);
+    assert.equal(group('christmas').classList.contains('hide'), true);
+    assert.equal(h.panel.species().caught, 225, 'the panel exposes the displayed game completion');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('missing fish names are colored by their rarity', async () => {
+  const missing = [
+    'Bass', 'Tuna', 'Blobfish', 'Betta', 'White Steel Eel', 'Red Handfish', 'Nessie', 'Walrus',
+  ];
+  const gameCompletion = Ledger.speciesCompletionFromNames(
+    Ledger.SPECIES.map((row) => row[0]).filter((name) => !missing.includes(name)),
+    { shiny: 12 }
+  );
+  const summary = summaryOf(bookOf([]));
+  summary.gameCompletion = gameCompletion;
+  const h = await mountPanel({ log: () => summary });
+  try {
+    const box = h.root.querySelector('.speciesbox');
+    box.querySelector('.species-head').click();
+    const spans = Array.from(box.querySelectorAll('.species-missing-name'));
+    assert.equal(spans.length, 8, 'one span per missing fish');
+    const byName = {};
+    spans.forEach((span) => { byName[span.textContent] = span; });
+    const expected = {
+      Bass: ['Common', '#aab4bf'], Tuna: ['Uncommon', '#7fd6a1'], Blobfish: ['Rare', '#6cb6ff'],
+      Betta: ['Epic', '#b58cff'], 'White Steel Eel': ['Legendary', '#f2c14e'],
+      'Red Handfish': ['Secret', '#ff8fa3'], Nessie: ['Halloween', '#ff9f5a'], Walrus: ['Christmas', '#8fe3e0'],
+    };
+    const probe = h.dom.window.document.createElement('span');
+    Object.keys(expected).forEach((name) => {
+      const [rarity, hex] = expected[name];
+      probe.style.color = hex;
+      assert.ok(byName[name], name + ' has a colored span');
+      assert.equal(byName[name].style.color, probe.style.color, name + ' uses the ' + rarity + ' color');
+      assert.equal(byName[name].title, name + ' · ' + rarity);
+    });
+    assert.equal(box.querySelectorAll('.species-missing-group:not(.hide)').length, 5, 'only the five incomplete groups show');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('Species groups show Town Almanac locations and magazine extras from the cached completion', async () => {
   const book = bookOf([
     { species: 'Tuna', at: Date.now() - 9000 },
     { species: 'Catfish', at: Date.now() - 8000 },
@@ -1046,14 +1133,13 @@ test('Species groups show Town Almanac locations, event pages and magazine extra
     const box = h.root.querySelector('.speciesbox');
     box.querySelector('.species-head').click();
     const loc = (key) => box.querySelector('.species-loc[data-group="' + key + '"]');
+    assert.equal(box.querySelectorAll('.species-loc').length, 4, 'the group section keeps only the four locations');
     assert.match(loc('pier').textContent, /Fishing Pier\s*2\/58/);
     assert.match(loc('swamp').textContent, /Swamp\s*1\/61/);
     assert.match(loc('volcano').textContent, /Volcano\s*1\/51/);
     assert.match(loc('arctic').textContent, /Arctic\s*1\/46/);
-    assert.match(loc('event').textContent, /Event pages\s*2\/12/);
-    assert.match(loc('other').textContent, /Other\s*2\/4/);
-    assert.equal(loc('event').querySelector('.species-loc-count').title, 'Halloween 1/6 · Christmas 1/6 — event pages in the Pier magazine');
-    assert.equal(loc('other').querySelector('.species-loc-count').title, 'Shared Betta 1/1 — Swamp magazine; Special 1/3 — not in any magazine');
+    assert.equal(loc('event'), null);
+    assert.equal(loc('other'), null);
     assert.match(box.querySelector('.species-missing-total').textContent, /^Missing 223 by group$/);
     const halloween = box.querySelector('.species-missing-group[data-group="halloween"]');
     assert.equal(halloween.classList.contains('hide'), false);
@@ -1128,8 +1214,8 @@ test('a complete 232/232 ledger shows 100% and the all-caught body', async () =>
     assert.match(box.querySelector('.species-missing').textContent, /All 232 species caught/);
     assert.equal(h.panel.species().missing.length, 0);
     assert.match(box.querySelector('.species-loc[data-group="pier"]').textContent, /Fishing Pier\s*58\/58/);
-    assert.match(box.querySelector('.species-loc[data-group="event"]').textContent, /Event pages\s*12\/12/);
-    assert.match(box.querySelector('.species-loc[data-group="other"]').textContent, /Other\s*4\/4/);
+    assert.match(box.querySelector('.species-loc[data-group="arctic"]').textContent, /Arctic\s*46\/46/);
+    assert.equal(box.querySelectorAll('.species-loc').length, 4, 'all caught still shows only the four location rows');
   } finally {
     closePanel(h);
   }
@@ -1169,11 +1255,80 @@ test('a closed receipt supplies one boundary for Species and Last run without be
   }
 });
 
+test('a game-synced Species tab labels Last run and variants as local ledger data', async () => {
+  const at = Date.now() - 120_000;
+  const book = bookOf([
+    { species: 'Blobfish', at: at - 10_000 },
+    { species: 'Tuna', at: at + 1000 },
+  ]);
+  const receipt = Receipt.summarize({
+    version: '3.9.117', profile: 'default',
+    session: { startedAt: at, fishingMs: 90_000, mode: 'timed', stopReason: 'duration' },
+    endedAt: at + 120_000,
+    run: { attempts: 1, caught: 1, lost: 0 },
+  });
+  const summary = summaryOf(book);
+  summary.gameCompletion = Ledger.speciesCompletionFromNames(
+    Ledger.SPECIES.map((row) => row[0]).filter((name) => name !== 'Tuna' && name !== 'Gulper Eel'),
+    { shiny: 49 }
+  );
+  summary.speciesSource = 'game';
+  const h = await mountPanel({ log: () => summary, receipts: [receipt] });
+  try {
+    const box = h.root.querySelector('.speciesbox');
+    assert.match(box.querySelector('.species-head').textContent, /Species\s*230\/232 · 99%/);
+    assert.match(box.querySelector('.species-variants').textContent, /^Local ledger · Shiny 0 · Golden 0 · Unknown 0$/);
+    assert.equal(box.querySelector('.species-new').classList.contains('hide'), false);
+    assert.equal(box.querySelector('.species-new').textContent, 'Local ledger · Last run +1 new species');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a game-synced Species tab never borrows game numbers for a missing local completion', async () => {
+  const at = Date.now() - 120_000;
+  const receipt = Receipt.summarize({
+    version: '3.9.117', profile: 'default',
+    session: { startedAt: at, fishingMs: 90_000, mode: 'timed', stopReason: 'duration' },
+    endedAt: at + 120_000,
+    run: { attempts: 1, caught: 1, lost: 0 },
+  });
+  const summary = summaryOf(bookOf([{ species: 'Tuna', at: at + 1000 }]));
+  summary.completion = null;
+  summary.gameCompletion = Ledger.speciesCompletionFromNames(Ledger.SPECIES.map((row) => row[0]).slice(0, 225), { shiny: 49 });
+  summary.speciesSource = 'game';
+  const h = await mountPanel({ log: () => summary, receipts: [receipt] });
+  try {
+    const box = h.root.querySelector('.speciesbox');
+    assert.match(box.querySelector('.species-head').textContent, /Species\s*225\/232 · 97%/);
+    assert.match(box.querySelector('.species-variants').textContent, /^Local ledger · Shiny 0 · Golden 0 · Unknown 0$/);
+    assert.equal(box.querySelector('.species-new').classList.contains('hide'), true, 'no Last run count without local completion');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('an explicit local source ignores a stale game completion', async () => {
+  const book = bookOf([{ species: 'Tuna', at: Date.now() - 5000 }]);
+  const summary = summaryOf(book);
+  summary.gameCompletion = Ledger.speciesCompletionFromNames(Ledger.SPECIES.map((row) => row[0]), { shiny: 49 });
+  summary.speciesSource = 'local';
+  const h = await mountPanel({ log: () => summary });
+  try {
+    const box = h.root.querySelector('.speciesbox');
+    assert.match(box.querySelector('.species-head').textContent, /Species\s*1\/232 · 0%/);
+    assert.match(box.querySelector('.species-note').textContent, /local ledger · game data not loaded/);
+    assert.match(box.querySelector('.species-variants').textContent, /^Shiny 0 · Golden 0 · Unknown 0$/);
+  } finally {
+    closePanel(h);
+  }
+});
+
 test('a profile switch repaints Species from that profile, never the previous ledger', async () => {
   let active = 'default';
   const first = bookOf([{ species: 'Tuna', at: Date.now() - 5000 }]);
   const second = bookOf([
-    { species: 'Blobfish', at: Date.now() - 4000 },
+    { species: 'Bluegills', at: Date.now() - 4000 },
     { species: 'Golden Canny', at: Date.now() - 3000 },
   ]);
   const h = await mountPanel({
@@ -1183,12 +1338,13 @@ test('a profile switch repaints Species from that profile, never the previous le
   try {
     const box = h.root.querySelector('.speciesbox');
     assert.match(box.querySelector('.species-head').textContent, /Species\s*1\/232 · 0%/);
-    assert.match(box.querySelector('.species-loc[data-group="other"]').textContent, /Other\s*0\/4/);
+    assert.match(box.querySelector('.species-loc[data-group="pier"]').textContent, /Fishing Pier\s*1\/58/);
     active = 'alt';
     await tick(1200);
     assert.match(box.querySelector('.species-head').textContent, /Species\s*2\/232 · 1%/);
     assert.match(box.querySelector('.species-note').textContent, /alt · local ledger/);
-    assert.match(box.querySelector('.species-loc[data-group="other"]').textContent, /Other\s*1\/4/);
+    assert.match(box.querySelector('.species-loc[data-group="pier"]').textContent, /Fishing Pier\s*0\/58/);
+    assert.match(box.querySelector('.species-loc[data-group="swamp"]').textContent, /Swamp\s*1\/61/);
     const missing = box.querySelector('.species-missing').textContent;
     assert.match(missing, /Tuna/, 'the first profile\'s Tuna is missing for the alt profile');
     assert.doesNotMatch(missing, /Pink Canny/, 'the alt profile\'s alias catch is completed');

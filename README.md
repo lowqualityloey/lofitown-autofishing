@@ -22,14 +22,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.116 · published 2026-12-16 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.117 · release candidate 2026-12-16 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.116
-tag: v3.9.116
-commit: 723466f27231f93c3edbae0c5bae982a863f7f37
-status: published
-asset_size_bytes: 1054507
-asset_sha256: 9fd7c14ace947560ab6a3d162c9bd3575cf98f499c806d3b15fe9a99b22f26c5
+version: 3.9.117
+tag: v3.9.117
+commit: 5ed809072f8bf270433f8ca13ae85a847adbf36e
+status: approved
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome, Edge or Firefox browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat.
@@ -62,11 +62,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.116`) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.117`) or this browser-console command:
 
 ```js
 __fish.version
-// "3.9.116"
+// "3.9.117"
 ```
 
 ### Nothing happened?
@@ -85,7 +85,9 @@ __fish.version
 
 ## Status
 
-**Shipped: 3.9.116, published 2026-12-16.** Species now shows Town Almanac location rows (Fishing Pier, Swamp, Volcano, Arctic), Event pages and Other rows, and a grouped missing list. Build **1,054,507 bytes / `9fd7c14a…`**; source and mirror match, CI `49696456613` green, fresh-profile install/panel **PASS in 9.9 s**. The in-game 3.9.116 tab check is pending and waived for the next release, not passed. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.116). Details: [docs/releases/3.9.116.md](docs/releases/3.9.116.md).
+**Release candidate: 3.9.117, 2026-12-16.** The Species tab now reads the game's `fishingJournal` collection (read-only, no extra fetch), shows four location rows only, colors missing fish names by rarity, and labels the local-ledger fallback. Build **1,065,135 bytes / `f7d0aa63…`**; full suite 1019 (1018 pass, 1 skipped); focused 183/183; typecheck 0. Installed 3.9.117 in BrowserOS Tampermonkey and checked live in lofi.town: `225/232`, four locations, 7 colored missing names, Flow run continued; after a reload the panel shows the labelled local-ledger fallback until Town Almanac → Fishing overview loads the game cache. Approved to publish; the release plan is approved and Gate 1 is in progress. Not tagged or published yet. Details: [docs/releases/3.9.117.md](docs/releases/3.9.117.md).
+
+**Prior release: 3.9.116, published 2026-12-16.** Species shows Town Almanac location rows (Fishing Pier, Swamp, Volcano, Arctic), Event pages and Other rows, and a grouped missing list. Build **1,054,507 bytes / `9fd7c14a…`**; source and mirror match, CI `49696456613` green, fresh-profile install/panel **PASS in 9.9 s**. The in-game 3.9.116 tab check was pending and waived to 3.9.117; the installed 3.9.117 live check passed for the same panel. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.116). Details: [docs/releases/3.9.116.md](docs/releases/3.9.116.md).
 
 **Prior release: 3.9.115, published 2026-12-15.** Trophy capture holds until two nearly identical inner-card frames are at least 180 ms apart, keeps the catch card open for the one bounded retry, and hardens single-shot finish; the native-size viewer and 1024 device-px capture cap remain. Build **1,040,381 bytes / `60614a48…`**; source and mirror match, CI `49498033693` green, fresh-profile install/panel **PASS in 11.5 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.115). Details: [docs/releases/3.9.115.md](docs/releases/3.9.115.md).
 
