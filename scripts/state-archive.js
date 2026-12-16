@@ -10,8 +10,9 @@
  *   - §8 Session Continuity Log: archive every finished row except the two newest. Rows sharing a
  *     date count separately, so an older same-day row can move. A row dated today is the session
  *     in progress, so it is never archived.
- *   - §9 Session Spend Ledger: archive the row of a session whose §8 row was archived, plus any
- *     row older than 30 days.
+ *   - §9 Session Spend Ledger: archive the row of a session whose matching §8 row was archived:
+ *     same date and Milestone / Focus label, or the same version when it is the only §8 session
+ *     for that version on the date. Any row older than 30 days also moves.
  *   - §2 Milestone & Task Progress: archive a leading run of checked (`- [x]`) items only.
  *   - Never touched: §1, §3, §4, §4A, §5, §6, §7 and the RELEASE-STATUS block. §5 is exempt by
  *     design, as PROMPTKIT.md §0 `state-retention:` states: "resolved" has no machine-readable
@@ -51,6 +52,69 @@ function tokensFor(bytes) {
 function dateOf(line) {
   const m = /^\|\s*(\d{4}-\d{2}-\d{2})/.exec(line);
   return m ? m[1] : null;
+}
+
+/**
+ * Split a markdown table row into trimmed cells. Escaped pipes stay inside their cell.
+ * @param {string} line
+ * @returns {string[]}
+ */
+function cellsOf(line) {
+  /** @type {string[]} */
+  const cells = [];
+  let cell = '';
+  for (const ch of line) {
+    if (ch !== '|') {
+      cell += ch;
+      continue;
+    }
+    let slashes = 0;
+    while (slashes < cell.length && cell[cell.length - 1 - slashes] === '\\') slashes += 1;
+    if (slashes % 2 === 1) {
+      cell = cell.slice(0, -1) + '|';
+      continue;
+    }
+    cells.push(cell.trim());
+    cell = '';
+  }
+  cells.push(cell.trim());
+  if (cells.length > 0 && cells[0] === '') cells.shift();
+  if (cells.length > 0 && cells[cells.length - 1] === '') cells.pop();
+  return cells;
+}
+
+/** Milestone / Focus cell of a §8 row (third table cell). @param {string} line */
+function focusOf(line) {
+  return cellsOf(line)[2] || '';
+}
+
+/** Normalized session label used to pair §8 and §9 rows. @param {string} label */
+function sessionLabel(label) {
+  return label.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** Release version token (for example 3.9.110) in a session label, or empty. @param {string} label */
+function versionOf(label) {
+  const m = /\bv?(\d+\.\d+\.\d+)\b/.exec(label);
+  return m ? m[1] : '';
+}
+
+/**
+ * Leading date and optional parenthetical session label of a §9 row.
+ * A cell with trailing text after the label is marked malformed so it cannot match a §8 row.
+ * @param {string} line
+ * @returns {{date: string, label: string, malformed: boolean}|null}
+ */
+function sessionOf(line) {
+  const cells = cellsOf(line);
+  const cell = cells[0] || '';
+  const m = /^(\d{4}-\d{2}-\d{2})(?:\s+(.*))?$/.exec(cell);
+  if (!m) return null;
+  const rest = (m[2] || '').trim();
+  if (!rest) return { date: m[1], label: '', malformed: false };
+  const label = /^\((.*)\)$/.exec(rest);
+  if (!label) return { date: m[1], label: '', malformed: true };
+  return { date: m[1], label: label[1].trim(), malformed: false };
 }
 
 /**
@@ -116,10 +180,28 @@ function tableRows(lines, section, headerPattern) {
 }
 
 /**
+ * Whether a §9 row pairs with an archived §8 session on the same date. Exact normalized labels
+ * match first; otherwise a unique same-day version token pairs label variants. Bare-date rows
+ * match only when a single §8 session exists on that date; malformed labels never match.
+ * @param {{date: string, label: string, malformed: boolean}} session
+ * @param {{label: string, version: string, archived: boolean}[]} sameDate
+ */
+function matchesArchivedSession(session, sameDate) {
+  if (session.malformed) return false;
+  const label = sessionLabel(session.label);
+  if (!label) return sameDate.length === 1 && sameDate[0].archived;
+  if (sameDate.some((row) => row.archived && row.label === label)) return true;
+  const version = versionOf(label);
+  if (!version) return false;
+  const sameVersion = sameDate.filter((row) => row.version === version);
+  return sameVersion.length === 1 && sameVersion[0].archived;
+}
+
+/**
  * Decide which lines move. Pure: takes the STATE lines and returns indices plus what it archived.
  * @param {string[]} lines
  * @param {{today: string, staleDays: number}} opts
- * @returns {{s8: number[], s9: number[], s2: number[], archivedDates: Set<string>}}
+ * @returns {{s8: number[], s9: number[], s2: number[]}}
  */
 function planFlush(lines, opts) {
   const sections = sectionBounds(lines);
@@ -129,8 +211,8 @@ function planFlush(lines, opts) {
   const s9 = [];
   /** @type {number[]} */
   const s2 = [];
-  /** @type {Set<string>} */
-  const archivedDates = new Set();
+  /** @type {Record<string, {label: string, version: string, archived: boolean}[]>} */
+  const sessionsByDate = {};
 
   const eight = sections['8'];
   if (eight) {
@@ -148,10 +230,11 @@ function planFlush(lines, opts) {
       /** @type {Set<number>} */
       const keep = new Set(dated.slice(Math.max(0, dated.length - KEEP_S8)).map((r) => r.i));
       for (const row of dated) {
-        if (row.date === opts.today) continue;
-        if (keep.has(row.i)) continue;
-        s8.push(row.i);
-        archivedDates.add(row.date);
+        const label = sessionLabel(focusOf(lines[row.i]));
+        const archived = row.date !== opts.today && !keep.has(row.i);
+        if (!sessionsByDate[row.date]) sessionsByDate[row.date] = [];
+        sessionsByDate[row.date].push({ label, version: versionOf(label), archived });
+        if (archived) s8.push(row.i);
       }
       s8.sort((a, b) => a - b);
     }
@@ -162,10 +245,10 @@ function planFlush(lines, opts) {
     const rows = tableRows(lines, nine, /^\|\s*Session\s*\|/);
     if (rows) {
       for (let i = rows.first; i <= rows.last; i++) {
-        const date = dateOf(lines[i]);
-        if (date === null) continue;
-        const stale = dayNumber(opts.today) - dayNumber(date) > opts.staleDays;
-        if (archivedDates.has(date) || stale) s9.push(i);
+        const session = sessionOf(lines[i]);
+        if (session === null) continue;
+        const stale = dayNumber(opts.today) - dayNumber(session.date) > opts.staleDays;
+        if (matchesArchivedSession(session, sessionsByDate[session.date] || []) || stale) s9.push(i);
       }
     }
   }
@@ -182,7 +265,7 @@ function planFlush(lines, opts) {
     }
   }
 
-  return { s8, s9, s2, archivedDates };
+  return { s8, s9, s2 };
 }
 
 /**

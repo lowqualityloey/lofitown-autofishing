@@ -70,6 +70,28 @@ const STATE_STALE = STATE.replace(
     '| 2026-11-04 (31 days old) | not tracked | n/a | not measured | marker thirty-one-days |\n'
 );
 
+// One §8 row on 2026-12-14 is archived while two later same-day rows stay live (the two newest).
+// The §9 ledger has a row for each same-day session; only the spend row whose session label
+// matches the archived §8 row may move.
+const STATE_SAME_DAY = STATE.replace(
+  '| 2026-12-01 | A | oldest | marker oldest-eight |\n' +
+    '| 2026-12-05 | A | today | marker today-eight |\n' +
+    '| 2026-12-10 | A | recent | marker recent-eight |\n' +
+    '| 2026-12-14 | A | newest | marker newest-eight |',
+  '| 2026-12-01 | A | oldest | marker oldest-eight |\n' +
+    '| 2026-12-05 | A | today | marker today-eight |\n' +
+    '| 2026-12-14 | A | same-day archived | marker same-day-archived-eight |\n' +
+    '| 2026-12-14 | A | same-day kept | marker same-day-kept-eight |\n' +
+    '| 2026-12-14 | A | newest | marker newest-eight |'
+).replace(
+  '| 2026-12-10 (recent) | not tracked | n/a | not measured | marker recent-nine |\n',
+  '| 2026-12-10 (recent) | not tracked | n/a | not measured | marker recent-nine |\n' +
+    '| 2026-12-14 (same-day archived) | not tracked | n/a | not measured | marker same-day-archived-nine |\n' +
+    '| 2026-12-14 (same-day kept) | not tracked | n/a | not measured | marker same-day-kept-nine |\n' +
+    '| 2026-12-14 (newest) | not tracked | n/a | not measured | marker newest-nine |\n' +
+    '| 2026-12-14 | not tracked | n/a | not measured | marker same-day-bare-nine |\n'
+);
+
 /** @param {string} today @param {string} [stateText] @returns {string} a temp root with docs/STATE.md, docs/STATE-ARCHIVE.md and PROMPTKIT.md */
 function makeRoot(today, stateText) {
   void today;
@@ -158,6 +180,110 @@ test('§9 follows the sessions whose §8 row was archived', (t) => {
   assert.match(state, /marker recent-nine/);
   assert.match(archive, /marker oldest-nine/, 'the §9 row moved with its session');
   assert.match(archive, /### Section 9 — Session Spend Ledger/);
+});
+
+test('§9 archives only the same-day spend row matching an archived §8 session', (t) => {
+  const root = makeRoot(TODAY, STATE_SAME_DAY);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = flush(root, TODAY);
+  assert.equal(run.status, 0, run.stderr);
+  const state = readState(root);
+  const archive = readArchive(root);
+  const section9 = state.slice(state.indexOf('## 9.'));
+
+  assert.doesNotMatch(section9, /marker same-day-archived-nine/);
+  assert.match(archive, /marker same-day-archived-nine/, 'the matching §8 session was archived');
+  assert.match(section9, /marker same-day-kept-nine/, 'another same-day session stays live');
+  assert.doesNotMatch(archive, /marker same-day-kept-nine/);
+  assert.match(section9, /marker newest-nine/, 'the newest same-day session stays live');
+  assert.doesNotMatch(archive, /marker newest-nine/);
+  assert.match(section9, /marker same-day-bare-nine/, 'a bare date cannot pick between same-day sessions');
+  assert.doesNotMatch(archive, /marker same-day-bare-nine/);
+  assert.doesNotMatch(section9, /marker oldest-nine/);
+  assert.match(archive, /marker oldest-nine/, 'the older matching session still moves');
+});
+
+test('§9 pairs same-day label variants by a unique version', (t) => {
+  const state = STATE.replace(
+    '| 2026-12-01 | A | oldest | marker oldest-eight |',
+    '| 2026-12-01 | A | 3.9.110 published | marker oldest-eight |'
+  ).replace(
+    '| 2026-12-01 (oldest) | not tracked | n/a | not measured | marker oldest-nine |',
+    '| 2026-12-01 (3.9.110 candidate) | not tracked | n/a | not measured | marker oldest-nine |'
+  );
+  const root = makeRoot(TODAY, state);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = flush(root, TODAY);
+  assert.equal(run.status, 0, run.stderr);
+  assert.doesNotMatch(readState(root), /marker oldest-nine/);
+  assert.match(readArchive(root), /marker oldest-nine/, 'the unique same-day version pairs the spend row');
+});
+
+test('§9 pairs a bare-date row only when one §8 session exists on that date', (t) => {
+  const state = STATE.replace(
+    '| 2026-12-01 (oldest) | not tracked | n/a | not measured | marker oldest-nine |',
+    '| 2026-12-01 | not tracked | n/a | not measured | marker oldest-nine |'
+  );
+  const root = makeRoot(TODAY, state);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = flush(root, TODAY);
+  assert.equal(run.status, 0, run.stderr);
+  assert.doesNotMatch(readState(root), /marker oldest-nine/);
+  assert.match(readArchive(root), /marker oldest-nine/, 'an unambiguous bare date follows its session');
+});
+
+test('§9 pairs labels that contain escaped pipes', (t) => {
+  const state = STATE.replace(
+    '| 2026-12-01 | A | oldest | marker oldest-eight |',
+    '| 2026-12-01 | A | same\\|day archived | marker oldest-eight |'
+  ).replace(
+    '| 2026-12-01 (oldest) | not tracked | n/a | not measured | marker oldest-nine |',
+    '| 2026-12-01 (same\\|day archived) | not tracked | n/a | not measured | marker oldest-nine |'
+  );
+  const root = makeRoot(TODAY, state);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = flush(root, TODAY);
+  assert.equal(run.status, 0, run.stderr);
+  assert.doesNotMatch(readState(root), /marker oldest-nine/);
+  assert.match(readArchive(root), /marker oldest-nine/, 'escaped pipes stay inside the label cell');
+});
+
+test('§9 leaves a malformed session label live', (t) => {
+  const state = STATE.replace(
+    '| 2026-12-01 (oldest) | not tracked | n/a | not measured | marker oldest-nine |',
+    '| 2026-12-01 (oldest) extra | not tracked | n/a | not measured | marker oldest-nine |'
+  );
+  const root = makeRoot(TODAY, state);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = flush(root, TODAY);
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(readState(root), /marker oldest-nine/);
+  assert.doesNotMatch(readArchive(root), /marker oldest-nine/);
+});
+
+test('§9 does not pair by version when two same-day §8 sessions share it', (t) => {
+  const state = STATE.replace(
+    '| 2026-12-14 | A | newest | marker newest-eight |',
+    '| 2026-12-14 | A | 3.9.110 published | marker same-day-archived-eight |\n' +
+      '| 2026-12-14 | A | 3.9.110 kept | marker same-day-kept-eight |\n' +
+      '| 2026-12-14 | A | newest | marker newest-eight |'
+  ).replace(
+    '| 2026-12-10 (recent) | not tracked | n/a | not measured | marker recent-nine |\n',
+    '| 2026-12-10 (recent) | not tracked | n/a | not measured | marker recent-nine |\n' +
+      '| 2026-12-14 (3.9.110 candidate) | not tracked | n/a | not measured | marker duplicate-version-nine |\n'
+  );
+  const root = makeRoot(TODAY, state);
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const run = flush(root, TODAY);
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(readState(root), /marker duplicate-version-nine/);
+  assert.doesNotMatch(readArchive(root), /marker duplicate-version-nine/);
 });
 
 test('leaves §1, the RELEASE-STATUS block and §5 byte-identical', (t) => {
