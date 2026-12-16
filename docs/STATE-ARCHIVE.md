@@ -555,3 +555,17 @@ Moved from `docs/STATE.md` §1 under the bounded Section 1 compaction path in `.
 | Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
 | :--- | :--- | :--- | :--- |
 | 2026-12-15 | Buffy | 3.9.114 release | Profile-scoped trophy expiry pruning and focused cross-profile test; build 1,036,989 / `b64cafe8…`; 991/991; focused 225/225; typecheck 0; tag `v3.9.114` → `6f7ec0a`; CI `49467025955`; source/mirror published; fresh-profile PASS 12.0 s. | `panel.js`; `tests/trophy-ui.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.114*`; `docs/reviews/2026-12-15-trophy-card-quality.md` |
+
+### Section 8 — Session Continuity Log (3.9.117 checkpoint)
+
+Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` on 2026-12-16. Pre-flush `docs/STATE.md`: 146 lines / 5991 tok; post-flush: 145 lines / 5847 tok.
+
+| Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
+| :--- | :--- | :--- | :--- |
+| 2026-12-15 | Buffy | 3.9.115 release | Trophy capture holds for two steady 180 ms inner-card frames and hardens the one bounded retry; build 1,040,381 / `60614a48…`; 996/996; focused 274/274; timing 68/68; docs+fishserve 29/29; typecheck 0; tag `v3.9.115` → `9ffd999`; CI `49498033693`; source/mirror published; fresh-profile PASS 11.5 s. | `autofish.js`; `src/timing.js`; `src/loop.js`; `tests/timing.test.js`; `tests/simulator.test.js`; `tests/trophy-render.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.115*`; `docs/reviews/2026-12-15-trophy-card-quality.md` |
+
+## Archived 2026-12-16 — 3.9.117 post-publication §1 compaction
+
+Moved from `docs/STATE.md` §1 under the bounded Section 1 compaction path in `.promptkit/workflows/checkpoint.md` Phase 4 Step 0, at the owner's request to clear the `state-freshness` near-guard warning after the mechanical flush left it at 5847 tok. §3 active working set was refreshed (the npm/UNC and `release.js` tag caveats were kept in its verification line) and §7 was condensed in place to the current queued actions; §3 and §7 were not archived. Pre-compaction `docs/STATE.md`: 145 lines / 5847 tok; post-compaction: 132 lines / 4476 tok (`state-freshness OK`).
+
+- 3.9.116 published 2026-12-16 (tag `v3.9.116` → `723466f`; CI `49696456613`; 1,054,507 / `9fd7c14a…`; fresh-profile PASS 9.9 s; Species location/event groups); its deferred in-game check was observed on installed 3.9.117, not separately on 3.9.116. 3.9.115 prior; earlier summaries are in `docs/STATE-ARCHIVE.md`.
