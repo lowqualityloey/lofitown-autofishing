@@ -1,0 +1,43 @@
+{
+  "opened": true,
+  "clickedOverview": true,
+  "closed": true,
+  "speciesLine": "- button \"Species completion from the game collection: 225 of 232 catalogue species, 97 percent\" [collapsed] [ref=e6]",
+  "state": {
+    "cache": {
+      "key": "69-47ddbb90",
+      "savedAt": 1797421802877,
+      "shiny": 50
+    },
+    "catchCount": 3,
+    "gameCaught": 225,
+    "gameShiny": 50,
+    "guard": 0,
+    "live": {
+      "at": 1797438955278,
+      "catchCount": 32,
+      "catches": 32,
+      "fishingMs": 1372644,
+      "minutes": 23,
+      "mode": "flow",
+      "pauseReason": "player-block",
+      "phase": "paused",
+      "returnSpot": "vivid-swamp-marlins-rear",
+      "startedAt": 1797437410178,
+      "tabId": "tab-b9c431e8f5325810",
+      "todayMs": 4248187
+    },
+    "localCaught": 101,
+    "localVariants": {
+      "golden": 0,
+      "shiny": 7
+    },
+    "paused": true,
+    "running": true,
+    "speciesKey": "69-47ddbb90",
+    "speciesSource": "game",
+    "speciesSyncedAt": 1797421802877,
+    "version": "3.9.119",
+    "wall": "2026-12-16T16:35:57.148Z"
+  }
+}

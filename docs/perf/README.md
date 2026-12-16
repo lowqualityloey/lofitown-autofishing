@@ -162,3 +162,16 @@ is judged against the pre-written gates in the audit report, not by the harness 
 2026-12-16 rebuild is unrun: no live-profile Firefox pass has been recorded for 3.9.119, and the
 Firefox live gate is waived to 3.9.120 (not passed), so the README/PRODUCT claim remains Chrome/Edge
 only until an owner session saves JSON and a review note.
+
+## 3.9.119 owner live checks — 2026-12-16
+
+Raw JSON for [the 3.9.119 owner live check note](../reviews/2026-12-16-owner-live-checks-3.9.119.md):
+
+- `2026-12-16-3.9.119-c1-calibration.json`, `-c1-no-dial.json`, `-c1-retained-baseline.json`: C1 calibration pass (first valid `ok` baseline, later unreadable drift comparison with retained baseline, structured `no-dial`).
+- `2026-12-16-3.9.119-d1-*.json`: D1 reload check (synced before, local-ledger fallback after reload, query cache, resync, resumed) — cached Species hint fails, **re-held**.
+- `2026-12-16-3.9.119-a1-baseline.json`, `-a1-zoom-attempts.json`: A1 CSS-space baseline and four zoom attempts; true device-pixel path unmeasured / HOLD.
+- `2026-12-16-3.9.119-a2-tick-window-1.json`..`3.json`: A2 20-tick windows; p95 12.7 / 16.4 / 14.5 ms > 4 ms, measured fail.
+- `2026-12-16-3.9.119-a3-candidate-window.json`, `-a3-control-3.9.93-window.json`, `-a3-profile-60s.json`, `-a3-profile-raw.json`: A3 candidate vs control ms/call and 60 s CPU profile; ms/call gate fails (5.19 vs 1.69 ms/call), profile detector self-share 12.05% (exploratory, `focus:false`; not gate-grade for a gate-change decision).
+- `2026-12-16-3.9.119-trophy-inventory.json`: old-trophy drawer inventory (40 saved, 10 kept, width min 372 / max 526 px, no card under 320 px; **re-held**).
+
+Images and `SHA256SUMS`: [`../images/live/2026-12-16/`](../images/live/2026-12-16/). Firefox live session was not run (waived; see [the Firefox waiver note](../reviews/2026-12-16-firefox-live-3.9.119.md); README/PRODUCT remain Chrome/Edge only).

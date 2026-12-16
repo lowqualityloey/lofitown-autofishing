@@ -10,9 +10,9 @@
 
 [Why AutoFish](#why-autofish) · [Install](#install-and-first-catch) · [Status](#status) · [Troubleshooting](#nothing-happened) · [How it works](#how-it-works) · [Limits](#limits-and-requirements) · [Local capture](#optional-local-capture) · [Development](#development) · [Documentation](#documentation)
 
-<img src="docs/images/autofish-3.9.103-hero.jpg" alt="Historical AutoFish 3.9.103 screenshot: the panel reads RUNNING with 3 catches and 28 presses, above the catch ledger, Species 94/232 and the session guards, over the game's pier and water" width="100%" />
+<img src="docs/images/live/2026-12-16/3.9.119-synced-species.png" alt="Fresh AutoFish 3.9.119 live screenshot, 2026-12-16: the panel reads RUNNING with 27 catches and 142 presses, Species 225/232 synced from the game collection with Shiny 50, the local ledger line Last run +0 new species, and the sync state default · game collection · synced" width="100%" />
 
-<sub>Historical 3.9.103 capture. A fresh capture with the synced Species row is an open owner live-session action; see the [owner runbook](docs/reviews/2026-12-16-owner-live-runbook.md).</sub>
+<sub>Fresh 3.9.119 live capture, 2026-12-16: synced Species 225/232 with Game collection · Shiny 50 and the local ledger line; raw evidence in the [owner live check note](docs/reviews/2026-12-16-owner-live-checks-3.9.119.md).</sub>
 
 </div>
 
@@ -89,7 +89,7 @@ __fish.version
 
 **Shipped: 3.9.119, published 2026-12-16.** Combined the Batch A follow-ups and Batch B held-gate code: bounded cached game collection with cached Species hint/labels, `Old capture` trophy badge and safe same-group replacement, shared repair reload helper, Chrome/Edge-only claim, C1 structured calibration verdicts, A2 render caches and no neutral-tick layout reads, A3 bubble-scan fallback gating and manager cache, and A1 measurement prep. Build **1,118,930 bytes / `0adcd40b…`**; source and mirror match, CI `49785928433` green, fresh-profile install/panel **PASS in 11.7 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.119). Details: [docs/releases/3.9.119.md](docs/releases/3.9.119.md).
 
-**Owner live gates:** six gates are waived to 3.9.120 and **not passed** (fresh synced-Species README capture, cached Species reload, old trophy viewer, speed/calibration matrix, Firefox session, remaining field-watch checks).
+**Owner live gates (2026-12-16 run):** fresh synced-Species README capture **passed**; cached Species reload and old trophy viewer are **re-held**; the speed/calibration matrix is **re-held** (C1 pass, A1 unmeasured, A2 and A3 measured fail); Firefox and the remaining field-watch checks remain **waived** to 3.9.120. Details and raw evidence: [owner live check note](docs/reviews/2026-12-16-owner-live-checks-3.9.119.md).
 
 **Prior release: 3.9.117, published 2026-12-16.** The Species tab now reads the game's `fishingJournal` collection (read-only, no extra fetch), shows four location rows only, colors missing fish names by rarity, and labels the local-ledger fallback. Build **1,065,135 bytes / `f7d0aa63…`**; source and mirror match, CI `49715600290` green, fresh-profile install/panel **PASS in 15.0 s**. Installed 3.9.117 in BrowserOS Tampermonkey and checked live in lofi.town: `225/232`, four locations, 7 colored missing names, Flow run continued; after a reload the panel shows the labelled local-ledger fallback until Town Almanac → Fishing overview loads the game cache. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.117). Details: [docs/releases/3.9.117.md](docs/releases/3.9.117.md).
 
@@ -123,9 +123,9 @@ The panel has four surfaces:
 The panel header turns green when an update is available (click to update in Tampermonkey). Console power users can still toggle `fastFirstPress` via `__fish.tune({ fastFirstPress: true })`. The main actions use a small inline Lucide static-path set; the icons ship inside the userscript, so there is no icon font, runtime package, or CDN request. The trophy lightbox keeps its card visible while the arrows and the glass dock (metadata plus Keep, Download, Close) fade after three idle seconds; moving the pointer, focusing the dock, or pressing a key brings them back, and the card itself never fades. Download saves the stored PNG only; a clipped or missing capture disables it. A flat dark scrim keeps the game sharp behind the card, and a card whose art reaches the screen edge shows species art with an honest clipped-capture note instead of a silently cut PNG.
 
 <p align="center">
-  <img src="docs/images/autofish-3.9.103-panel.jpg" alt="Historical AutoFish 3.9.103 panel at full height: RUNNING badge, 4 min flow timer, 3 catches, 58 presses, the catch ledger with COM UNC RAR EPI LEG SEC HAL CHR counts, Species 94/232, and the Session and guards controls" width="290" />
+  <img src="docs/images/live/2026-12-16/3.9.119-synced-species-panel-crop.png" alt="Fresh AutoFish 3.9.119 panel crop from the 2026-12-16 live capture: RUNNING, 20 min flow, 27 catches, 142 presses, Species 225/232 · 97% with tier and location rows, Game collection · Shiny 50 · Local ledger, Last run +0 new species, and the sync state default · game collection · synced" width="290" />
   <br />
-  <sub>Historical 3.9.103 panel; it predates the synced Species row. A fresh capture showing synced Species is pending the owner live session.</sub>
+  <sub>Panel crop from the same fresh 3.9.119 live capture showing the synced Species row (225/232, Game collection · Shiny 50, Local ledger · Last run +0 new species) and the sync state.</sub>
 </p>
 
 The local ledger tracks per-species counts and best weights, rarity totals, 60 day buckets, and per-profile daily budgets. It never requires the server. Historical field runs give a sense of the floor: the 3.9.27 run recorded 145 attempts, 144 catches (99.3%), 777/777 accepted presses, 258 dial hits and 0 misses; the 3.9.15 baseline was 126/133 (94.7%). These are measurements of those builds, not a guarantee for later builds. The full records and caveats are in [AUTOFISH.md](AUTOFISH.md).

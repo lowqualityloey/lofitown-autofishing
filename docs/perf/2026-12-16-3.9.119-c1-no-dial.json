@@ -1,0 +1,98 @@
+{
+  "before": {
+    "fishingUI": false,
+    "isFishing": false,
+    "paused": true,
+    "perf": 1110422,
+    "wall": "2026-12-16T16:26:29.411Z"
+  },
+  "fourth": {
+    "advice": "no dial on screen (idle or hidden); keep the dial in view and run calibration again",
+    "baseline": false,
+    "baselineTop": false,
+    "classified": 0,
+    "drift": {
+      "base": null,
+      "pin": null,
+      "rim": null,
+      "wedge": null
+    },
+    "error": "no dial on screen",
+    "geo": null,
+    "palette": {
+      "base": {
+        "n": 0,
+        "rgb": null,
+        "share": 0
+      },
+      "pin": {
+        "n": 0,
+        "rgb": null,
+        "share": 0
+      },
+      "rim": {
+        "n": 0,
+        "rgb": null,
+        "share": 0
+      },
+      "wedge": {
+        "n": 0,
+        "rgb": null,
+        "share": 0
+      }
+    },
+    "samples": 0,
+    "status": "no-dial",
+    "thresholds": {
+      "blindMs": 45000,
+      "blindRepairMs": 180000,
+      "driftRgb": 24,
+      "minChannelShare": 0.04,
+      "minSamples": 12
+    },
+    "unclassified": 0
+  },
+  "lastCalibration": {
+    "advice": "no dial on screen (idle or hidden); keep the dial in view and run calibration again",
+    "baseline": false,
+    "classified": 0,
+    "drift": {
+      "base": null,
+      "pin": null,
+      "rim": null,
+      "wedge": null
+    },
+    "palette": {
+      "base": {
+        "n": 0,
+        "rgb": null,
+        "share": 0
+      },
+      "pin": {
+        "n": 0,
+        "rgb": null,
+        "share": 0
+      },
+      "rim": {
+        "n": 0,
+        "rgb": null,
+        "share": 0
+      },
+      "wedge": {
+        "n": 0,
+        "rgb": null,
+        "share": 0
+      }
+    },
+    "samples": 0,
+    "status": "no-dial",
+    "thresholds": {
+      "blindMs": 45000,
+      "blindRepairMs": 180000,
+      "driftRgb": 24,
+      "minChannelShare": 0.04,
+      "minSamples": 12
+    },
+    "unclassified": 0
+  }
+}

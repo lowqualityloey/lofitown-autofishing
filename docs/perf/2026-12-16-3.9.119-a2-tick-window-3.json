@@ -1,0 +1,202 @@
+{
+  "callsAtDiagOpen": 2,
+  "canvases": [
+    {
+      "cssH": 874,
+      "cssW": 1170,
+      "h": 874,
+      "w": 1170
+    },
+    {
+      "cssH": 874,
+      "cssW": 1170,
+      "h": 874,
+      "w": 1170
+    }
+  ],
+  "focus": true,
+  "guard": {
+    "lastBlindReload": {
+      "at": 1797404704205,
+      "blindMs": 183476,
+      "lastTickError": null,
+      "outcome": "reloaded",
+      "pauseReason": null,
+      "phase": "running",
+      "retries": 1,
+      "sinceBubbleMs": 188473,
+      "sinceDialMs": 197909,
+      "tickErrors": 0,
+      "why": "detector-blind"
+    },
+    "lastTickAt": 1797440293186,
+    "lastTickError": "",
+    "tickErrors": 0,
+    "zombieRevives": 0
+  },
+  "healthState": {
+    "reason": "waiting-bite",
+    "severity": "ok",
+    "state": "waiting"
+  },
+  "lastExternalReload": {
+    "at": 1797440244386,
+    "discarded": false,
+    "navType": "reload",
+    "owned": true,
+    "reason": "resumed",
+    "resumed": true
+  },
+  "live": {
+    "at": 1797440274184,
+    "catchCount": 2,
+    "catches": 2,
+    "fishingMs": 31150,
+    "minutes": 1,
+    "mode": "flow",
+    "phase": "running",
+    "returnSpot": "vivid-swamp-marlins-rear",
+    "startedAt": 1797440185513,
+    "tabId": "tab-b9c431e8f5325810",
+    "todayMs": 4966057
+  },
+  "overlay": 0,
+  "speciesSource": "local",
+  "status": {
+    "catchCount": 1,
+    "pauseReason": null,
+    "paused": false,
+    "phase": "running",
+    "running": true
+  },
+  "tickPerf": {
+    "calls": 20,
+    "last": 8.6,
+    "p50": 7.6,
+    "p95": 14.5,
+    "paints": 20,
+    "phases": {
+      "diag": {
+        "avgMs": 0,
+        "share": 0,
+        "totalMs": 0
+      },
+      "dispatch": {
+        "avgMs": 0.125,
+        "share": 0.016,
+        "totalMs": 2.5
+      },
+      "focus": {
+        "avgMs": 0.02,
+        "share": 0.002,
+        "totalMs": 0.4
+      },
+      "heal": {
+        "avgMs": 0.01,
+        "share": 0.001,
+        "totalMs": 0.2
+      },
+      "heartbeat": {
+        "avgMs": 0.01,
+        "share": 0.001,
+        "totalMs": 0.2
+      },
+      "render": {
+        "avgMs": 7.905,
+        "share": 0.986,
+        "totalMs": 158.1
+      },
+      "stall": {
+        "avgMs": 0,
+        "share": 0,
+        "totalMs": 0
+      },
+      "status": {
+        "avgMs": 0.185,
+        "share": 0.023,
+        "totalMs": 3.7
+      }
+    },
+    "renderPhases": {
+      "banner": {
+        "avgPerPaintMs": 0.295,
+        "totalMs": 5.9
+      },
+      "controls": {
+        "avgPerPaintMs": 0.435,
+        "totalMs": 8.7
+      },
+      "diag": {
+        "avgPerPaintMs": 1.04,
+        "totalMs": 20.8
+      },
+      "layout": {
+        "avgPerPaintMs": 0.17,
+        "totalMs": 3.4
+      },
+      "log": {
+        "avgPerPaintMs": 2.77,
+        "totalMs": 55.4
+      },
+      "perf": {
+        "avgPerPaintMs": 2.435,
+        "totalMs": 48.7
+      },
+      "receipt": {
+        "avgPerPaintMs": 0.075,
+        "totalMs": 1.5
+      },
+      "status": {
+        "avgPerPaintMs": 0.685,
+        "totalMs": 13.7
+      }
+    },
+    "skips": 0,
+    "worst": 14.5
+  },
+  "version": "3.9.119",
+  "viewport": {
+    "dpr": 1,
+    "h": 874,
+    "w": 1170
+  },
+  "visibility": "visible",
+  "wall": "2026-12-16T16:58:13.252Z",
+  "window": 3,
+  "remount": {
+    "before": {
+      "catchCount": 0,
+      "focus": true,
+      "guard": 0,
+      "live": {
+        "at": 1797440244386,
+        "catchCount": 2,
+        "catches": 2,
+        "fishingMs": 31124,
+        "minutes": 1,
+        "mode": "flow",
+        "phase": "running",
+        "returnSpot": "vivid-swamp-marlins-rear",
+        "startedAt": 1797440185513,
+        "tabId": "tab-b9c431e8f5325810",
+        "todayMs": 4946029
+      },
+      "paused": false,
+      "running": true,
+      "stormBefore": "[1797440244363]"
+    },
+    "callsAtMount": 1,
+    "mountMs": 306,
+    "mounted": true
+  },
+  "panelSrc": {
+    "bytes": 484156,
+    "sha256": {
+      "chars": 483758,
+      "sha": "36761fd151f6ad038327e475b51d3474c04bac18f986edf159854e33b62bd5ff"
+    }
+  },
+  "diagClicked": "e155",
+  "diagLineBefore": "- button \"Diagnostics\" [collapsed] [ref=e155]",
+  "diagLineAfter": "- button \"Diagnostics\" [expanded] [ref=e155]"
+}

@@ -1,0 +1,621 @@
+{
+  "afterTap": {
+    "castVisible": false,
+    "fishingUI": true,
+    "isFishing": true,
+    "reelVisible": false,
+    "statusGeo": null
+  },
+  "afterThird": {
+    "healthDial": null,
+    "lastCalibration": {
+      "advice": "the dial palette is not readable; check the canvas scale and readback path",
+      "baseline": false,
+      "classified": 342,
+      "drift": {
+        "base": 0,
+        "pin": 40,
+        "rim": null,
+        "wedge": 0
+      },
+      "palette": {
+        "base": {
+          "n": 259,
+          "rgb": [
+            142,
+            138,
+            111
+          ],
+          "share": 0.719
+        },
+        "pin": {
+          "n": 4,
+          "rgb": [
+            237,
+            146,
+            94
+          ],
+          "share": 0.011
+        },
+        "rim": {
+          "n": 0,
+          "rgb": null,
+          "share": 0
+        },
+        "wedge": {
+          "n": 79,
+          "rgb": [
+            182,
+            188,
+            132
+          ],
+          "share": 0.219
+        }
+      },
+      "samples": 360,
+      "status": "unreadable",
+      "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minChannelShare": 0.04,
+        "minSamples": 12
+      },
+      "unclassified": 18
+    }
+  },
+  "at": "2026-12-16T16:26:01.829Z",
+  "before": {
+    "castVisible": false,
+    "fishingUI": false,
+    "isFishing": true,
+    "reelVisible": true
+  },
+  "bubble": {
+    "art": {
+      "cream": 0,
+      "fill": 0,
+      "green": 0,
+      "ok": false,
+      "pink": 0,
+      "warm": 0,
+      "widest": 0
+    },
+    "cx": 585,
+    "cy": 514.5,
+    "glyph": true,
+    "h": 63,
+    "kind": "cast",
+    "via": "reel-ui",
+    "w": 114,
+    "x": 528,
+    "y": 483
+  },
+  "end": {
+    "fishingUI": true,
+    "isFishing": true,
+    "lastCalibration": {
+      "advice": "baseline recorded; later calibrations in this run will compare against it",
+      "baseline": true,
+      "classified": 348,
+      "drift": {
+        "base": null,
+        "pin": null,
+        "rim": null,
+        "wedge": null
+      },
+      "palette": {
+        "base": {
+          "n": 252,
+          "rgb": [
+            142,
+            138,
+            111
+          ],
+          "share": 0.7
+        },
+        "pin": {
+          "n": 4,
+          "rgb": [
+            217,
+            112,
+            88
+          ],
+          "share": 0.011
+        },
+        "rim": {
+          "n": 21,
+          "rgb": [
+            204,
+            199,
+            192
+          ],
+          "share": 0.058
+        },
+        "wedge": {
+          "n": 71,
+          "rgb": [
+            182,
+            188,
+            132
+          ],
+          "share": 0.197
+        }
+      },
+      "samples": 360,
+      "status": "ok",
+      "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minChannelShare": 0.04,
+        "minSamples": 12
+      },
+      "unclassified": 12
+    }
+  },
+  "first": {
+    "analysis": {
+      "advice": "the dial palette is not readable; check the canvas scale and readback path",
+      "baseline": false,
+      "classified": 342,
+      "drift": {
+        "base": null,
+        "pin": null,
+        "rim": null,
+        "wedge": null
+      },
+      "palette": {
+        "base": {
+          "n": 260,
+          "rgb": [
+            142,
+            138,
+            111
+          ],
+          "share": 0.722
+        },
+        "pin": {
+          "n": 4,
+          "rgb": [
+            237,
+            146,
+            94
+          ],
+          "share": 0.011
+        },
+        "rim": {
+          "n": 0,
+          "rgb": null,
+          "share": 0
+        },
+        "wedge": {
+          "n": 78,
+          "rgb": [
+            182,
+            188,
+            132
+          ],
+          "share": 0.217
+        }
+      },
+      "samples": 360,
+      "status": "unreadable",
+      "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minChannelShare": 0.04,
+        "minSamples": 12
+      },
+      "unclassified": 18
+    },
+    "baseline": false,
+    "geo": {
+      "R": 83,
+      "_fit": null,
+      "_hist": [
+        {
+          "mid": 315,
+          "t": 1083554.3999999985
+        }
+      ],
+      "_mid": 315,
+      "_mt": 1083554.3999999985,
+      "_om": null,
+      "cx": 584,
+      "cy": 567,
+      "width": 80
+    },
+    "radii": {
+      "r=0.4": [
+        {
+          "degrees": 270,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 90,
+          "rgb": "182,188,132"
+        }
+      ],
+      "r=0.5": [
+        {
+          "degrees": 270,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 90,
+          "rgb": "182,188,132"
+        }
+      ],
+      "r=0.62": [
+        {
+          "degrees": 270,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 85,
+          "rgb": "182,188,132"
+        },
+        {
+          "degrees": 5,
+          "rgb": "98,78,58"
+        }
+      ],
+      "r=0.74": [
+        {
+          "degrees": 265,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 80,
+          "rgb": "182,188,132"
+        },
+        {
+          "degrees": 10,
+          "rgb": "229,118,83"
+        },
+        {
+          "degrees": 5,
+          "rgb": "255,211,103"
+        }
+      ],
+      "r=0.86": [
+        {
+          "degrees": 225,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 80,
+          "rgb": "98,78,58"
+        },
+        {
+          "degrees": 45,
+          "rgb": "182,188,132"
+        },
+        {
+          "degrees": 10,
+          "rgb": "244,174,105"
+        }
+      ]
+    }
+  },
+  "mid": {
+    "fishingUI": true,
+    "isFishing": true
+  },
+  "perfEnd": 1083566,
+  "perfStart": 1082841,
+  "second": {
+    "analysis": {
+      "advice": "baseline recorded; later calibrations in this run will compare against it",
+      "baseline": true,
+      "classified": 348,
+      "drift": {
+        "base": null,
+        "pin": null,
+        "rim": null,
+        "wedge": null
+      },
+      "palette": {
+        "base": {
+          "n": 252,
+          "rgb": [
+            142,
+            138,
+            111
+          ],
+          "share": 0.7
+        },
+        "pin": {
+          "n": 4,
+          "rgb": [
+            217,
+            112,
+            88
+          ],
+          "share": 0.011
+        },
+        "rim": {
+          "n": 21,
+          "rgb": [
+            204,
+            199,
+            192
+          ],
+          "share": 0.058
+        },
+        "wedge": {
+          "n": 71,
+          "rgb": [
+            182,
+            188,
+            132
+          ],
+          "share": 0.197
+        }
+      },
+      "samples": 360,
+      "status": "ok",
+      "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minChannelShare": 0.04,
+        "minSamples": 12
+      },
+      "unclassified": 12
+    },
+    "baseline": true,
+    "geo": {
+      "R": 85,
+      "_fit": null,
+      "_hist": [
+        {
+          "mid": 315,
+          "t": 1083562.6000000015
+        }
+      ],
+      "_mid": 315,
+      "_mt": 1083562.6000000015,
+      "_om": null,
+      "cx": 584,
+      "cy": 564,
+      "width": 80
+    },
+    "radii": {
+      "r=0.4": [
+        {
+          "degrees": 265,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 95,
+          "rgb": "182,188,132"
+        }
+      ],
+      "r=0.5": [
+        {
+          "degrees": 265,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 95,
+          "rgb": "182,188,132"
+        }
+      ],
+      "r=0.62": [
+        {
+          "degrees": 265,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 80,
+          "rgb": "182,188,132"
+        },
+        {
+          "degrees": 10,
+          "rgb": "98,78,58"
+        },
+        {
+          "degrees": 5,
+          "rgb": "255,211,103"
+        }
+      ],
+      "r=0.74": [
+        {
+          "degrees": 265,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 80,
+          "rgb": "182,188,132"
+        },
+        {
+          "degrees": 10,
+          "rgb": "229,118,83"
+        },
+        {
+          "degrees": 5,
+          "rgb": "255,211,103"
+        }
+      ],
+      "r=0.86": [
+        {
+          "degrees": 200,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 105,
+          "rgb": "204,199,192"
+        },
+        {
+          "degrees": 40,
+          "rgb": "98,78,58"
+        },
+        {
+          "degrees": 10,
+          "rgb": "204,105,92"
+        },
+        {
+          "degrees": 5,
+          "rgb": "182,188,132"
+        }
+      ]
+    }
+  },
+  "tapOn": "CANVAS",
+  "third": {
+    "analysis": {
+      "advice": "the dial palette is not readable; check the canvas scale and readback path",
+      "baseline": false,
+      "classified": 342,
+      "drift": {
+        "base": 0,
+        "pin": 40,
+        "rim": null,
+        "wedge": 0
+      },
+      "palette": {
+        "base": {
+          "n": 259,
+          "rgb": [
+            142,
+            138,
+            111
+          ],
+          "share": 0.719
+        },
+        "pin": {
+          "n": 4,
+          "rgb": [
+            237,
+            146,
+            94
+          ],
+          "share": 0.011
+        },
+        "rim": {
+          "n": 0,
+          "rgb": null,
+          "share": 0
+        },
+        "wedge": {
+          "n": 79,
+          "rgb": [
+            182,
+            188,
+            132
+          ],
+          "share": 0.219
+        }
+      },
+      "samples": 360,
+      "status": "unreadable",
+      "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minChannelShare": 0.04,
+        "minSamples": 12
+      },
+      "unclassified": 18
+    },
+    "baseline": false,
+    "geo": {
+      "R": 83,
+      "_fit": null,
+      "_hist": [
+        {
+          "mid": 50,
+          "t": 1097857.799999997
+        }
+      ],
+      "_mid": 50,
+      "_mt": 1097857.799999997,
+      "_om": null,
+      "cx": 584,
+      "cy": 567,
+      "width": 80
+    },
+    "radii": {
+      "r=0.4": [
+        {
+          "degrees": 270,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 90,
+          "rgb": "182,188,132"
+        }
+      ],
+      "r=0.5": [
+        {
+          "degrees": 270,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 90,
+          "rgb": "182,188,132"
+        }
+      ],
+      "r=0.62": [
+        {
+          "degrees": 270,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 85,
+          "rgb": "182,188,132"
+        },
+        {
+          "degrees": 5,
+          "rgb": "98,78,58"
+        }
+      ],
+      "r=0.74": [
+        {
+          "degrees": 265,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 80,
+          "rgb": "182,188,132"
+        },
+        {
+          "degrees": 10,
+          "rgb": "229,118,83"
+        },
+        {
+          "degrees": 5,
+          "rgb": "255,211,103"
+        }
+      ],
+      "r=0.86": [
+        {
+          "degrees": 220,
+          "rgb": "142,138,111"
+        },
+        {
+          "degrees": 80,
+          "rgb": "98,78,58"
+        },
+        {
+          "degrees": 50,
+          "rgb": "182,188,132"
+        },
+        {
+          "degrees": 10,
+          "rgb": "244,174,105"
+        }
+      ]
+    }
+  },
+  "thirdAt": {
+    "fishingUI": true,
+    "isFishing": true,
+    "paused": true,
+    "perf": 1097847,
+    "wall": "2026-12-16T16:26:16.836Z"
+  }
+}

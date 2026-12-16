@@ -1,0 +1,197 @@
+{
+  "callsAtDiagOpen": 2,
+  "canvases": [
+    {
+      "cssH": 874,
+      "cssW": 1170,
+      "h": 874,
+      "w": 1170
+    },
+    {
+      "cssH": 874,
+      "cssW": 1170,
+      "h": 874,
+      "w": 1170
+    }
+  ],
+  "focus": true,
+  "guard": {
+    "lastBlindReload": {
+      "at": 1797404704205,
+      "blindMs": 183476,
+      "lastTickError": null,
+      "outcome": "reloaded",
+      "pauseReason": null,
+      "phase": "running",
+      "retries": 1,
+      "sinceBubbleMs": 188473,
+      "sinceDialMs": 197909,
+      "tickErrors": 0,
+      "why": "detector-blind"
+    },
+    "lastTickAt": 1797439933380,
+    "lastTickError": "",
+    "tickErrors": 0,
+    "zombieRevives": 0
+  },
+  "healthState": {
+    "reason": "signals-current",
+    "severity": "ok",
+    "state": "healthy"
+  },
+  "live": {
+    "at": 1797439914379,
+    "catchCount": 2,
+    "catches": 2,
+    "fishingMs": 247798,
+    "minutes": 4,
+    "mode": "flow",
+    "phase": "running",
+    "returnSpot": "vivid-swamp-marlins-rear",
+    "startedAt": 1797439637377,
+    "tabId": "tab-b9c431e8f5325810",
+    "todayMs": 4776053
+  },
+  "overlay": 0,
+  "speciesSource": "local",
+  "status": {
+    "catchCount": 0,
+    "flow": true,
+    "pauseReason": null,
+    "paused": false,
+    "phase": "running",
+    "running": true
+  },
+  "tickPerf": {
+    "calls": 20,
+    "last": 10.1,
+    "p50": 7.1,
+    "p95": 12.7,
+    "paints": 20,
+    "phases": {
+      "diag": {
+        "avgMs": 0,
+        "share": 0,
+        "totalMs": 0
+      },
+      "dispatch": {
+        "avgMs": 0.08,
+        "share": 0.011,
+        "totalMs": 1.6
+      },
+      "focus": {
+        "avgMs": 0.01,
+        "share": 0.001,
+        "totalMs": 0.2
+      },
+      "heal": {
+        "avgMs": 0.01,
+        "share": 0.001,
+        "totalMs": 0.2
+      },
+      "heartbeat": {
+        "avgMs": 0.015,
+        "share": 0.002,
+        "totalMs": 0.3
+      },
+      "render": {
+        "avgMs": 7.21,
+        "share": 0.989,
+        "totalMs": 144.2
+      },
+      "stall": {
+        "avgMs": 0.01,
+        "share": 0.001,
+        "totalMs": 0.2
+      },
+      "status": {
+        "avgMs": 0.145,
+        "share": 0.02,
+        "totalMs": 2.9
+      }
+    },
+    "renderPhases": {
+      "banner": {
+        "avgPerPaintMs": 0.23,
+        "totalMs": 4.6
+      },
+      "controls": {
+        "avgPerPaintMs": 0.465,
+        "totalMs": 9.3
+      },
+      "diag": {
+        "avgPerPaintMs": 0.805,
+        "totalMs": 16.1
+      },
+      "layout": {
+        "avgPerPaintMs": 0.06,
+        "totalMs": 1.2
+      },
+      "log": {
+        "avgPerPaintMs": 2.915,
+        "totalMs": 58.3
+      },
+      "perf": {
+        "avgPerPaintMs": 1.925,
+        "totalMs": 38.5
+      },
+      "receipt": {
+        "avgPerPaintMs": 0.105,
+        "totalMs": 2.1
+      },
+      "status": {
+        "avgPerPaintMs": 0.705,
+        "totalMs": 14.1
+      }
+    },
+    "skips": 0,
+    "worst": 12.7
+  },
+  "version": "3.9.119",
+  "viewport": {
+    "dpr": 1,
+    "h": 874,
+    "w": 1170
+  },
+  "visibility": "visible",
+  "wall": "2026-12-16T16:52:13.430Z",
+  "window": 1,
+  "remount": {
+    "before": {
+      "catchCount": 0,
+      "live": {
+        "at": 1797439912682,
+        "catchCount": 2,
+        "catches": 2,
+        "fishingMs": 247783,
+        "minutes": 4,
+        "mode": "flow",
+        "phase": "running",
+        "returnSpot": "vivid-swamp-marlins-rear",
+        "startedAt": 1797439637377,
+        "tabId": "tab-b9c431e8f5325810",
+        "todayMs": 4776038
+      },
+      "paused": false,
+      "running": true
+    },
+    "callsAtMount": 1,
+    "mountMs": 326,
+    "mounted": true
+  },
+  "panelSrc": {
+    "bytes": 484156
+  },
+  "diagClicked": "e64",
+  "diagLineBefore": "- button \"Diagnostics\" [collapsed] [ref=e64]",
+  "diagLineAfter": "- button \"Diagnostics\" [expanded] [ref=e64]",
+  "panelSrcSha": {
+    "changed": false,
+    "page": 1,
+    "settled": false,
+    "value": {
+      "chars": 483758,
+      "sha": "36761fd151f6ad038327e475b51d3474c04bac18f986edf159854e33b62bd5ff"
+    }
+  }
+}

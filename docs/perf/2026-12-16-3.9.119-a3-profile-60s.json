@@ -1,0 +1,1021 @@
+{
+  "capturedAt": "2026-12-16T17:03:31.091Z",
+  "elapsedMs": 61639,
+  "profileMs": 61495.7,
+  "samples": 39876,
+  "meta": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+    "url": "https://app.lofi.town/?ref=home_hero",
+    "title": "lofi.town",
+    "viewport": {
+      "w": 1170,
+      "h": 874,
+      "dpr": 1
+    },
+    "canvases": [
+      {
+        "w": 1170,
+        "h": 874,
+        "cssW": 1170,
+        "cssH": 874
+      },
+      {
+        "w": 1170,
+        "h": 874,
+        "cssW": 1170,
+        "cssH": 874
+      }
+    ]
+  },
+  "pre": {
+    "wall": "2026-12-16T17:02:29.366Z",
+    "version": "3.9.119",
+    "focus": false,
+    "visibility": "visible",
+    "status": {
+      "running": true,
+      "paused": false,
+      "catchCount": 9,
+      "flow": true,
+      "phase": "running",
+      "pauseReason": null
+    },
+    "guard": {
+      "lastTickAt": 1797440549184,
+      "tickErrors": 0,
+      "lastTickError": "",
+      "zombieRevives": 0,
+      "lastBlindReload": {
+        "at": 1797404704205,
+        "why": "detector-blind",
+        "outcome": "reloaded",
+        "phase": "running",
+        "pauseReason": null,
+        "blindMs": 183476,
+        "sinceBubbleMs": 188473,
+        "sinceDialMs": 197909,
+        "tickErrors": 0,
+        "lastTickError": null,
+        "retries": 1
+      }
+    },
+    "live": {
+      "startedAt": 1797440185513,
+      "phase": "running",
+      "mode": "flow",
+      "minutes": 5,
+      "fishingMs": 306151,
+      "catches": 11,
+      "catchCount": 11,
+      "todayMs": 5241058,
+      "tabId": "tab-b9c431e8f5325810",
+      "returnSpot": "vivid-swamp-marlins-rear",
+      "at": 1797440549185
+    },
+    "speciesSource": "local",
+    "perf": {
+      "fps": 133,
+      "frames": 37331,
+      "p50": 7,
+      "p95": 13,
+      "worst": 54.6,
+      "uptimeMs": 275208,
+      "rates": {
+        "snapshot": {
+          "callsPerSec": 25.1,
+          "msPerCall": 1.65,
+          "msPerSec": 41.3,
+          "share": 0.041
+        },
+        "findBubble": {
+          "callsPerSec": 15.2,
+          "msPerCall": 4.01,
+          "msPerSec": 61.1,
+          "share": 0.061
+        },
+        "lockDial": {
+          "callsPerSec": 7,
+          "msPerCall": 3.95,
+          "msPerSec": 27.6,
+          "share": 0.028
+        },
+        "sample": {
+          "callsPerSec": 17.2,
+          "msPerCall": 2.45,
+          "msPerSec": 42.2,
+          "share": 0.042
+        },
+        "findCatch": {
+          "callsPerSec": 10.9,
+          "msPerCall": 0.24,
+          "msPerSec": 2.6,
+          "share": 0.003
+        }
+      },
+      "snapshot": {
+        "gl": 2967,
+        "canvas2d": 0,
+        "cacheHits": 3940,
+        "realReads": 2967
+      },
+      "snapshotPhases": {
+        "samples": 7349,
+        "draw": {
+          "ms": 722.3,
+          "msPerCall": 0.1
+        },
+        "upload": {
+          "ms": 765,
+          "msPerCall": 0.1
+        },
+        "read": {
+          "ms": 24325.5,
+          "msPerCall": 3.31
+        },
+        "compare": {
+          "ms": 2.5,
+          "msPerCall": 0
+        }
+      },
+      "bubbleScan": {
+        "finds": 2648,
+        "snapshotCalls": 2240,
+        "bandHits": 0,
+        "bandMisses": 1931,
+        "rotations": 1663,
+        "fallbackGated": 484,
+        "reasons": {
+          "cast": 174,
+          "reel": 234,
+          "box": 0,
+          "band": 0,
+          "alt": 0,
+          "anywhere": 0,
+          "miss": 2240
+        }
+      },
+      "readback": {
+        "readScale": 1,
+        "detector": {
+          "w": 1170,
+          "h": 874
+        },
+        "calls": 10077,
+        "gl": 10077,
+        "canvas2d": 0,
+        "health": {
+          "ui": {
+            "path": "gl",
+            "reason": null,
+            "retryInMs": null,
+            "fails": 0,
+            "recoveries": 0,
+            "permanent": false
+          },
+          "snapshot": {
+            "path": "gl",
+            "reason": null,
+            "retryInMs": null,
+            "fails": 0,
+            "recoveries": 0,
+            "permanent": false
+          }
+        }
+      },
+      "longtasks": {
+        "total": 5,
+        "maxMs": 571,
+        "inLast10s": 1,
+        "max10sMs": 54
+      }
+    }
+  },
+  "post": {
+    "wall": "2026-12-16T17:03:31.018Z",
+    "version": "3.9.119",
+    "focus": false,
+    "visibility": "visible",
+    "status": {
+      "running": true,
+      "paused": false,
+      "catchCount": 10,
+      "flow": true,
+      "phase": "running",
+      "pauseReason": null
+    },
+    "guard": {
+      "lastTickAt": 1797440610196,
+      "tickErrors": 0,
+      "lastTickError": "",
+      "zombieRevives": 0,
+      "lastBlindReload": {
+        "at": 1797404704205,
+        "why": "detector-blind",
+        "outcome": "reloaded",
+        "phase": "running",
+        "pauseReason": null,
+        "blindMs": 183476,
+        "sinceBubbleMs": 188473,
+        "sinceDialMs": 197909,
+        "tickErrors": 0,
+        "lastTickError": null,
+        "retries": 1
+      }
+    },
+    "live": {
+      "startedAt": 1797440185513,
+      "phase": "running",
+      "mode": "flow",
+      "minutes": 6,
+      "fishingMs": 367162,
+      "catches": 12,
+      "catchCount": 12,
+      "todayMs": 5302069,
+      "tabId": "tab-b9c431e8f5325810",
+      "returnSpot": "vivid-swamp-marlins-rear",
+      "at": 1797440610196
+    },
+    "speciesSource": "local",
+    "perf": {
+      "fps": 121.1,
+      "frames": 45179,
+      "p50": 6.9,
+      "p95": 17.4,
+      "worst": 93.2,
+      "uptimeMs": 336860,
+      "rates": {
+        "snapshot": {
+          "callsPerSec": 24.3,
+          "msPerCall": 1.75,
+          "msPerSec": 42.5,
+          "share": 0.042
+        },
+        "findBubble": {
+          "callsPerSec": 14.4,
+          "msPerCall": 4.37,
+          "msPerSec": 63.2,
+          "share": 0.063
+        },
+        "lockDial": {
+          "callsPerSec": 7,
+          "msPerCall": 4.22,
+          "msPerSec": 29.3,
+          "share": 0.029
+        },
+        "sample": {
+          "callsPerSec": 16.4,
+          "msPerCall": 2.66,
+          "msPerSec": 43.5,
+          "share": 0.044
+        },
+        "findCatch": {
+          "callsPerSec": 9.9,
+          "msPerCall": 0.25,
+          "msPerSec": 2.5,
+          "share": 0.002
+        }
+      },
+      "snapshot": {
+        "gl": 3584,
+        "canvas2d": 0,
+        "cacheHits": 4595,
+        "realReads": 3584
+      },
+      "snapshotPhases": {
+        "samples": 7966,
+        "draw": {
+          "ms": 783.3,
+          "msPerCall": 0.1
+        },
+        "upload": {
+          "ms": 827.7,
+          "msPerCall": 0.1
+        },
+        "read": {
+          "ms": 26809.3,
+          "msPerCall": 3.37
+        },
+        "compare": {
+          "ms": 2.5,
+          "msPerCall": 0
+        }
+      },
+      "bubbleScan": {
+        "finds": 3122,
+        "snapshotCalls": 2652,
+        "bandHits": 0,
+        "bandMisses": 2282,
+        "rotations": 1979,
+        "fallbackGated": 562,
+        "reasons": {
+          "cast": 190,
+          "reel": 280,
+          "box": 0,
+          "band": 0,
+          "alt": 0,
+          "anywhere": 0,
+          "miss": 2652
+        }
+      },
+      "readback": {
+        "readScale": 1,
+        "detector": {
+          "w": 1170,
+          "h": 874
+        },
+        "calls": 11877,
+        "gl": 11877,
+        "canvas2d": 0,
+        "health": {
+          "ui": {
+            "path": "gl",
+            "reason": null,
+            "retryInMs": null,
+            "fails": 0,
+            "recoveries": 0,
+            "permanent": false
+          },
+          "snapshot": {
+            "path": "gl",
+            "reason": null,
+            "retryInMs": null,
+            "fails": 0,
+            "recoveries": 0,
+            "permanent": false
+          }
+        }
+      },
+      "longtasks": {
+        "total": 9,
+        "maxMs": 571,
+        "inLast10s": 0,
+        "max10sMs": 0
+      }
+    }
+  },
+  "profile": {
+    "totalSelfMs": 61495.7,
+    "detectorReSelfMs": 7408.14,
+    "detectorReShareOfSamples": 0.1205,
+    "detectorReShareOfWall": 0.1202,
+    "topFunctions": [
+      {
+        "fn": "(idle) @ (no-url)",
+        "selfMs": 24952.6,
+        "share": 0.4058
+      },
+      {
+        "fn": "(program) @ (no-url)",
+        "selfMs": 9652.04,
+        "share": 0.157
+      },
+      {
+        "fn": "readPixels @ (no-url)",
+        "selfMs": 7198.03,
+        "share": 0.117
+      },
+      {
+        "fn": "_cullRecursive @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 5011.29,
+        "share": 0.0815
+      },
+      {
+        "fn": "getError @ (no-url)",
+        "selfMs": 1165.45,
+        "share": 0.019
+      },
+      {
+        "fn": "set culled @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 818.61,
+        "share": 0.0133
+      },
+      {
+        "fn": "update @ https://app.lofi.town/_next/static/chunks/9285-523ef052ed20f79a.js",
+        "selfMs": 713.99,
+        "share": 0.0116
+      },
+      {
+        "fn": "getBoundingClientRect @ (no-url)",
+        "selfMs": 648.22,
+        "share": 0.0105
+      },
+      {
+        "fn": "coarseScan @ (no-url)",
+        "selfMs": 377.68,
+        "share": 0.0061
+      },
+      {
+        "fn": "requestAnimationFrame @ (no-url)",
+        "selfMs": 356.47,
+        "share": 0.0058
+      },
+      {
+        "fn": "emit @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 347.69,
+        "share": 0.0057
+      },
+      {
+        "fn": "querySelectorAll @ (no-url)",
+        "selfMs": 338.11,
+        "share": 0.0055
+      },
+      {
+        "fn": "n @ https://app.lofi.town/_next/static/chunks/7528-e05fb3927ea210f0.js",
+        "selfMs": 239.64,
+        "share": 0.0039
+      },
+      {
+        "fn": "wrapped @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 239.5,
+        "share": 0.0039
+      },
+      {
+        "fn": "(anonymous) @ https://app.lofi.town/_next/static/chunks/9285-523ef052ed20f79a.js",
+        "selfMs": 229.46,
+        "share": 0.0037
+      },
+      {
+        "fn": "get textContent @ (no-url)",
+        "selfMs": 211.42,
+        "share": 0.0034
+      },
+      {
+        "fn": "execute @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 198.3,
+        "share": 0.0032
+      },
+      {
+        "fn": "e @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 191.93,
+        "share": 0.0031
+      },
+      {
+        "fn": "bindTexture @ (no-url)",
+        "selfMs": 188.83,
+        "share": 0.0031
+      },
+      {
+        "fn": "F.profileOpen @ (no-url)",
+        "selfMs": 178.16,
+        "share": 0.0029
+      },
+      {
+        "fn": "drawElements @ (no-url)",
+        "selfMs": 177.61,
+        "share": 0.0029
+      },
+      {
+        "fn": "openOrClosedShadowRoot @ (no-url)",
+        "selfMs": 175.23,
+        "share": 0.0028
+      },
+      {
+        "fn": "bufferSubData @ (no-url)",
+        "selfMs": 173.37,
+        "share": 0.0028
+      },
+      {
+        "fn": "i @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 171.78,
+        "share": 0.0028
+      },
+      {
+        "fn": "bind @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 167.01,
+        "share": 0.0027
+      },
+      {
+        "fn": "sync @ https://app.lofi.town/_next/static/chunks/9285-523ef052ed20f79a.js",
+        "selfMs": 166.86,
+        "share": 0.0027
+      },
+      {
+        "fn": "(garbage collector) @ (no-url)",
+        "selfMs": 162.38,
+        "share": 0.0026
+      },
+      {
+        "fn": "_update @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 159.64,
+        "share": 0.0026
+      },
+      {
+        "fn": "render @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 153.61,
+        "share": 0.0025
+      },
+      {
+        "fn": "now @ (no-url)",
+        "selfMs": 126.53,
+        "share": 0.0021
+      },
+      {
+        "fn": "clear @ (no-url)",
+        "selfMs": 125.32,
+        "share": 0.002
+      },
+      {
+        "fn": "_updateTexture @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 117.11,
+        "share": 0.0019
+      },
+      {
+        "fn": "(anonymous) @ chrome-extension://nngceckbapebfimnlniiiahkandclblb/content/bootstrap-autofill-overlay.js",
+        "selfMs": 114.59,
+        "share": 0.0019
+      },
+      {
+        "fn": "F.typingFocus @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 113.13,
+        "share": 0.0018
+      },
+      {
+        "fn": "getLocalBounds @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 108.95,
+        "share": 0.0018
+      },
+      {
+        "fn": "bindFramebuffer @ (no-url)",
+        "selfMs": 107.27,
+        "share": 0.0017
+      },
+      {
+        "fn": "prerender @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 107.12,
+        "share": 0.0017
+      },
+      {
+        "fn": "uniformMatrix3fv @ (no-url)",
+        "selfMs": 105.27,
+        "share": 0.0017
+      },
+      {
+        "fn": "get culled @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 102.5,
+        "share": 0.0017
+      },
+      {
+        "fn": "get renderable @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 101.3,
+        "share": 0.0016
+      },
+      {
+        "fn": "CollectAutofillContentService.shouldListenToTopLayerCandidate @ chrome-extension://nngceckbapebfimnlniiiahkandclblb/content/bootstrap-autofill-overlay.js",
+        "selfMs": 96.79,
+        "share": 0.0016
+      },
+      {
+        "fn": "stepFrame @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 92.8,
+        "share": 0.0015
+      },
+      {
+        "fn": "set textContent @ (no-url)",
+        "selfMs": 90.35,
+        "share": 0.0015
+      },
+      {
+        "fn": "F.sample @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 89.98,
+        "share": 0.0015
+      },
+      {
+        "fn": "syncLayer @ https://app.lofi.town/_next/static/chunks/9285-523ef052ed20f79a.js",
+        "selfMs": 85.25,
+        "share": 0.0014
+      },
+      {
+        "fn": "drawArrays @ (no-url)",
+        "selfMs": 84.57,
+        "share": 0.0014
+      },
+      {
+        "fn": "flipRows @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 78.2,
+        "share": 0.0013
+      },
+      {
+        "fn": "getGlobalTransform @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 76.25,
+        "share": 0.0012
+      },
+      {
+        "fn": "rimMask @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 75.36,
+        "share": 0.0012
+      },
+      {
+        "fn": "getGlSource @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 74.44,
+        "share": 0.0012
+      },
+      {
+        "fn": "setStencilMode @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 70.47,
+        "share": 0.0011
+      },
+      {
+        "fn": "bindVertexArray @ (no-url)",
+        "selfMs": 67.9,
+        "share": 0.0011
+      },
+      {
+        "fn": "stencilFunc @ (no-url)",
+        "selfMs": 65.88,
+        "share": 0.0011
+      },
+      {
+        "fn": "drawImage @ (no-url)",
+        "selfMs": 65.11,
+        "share": 0.0011
+      },
+      {
+        "fn": "get performance @ (no-url)",
+        "selfMs": 63.15,
+        "share": 0.001
+      },
+      {
+        "fn": "scanRect @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 62.98,
+        "share": 0.001
+      },
+      {
+        "fn": "a @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 62.83,
+        "share": 0.001
+      },
+      {
+        "fn": "toArray @ https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 59.19,
+        "share": 0.001
+      },
+      {
+        "fn": "sW @ https://app.lofi.town/_next/static/chunks/app/(install-gated)/page-26cd0cecf0559311.js",
+        "selfMs": 58.32,
+        "share": 0.0009
+      },
+      {
+        "fn": "loop @ (no-url)",
+        "selfMs": 57.72,
+        "share": 0.0009
+      }
+    ],
+    "urls": [
+      {
+        "url": "(no-url)",
+        "selfMs": 47721.33,
+        "share": 0.776
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/6047-183a1ee544d18f8f.js",
+        "selfMs": 9585.2,
+        "share": 0.1559
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/9285-523ef052ed20f79a.js",
+        "selfMs": 1770.23,
+        "share": 0.0288
+      },
+      {
+        "url": "chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html",
+        "selfMs": 1241.75,
+        "share": 0.0202
+      },
+      {
+        "url": "chrome-extension://nngceckbapebfimnlniiiahkandclblb/content/bootstrap-autofill-overlay.js",
+        "selfMs": 476.12,
+        "share": 0.0077
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/7528-e05fb3927ea210f0.js",
+        "selfMs": 344.83,
+        "share": 0.0056
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/app/(install-gated)/page-26cd0cecf0559311.js",
+        "selfMs": 110.93,
+        "share": 0.0018
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/87c73c54-09e1ba5c70e60a51.js",
+        "selfMs": 97.22,
+        "share": 0.0016
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/25c8a87d-5b76b9f12cd6714f.js",
+        "selfMs": 32.41,
+        "share": 0.0005
+      },
+      {
+        "url": "chrome-extension://fmkadmapgofadopljbjfkapdkoienihi/build/installHook.js",
+        "selfMs": 25.3,
+        "share": 0.0004
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/7999-707389f8e19cd93d.js",
+        "selfMs": 15.15,
+        "share": 0.0002
+      },
+      {
+        "url": "chrome-extension://nngceckbapebfimnlniiiahkandclblb/content/fido2-content-script.js",
+        "selfMs": 8.03,
+        "share": 0.0001
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/2069-2dc8c6a5a63b919d.js",
+        "selfMs": 7.74,
+        "share": 0.0001
+      },
+      {
+        "url": "chrome-extension://pjimfkbpehlcllblajnpfamdfjhhlgkc/content-scripts/recorder.js",
+        "selfMs": 5.96,
+        "share": 0.0001
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/2536-d56a19bd610cb85e.js",
+        "selfMs": 5.17,
+        "share": 0.0001
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/3967-6dd43436139a9e53.js",
+        "selfMs": 4.95,
+        "share": 0.0001
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/1559-653fd92291a89325.js",
+        "selfMs": 4.76,
+        "share": 0.0001
+      },
+      {
+        "url": "chrome-extension://ddkmobcljbfggkmibabekgpbighaogpn/c2f9b5e3.js",
+        "selfMs": 4.42,
+        "share": 0.0001
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/982-156c1c009e20f896.js",
+        "selfMs": 3.56,
+        "share": 0.0001
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/2400-941db1fda6633d8c.js",
+        "selfMs": 3.35,
+        "share": 0.0001
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/8828-b4d16b76068760c3.js",
+        "selfMs": 3,
+        "share": 0
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/app/(install-gated)/layout-3bb260a5c02df276.js",
+        "selfMs": 2.79,
+        "share": 0
+      },
+      {
+        "url": "https://app.lofi.town/_next/static/chunks/7722-c26d946df0aac7f4.js",
+        "selfMs": 2.75,
+        "share": 0
+      },
+      {
+        "url": "chrome-extension://ddkmobcljbfggkmibabekgpbighaogpn/a3c7f1d2.js",
+        "selfMs": 2.29,
+        "share": 0
+      },
+      {
+        "url": "chrome-extension://fmkadmapgofadopljbjfkapdkoienihi/build/proxy.js",
+        "selfMs": 1.74,
+        "share": 0
+      }
+    ],
+    "detectorFunctions": [
+      {
+        "fn": "readPixels @ (no-url)",
+        "selfMs": 7198.03,
+        "share": 0.117
+      },
+      {
+        "fn": "F.sample @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 89.98,
+        "share": 0.0015
+      },
+      {
+        "fn": "flipRows @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 78.2,
+        "share": 0.0013
+      },
+      {
+        "fn": "readUI @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 9.72,
+        "share": 0.0002
+      },
+      {
+        "fn": "bubbleInBox @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 5.96,
+        "share": 0.0001
+      },
+      {
+        "fn": "detectorRead @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 5.54,
+        "share": 0.0001
+      },
+      {
+        "fn": "F.findCatch @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 4.33,
+        "share": 0.0001
+      },
+      {
+        "fn": "F.findBubble @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 3.41,
+        "share": 0.0001
+      },
+      {
+        "fn": "F.detectorHealth @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 3.2,
+        "share": 0.0001
+      },
+      {
+        "fn": "probeOtherSurface @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 2.35,
+        "share": 0
+      },
+      {
+        "fn": "sample @ (no-url)",
+        "selfMs": 1.62,
+        "share": 0
+      },
+      {
+        "fn": "findBubble @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 1.59,
+        "share": 0
+      },
+      {
+        "fn": "renderDetectorHealth @ (no-url)",
+        "selfMs": 1.59,
+        "share": 0
+      },
+      {
+        "fn": "F.lockDial @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 1.54,
+        "share": 0
+      },
+      {
+        "fn": "bubbleGate @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 1.08,
+        "share": 0
+      }
+    ],
+    "userscriptFunctions": [
+      {
+        "fn": "wrapped @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 239.5,
+        "share": 0.0039
+      },
+      {
+        "fn": "F.typingFocus @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 113.13,
+        "share": 0.0018
+      },
+      {
+        "fn": "stepFrame @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 92.8,
+        "share": 0.0015
+      },
+      {
+        "fn": "F.sample @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 89.98,
+        "share": 0.0015
+      },
+      {
+        "fn": "flipRows @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 78.2,
+        "share": 0.0013
+      },
+      {
+        "fn": "rimMask @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 75.36,
+        "share": 0.0012
+      },
+      {
+        "fn": "scanRect @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 62.98,
+        "share": 0.001
+      },
+      {
+        "fn": "readUIgl @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 47.81,
+        "share": 0.0008
+      },
+      {
+        "fn": "step @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 33.12,
+        "share": 0.0005
+      },
+      {
+        "fn": "scanBand @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 32.11,
+        "share": 0.0005
+      },
+      {
+        "fn": "now @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 30.78,
+        "share": 0.0005
+      },
+      {
+        "fn": "F.perf @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 30.35,
+        "share": 0.0005
+      },
+      {
+        "fn": "F.<computed> @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 24.07,
+        "share": 0.0004
+      },
+      {
+        "fn": "F.tryClearGift @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 23.07,
+        "share": 0.0004
+      },
+      {
+        "fn": "(anonymous) @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 14.83,
+        "share": 0.0002
+      },
+      {
+        "fn": "uiFrame @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 12.93,
+        "share": 0.0002
+      },
+      {
+        "fn": "fitOmega @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 11.76,
+        "share": 0.0002
+      },
+      {
+        "fn": "F.profileOpen @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 11.6,
+        "share": 0.0002
+      },
+      {
+        "fn": "canvasDpr @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 11.11,
+        "share": 0.0002
+      },
+      {
+        "fn": "F.perfKey @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 10.26,
+        "share": 0.0002
+      },
+      {
+        "fn": "maskTick @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 9.87,
+        "share": 0.0002
+      },
+      {
+        "fn": "readUI @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 9.72,
+        "share": 0.0002
+      },
+      {
+        "fn": "classifyBoxArt @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 8.71,
+        "share": 0.0001
+      },
+      {
+        "fn": "hasWhite @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 8.25,
+        "share": 0.0001
+      },
+      {
+        "fn": "resultMissingDue @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 8,
+        "share": 0.0001
+      },
+      {
+        "fn": "floodComponents @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 6.96,
+        "share": 0.0001
+      },
+      {
+        "fn": "tryEscapeProfile @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 6.01,
+        "share": 0.0001
+      },
+      {
+        "fn": "F.log @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 5.97,
+        "share": 0.0001
+      },
+      {
+        "fn": "bubbleInBox @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 5.96,
+        "share": 0.0001
+      },
+      {
+        "fn": "downscaleGl @ chrome-extension://dhdgffkkebhmkfjojejmpbldmpobfkfo/userscript.html?name=lofi.town-AutoFish.user.js&id=4c068d07-2238-43a4-a4ff-e111dbfcb536",
+        "selfMs": 5.9,
+        "share": 0.0001
+      }
+    ],
+    "rawProfileBytes": 1035670
+  }
+}

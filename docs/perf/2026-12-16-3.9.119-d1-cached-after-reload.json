@@ -1,0 +1,107 @@
+{
+  "state": {
+    "cache": {
+      "count": 225,
+      "key": "69-47ddbb90",
+      "savedAt": 1797421802877,
+      "shiny": 50
+    },
+    "catchCount": 0,
+    "flow": null,
+    "gameCaught": null,
+    "gameShiny": null,
+    "guard": 0,
+    "live": {
+      "at": 1797438832290,
+      "catchCount": 29,
+      "catches": 29,
+      "fishingMs": 1250656,
+      "minutes": 21,
+      "mode": "flow",
+      "phase": "running",
+      "returnSpot": "vivid-swamp-marlins-rear",
+      "startedAt": 1797437410178,
+      "tabId": "tab-b9c431e8f5325810",
+      "todayMs": 4126199
+    },
+    "loc": null,
+    "localCaught": 101,
+    "localVariants": {
+      "golden": 0,
+      "shiny": 7
+    },
+    "logTail": [
+      {
+        "msg": "travel hold",
+        "t": 27795
+      },
+      {
+        "msg": "travel hold",
+        "t": 28793
+      },
+      {
+        "msg": "travel hold",
+        "t": 29799
+      },
+      {
+        "msg": "travel hold",
+        "t": 30796
+      },
+      {
+        "msg": "travel hold",
+        "t": 31795
+      },
+      {
+        "msg": "travel hold",
+        "t": 32796
+      },
+      {
+        "msg": "travel hold",
+        "t": 33795
+      },
+      {
+        "msg": "travel done",
+        "t": 39788
+      },
+      {
+        "msg": "bubble",
+        "t": 39994
+      },
+      {
+        "msg": "bubble",
+        "t": 40932
+      }
+    ],
+    "observer": true,
+    "overlay": 0,
+    "paused": false,
+    "phase": null,
+    "running": true,
+    "speciesKey": "",
+    "speciesSource": "local",
+    "speciesSyncedAt": null,
+    "travel": {
+      "actions": 16,
+      "elapsedMs": 39029,
+      "label": "Vivid Swamp seat",
+      "lastAction": "done",
+      "phase": "done",
+      "reason": null,
+      "spot": "vivid-swamp-marlins-rear"
+    },
+    "version": "3.9.119",
+    "wall": "2026-12-16T16:34:04.132Z"
+  },
+  "speciesLine": "- button \"Species completion from the local ledger: 101 of 232 catalogue species, 44 percent\" [collapsed] [ref=e6]",
+  "lines": [
+    "- button \"Pause\" [ref=e3]",
+    "- button \"View 24-hour trophy cards (40 saved)\" [ref=e5]",
+    "- button \"Species completion from the local ledger: 101 of 232 catalogue species, 44 percent\" [collapsed] [ref=e6]",
+    "- button \"View 24-hour Epic trophy cards\" [ref=e9]",
+    "- button \"View 24-hour Legendary trophy cards\" [ref=e10]",
+    "- button \"View 24-hour Secret trophy cards\" [ref=e11]",
+    "- button \"View 24-hour Halloween and Christmas trophy cards\" [ref=e12]",
+    "- button \"View 24-hour Halloween and Christmas trophy cards\" [ref=e13]",
+    "- button \"View 24-hour Shiny and Golden trophy cards\" [ref=e14]"
+  ]
+}

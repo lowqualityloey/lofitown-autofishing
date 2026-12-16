@@ -1,0 +1,281 @@
+{
+  "bubbleScan": {},
+  "bubbleScanDelta": {
+    "bandHits": 0,
+    "bandMisses": 0,
+    "cacheHits": 0,
+    "fallbackGated": 0,
+    "finds": 0,
+    "realReads": 0,
+    "reasons": {},
+    "rotations": 0,
+    "snapshotCalls": 0
+  },
+  "canvases": [
+    {
+      "cssH": 874,
+      "cssW": 1170,
+      "h": 874,
+      "w": 1170
+    },
+    {
+      "cssH": 874,
+      "cssW": 1170,
+      "h": 874,
+      "w": 1170
+    }
+  ],
+  "focusAfter": true,
+  "focusBefore": true,
+  "fps": 105.2,
+  "frames": 1200,
+  "guard": 0,
+  "live": null,
+  "p50": 7,
+  "p95": 20.9,
+  "perfAfter": {
+    "bubbleScan": {},
+    "fps": 104.9,
+    "p50": 7.6,
+    "p95": 20.3,
+    "rates": {
+      "findBubble": {
+        "callsPerSec": 112.7,
+        "msPerCall": 1.44,
+        "msPerSec": 162.3,
+        "share": 0.162
+      },
+      "findCatch": {
+        "callsPerSec": 17.1,
+        "msPerCall": 0.34,
+        "msPerSec": 5.7,
+        "share": 0.006
+      },
+      "lockDial": {
+        "callsPerSec": 4,
+        "msPerCall": 5.96,
+        "msPerSec": 23.6,
+        "share": 0.024
+      },
+      "sample": {
+        "callsPerSec": 52.8,
+        "msPerCall": 3.49,
+        "msPerSec": 184.2,
+        "share": 0.184
+      },
+      "snapshot": {
+        "callsPerSec": 24.1,
+        "msPerCall": 4.04,
+        "msPerSec": 97.7,
+        "share": 0.098
+      }
+    },
+    "readback": {
+      "calls": 5835,
+      "canvas2d": 0,
+      "gl": 5835
+    },
+    "reasons": {},
+    "snapshot": {
+      "canvas2d": 0,
+      "gl": 1046
+    },
+    "snapshotPhases": {
+      "compare": {
+        "ms": 3.9,
+        "msPerCall": 0
+      },
+      "draw": {
+        "ms": 143,
+        "msPerCall": 0.14
+      },
+      "read": {
+        "ms": 5518,
+        "msPerCall": 5.28
+      },
+      "samples": 1046,
+      "upload": {
+        "ms": 127.4,
+        "msPerCall": 0.12
+      }
+    },
+    "worst": 37.8
+  },
+  "perfBefore": {
+    "bubbleScan": {},
+    "fps": 126.4,
+    "p50": 6.9,
+    "p95": 17.3,
+    "rates": {
+      "findBubble": {
+        "callsPerSec": 116.7,
+        "msPerCall": 1.35,
+        "msPerSec": 157.8,
+        "share": 0.158
+      },
+      "findCatch": {
+        "callsPerSec": 22.1,
+        "msPerCall": 0.35,
+        "msPerSec": 7.6,
+        "share": 0.008
+      },
+      "lockDial": {
+        "callsPerSec": 4.8,
+        "msPerCall": 5.82,
+        "msPerSec": 28,
+        "share": 0.028
+      },
+      "sample": {
+        "callsPerSec": 42.7,
+        "msPerCall": 3.34,
+        "msPerSec": 142.7,
+        "share": 0.143
+      },
+      "snapshot": {
+        "callsPerSec": 26.8,
+        "msPerCall": 3.64,
+        "msPerSec": 97.7,
+        "share": 0.098
+      }
+    },
+    "readback": {
+      "calls": 3711,
+      "canvas2d": 0,
+      "gl": 3711
+    },
+    "reasons": {},
+    "snapshot": {
+      "canvas2d": 0,
+      "gl": 764
+    },
+    "snapshotPhases": {
+      "compare": {
+        "ms": 3.9,
+        "msPerCall": 0.01
+      },
+      "draw": {
+        "ms": 106.1,
+        "msPerCall": 0.14
+      },
+      "read": {
+        "ms": 3793.5,
+        "msPerCall": 4.97
+      },
+      "samples": 764,
+      "upload": {
+        "ms": 92.6,
+        "msPerCall": 0.12
+      }
+    },
+    "worst": 42.3
+  },
+  "perfRates": {
+    "findBubble": {
+      "callsPerSec": 112.7,
+      "msPerCall": 1.44,
+      "msPerSec": 162.3,
+      "share": 0.162
+    },
+    "findCatch": {
+      "callsPerSec": 17.1,
+      "msPerCall": 0.34,
+      "msPerSec": 5.7,
+      "share": 0.006
+    },
+    "lockDial": {
+      "callsPerSec": 4,
+      "msPerCall": 5.96,
+      "msPerSec": 23.6,
+      "share": 0.024
+    },
+    "sample": {
+      "callsPerSec": 52.8,
+      "msPerCall": 3.49,
+      "msPerSec": 184.2,
+      "share": 0.184
+    },
+    "snapshot": {
+      "callsPerSec": 24.1,
+      "msPerCall": 4.04,
+      "msPerSec": 97.7,
+      "share": 0.098
+    }
+  },
+  "readback": {
+    "calls": 5835,
+    "canvas2d": 0,
+    "gl": 5835
+  },
+  "snapshot": {
+    "canvas2d": 0,
+    "gl": 1046
+  },
+  "snapshotPhases": {
+    "compare": {
+      "ms": 3.9,
+      "msPerCall": 0
+    },
+    "draw": {
+      "ms": 143,
+      "msPerCall": 0.14
+    },
+    "read": {
+      "ms": 5518,
+      "msPerCall": 5.28
+    },
+    "samples": 1046,
+    "upload": {
+      "ms": 127.4,
+      "msPerCall": 0.12
+    }
+  },
+  "status": {
+    "catchCount": 1,
+    "pauseReason": null,
+    "paused": false,
+    "phase": "idle",
+    "running": true
+  },
+  "table": {
+    "findBubble": {
+      "calls": 2062,
+      "calls/s": 103.1,
+      "ms/call": 1.69,
+      "ms/s": 174.1,
+      "share": 0.174
+    },
+    "findCatch": {
+      "calls": 96,
+      "calls/s": 4.8,
+      "ms/call": 0.24,
+      "ms/s": 1.1,
+      "share": 0.001
+    },
+    "lockDial": {
+      "calls": 37,
+      "calls/s": 1.8,
+      "ms/call": 6.88,
+      "ms/s": 12.7,
+      "share": 0.013
+    },
+    "sample": {
+      "calls": 1547,
+      "calls/s": 77.3,
+      "ms/call": 3.7,
+      "ms/s": 286,
+      "share": 0.286
+    }
+  },
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36",
+  "version": "3.9.93",
+  "viewport": {
+    "dpr": 1,
+    "h": 874,
+    "w": 1170
+  },
+  "visibilityAfter": "visible",
+  "visibilityBefore": "visible",
+  "wall": "2026-12-16T17:15:23.142Z",
+  "windowSecs": 20.01,
+  "worst": 34.9
+}

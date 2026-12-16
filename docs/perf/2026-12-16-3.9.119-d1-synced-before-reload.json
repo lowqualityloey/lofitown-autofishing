@@ -1,0 +1,41 @@
+{
+  "opened": true,
+  "clickedOverview": true,
+  "closed": true,
+  "dialog": [
+    "    - dialog \"Town Almanac\"",
+    "        - button \"Fishing overview\" [ref=e124]",
+    "      - button \"Close\" [ref=e129]",
+    "- button \"Species completion from the saved game collection: 225 of 232 catalogue species, 97 percent, saved 17 Dec 12:50 am; Open Town Almanac → Fishing overview to sync\" [collapsed] [ref=e22]"
+  ],
+  "speciesLine": "- button \"Species completion from the game collection: 225 of 232 catalogue species, 97 percent\" [collapsed] [ref=e22]",
+  "state": {
+    "gameCaught": 225,
+    "gameShiny": 50,
+    "guard": 0,
+    "live": {
+      "at": 1797438736434,
+      "catchCount": 27,
+      "catches": 27,
+      "fishingMs": 1155621,
+      "minutes": 19,
+      "mode": "flow",
+      "phase": "running",
+      "returnSpot": "vivid-swamp-marlins-rear",
+      "startedAt": 1797437410178,
+      "tabId": "tab-b9c431e8f5325810",
+      "todayMs": 4031164
+    },
+    "localCaught": 101,
+    "localVariants": {
+      "golden": 0,
+      "shiny": 7
+    },
+    "paused": false,
+    "running": true,
+    "speciesKey": "69-47ddbb90",
+    "speciesSource": "game",
+    "speciesSyncedAt": 1797421802877,
+    "wall": "2026-12-16T16:32:28.712Z"
+  }
+}

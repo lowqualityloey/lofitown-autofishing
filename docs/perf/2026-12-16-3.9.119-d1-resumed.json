@@ -1,0 +1,65 @@
+{
+  "catchCount": 4,
+  "clicked": null,
+  "focus": true,
+  "gameCaught": 225,
+  "gameShiny": 50,
+  "guard": 0,
+  "live": {
+    "at": 1797439017277,
+    "catchCount": 32,
+    "catches": 32,
+    "fishingMs": 1375641,
+    "minutes": 23,
+    "mode": "flow",
+    "phase": "running",
+    "returnSpot": "vivid-swamp-marlins-rear",
+    "startedAt": 1797437410178,
+    "tabId": "tab-b9c431e8f5325810",
+    "todayMs": 4251184
+  },
+  "logTail": [
+    {
+      "msg": "catch logged",
+      "t": 221998
+    },
+    {
+      "msg": "attempt caught",
+      "t": 222000
+    },
+    {
+      "msg": "catch card dismissed",
+      "t": 222003
+    },
+    {
+      "msg": "bubble",
+      "t": 222804
+    },
+    {
+      "msg": "bubble",
+      "t": 223735
+    },
+    {
+      "msg": "cast retry",
+      "t": 228736
+    },
+    {
+      "msg": "cast retry",
+      "t": 233736
+    },
+    {
+      "msg": "cast retry",
+      "t": 238743
+    }
+  ],
+  "overlay": 0,
+  "paused": false,
+  "running": true,
+  "speciesSource": "game",
+  "wall": "2026-12-16T16:37:21.666Z",
+  "speciesLine": "- button \"Species completion from the game collection: 225 of 232 catalogue species, 97 percent\" [collapsed] [ref=e6]",
+  "buttons": [
+    "- button \"Pause\" [ref=e3]",
+    "- button \"Stop\" [ref=e4]"
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "client": true,
+  "history": 2,
+  "journalEntry": null,
+  "queries": [
+    {
+      "hasData": false,
+      "key": [
+        "burrow-preview",
+        "[\"37531c1b-92c7-4692-8d7e-9e896317d6e4\",false,\"7442c049-dcac-41d0-8095-18a1529a9d17\",\"apartment-sm\"]"
+      ],
+      "updatedAt": 1797438809531
+    },
+    {
+      "hasData": false,
+      "key": [
+        "lobbyPlayer",
+        "iridescent",
+        "37531c1b-92c7-4692-8d7e-9e896317d6e4",
+        {
+          "ids": [
+            ""
+          ]
+        }
+      ],
+      "updatedAt": 0
+    },
+    {
+      "hasData": false,
+      "key": [
+        "pagedLobbyList",
+        "iridescent",
+        "37531c1b-92c7-4692-8d7e-9e896317d6e4",
+        "listLobbyPlayers",
+        {},
+        50
+      ],
+      "updatedAt": 0
+    }
+  ],
+  "queryCount": 3,
+  "wall": "2026-12-16T16:35:12.391Z"
+}

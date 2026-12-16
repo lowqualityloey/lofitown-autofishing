@@ -1,0 +1,202 @@
+{
+  "version": "3.9.119",
+  "note": "Four real browser zoom attempts after the baseline; DPR and canvas backing stayed unchanged. BrowserOS act zoom and PowerShell SendKeys did not change DPR/canvas backing.",
+  "baseline": {
+    "canvasBackingRatio": {
+      "x": 1,
+      "y": 1
+    },
+    "canvases": [
+      {
+        "cssH": 874,
+        "cssW": 1170,
+        "h": 874,
+        "ratioX": 1,
+        "ratioY": 1,
+        "w": 1170
+      },
+      {
+        "cssH": 874,
+        "cssW": 1170,
+        "h": 874,
+        "ratioX": 1,
+        "ratioY": 1,
+        "w": 1170
+      }
+    ],
+    "detectorBufferRatio": {
+      "x": 1,
+      "y": 1
+    },
+    "dpr": 1,
+    "focus": true,
+    "guard": 0,
+    "innerHeight": 874,
+    "innerWidth": 1170,
+    "readback": {
+      "calls": 2787,
+      "canvas2d": 0,
+      "detector": {
+        "h": 874,
+        "w": 1170
+      },
+      "gl": 2787,
+      "health": {
+        "snapshot": {
+          "fails": 0,
+          "path": "gl",
+          "permanent": false,
+          "reason": null,
+          "recoveries": 0,
+          "retryInMs": null
+        },
+        "ui": {
+          "fails": 0,
+          "path": "gl",
+          "permanent": false,
+          "reason": null,
+          "recoveries": 0,
+          "retryInMs": null
+        }
+      },
+      "readScale": 1
+    },
+    "status": {
+      "catchCount": 2,
+      "paused": false,
+      "running": true
+    },
+    "version": "3.9.119",
+    "wall": "2026-12-16T16:58:59.614Z"
+  },
+  "zoomAttempts": [
+    {
+      "canvases": [
+        {
+          "cssH": 874,
+          "cssW": 1170,
+          "h": 874,
+          "ratioX": 1,
+          "ratioY": 1,
+          "w": 1170
+        },
+        {
+          "cssH": 874,
+          "cssW": 1170,
+          "h": 874,
+          "ratioX": 1,
+          "ratioY": 1,
+          "w": 1170
+        }
+      ],
+      "detector": {
+        "h": 874,
+        "w": 1170
+      },
+      "detectorBufferRatio": {
+        "x": 1,
+        "y": 1
+      },
+      "dpr": 1,
+      "focus": true,
+      "guard": 0,
+      "innerHeight": 874,
+      "innerWidth": 1170,
+      "readScale": 1,
+      "status": {
+        "catchCount": 3,
+        "paused": false,
+        "running": true
+      },
+      "version": "3.9.119",
+      "wall": "2026-12-16T16:59:16.391Z"
+    },
+    {
+      "canvases": [
+        {
+          "cssH": 874,
+          "cssW": 1170,
+          "h": 874,
+          "ratioX": 1,
+          "w": 1170
+        },
+        {
+          "cssH": 874,
+          "cssW": 1170,
+          "h": 874,
+          "ratioX": 1,
+          "w": 1170
+        }
+      ],
+      "detector": {
+        "h": 874,
+        "w": 1170
+      },
+      "detectorBufferRatio": 1,
+      "dpr": 1,
+      "focus": false,
+      "innerHeight": 874,
+      "innerWidth": 1170,
+      "readScale": 1,
+      "wall": "2026-12-16T16:59:39.329Z"
+    },
+    {
+      "canvases": [
+        {
+          "cssH": 874,
+          "cssW": 1170,
+          "h": 874,
+          "ratioX": 1,
+          "w": 1170
+        },
+        {
+          "cssH": 874,
+          "cssW": 1170,
+          "h": 874,
+          "ratioX": 1,
+          "w": 1170
+        }
+      ],
+      "detector": {
+        "h": 874,
+        "w": 1170
+      },
+      "detectorBufferRatio": 1,
+      "dpr": 1,
+      "focus": true,
+      "innerHeight": 874,
+      "innerWidth": 1170,
+      "readScale": 1,
+      "wall": "2026-12-16T16:59:47.325Z"
+    },
+    {
+      "canvases": [
+        {
+          "cssH": 874,
+          "cssW": 1170,
+          "h": 874,
+          "ratioX": 1,
+          "w": 1170
+        },
+        {
+          "cssH": 874,
+          "cssW": 1170,
+          "h": 874,
+          "ratioX": 1,
+          "w": 1170
+        }
+      ],
+      "detector": {
+        "h": 874,
+        "w": 1170
+      },
+      "detectorBufferRatio": 1,
+      "dpr": 1,
+      "focus": true,
+      "innerHeight": 874,
+      "innerWidth": 1170,
+      "readScale": 1,
+      "wall": "2026-12-16T17:00:04.929Z"
+    }
+  ]
+}

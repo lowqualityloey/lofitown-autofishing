@@ -1,0 +1,145 @@
+{
+  "version": "3.9.119",
+  "capturedAt": "2026-12-16T05:20Z (local browser capture)",
+  "method": "Trophy drawer DOM/store inventory; no Old capture card was present among 40 saved records (visible drawer footer: 40/40 saved, 10 kept).",
+  "widths": {
+    "allShort": [
+      {
+        "art": false,
+        "blob": 12343,
+        "clipped": false,
+        "fallback": null,
+        "keep": true,
+        "species": "Betta",
+        "width": 372
+      },
+      {
+        "art": false,
+        "blob": 12359,
+        "clipped": false,
+        "fallback": null,
+        "keep": true,
+        "species": "Betta",
+        "width": 372
+      },
+      {
+        "art": false,
+        "blob": 11708,
+        "clipped": false,
+        "fallback": null,
+        "keep": true,
+        "species": "Shiny Puffer Fish",
+        "width": 376
+      },
+      {
+        "art": false,
+        "blob": 12351,
+        "clipped": false,
+        "fallback": null,
+        "keep": true,
+        "species": "Shiny White Sucker",
+        "width": 376
+      },
+      {
+        "art": false,
+        "blob": 13037,
+        "clipped": false,
+        "fallback": null,
+        "keep": true,
+        "species": "Shiny Mudfish",
+        "width": 376
+      },
+      {
+        "art": false,
+        "blob": 10973,
+        "clipped": false,
+        "fallback": null,
+        "keep": true,
+        "species": "Shiny Leech",
+        "width": 376
+      },
+      {
+        "art": false,
+        "blob": 11633,
+        "clipped": false,
+        "fallback": null,
+        "keep": true,
+        "species": "Golden Goldfish",
+        "width": 376
+      },
+      {
+        "art": false,
+        "blob": 12831,
+        "clipped": false,
+        "fallback": null,
+        "keep": false,
+        "species": "Shiny Bull Frog",
+        "width": 376
+      },
+      {
+        "art": false,
+        "blob": 12979,
+        "clipped": false,
+        "fallback": null,
+        "keep": false,
+        "species": "Pike",
+        "width": 376
+      },
+      {
+        "art": false,
+        "blob": 12272,
+        "clipped": false,
+        "fallback": null,
+        "keep": false,
+        "species": "Swamp Pupper",
+        "width": 376
+      },
+      {
+        "art": false,
+        "blob": 12425,
+        "clipped": false,
+        "fallback": null,
+        "keep": false,
+        "species": "Horseshoe Crab",
+        "width": 376
+      },
+      {
+        "art": false,
+        "blob": 12615,
+        "clipped": false,
+        "fallback": null,
+        "keep": false,
+        "species": "Hammer Shark",
+        "width": 376
+      }
+    ],
+    "artClipped": 0,
+    "clipped": 0,
+    "count": 40,
+    "error": null,
+    "fallback": 0,
+    "low": [],
+    "maxWidth": 526,
+    "minWidth": 372,
+    "noBlob": 0,
+    "profiles": [
+      "default"
+    ],
+    "widthHistogram": {
+      "372": 2,
+      "376": 13,
+      "378": 1,
+      "380": 2,
+      "409": 2,
+      "421": 1,
+      "430": 1,
+      "442": 9,
+      "445": 1,
+      "448": 2,
+      "461": 1,
+      "466": 1,
+      "496": 1,
+      "526": 3
+    }
+  }
+}
