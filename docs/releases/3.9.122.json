@@ -1,0 +1,56 @@
+{
+  "schema_version": "2",
+  "repository": "lowqualityloey/lofitown-autofishing",
+  "version": "3.9.122",
+  "tag": "v3.9.122",
+  "commit_sha": "2cc824ac8bfc856823d483a306624e7c34a466a6",
+  "status": "approved",
+  "created_at": "2026-12-17T06:54:00Z",
+  "approved_at": "2026-12-17T07:10:56Z",
+  "tagged_at": "",
+  "published_at": "",
+  "approval_ref": "docs/releases/3.9.122-publication-plan.md",
+  "ci_run_url": "",
+  "asset_path": "",
+  "asset_size_bytes": 0,
+  "asset_sha256": "",
+  "source_url": "",
+  "mirror_url": "",
+  "status_owners": [
+    "README.md",
+    "docs/STATE.md",
+    "docs/releases/3.9.122.md"
+  ],
+  "approval_recorded_at": "2026-12-17T07:10:56Z",
+  "source_published_at": "",
+  "mirror_published_at": "",
+  "waivers": [
+    {
+      "gate": "speed-calibration-matrix",
+      "status": "waived",
+      "reason": "3.9.122 code fixes A2 render costs (renderLog memo, one healthKey per paint, cached display CSS size, guarded writes) and A3 negative pixel-miss reuse, with focused tests passing. The three fresh 20-tick windows, idle-zero/dirty-skip, same-scene A3 comparison and gate-grade 60 s profile were not run: no live game/browser session was available (CDP port 9110 closed). A1 is narrowed per D1 to measured CSS-space cost only (readScale 1, backing = CSS, trueDevicePixelObserved false), not a true device-pixel pass. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-17T07:06:34Z",
+      "defer_to": "3.9.123",
+      "evidence_ref": "docs/reviews/2026-12-17-3.9.122-live-gates-not-run.md"
+    },
+    {
+      "gate": "firefox-live-session",
+      "status": "waived",
+      "reason": "D2 Option B: no Firefox code in 3.9.122; README.md and PRODUCT.md keep the Chrome/Edge-only claim. The real signed-in Firefox gate was not rerun and stays not passed (3.9.120 measured fail as written; soak partial 11 of 30 samples). No Firefox session is available in this environment.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-17T07:06:34Z",
+      "defer_to": "3.9.123",
+      "evidence_ref": "docs/reviews/2026-12-17-3.9.122-live-gates-not-run.md"
+    },
+    {
+      "gate": "field-watch-runbook",
+      "status": "waived",
+      "reason": "D3 confirmed the field-watch list, but no live game session was available for the 3.9.122 candidate. No new item was run or claimed passed; every approved item stays re-held/waived, with L-01/L-03/L-04/L-08 keeping their 3.9.120 pass (unchanged runtime) and L-02 partial. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-17T07:06:34Z",
+      "defer_to": "3.9.123",
+      "evidence_ref": "docs/reviews/2026-12-17-3.9.122-live-gates-not-run.md"
+    }
+  ]
+}

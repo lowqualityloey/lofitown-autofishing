@@ -949,6 +949,73 @@ test('A3 findBubble boxed, band, and anywhere paths match frozen fixture verdict
   assert.equal(anywhere.glyph, boxed.glyph);
 });
 
+test('A3 findBubble reuses a negative pixel scan for the idle window without hiding a cast prompt', () => {
+  const fn = fnBody('F.findBubble = function ()') + '\n  }';
+  let clock = 1000;
+  let snapshots = 0, bands = 0, anywheres = 0;
+  let cast = null;
+  const perf = {
+    bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0,
+    bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0,
+    bubbleMisses: 0, bubbleFallbackGated: 0,
+  };
+  const F = { bubbleScanAt: 0, altAt: 0, geo: null, bubblePixelMissAt: 0, opts: { bubbleDeepIdleMs: 200 } };
+  const context = {
+    F, perf, now: () => clock,
+    castPromptBubble: () => cast,
+    reelPromptBubble: () => null,
+    snapshot: () => { snapshots++; return true; },
+    bubbleGate: () => false,
+    bubbleInBox: () => null,
+    bubbleBandFirst: () => { bands++; return null; },
+    probeOtherSurface: () => null,
+    bubbleAnywhere: () => { anywheres++; return null; },
+  };
+  vm.runInNewContext(fn, context);
+  assert.equal(F.findBubble(), null, 'the first empty screen scans');
+  assert.equal(snapshots, 1);
+  assert.equal(bands, 1);
+  assert.equal(anywheres, 1);
+  assert.equal(perf.bubbleMisses, 1);
+  clock = 1068;
+  assert.equal(F.findBubble(), null, 'the next prompt call reuses the negative pixel answer');
+  assert.equal(snapshots, 1, 'no second snapshot read inside the idle reuse window');
+  assert.equal(bands, 1, 'the band scan is reused too');
+  assert.equal(anywheres, 1, 'the rotated fallback is reused too');
+  assert.equal(perf.bubbleFinds, 2, 'the reused call is still accounted as a scan');
+  assert.equal(perf.bubbleMisses, 2);
+  clock = 1201;
+  assert.equal(F.findBubble(), null, 'the window expires and the pixel paths run again');
+  assert.equal(snapshots, 2);
+  assert.equal(bands, 2);
+  assert.equal(anywheres, 2);
+  cast = { via: 'cast-ui', cx: 100, cy: 100 };
+  clock = 1300;
+  const found = F.findBubble();
+  assert.equal(found && found.via, 'cast-ui', 'the exact cast UI check runs even inside the pixel reuse window');
+  assert.equal(snapshots, 2, 'a cast UI hit spends no pixel readback');
+  assert.equal(perf.bubbleCastHits, 1);
+});
+
+test('diagnostic CSS size reads reuse the detector cache without forcing a layout each paint', () => {
+  const start = CORE.indexOf('function uiCssSizeForReport() {');
+  assert.ok(start > 0, 'uiCssSizeForReport exists');
+  const end = CORE.indexOf('\n  }', start) + 4;
+  let clock = 2000, reads = 0;
+  const sandbox = {
+    uiCssCache: { w: 1170, h: 874, sx: 1, sy: 1 },
+    uiCssCacheAt: 1000,
+    now: () => clock,
+    uiCssSize: () => { reads++; return { w: 800, h: 600, sx: 1, sy: 1 }; },
+  };
+  vm.runInNewContext(CORE.slice(start, end) + '\nthis.run = uiCssSizeForReport;', sandbox);
+  assert.equal(sandbox.run().w, 1170, 'a cached detector size answers a report read');
+  assert.equal(reads, 0, 'no layout-forcing uiCssSize call while the cache is fresh');
+  clock = 2501;
+  assert.equal(sandbox.run().w, 800, 'stale display cache refreshes');
+  assert.equal(reads, 1);
+});
+
 test('idle prompt scans back off, and only the idle path is throttled', () => {
   assert.match(CORE, /bubbleIdleMs: 50/);
   assert.match(CORE, /bubbleDeepIdleMs: 200/);

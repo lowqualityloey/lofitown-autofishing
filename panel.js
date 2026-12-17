@@ -7087,11 +7087,32 @@
    * The ledger is the panel's only real history: fill the rarity strip and the last-catch line.
    * Everything here is a read - a broken ledger must never make the panel throw.
    */
+  /** Last ledger/view state painted into the catch-log block; identity checks skip unchanged paints. */
+  /** @type {any} */
+  var logRenderMemo = null;
+  /** @type {string | null} */
+  var paintHealthKey = null;
+  /** @type {boolean | null} */
+  var lastModePaint = null;
   function renderLog() {
     if (!ui.tierCells) return;
     /** @type {any} */
     var book = null;
     try { book = (fish() && fish().log) ? fish().log() : null; } catch (e) { book = null; }
+    var logViewKey = profileName() + '|' + logScope + '|' +
+      (trophyCounts.total || 0) + '|' + (trophyCounts.missing || 0) + '|' +
+      (trophyCounts.Legendary || 0) + '|' + (trophyCounts.Secret || 0) + '|' +
+      ((book && book.speciesSource) || '') + '|' + ((book && book.speciesKey) || '') + '|' +
+      ((book && book.speciesSyncedAt) || '') + '|' + ((book && book.total) || 0) + '|' +
+      ((book && book.today && book.today.n) || 0) + '|' + ((book && book.last && book.last.at) || 0);
+    var logMemo = {
+      book: book, viewKey: logViewKey, receipt: receiptLatest,
+      completion: book && book.completion, gameCompletion: book && book.gameCompletion,
+    };
+    if (logRenderMemo && logRenderMemo.book === logMemo.book &&
+      logRenderMemo.viewKey === logMemo.viewKey && logRenderMemo.receipt === logMemo.receipt &&
+      logRenderMemo.completion === logMemo.completion && logRenderMemo.gameCompletion === logMemo.gameCompletion) return;
+    logRenderMemo = logMemo;
     renderSpecies(book);
     var today = (book && book.today) || { n: 0, shiny: 0, golden: 0, byRarity: [] };
     var rows = (logScope === 'today' ? today.byRarity : (book && book.byRarity)) || [];
@@ -7309,8 +7330,9 @@
     var f = null;
     try { f = fish(); } catch (e) { f = null; }
     /** @type {string | null} */
-    var cheapKey = null;
-    if (f && typeof f.healthKey === 'function') {
+    var cheapKey = typeof paintHealthKey === 'string' ? paintHealthKey : null;
+    paintHealthKey = null;
+    if (cheapKey == null && f && typeof f.healthKey === 'function') {
       try {
         var k = f.healthKey({
           phase: state && state.phase,
@@ -8421,23 +8443,31 @@
     var chipMissing = resultMissingNow();
     var stopCode = ((phase === 'idle' || phase === 'cooldown') && state.stopReason && !stalled && !chipMissing && !alarm)
       ? ' · ' + state.stopReason : '';
-    ui.chip.textContent = (stalled ? 'stalled' : (chipMissing ? 'no result' : (alarm ? doc.verdict : phase))) + stopCode;
-    ui.chip.title = alarm ? doc.action
+    var chipText = (stalled ? 'stalled' : (chipMissing ? 'no result' : (alarm ? doc.verdict : phase))) + stopCode;
+    if (ui.chip.textContent !== chipText) {
+      ui.chip.textContent = (stalled ? 'stalled' : (chipMissing ? 'no result' : (alarm ? doc.verdict : phase))) + stopCode;
+    }
+    var chipTitle = alarm ? doc.action
       : (stopCode ? 'last stop: ' + ((STOP_WHY && STOP_WHY[String(state.stopReason)]) || state.stopReason) : '');
-    ui.dot.className = 'dot ' + (stalled ? 'stalled' : phase);
+    if (ui.chip.title !== chipTitle) ui.chip.title = chipTitle;
+    var dotClass = 'dot ' + (stalled ? 'stalled' : phase);
+    if (ui.dot.className !== dotClass) ui.dot.className = dotClass;
     renderMark('status');
     var flow = state.mode === 'flow';
-    if (ui.modeToggle) {
+    if (ui.modeToggle && lastModePaint !== flow) {
+      lastModePaint = flow;
       if (ui.modeName) ui.modeName.textContent = flow ? 'Flow' : 'Timed';
       ui.modeToggle.classList.toggle('flow-on', flow);
       ui.modeToggle.setAttribute('aria-label', 'Mode: ' + (flow ? 'Flow' : 'Timed') + '. Switch to ' + (flow ? 'Timed' : 'Flow') + '.');
       ui.modeToggle.setAttribute('aria-pressed', flow ? 'true' : 'false');
     }
-    if (ui.timedWrap) ui.timedWrap.style.display = flow ? 'none' : '';
-    ui.winToggle.textContent = state.window.on ? 'on' : 'off';
+    if (ui.timedWrap && ui.timedWrap.style.display !== (flow ? 'none' : '')) ui.timedWrap.style.display = flow ? 'none' : '';
+    var winText = state.window.on ? 'on' : 'off';
+    if (ui.winToggle.textContent !== winText) ui.winToggle.textContent = winText;
     ui.winToggle.style.color = state.window.on ? '#5ad18b' : '#9aa4ae';
-    ui.winToggle.setAttribute('aria-pressed', state.window.on ? 'true' : 'false');
-    ui.timeRow.style.display = state.window.on ? '' : 'none';
+    var winPressed = state.window.on ? 'true' : 'false';
+    if (ui.winToggle.getAttribute('aria-pressed') !== winPressed) ui.winToggle.setAttribute('aria-pressed', winPressed);
+    if (ui.timeRow.style.display !== (state.window.on ? '' : 'none')) ui.timeRow.style.display = state.window.on ? '' : 'none';
     renderUpsellToggle();
     renderFocusToggle();
     renderCapture();
@@ -8446,11 +8476,13 @@
     if (!focused(ui.cool.val)) ui.cool.val.value = minutesText(state.cooldownMs);
     if (!focused(ui.cap.val)) ui.cap.val.value = minutesText(state.dailyCapMs);
     if (!focused(ui.hidden.val)) ui.hidden.val.value = stepperText('hidden', state.hiddenStopMs);
-    ui.chainToggle.textContent = state.chain ? 'on' : 'off';
+    var chainText = state.chain ? 'on' : 'off';
+    if (ui.chainToggle.textContent !== chainText) ui.chainToggle.textContent = chainText;
     ui.chainToggle.style.color = state.chain ? '#5ad18b' : '#9aa4ae';
-    ui.chainToggle.setAttribute('aria-pressed', state.chain ? 'true' : 'false');
+    var chainPressed = state.chain ? 'true' : 'false';
+    if (ui.chainToggle.getAttribute('aria-pressed') !== chainPressed) ui.chainToggle.setAttribute('aria-pressed', chainPressed);
     if (ui.reloadSelect) {
-      ui.reloadSelect.value = continueAfterReload;
+      if (ui.reloadSelect.value !== continueAfterReload) ui.reloadSelect.value = continueAfterReload;
       ui.reloadSelect.title = continueAfterReload === 'off'
         ? 'off: a page reload ends the run with one row'
         : continueAfterReload === 'auto'
@@ -8459,14 +8491,18 @@
     }
     if (ui.recoverToggle) {
       var recoverOn = autoRecoverOn();
-      ui.recoverToggle.textContent = recoverOn ? 'on' : 'off';
+      var recoverText = recoverOn ? 'on' : 'off';
+      if (ui.recoverToggle.textContent !== recoverText) ui.recoverToggle.textContent = recoverText;
       ui.recoverToggle.style.color = recoverOn ? '#5ad18b' : '#9aa4ae';
-      ui.recoverToggle.setAttribute('aria-pressed', recoverOn ? 'true' : 'false');
+      var recoverPressed = recoverOn ? 'true' : 'false';
+      if (ui.recoverToggle.getAttribute('aria-pressed') !== recoverPressed) ui.recoverToggle.setAttribute('aria-pressed', recoverPressed);
     }
     if (ui.chimeToggle) {
-      ui.chimeToggle.textContent = rareChimePref ? 'on' : 'off';
+      var chimeText = rareChimePref ? 'on' : 'off';
+      if (ui.chimeToggle.textContent !== chimeText) ui.chimeToggle.textContent = chimeText;
       ui.chimeToggle.style.color = rareChimePref ? '#5ad18b' : '#9aa4ae';
-      ui.chimeToggle.setAttribute('aria-pressed', rareChimePref ? 'true' : 'false');
+      var chimePressed = rareChimePref ? 'true' : 'false';
+      if (ui.chimeToggle.getAttribute('aria-pressed') !== chimePressed) ui.chimeToggle.setAttribute('aria-pressed', chimePressed);
     }
     syncChimeTierButtons();
     renderVerBadge();
@@ -8492,27 +8528,31 @@
       blindNote = 'detector blind for ' + Math.floor(blindMs / 60000) + ' min — reload the game tab, then sit on a chair by the water';
     }
 
+    var leftText;
     if (flow) {
-      if (phase === 'running') ui.mLeft.textContent = minutesText(state.fishingMs) + ' flow';
-      else if (phase === 'paused') ui.mLeft.textContent = minutesText(state.fishingMs) + ' paused';
-      else ui.mLeft.textContent = 'flow';
+      if (phase === 'running') leftText = minutesText(state.fishingMs) + ' flow';
+      else if (phase === 'paused') leftText = minutesText(state.fishingMs) + ' paused';
+      else leftText = 'flow';
     } else {
-      if (phase === 'running') ui.mLeft.textContent = minutesText(state.durationMs - state.fishingMs) + ' left';
-      else if (phase === 'paused') ui.mLeft.textContent = minutesText(state.durationMs - state.fishingMs) + ' paused';
-      else if (phase === 'cooldown' && state.cooldownUntil) ui.mLeft.textContent = minutesText(state.cooldownUntil - Date.now()) + ' cooling';
-      else if (phase === 'waiting') ui.mLeft.textContent = 'at ' + state.window.start;
-      else ui.mLeft.textContent = minutesText(state.durationMs);
+      if (phase === 'running') leftText = minutesText(state.durationMs - state.fishingMs) + ' left';
+      else if (phase === 'paused') leftText = minutesText(state.durationMs - state.fishingMs) + ' paused';
+      else if (phase === 'cooldown' && state.cooldownUntil) leftText = minutesText(state.cooldownUntil - Date.now()) + ' cooling';
+      else if (phase === 'waiting') leftText = 'at ' + state.window.start;
+      else leftText = minutesText(state.durationMs);
     }
+    if (ui.mLeft.textContent !== leftText) ui.mLeft.textContent = leftText;
           ui.mCatches.textContent = String(state.catchCount || 0);
     ui.mPresses.textContent = String(stats.presses || 0);
-    ui.mToday.textContent = flow
+    var todayText = flow
       ? minutesText((state.todayMs || 0) + todaySessionMs())
       : minutesText((state.todayMs || 0) + todaySessionMs()) + ' / ' + minutesText(state.dailyCapMs);
+    if (ui.mToday.textContent !== todayText) ui.mToday.textContent = todayText;
     renderMark('controls');
     renderLog();
     renderMark('log');
     renderPerf();
     renderMark('perf');
+    paintHealthKey = docKey;
     renderDetectorHealth();
     renderDiagHold(status);
     renderDiagStall();
@@ -8654,8 +8694,7 @@
     var panelErrorVisible = banner.indexOf('panel error') === 0;
     var note = stallNote || resultNote || typingNote || giftNote || seatNote || focusModeNote || focusNote || playerNote || (panelErrorVisible ? banner : '') || blindNote || castNote || pauseNote || banner || stopNote;
     var bannerNoteBefore = ui.banner.textContent;
-    ui.banner.textContent = note;
-    if (bannerNoteBefore !== note) layoutDirty = true;
+    if (bannerNoteBefore !== note) { ui.banner.textContent = note; layoutDirty = true; }
     if (ui.reloadBar) {
       var reloadHatch = !!(blindNote || panelErrorVisible) && (phase === 'running' || phase === 'paused');
       var reloadBarWasHidden = ui.reloadBar.classList.contains('hide');
@@ -8663,26 +8702,34 @@
       if (reloadBarWasHidden !== !reloadHatch) layoutDirty = true;
     }
     var giftDiag = giftNote ? giftBannerDiag(status) : '';
-    ui.banner.title = giftDiag ? 'gift diagnostics — ' + giftDiag : '';
-    if (giftDiag) ui.banner.setAttribute('aria-label', note + '. ' + giftDiag);
-    else ui.banner.removeAttribute('aria-label');
+    var bannerTitle = giftDiag ? 'gift diagnostics — ' + giftDiag : '';
+    if (ui.banner.title !== bannerTitle) ui.banner.title = giftDiag ? 'gift diagnostics — ' + giftDiag : '';
+    if (giftDiag) {
+      var bannerAria = note + '. ' + giftDiag;
+      if (ui.banner.getAttribute('aria-label') !== bannerAria) ui.banner.setAttribute('aria-label', bannerAria);
+    } else if (ui.banner.hasAttribute('aria-label')) ui.banner.removeAttribute('aria-label');
     var bannerClassBefore = ui.banner.className;
-    if (stallNote) ui.banner.className = 'banner stall';
-    else if (resultNote) ui.banner.className = 'banner result';
-    else if (typingNote) ui.banner.className = 'banner typing';
-    else if (giftNote) ui.banner.className = 'banner gift';
-    else if (seatNote) ui.banner.className = 'banner seat';
-    else if (playerNote) ui.banner.className = 'banner seat';
-    else if (panelErrorVisible) ui.banner.className = 'banner panel-error';
-    else if (blindNote) ui.banner.className = 'banner blind';
-    else if ((focus || focusOn) && !banner) ui.banner.className = 'banner focus';
-    else if ((pauseNote || stopNote) && !banner) ui.banner.className = 'banner info';
-    else if (banner && bannerTone === 'success') ui.banner.className = 'banner success';
-    else ui.banner.className = 'banner';
-    if (bannerClassBefore !== ui.banner.className) layoutDirty = true;
+    var bannerClass = 'banner';
+    if (stallNote) bannerClass = 'banner stall';
+    else if (resultNote) bannerClass = 'banner result';
+    else if (typingNote) bannerClass = 'banner typing';
+    else if (giftNote) bannerClass = 'banner gift';
+    else if (seatNote) bannerClass = 'banner seat';
+    else if (playerNote) bannerClass = 'banner seat';
+    else if (panelErrorVisible) bannerClass = 'banner panel-error';
+    else if (blindNote) bannerClass = 'banner blind';
+    else if ((focus || focusOn) && !banner) bannerClass = 'banner focus';
+    else if ((pauseNote || stopNote) && !banner) bannerClass = 'banner info';
+    else if (banner && bannerTone === 'success') bannerClass = 'banner success';
+    if (bannerClassBefore !== bannerClass) {
+      if (stallNote) ui.banner.className = 'banner stall';
+      else if (panelErrorVisible) ui.banner.className = 'banner panel-error';
+      else ui.banner.className = bannerClass;
+      layoutDirty = true;
+    }
     var bannerDisplayBefore = ui.banner.style.display;
-    ui.banner.style.display = note ? '' : 'none';
-    if (bannerDisplayBefore !== ui.banner.style.display) layoutDirty = true;
+    var bannerDisplay = note ? '' : 'none';
+    if (bannerDisplayBefore !== bannerDisplay) { ui.banner.style.display = bannerDisplay; layoutDirty = true; }
 
     // Observable from the outside even though the shadow root is closed.
     if (host) {

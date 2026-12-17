@@ -142,6 +142,7 @@
     perf.snap = 0; perf.snapN = 0; perf.bubble = 0; perf.bubbleN = 0;
     perf.bubbleFinds = 0; perf.bubbleSnapCalls = 0; perf.bubbleBandHits = 0; perf.bubbleBandMisses = 0; perf.bubbleRotations = 0;
     perf.bubbleCastHits = 0; perf.bubbleReelHits = 0; perf.bubbleBoxHits = 0; perf.bubbleAltHits = 0; perf.bubbleAnywhereHits = 0; perf.bubbleMisses = 0; perf.bubbleFallbackGated = 0;
+    F.bubblePixelMissAt = 0;
     perf.lock = 0; perf.lockN = 0; perf.sample = 0; perf.sampleN = 0;
     perf.card = 0; perf.cardN = 0;
     perf.readN = 0; perf.readGL = 0; perf.read2d = 0; perf.readMB = 0; perf.allocMB = 0;
@@ -398,7 +399,7 @@
   function resetSurface() {
     surfaces();
     uiAdopted = false; uiCheckAt = 0; uiBlank = 0; F.altHit = null; snapAt = 0;
-    F.lastBubble = null; F.lastBubbleAt = 0; F.lastCardRect = null;
+    F.lastBubble = null; F.lastBubbleAt = 0; F.bubblePixelMissAt = 0; F.lastCardRect = null;
     F.cardCheckAt = 0; F.cardScan = 0; F.lastCard = 0; F.cardWait = null; resetTrophyWait();
     if (F.gift) { F.gift.lastDomAt = 0; F.gift.lastDialog = null; }
     F.geo = null; F.bad = 0; F.pressesThisDial = 0; F.lastLockAt = 0;
@@ -441,16 +442,29 @@
    * a read can map its source rectangle. Every detector box is computed against this size; capture
    * keeps using `uiCanvas.width/height` and `cardBox()` in device space.
    */
+  /** @type {{ w: number, h: number, sx: number, sy: number } | null} */
+  let uiCssCache = null;
+  let uiCssCacheAt = -Infinity;
   function uiCssSize() {
     const f = uiFrame();
     const dpr = canvasDpr();
+    /** @type {{ w: number, h: number, sx: number, sy: number } | null} */
+    let size = null;
     if (f && f.w > 0 && f.h > 0 && f.cw > 0 && f.ch > 0) {
-      const size = detectorRead(f.w, f.h, dpr);
-      return { w: size.w, h: size.h, sx: f.cw / f.w, sy: f.ch / f.h };
+      const r = detectorRead(f.w, f.h, dpr);
+      size = { w: r.w, h: r.h, sx: f.cw / f.w, sy: f.ch / f.h };
+    } else if (uiCanvas && uiCanvas.width && uiCanvas.height) {
+      const r = detectorRead(uiCanvas.width / dpr, uiCanvas.height / dpr, dpr);
+      size = { w: r.w, h: r.h, sx: dpr, sy: dpr };
     }
-    if (!uiCanvas || !uiCanvas.width || !uiCanvas.height) return null;
-    const size = detectorRead(uiCanvas.width / dpr, uiCanvas.height / dpr, dpr);
-    return { w: size.w, h: size.h, sx: dpr, sy: dpr };
+    if (size) { uiCssCache = size; uiCssCacheAt = now(); }
+    return size;
+  }
+  /** Display-only CSS size: reuse the last detector read while it is under 1.5 s old, so a panel
+   * paint never forces a synchronous layout just to print the detector width and readback path. */
+  function uiCssSizeForReport() {
+    if (uiCssCache && now() - uiCssCacheAt <= 1500) return uiCssCache;
+    return uiCssSize();
   }
 
   /* --------------------------------------------------------- readback ----- */
@@ -2001,6 +2015,16 @@
     if (cast) { perf.bubbleCastHits++; return cast; }
     const reel = reelPromptBubble();
     if (reel) { perf.bubbleReelHits++; return reel; }
+    // A full pixel miss reuses the same negative answer within the idle prompt interval. The exact
+    // cast/reel UI checks above still run every call, and a prompt still re-reads every frame once
+    // seen. During a quiet spell this removes the repeated quarter-scale readback that the shared
+    // snapshot TTL (66 ms) would otherwise trigger on every idle prompt call. No threshold or scan
+    // range changes: the same snapshot paths run, just less often while they keep saying "empty".
+    const pixelReuseMs = (F.opts && F.opts.bubbleDeepIdleMs) || 200;
+    if (F.bubblePixelMissAt && t - F.bubblePixelMissAt < pixelReuseMs) {
+      perf.bubbleMisses++;
+      return null;
+    }
     if (!snapshot()) { perf.bubbleMisses++; return null; }
     perf.bubbleSnapCalls++;
     if (bubbleGate()) {
@@ -2025,8 +2049,10 @@
       if (alt) { perf.bubbleAltHits++; return alt; }
     }
     const anywhere = promptOpportunity ? bubbleAnywhere() : null;
-    if (anywhere) perf.bubbleAnywhereHits++; else perf.bubbleMisses++;
-    return anywhere;
+    if (anywhere) { perf.bubbleAnywhereHits++; return anywhere; }
+    perf.bubbleMisses++;
+    if (promptOpportunity) F.bubblePixelMissAt = t;
+    return null;
   };
 
   /*
@@ -5179,7 +5205,8 @@
         longtasks: { inLast10s: ltIn, maxMs: ltMaxMs },
         worst: worstMs,
       };
-      const css = typeof uiCssSize === 'function' ? uiCssSize() : null;
+      const css = (typeof uiCssSizeForReport === 'function' ? uiCssSizeForReport()
+        : (typeof uiCssSize === 'function' ? uiCssSize() : null));
       const rbUI = readbackStatus(css && (css.sx !== 1 || css.sy !== 1) ? scaledHealth : glHealth,
         t, uiCanvas ? (glCtx ? 'gl' : 'canvas2d') : 'none');
       const rbSnap = readbackStatus(sglHealth, t, uiCanvas ? (sgl ? 'gl' : 'canvas2d') : 'none');
@@ -5807,6 +5834,7 @@
       r.share = r.share == null ? null : +r.share.toFixed(3);
     }
     const healthAt = now();
+    const rbCss = typeof uiCssSizeForReport === 'function' ? uiCssSizeForReport() : uiCssSize();
     return {
       frames: perf.n,
       uptimeMs: Math.round(uptime),
@@ -5828,12 +5856,12 @@
         allocMBPerSec: uptime ? +(perf.allocMB / (uptime / 1000)).toFixed(2) : null,
         bufferMB: glBuf ? +(glBuf.byteLength / 1048576).toFixed(2) : 0,
         readScale: +readScaleFor(canvasDpr()).toFixed(3),
-        detector: (function () { const c = uiCssSize(); return c ? { w: c.w, h: c.h } : null; })(),
+        detector: rbCss ? { w: rbCss.w, h: rbCss.h } : null,
         // Which path is actually serving each read, why it is off, and how long until a probe.
         // The counters above say how often a path was used; this says whether it can be used.
         health: {
           ui: (function () {
-            const c = uiCssSize();
+            const c = rbCss;
             return readbackStatus(c && (c.sx !== 1 || c.sy !== 1) ? scaledHealth : glHealth,
               healthAt, uiCanvas ? (glCtx ? 'gl' : 'canvas2d') : 'none');
           })(),

@@ -2160,3 +2160,35 @@ test('an old small trophy shows the Old capture badge in the list and viewer', a
     closePanel(h);
   }
 });
+
+test('A2 unchanged repaint skips ledger DOM writes and checks healthKey once per paint', async () => {
+  const summary = summaryOf(bookOf([{ species: 'Tuna', at: Date.now() - 5000 }]));
+  const h = await mountPanel({ log: () => summary });
+  try {
+    const logMeta = h.root.querySelector('.logmeta');
+    assert.ok(logMeta && logMeta.textContent.includes('today'), 'the ledger meta line rendered at mount');
+    let keyCalls = 0;
+    h.window.__fish.healthKey = () => { keyCalls++; return 'stable-a2-key'; };
+    h.window.__fish.doctor = () => null;
+    let metaSets = 0;
+    const desc = Object.getOwnPropertyDescriptor(h.dom.window.Node.prototype, 'textContent');
+    Object.defineProperty(logMeta, 'textContent', {
+      configurable: true,
+      get() { return desc.get.call(this); },
+      set(v) { metaSets++; desc.set.call(this, v); },
+    });
+    let paints = h.panel.tickPerf().paints;
+    h.panel.dispatch({ type: 'config', patch: { mode: 'flow' } });
+    await waitFor(() => h.panel.tickPerf().paints > paints, 'the unchanged ledger repaint', 6000);
+    assert.equal(metaSets, 0, 'an unchanged ledger repaint writes no ledger DOM');
+    assert.equal(keyCalls, 1, 'healthKey is checked once per paint, not once per Diagnostics section');
+    summary.total = (summary.total || 0) + 1;
+    paints = h.panel.tickPerf().paints;
+    h.panel.dispatch({ type: 'config', patch: { mode: 'timed' } });
+    await waitFor(() => h.panel.tickPerf().paints > paints, 'the changed ledger repaint', 6000);
+    assert.equal(metaSets, 1, 'a changed ledger repaints its DOM once');
+    assert.equal(keyCalls, 2, 'the next paint checks healthKey once');
+  } finally {
+    closePanel(h);
+  }
+});

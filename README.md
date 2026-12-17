@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.121 · published 2026-12-17 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.122 · approved release candidate 2026-12-17 (not committed, tagged or published) · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.121
-tag: v3.9.121
-commit: 74de212228423105c9394e31f1030ddf24c381e9
-status: published
-asset_size_bytes: 1120563
-asset_sha256: db6e2bcf98f61ae1602d0e3e9c071e484d4bddbbc677c7de600afe158e6c6ea1
+version: 3.9.122
+tag: v3.9.122
+commit: 2cc824ac8bfc856823d483a306624e7c34a466a6
+status: approved
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not verified yet and is not claimed as supported; the browser claim stays Chrome/Edge only until a signed-in live session passes (see the [owner runbook](docs/reviews/2026-12-16-owner-live-runbook.md)).
@@ -64,11 +64,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.121`) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.122`) or this browser-console command:
 
 ```js
 __fish.version
-// "3.9.121"
+// "3.9.122"
 ```
 
 ### Nothing happened?
@@ -87,7 +87,9 @@ __fish.version
 
 ## Status
 
-**Shipped: 3.9.121, published 2026-12-17.** Fixes the **Last run** receipt summary: it now counts catches and losses from the compact `exportRun()` rows (`v`/`sp`/`r`/`t`) as well as the legacy row shape, so the panel no longer shows 0 catches and 0%. Build **1,120,563 bytes / `db6e2bcf…`**; source and mirror match, CI `49979820750` green, fresh-profile install/panel **PASS in 11.8 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.121). Details: [docs/releases/3.9.121.md](docs/releases/3.9.121.md).
+**Approved release candidate: 3.9.122, 2026-12-17 — not committed, tagged or published.** Fixes the named panel render costs (A2: ledger paint memo, one health key per paint, cached display CSS size, guarded writes) and bubble-scan idle cost (A3: negative pixel-miss reuse with exact prompt bypass; hits never cached). Build **1,125,206 bytes / `70d66c88…`**, two identical builds; typecheck, focused tests, full suite, docs and doctor pass. The approved manifest records three waived live gates deferred to 3.9.123, all **not passed** (no live game/browser session for the candidate). Details: [docs/releases/3.9.122.md](docs/releases/3.9.122.md).
+
+**Prior shipped: 3.9.121, published 2026-12-17.** Fixes the **Last run** receipt summary: it now counts catches and losses from the compact `exportRun()` rows (`v`/`sp`/`r`/`t`) as well as the legacy row shape, so the panel no longer shows 0 catches and 0%. Build **1,120,563 bytes / `db6e2bcf…`**; source and mirror match, CI `49979820750` green, fresh-profile install/panel **PASS in 11.8 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.121). Details: [docs/releases/3.9.121.md](docs/releases/3.9.121.md).
 
 **Prior release: 3.9.120, published 2026-12-17.** Hardens the cached Species reload fallback: one query-cache pass accepts the saved snapshot after a reload when the live game queries carry the same account id, and rejects it when old and new account queries coexist. Build **1,119,826 bytes / `344847e8…`**; source and mirror match, CI `49945985715` green, fresh-profile install/panel **PASS in 13.5 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.120). Details: [docs/releases/3.9.120.md](docs/releases/3.9.120.md).
 
