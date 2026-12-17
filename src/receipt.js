@@ -99,6 +99,23 @@
     };
   }
 
+  /**
+   * One attempt in the long field names. `exportRun()` stores compact rows (`v`, `sp`, `r`, `t`),
+   * while older callers and tests use `verdict`, `species`, `rarity`, `startAt`; accept both.
+   * @param {any} a @returns {any | null}
+   */
+  function normalizeAttempt(a) {
+    if (!a || typeof a !== 'object') return null;
+    return {
+      verdict: a.verdict != null ? a.verdict : (a.v != null ? a.v : null),
+      species: a.species != null ? a.species : (a.sp != null ? a.sp : null),
+      rarity: a.rarity != null ? a.rarity : (a.r != null ? a.r : null),
+      weightKg: finite(a.weightKg),
+      weight: a.weight,
+      startAt: attemptAt(a),
+    };
+  }
+
   /** @param {any[]} attempts */
   function bestFromAttempts(attempts) {
     var best = null;
@@ -236,7 +253,8 @@
     var exp = i.export && typeof i.export === 'object' ? i.export : {};
     var session = i.session && typeof i.session === 'object' ? i.session : {};
     var run = i.run && typeof i.run === 'object' ? i.run : (exp.run && typeof exp.run === 'object' ? exp.run : {});
-    var attempts = Array.isArray(i.attempts) ? i.attempts : (Array.isArray(exp.attempts) ? exp.attempts : []);
+    var attempts = (Array.isArray(i.attempts) ? i.attempts : (Array.isArray(exp.attempts) ? exp.attempts : []))
+      .map(normalizeAttempt).filter(function (a) { return !!a; });
     var startedAt = timestamp(session.startedAt) || timestamp(exp.startedAt);
     if (startedAt == null) return null;
     var endedAt = timestamp(i.endedAt) || timestamp(exp.endedAt) || timestamp(i.now) || startedAt;

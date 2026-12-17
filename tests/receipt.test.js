@@ -148,6 +148,32 @@ test('compact exportRun rows use t as the wall clock', () => {
   assert.equal(withSession.catches, 2);
 });
 
+test('compact exportRun rows with v/t count catches and losses', () => {
+  const runStart = T0 + 100000;
+  const exportRun = {
+    version: '3.9.117', profile: 'default',
+    startedAt: iso(runStart), endedAt: iso(runStart + 3000),
+    run: { attempts: 250, caught: 200, lost: 50, catchRate: 0.8 },
+    attempts: [
+      { id: 'old-1', n: 1, v: 'caught', sp: 'Old Fish', r: 'Legendary', t: T0 + 1000 },
+      { id: 'old-2', n: 2, v: 'lost', t: T0 + 2000 },
+      { id: 'new-1', n: 3, v: 'caught', sp: 'Whale Shark', r: 'Epic', t: runStart + 1000 },
+      { id: 'new-2', n: 4, v: 'lost', t: runStart + 2000 },
+      { id: 'new-3', n: 5, v: 'lost', t: runStart + 3000 },
+    ],
+  };
+  const r = Receipt.summarize({
+    export: exportRun,
+    session: { startedAt: runStart, fishingMs: 3000, mode: 'flow', stopReason: 'hidden' },
+  });
+  assert.equal(r.attempts, 3, 'only rows at/after this run start');
+  assert.equal(r.catches, 1);
+  assert.equal(r.losses, 2);
+  assert.ok(Math.abs(r.catchRate - 1 / 3) < 1e-4);
+  assert.equal(r.bestCatch.species, 'Whale Shark');
+  assert.equal(r.bestCatch.at, runStart + 1000);
+});
+
 test('untimed legacy rows still fall back to the export summary', () => {
   const r = Receipt.summarize({
     export: {
