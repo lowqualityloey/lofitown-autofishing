@@ -186,6 +186,9 @@ interface Rect {
     running: boolean;
     stalled: boolean;
     visible: boolean;
+    fishingVisible?: boolean;
+    pipActive?: boolean;
+    pipSlow?: boolean;
     sinceBubbleMs: number | null;
     sinceDialMs: number | null;
     startedAt: number | null;
@@ -253,7 +256,10 @@ interface Rect {
     lastTickAgoMs?: number | null;
     runAgeMs: number | null;
     catchCount: number;
+    visible?: boolean;
     hidden?: boolean;
+    pipActive?: boolean;
+    pipSlow?: boolean;
     geo: { cx: number; cy: number; R: number; width?: number } | null;
     hint?: Point | null;
     pxScale?: number | null;
@@ -355,6 +361,8 @@ interface Rect {
     playerBlocked: boolean;
     typing: boolean;
     visible: boolean;
+    pipActive?: boolean;
+    pipSlow?: boolean;
     attemptWhy: string;
     parseWhy: string | null;
   }
@@ -464,6 +472,10 @@ interface Rect {
     active?: boolean;
     held?: boolean;
     hold?: string | null;
+    visible?: boolean;
+    hidden?: boolean;
+    pipActive?: boolean;
+    pipSlow?: boolean;
     runAgeMs?: number | null;
     silenceMs?: number | null;
     pauseMs?: number;
@@ -519,6 +531,9 @@ interface Rect {
     setPromptMask(opts?: unknown): unknown;
     tune(opts?: unknown): unknown;
     exportRun(opts?: { reset?: boolean }): string;
+    pipActive?(): boolean;
+    fishingVisible?(): boolean;
+    realVisible?(): boolean;
     exportDiag?(): Record<string, unknown>;
     exportMissions?(): Record<string, unknown> | null;
     pressElement?(el: Element | null): boolean;

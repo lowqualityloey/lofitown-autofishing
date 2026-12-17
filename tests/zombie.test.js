@@ -48,7 +48,7 @@ test('a throwing tick is recorded instead of dying silently', () => {
 test('a stopped core is not charged, and the watchdog re-enters a silent loop', () => {
   assert.ok(PANEL.includes('stalled: !!(status && (!status.running || status.stalled))'), 'a stopped core is not fishing time');
   const health = PANEL.slice(PANEL.indexOf('function health()'), PANEL.indexOf('function tickOnce(tp)'));
-  assert.ok(health.includes("document.visibilityState === 'visible'"), 'a throttled background tab is not a panel error');
+  assert.ok(health.includes('fishingVisibleNow()'), 'a throttled background tab is not a panel error');
   assert.match(health, /noteTickError\('watchdog'[\s\S]{0,200}tick\(\);/, 'a silent loop is re-entered, not only reported');
   const revive = health.slice(health.indexOf("coreGuard(state, status) === 'revive'"));
   assert.ok(revive.indexOf('RUNNERS.startCore') < revive.indexOf('zombieRevives++'), 'a revive is counted after the core was asked to start');

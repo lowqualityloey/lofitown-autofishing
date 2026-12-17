@@ -27,10 +27,11 @@
       return o('loop-stalled', 'high', 'reload the page: the loop stopped ticking',
         { lastTickAgoMs: st.lastTickAgoMs });
     }
-    if (st.hidden) return o('page-hidden', 'warn', 'bring the tab to the front', {});
+    if (st.hidden && !st.pipActive) return o('page-hidden', 'warn', 'bring the tab to the front', {});
     if (st.resultMissing) return o('result-missing', 'high', 'reload the game tab: the game is waiting for a fishing result it never received', { resultMissing: true });
     if (st.giftBlocked) return o('gift-blocked', 'high', 'open the gift box and claim the Town Key; the bot will resume', { gift: st.giftStage || 'blocked', reason: st.giftReason || null });
     if (st.giftOpen) return o('gift-clearing', 'ok', 'clearing the gift box', { gift: st.giftStage || 'prompt' });
+    if (st.hidden && st.pipActive && st.pipSlow) return o('pip-slow', 'warn', 'PiP is below 15 fps: switch back to the tab or close PiP', { pipSlow: true });
     if (st.paused) return o('paused', 'ok', 'press Resume', {});
     if (st.postRender === false) {
       return o('path-silent', 'high', 'detection is not on the render hook: rebuild or reinstall',

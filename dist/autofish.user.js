@@ -297,10 +297,10 @@ const detectorHealthThresholds = Object.freeze({
     const retryPause = phase === 'paused' && (f.pauseReason === 'no-catch' || f.pauseReason === 'cast-stall');
     // The panel's phase is authoritative for a session; a core flag can lag a pause by one tick.
     const coreRunning = (phase == null || phase === 'running') && !!f.running && !f.paused;
-    const active = !f.stalled && f.visible !== false && (coreRunning || retryPause);
+    const active = !f.stalled && (f.visible !== false || !!f.pipActive) && (coreRunning || retryPause);
     /** @type {string | null} */
     let hold = null;
-    if (f.hidden) hold = 'hidden';
+    if (f.hidden && !f.pipActive) hold = 'hidden';
     else if (f.stalled) hold = 'stalled';
     else if (f.needsSeat) hold = 'seat';
     else if (f.giftBlocked) hold = 'gift-blocked';
@@ -344,7 +344,7 @@ const detectorHealthThresholds = Object.freeze({
       'phase=' + (lc.phase == null ? '' : lc.phase), 'pr=' + (f.pauseReason == null ? '' : String(f.pauseReason)),
       'hold=' + (hold == null ? '' : hold), 'active=' + (lc.active ? 1 : 0),
       'flags=' + [
-        !!f.running, !!f.paused, f.visible !== false, !!f.stalled, !!f.hidden, !!f.needsSeat,
+        !!f.running, !!f.paused, f.visible !== false, !!f.stalled, !!f.hidden, !!f.pipActive, !!f.pipSlow, !!f.needsSeat,
         !!f.giftOpen, !!f.giftBlocked, !!f.typing, !!f.profileOpen, !!f.traveling,
         !!f.resultMissing, !!card.pending,
       ].join(','),
@@ -427,6 +427,10 @@ const detectorHealthThresholds = Object.freeze({
       finding('card', 'high', 'result-missing', 'wait for the result card; the session already holds/repairs this',
         { why: card.lastParseWhy || null });
     }
+    if (f.hidden && f.pipActive && f.pipSlow) {
+      finding('pip', 'medium', 'pip-slow', 'PiP is below 15 fps: switch back to the tab or close PiP',
+        { pipSlow: true });
+    }
 
     if (hold) {
       // A deliberate hold is not detector blindness. Keep real readback/result evidence above, but
@@ -480,6 +484,7 @@ const detectorHealthThresholds = Object.freeze({
 
     const permanentFinding = findings.some(function (x) { return x.code === 'readback-permanent' || x.code === 'result-missing'; });
     const readbackFinding = findings.some(function (x) { return x.channel === 'readback'; });
+    const pipFinding = findings.some(function (x) { return x.code === 'pip-slow'; });
     const channelFinding = findings.some(function (x) { return x.channel === 'prompt' || x.channel === 'dial' || x.channel === 'card'; });
     const doctorFinding = (doctor.severity === 'high' || doctor.severity === 'warn') &&
       ['detector-blind', 'warming', 'waiting-bite', 'fishing', 'idle', 'paused'].indexOf(String(doctor.verdict || '')) < 0;
@@ -514,7 +519,7 @@ const detectorHealthThresholds = Object.freeze({
       reason = 'calibration-drift';
       severity = 'medium';
       action = 'review the explicit calibration before trusting a press';
-    } else if (readbackFinding || channelFinding || doctorFinding || (calibration && calibration.status === 'weak')) {
+    } else if (readbackFinding || channelFinding || pipFinding || doctorFinding || (calibration && calibration.status === 'weak')) {
       state = 'degraded';
       reason = (findings[0] && findings[0].code) || (doctorFinding ? String(doctor.verdict || 'doctor-warning') : 'calibration-weak');
       severity = findings.some(function (x) { return x.severity === 'medium'; }) || doctorFinding ? 'medium' : 'low';
@@ -574,6 +579,10 @@ const detectorHealthThresholds = Object.freeze({
       active: !!active,
       held: !!hold,
       hold: hold,
+      visible: f.visible !== false,
+      hidden: !!f.hidden,
+      pipActive: !!f.pipActive,
+      pipSlow: !!f.pipSlow,
       runAgeMs: runAge,
       silenceMs: silenceMs,
       pauseMs: lc.pauseMs,
@@ -689,10 +698,11 @@ const detectorHealthThresholds = Object.freeze({
       return o('loop-stalled', 'high', 'reload the page: the loop stopped ticking',
         { lastTickAgoMs: st.lastTickAgoMs });
     }
-    if (st.hidden) return o('page-hidden', 'warn', 'bring the tab to the front', {});
+    if (st.hidden && !st.pipActive) return o('page-hidden', 'warn', 'bring the tab to the front', {});
     if (st.resultMissing) return o('result-missing', 'high', 'reload the game tab: the game is waiting for a fishing result it never received', { resultMissing: true });
     if (st.giftBlocked) return o('gift-blocked', 'high', 'open the gift box and claim the Town Key; the bot will resume', { gift: st.giftStage || 'blocked', reason: st.giftReason || null });
     if (st.giftOpen) return o('gift-clearing', 'ok', 'clearing the gift box', { gift: st.giftStage || 'prompt' });
+    if (st.hidden && st.pipActive && st.pipSlow) return o('pip-slow', 'warn', 'PiP is below 15 fps: switch back to the tab or close PiP', { pipSlow: true });
     if (st.paused) return o('paused', 'ok', 'press Resume', {});
     if (st.postRender === false) {
       return o('path-silent', 'high', 'detection is not on the render hook: rebuild or reinstall',
@@ -6485,6 +6495,22 @@ const SPECIES = [
    */
   const F = { version: "3.9.122" };
   const now = () => performance.now();
+  const PIP_MIN_FPS = 15;
+  const PIP_FPS_WINDOW_MS = 5000;
+  function pipWindow() {
+    try {
+      const dp = /** @type {any} */ (window).documentPictureInPicture;
+      const w = dp && dp.window;
+      return w && !w.closed ? w : null;
+    } catch (e) { return null; }
+  }
+  function pipActive() { return !!pipWindow(); }
+  function realVisible() {
+    return typeof document === 'undefined' || document.visibilityState === 'visible';
+  }
+  function fishingVisible() {
+    return realVisible() || (pipActive() && !F.pipSlow && !F.stalled);
+  }
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const detectorHealthApi = /** @type {any} */ (window.AutoFishDetectorHealth) || {};
   const {
@@ -9907,7 +9933,7 @@ const SPECIES = [
    */
   F.pressElement = function (el) {
     if (!el || !el.dispatchEvent) return false;
-    if (document.visibilityState !== 'visible') return false;
+    if (!fishingVisible()) return false;
     /** @type {DOMRect | null} */
     let r = null;
     try { r = el.getBoundingClientRect(); } catch (e) { r = null; }
@@ -9932,7 +9958,7 @@ const SPECIES = [
    */
   F.clickElement = function (el) {
     if (!el || !el.dispatchEvent) return false;
-    if (document.visibilityState !== 'visible') return false;
+    if (!fishingVisible()) return false;
     if (el.isConnected === false) return false;
     try { if (el.getClientRects && !el.getClientRects().length) return false; } catch (e) { return false; }
     if (!F.pressElement(el)) return false;
@@ -9986,7 +10012,7 @@ const SPECIES = [
     var fresh = (F.opts && F.opts.giftPromptFreshMs) || 2500;
     var t = now();
     return {
-      hidden: typeof document !== 'undefined' && document.visibilityState !== 'visible',
+      hidden: !fishingVisible(),
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
       focus: false,
       dialog: d || null,
@@ -10679,6 +10705,7 @@ const SPECIES = [
     F.lastCard = 0; F.cardCheckAt = 0; F.cardScan = 0;
     F.pressesThisDial = 0;
     F.running = true; F.startedAt = now(); F.hiddenPauses = 0;
+    F.pipSlow = false; F.pipWindowStart = 0; F.pipFrameBase = 0;
     F.lastTickAt = now(); F.stalled = false;
     L('start', { opts: F.opts, ui: !!uiCanvas, game: !!gameCanvas });
     if (!F._raf) F._raf = requestAnimationFrame(loop);
@@ -10704,6 +10731,7 @@ const SPECIES = [
     F._raf = null;
     if (F._stallTimer) { clearInterval(F._stallTimer); F._stallTimer = null; }
     F.stalled = false;
+    F.pipSlow = false; F.pipWindowStart = 0; F.pipFrameBase = 0;
     clearResultMissing('stop');
     resetDetectorStats();
     L('stop', { stats: F.stats });
@@ -11210,9 +11238,36 @@ const SPECIES = [
   const STALL_MS = 2000;
   function checkStall() {
     if (!F.running) return;
+    const realVis = realVisible();
+    const pip = pipActive();
+    if (!pip || realVis) {
+      F.pipSlow = false;
+      F.pipWindowStart = 0;
+      F.pipFrameBase = 0;
+    }
     // A hidden tab is not a stall: the game is frozen by design, and the panel's hidden-tab rule
-    // already pauses the clock. Only a visible window owes frames.
-    if (document.visibilityState !== 'visible') return;
+    // already pauses the clock. Only a visible window, or a hidden tab kept alive by a Document
+    // PiP window, owes frames. The low-fps window counts real step frames (F.stats.frames), not
+    // rAF ticks: a game that renders slowly also steps the bot slowly. A full stop is F.stalled.
+    if (!realVis && !pip) return;
+    if (pip && !realVis) {
+      const t = now();
+      const stepFrames = (F.stats && F.stats.frames) || 0;
+      if (!F.pipWindowStart) { F.pipWindowStart = t; F.pipFrameBase = stepFrames; }
+      const elapsed = t - F.pipWindowStart;
+      if (elapsed >= PIP_FPS_WINDOW_MS) {
+        const frames = Math.max(0, stepFrames - (F.pipFrameBase || 0));
+        const fps = frames * 1000 / elapsed;
+        if (fps < PIP_MIN_FPS) {
+          if (!F.pipSlow) { F.pipSlow = true; L('pip slow', { fps: Math.round(fps) }); }
+        } else {
+          if (F.pipSlow) L('pip recovered', { fps: Math.round(fps) });
+          F.pipSlow = false;
+        }
+        F.pipWindowStart = t;
+        F.pipFrameBase = stepFrames;
+      }
+    }
     // A renderer the game replaced takes the hook with it; re-wrap a replaced one. A game that is
     // simply not drawing stays a stall - falling back to rAF would read the cleared buffer and
     // report a live scene as empty.
@@ -11235,7 +11290,7 @@ const SPECIES = [
 
   /** @type {LoopIo} */
   const loopIo = {
-    isVisible: () => document.visibilityState === 'visible',
+    isVisible: fishingVisible,
     now,
     traveling: () => !!(F.travelActive && F.travelActive()),
     stop: () => F.stop(),
@@ -11374,7 +11429,8 @@ const SPECIES = [
       lastTickAgoMs: F.lastTickAt ? Math.round(now() - F.lastTickAt) : null,
       runAgeMs: F.running && F.startedAt ? Math.round(now() - F.startedAt) : null,
       catchCount: s.catchSeq || 0,
-      hidden: !!F.hidden,
+      visible: realVisible(),
+      hidden: !realVisible(), pipActive: pipActive(), pipSlow: !!F.pipSlow,
       geo: F.geo ? { cx: F.geo.cx, cy: F.geo.cy, R: F.geo.R, width: F.geo.width && Math.round(F.geo.width) } : null,
       hint: F.hint,
       pxScale: frame && frame.cw ? +(frame.w / frame.cw).toFixed(3) : null,
@@ -11466,7 +11522,7 @@ const SPECIES = [
     return {
       running: !!F.running,
       paused: !!F.paused,
-      hidden: !!F.hidden,
+      hidden: !realVisible(), pipActive: pipActive(), pipSlow: !!F.pipSlow,
       stalled: !!F.stalled,
       runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,
       lastTickAgoMs: F.lastTickAt ? Math.round(t - F.lastTickAt) : null,
@@ -11651,9 +11707,9 @@ const SPECIES = [
         pauseReason: o.pauseReason || null,
         running: !!F.running,
         paused: !!F.paused,
-        visible: typeof document === 'undefined' || document.visibilityState === 'visible',
+        visible: realVisible(),
         stalled: !!F.stalled,
-        hidden: !!F.hidden,
+        hidden: !realVisible(), pipActive: pipActive(), pipSlow: !!F.pipSlow,
         needsSeat: !!F.needsSeat,
         giftOpen: !!F.giftOpen,
         giftBlocked: !!F.giftBlocked,
@@ -11698,9 +11754,9 @@ const SPECIES = [
         pauseReason: o.pauseReason || null,
         running: !!F.running,
         paused: !!F.paused,
-        visible: typeof document === 'undefined' || document.visibilityState === 'visible',
+        visible: realVisible(),
         stalled: !!F.stalled,
-        hidden: !!F.hidden,
+        hidden: !realVisible(), pipActive: pipActive(), pipSlow: !!F.pipSlow,
         needsSeat: !!F.needsSeat,
         giftOpen: !!F.giftOpen,
         giftBlocked: !!F.giftBlocked,
@@ -12008,6 +12064,8 @@ const SPECIES = [
       },
       doctor: F.doctor ? F.doctor() : null,
       guard: panelState && panelState.guard ? panelState.guard : null,
+      pipActive: panelState && panelState.pipActive != null ? !!panelState.pipActive : null,
+      pipSlow: panelState && panelState.pipSlow != null ? !!panelState.pipSlow : null,
       blind: panelState && panelState.blind ? panelState.blind : null,
       diagError: panelState && panelState.error ? panelState.error : null,
       opts: F.opts,
@@ -12350,6 +12408,7 @@ const SPECIES = [
   };
 
   surfaces();
+  F.pipActive = pipActive; F.fishingVisible = fishingVisible; F.realVisible = realVisible;
   window.__fish = F;
   return { installed: F.version, ui: !!uiCanvas, game: !!gameCanvas };
 })();
@@ -13382,7 +13441,9 @@ const SPECIES = [
    * @returns {number | null}
    */
   function blindSilence(s) {
-    if (!s || s.stalled || s.visible === false) return null;
+    if (!s || s.stalled) return null;
+    var fishingVisible = s.fishingVisible !== undefined ? s.fishingVisible : s.visible;
+    if (fishingVisible === false) return null;
     var retryPause = s.phase === 'paused' &&
       (s.pauseReason === 'cast-stall' || s.pauseReason === 'no-catch');
     if (!s.running && !retryPause) return null;
@@ -13751,6 +13812,14 @@ const SPECIES = [
   var lastTickAt = 0;         // when tick() was last entered
   /** @type {number | null} */
   var hiddenAt = null;        // wall clock when the tab went hidden; visibility events survive timer throttling
+  var pageHiding = false;     // pagehide/unmount is tearing the panel down; do not open PiP
+  var pipOpening = false;     // one Document PiP request is in flight
+  /** @type {any} */
+  var pipWin = null;          // the Document PiP window, when open
+  /** @type {{ phase: HTMLElement, catches: HTMLElement } | null} */
+  var pipEls = null;          // { phase, catches } inside the PiP window
+  var pipNotice = '';         // fallback/error text for the PiP row
+  var inTick = false;         // true while tick() is running, so PiP close cleanup does not recurse
   var tickErrors = 0;
   var lastTickError = '';
   var zombieRevives = 0;
@@ -14407,6 +14476,187 @@ const SPECIES = [
     var nextClass = 'focus-status' + (tone ? ' ' + tone : '');
     if (ui.focusStatus.className !== nextClass) ui.focusStatus.className = nextClass;
     if (ui.focusStatus.title !== title) ui.focusStatus.title = title;
+  }
+
+  /* ------------------------------------------------------------- PiP ----- */
+  /* Document PiP keeps a hidden tab rendering while its small always-on-top window stays open.
+   * The core owns the single fishingVisible() rule; these wrappers only ask it and keep the
+   * panel's own UI/cleanup in sync. document.visibilityState is never spoofed. */
+  function pipActiveNow() {
+    try {
+      var f = window.__fish;
+      if (f && typeof f.pipActive === 'function') return !!f.pipActive();
+    } catch (e) {}
+    try {
+      var dp = /** @type {any} */ (window).documentPictureInPicture;
+      var w = dp && dp.window;
+      return !!(w && !w.closed);
+    } catch (e) { return false; }
+  }
+
+  function fishingVisibleNow() {
+    try {
+      var f = window.__fish;
+      if (f && typeof f.fishingVisible === 'function') return !!f.fishingVisible();
+    } catch (e) {}
+    return document.visibilityState === 'visible';
+  }
+
+  function pipSupported() {
+    try {
+      var dp = /** @type {any} */ (window).documentPictureInPicture;
+      return !!(dp && typeof dp.requestWindow === 'function');
+    } catch (e) { return false; }
+  }
+
+  function renderPip() {
+    if (!pipWin || pipWin.closed || !pipEls) return;
+    var phase = state ? state.phase : 'idle';
+    var catches = state ? (state.catchCount || 0) : 0;
+    var phaseText = 'Phase: ' + phase;
+    var catchText = 'Catches: ' + catches;
+    if (pipEls.phase.textContent !== phaseText) pipEls.phase.textContent = phaseText;
+    if (pipEls.catches.textContent !== catchText) pipEls.catches.textContent = catchText;
+  }
+
+  function renderPipToggle() {
+    if (!ui.pipToggle) return;
+    var on = pipActiveNow();
+    var text = on ? 'on' : 'off';
+    if (ui.pipToggle.textContent !== text) ui.pipToggle.textContent = text;
+    var color = on ? '#5ad18b' : '#9aa4ae';
+    if (ui.pipToggle.style.color !== color) ui.pipToggle.style.color = color;
+    var pressed = on ? 'true' : 'false';
+    if (ui.pipToggle.getAttribute('aria-pressed') !== pressed) ui.pipToggle.setAttribute('aria-pressed', pressed);
+    if (!ui.pipStatus) return;
+    var line = pipNotice || (on ? 'PiP open — keep the small window open' : '');
+    var tone = pipNotice ? 'warn' : (on ? 'on' : '');
+    var nextClass = 'pip-status' + (line ? '' : ' hide') + (tone ? ' ' + tone : '');
+    if (ui.pipStatus.textContent !== line) ui.pipStatus.textContent = line;
+    if (ui.pipStatus.className !== nextClass) ui.pipStatus.className = nextClass;
+  }
+
+  function buildPipWindow(win) {
+    var d = win.document;
+    if (!d) return;
+    try { d.title = 'AutoFish PiP'; } catch (e) {}
+    var style = d.createElement('style');
+    style.textContent = [
+      'html,body{margin:0;height:100%;background:#0f1419;color:#e8ecef;font:600 13px/1.35 ui-sans-serif,system-ui,-apple-system,sans-serif}',
+      '#af-pip{box-sizing:border-box;height:100%;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:14px 16px}',
+      '#af-pip-title{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8b95a0}',
+      '#af-pip-phase{font-size:18px;color:#f2f6f9}',
+      '#af-pip-catches{font-size:13px;color:#aab4bf}',
+      '#af-pip-note{margin-top:4px;font-size:12px;color:#5ad18b}',
+      '#af-pip-sub{font-size:11px;font-weight:500;color:#8b95a0}'
+    ].join('');
+    (d.head || d.documentElement).appendChild(style);
+    var wrap = d.createElement('div'); wrap.id = 'af-pip';
+    var title = d.createElement('div'); title.id = 'af-pip-title'; title.textContent = 'AutoFish';
+    var phase = d.createElement('div'); phase.id = 'af-pip-phase'; phase.textContent = 'Phase: idle';
+    var catches = d.createElement('div'); catches.id = 'af-pip-catches'; catches.textContent = 'Catches: 0';
+    var note = d.createElement('div'); note.id = 'af-pip-note'; note.textContent = 'Keep this window open';
+    var sub = d.createElement('div'); sub.id = 'af-pip-sub'; sub.textContent = 'Closing it restores normal hidden pause';
+    wrap.append(title, phase, catches, note, sub);
+    (d.body || d.documentElement).appendChild(wrap);
+    pipEls = { phase: phase, catches: catches };
+    renderPip();
+  }
+
+  function onPipClosed(win) {
+    if (!pipWin || (win && win !== pipWin)) return;
+    pipWin = null;
+    pipEls = null;
+    pipNotice = '';
+    var hidden = document.visibilityState !== 'visible';
+    if (hidden) {
+      hiddenAt = Date.now();
+      if (!inTick) { try { tick(); } catch (e) {} }
+    }
+    renderPipToggle();
+    if (hidden) {
+      banner = 'PiP closed — normal hidden pause is back';
+      bannerTone = '';
+      markPanelDirty();
+    } else {
+      showTempBanner('PiP closed — normal hidden pause is back', '', 8000);
+    }
+  }
+
+  function syncPipState() {
+    if (pipWin && !pipActiveNow()) onPipClosed(pipWin);
+  }
+
+  function disposePip() {
+    var w = pipWin;
+    pipWin = null;
+    pipEls = null;
+    pipNotice = '';
+    if (w) { try { w.close(); } catch (e) {} }
+  }
+
+  function pipFail(message) {
+    pipOpening = false;
+    pipWin = null;
+    pipEls = null;
+    pipNotice = message;
+    banner = message;
+    bannerTone = '';
+    renderPipToggle();
+    markPanelDirty();
+  }
+
+  function openPip() {
+    if (pipActiveNow() || pipOpening) return;
+    if (!pipSupported()) {
+      pipFail('PiP is not supported in this browser — keep this tab visible');
+      return;
+    }
+    pipNotice = '';
+    var dp = /** @type {any} */ (window).documentPictureInPicture;
+    var pending;
+    pipOpening = true;
+    try {
+      pending = dp.requestWindow({ width: 280, height: 150 });
+    } catch (e) {
+      pipFail('PiP could not open — keep this tab visible');
+      return;
+    }
+    Promise.resolve(pending).then(function (win) {
+      pipOpening = false;
+      if (!win) throw new Error('no PiP window');
+      if (pageHiding || pipWin) { try { win.close(); } catch (e) {} return; }
+      pipWin = win;
+      buildPipWindow(win);
+      try { win.addEventListener('pagehide', function () { onPipClosed(win); }); } catch (e) {}
+      if (document.visibilityState !== 'visible') hiddenAt = null;
+      pipNotice = '';
+      renderPip();
+      renderPipToggle();
+      showTempBanner('PiP open — keep the small window open; switching tabs is safe', 'success', 8000);
+    }).catch(function () {
+      pipOpening = false;
+      if (!pipWin) pipFail('PiP could not open — keep this tab visible');
+    });
+  }
+
+  function closePip() {
+    var w = pipWin;
+    if (!w) {
+      try {
+        var dp = /** @type {any} */ (window).documentPictureInPicture;
+        w = dp && dp.window;
+      } catch (e) { w = null; }
+    }
+    if (!w) return;
+    if (!pipWin) pipWin = w;
+    try { w.close(); } catch (e) {}
+    if (pipWin === w) onPipClosed(w);
+  }
+
+  function togglePip() {
+    if (pipActiveNow()) closePip();
+    else openPip();
   }
 
   /**
@@ -17248,7 +17498,7 @@ const SPECIES = [
     if (!finding) { dialRecalFails = 0; return false; }
     if (!state || !status) return false;
     if (state.phase !== 'running' && state.phase !== 'paused') return false;
-    if (document.visibilityState !== 'visible') return false;
+    if (!fishingVisibleNow()) return false;
     if (!gameReadable() || repairHold(status)) return false;
     // A prompt is not a missing dial. Do not spend a recalibration failure while it is visible.
     if (promptOnScreen(status)) { dialRecalFails = 0; return false; }
@@ -17285,7 +17535,7 @@ const SPECIES = [
   function blindRepairEligible(status) {
     if (!state || !status) return false;
     if (!gameReadable()) return false;
-    if (document.visibilityState !== 'visible') return false;
+    if (!fishingVisibleNow()) return false;
     if (repairHold(status)) return false;
     if (promptOnScreen(status)) return false;
     // A dial-recovery failure means the widget is too large for the fixed search, not that the
@@ -17303,7 +17553,7 @@ const SPECIES = [
   function panelErrorEligible(status) {
     if (!state || !activePhase()) return false;
     if (state.phase === 'paused' && state.pauseReason === 'user') return false;
-    if (document.visibilityState !== 'visible') return false;
+    if (!fishingVisibleNow()) return false;
     if (promptOnScreen(status)) return false;
     return !(status && repairHold(status));
   }
@@ -17377,7 +17627,7 @@ const SPECIES = [
         return true;
       }
     }
-    if (!gameReadable() || document.visibilityState !== 'visible' ||
+    if (!gameReadable() || !fishingVisibleNow() ||
       promptOnScreen(status) || (status && repairHold(status)) || dialRecoveryFinding()) {
       softRepair = null;
       return true;
@@ -18145,7 +18395,13 @@ const SPECIES = [
 
   /** The page is leaving; save the latest state. A repair marker wins for 5 s. */
   function onPageHide() {
+    pageHiding = true;
     try { writeHeartbeat(); } catch (e) {}
+    disposePip();
+  }
+
+  function onPageShow() {
+    pageHiding = false;
   }
 
   function checkInterrupted() {
@@ -18664,6 +18920,9 @@ const SPECIES = [
     '.focus-status{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
     '.focus-status.on{color:#5ad18b}',
     '.focus-status.warn{color:#f2c14e}',
+    '.pip-status{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
+    '.pip-status.on{color:#5ad18b}',
+    '.pip-status.warn{color:#f2c14e}',
     '.chime-tier:active{transform:scale(.97)}',
     '.chime-tier::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;background:radial-gradient(120px circle at var(--mx,50%) var(--my,50%),rgba(255,217,112,.16),transparent 62%);opacity:0;transition:opacity 160ms var(--af-ease)}',
     '.chime-tier:hover::before{opacity:1}',
@@ -18935,6 +19194,20 @@ const SPECIES = [
     setSec.body.appendChild(el('div', 'subhead', 'Safety guards'));
     setSec.body.appendChild(stepperRow('Stop when hidden', 'hidden'));
 
+    // Document PiP keeps this tab rendering while another tab is active; it needs a click and
+    // the small always-on-top window must stay open. Off by default.
+    var pipRow = el('div', 'row');
+    var pipLabel = el('div', 'label', 'Keep running in PiP');
+    var pipToggle = el('button', 'icon', 'off');
+    pipToggle.type = 'button';
+    pipToggle.title = 'open a small always-on-top window that keeps this tab rendering while you switch tabs; keep the PiP window open';
+    pipRow.append(pipLabel, pipToggle);
+    setSec.body.appendChild(pipRow);
+    var pipStatus = el('div', 'pip-status hide', '');
+    pipStatus.setAttribute('role', 'status');
+    pipStatus.setAttribute('aria-live', 'polite');
+    setSec.body.appendChild(pipStatus);
+
     // cosmetic only: quietens the in-session Cozier upsell, see setUpsellHidden()
     var upsellRow = el('div', 'row');
     var upsellLabel = el('div', 'label', 'Hide Cozier popup');
@@ -19156,6 +19429,7 @@ const SPECIES = [
     bindRowTap(chainRow, chainToggle);
     bindRowTap(upsellRow, upsellToggle);
     bindRowTap(focusRow, focusToggle);
+    bindRowTap(pipRow, pipToggle);
     bindRowTap(claimRow, claimToggle);
     bindRowTap(recoverRow, recoverToggle);
     bindRowTap(chimeRow, chimeToggle);
@@ -19165,6 +19439,7 @@ const SPECIES = [
       [chainLabel, chainToggle],
       [upsellLabel, upsellToggle],
       [focusLabel, focusToggle],
+      [pipLabel, pipToggle],
       [claimLabel, claimToggle],
       [reloadLabel, reloadSelect],
       [recoverLabel, recoverToggle],
@@ -19609,6 +19884,7 @@ const SPECIES = [
       modeToggle: modeToggle, modeName: modeName, timedWrap: timedWrap,
       winToggle: winToggle, timeRow: timeRow, upsellToggle: upsellToggle,
       focusToggle: focusToggle, focusStatus: focusStatus,
+      pipToggle: pipToggle, pipStatus: pipStatus,
       claimToggle: claimToggle,
       chainToggle: chainToggle, reloadSelect: reloadSelect, recoverToggle: recoverToggle, chimeToggle: chimeToggle,
       captureToggle: captureToggle, captureLine: captureLine,
@@ -19765,6 +20041,7 @@ const SPECIES = [
       setFocusMode(focusPref);
       savePrefs();
     });
+    pipToggle.addEventListener('click', togglePip);
     claimToggle.addEventListener('click', function () {
       autoClaimPref = !autoClaimPref;
       if (autoClaimPref) armClaimPasses(); else disarmClaimPasses();
@@ -21442,6 +21719,8 @@ const SPECIES = [
       playerBlocked: !!(status && status.playerBlocked),
       typing: !!(status && status.typing),
       visible: document.visibilityState === 'visible',
+      pipActive: pipActiveNow(),
+      pipSlow: !!(status && status.pipSlow),
       attemptWhy: loss && loss.why ? String(loss.why) : '',
       parseWhy: rm && rm.parseWhy ? String(rm.parseWhy) : null
     };
@@ -22021,6 +22300,7 @@ const SPECIES = [
     if (ui.timeRow.style.display !== (state.window.on ? '' : 'none')) ui.timeRow.style.display = state.window.on ? '' : 'none';
     renderUpsellToggle();
     renderFocusToggle();
+    renderPipToggle();
     renderCapture();
 
     if (!focused(ui.dur.val)) ui.dur.val.value = minutesText(state.durationMs);
@@ -22614,7 +22894,7 @@ const SPECIES = [
       status && status.sinceBubbleMs != null ? Math.floor(status.sinceBubbleMs / 60000) : null,
       status && status.sinceDialMs != null ? Math.floor(status.sinceDialMs / 60000) : null,
       status && status.resultMissing ? Math.floor((Date.now() - (status.resultMissingWallAt || state.resultSince || Date.now())) / 1000) : null,
-      state.chain, inFocusSession(),
+      state.chain, inFocusSession(), pipActiveNow(), pipNotice,
       status && status.gift ? status.gift.stage : null,
       status && status.gift ? status.gift.blocked : null,
       // Diagnostics are displayed too. Include their rendered evidence, not only the summary flags:
@@ -22707,7 +22987,14 @@ const SPECIES = [
     var started = performance.now();
     /** @type {{ at: number, phases: Record<string, number> }} */
     var tp = { at: started, phases: {} };
-    try { tickOnce(tp); } catch (e) { noteTickError('tick', e); }
+    inTick = true;
+    try {
+      try { syncPipState(); } catch (e) {}
+      try { tickOnce(tp); } catch (e) { noteTickError('tick', e); }
+      try { renderPip(); } catch (e) {}
+    } finally {
+      inTick = false;
+    }
     recordTick(performance.now() - started, tp.phases);
   }
 
@@ -22757,6 +23044,9 @@ const SPECIES = [
       running: !!(status && status.running),
       stalled: !!(status && status.stalled),
       visible: document.visibilityState === 'visible',
+      fishingVisible: fishingVisibleNow(),
+      pipActive: pipActiveNow(),
+      pipSlow: !!(status && status.pipSlow),
       sinceBubbleMs: status ? status.sinceBubbleMs : null,
       sinceDialMs: status ? status.sinceDialMs : null,
       startedAt: state.startedAt,
@@ -22909,7 +23199,7 @@ const SPECIES = [
   function autoClaimPass() {
     var base = { at: new Date().toISOString(), planned: 0, clicked: 0, ok: false, reason: '' };
     if (!autoClaimPref) { base.reason = 'auto-claim off'; return finishClaimPass(base); }
-    if (document.visibilityState !== 'visible') { base.reason = 'tab hidden'; return finishClaimPass(base); }
+    if (!fishingVisibleNow()) { base.reason = 'tab hidden'; return finishClaimPass(base); }
     if (focusOn) { base.reason = 'focus session active - HARD-1 stand-down'; return finishClaimPass(base); }
     if (upsellRoot()) { base.reason = 'Cozier upsell overlay on screen - HARD-1 stand-down'; return finishClaimPass(base); }
     /** @type {any} */
@@ -22960,7 +23250,7 @@ const SPECIES = [
     /** @type {any} */
     var travel = null;
     try { travel = fish() && fish().travelState ? fish().travelState() : null; } catch (e) { travel = null; }
-    return { guard: guardDiag(), blind: blindDiag(), stall: lastStall, gift: gift, travel: travel, blindReload: lastBlindReload };
+    return { guard: guardDiag(), blind: blindDiag(), stall: lastStall, gift: gift, travel: travel, blindReload: lastBlindReload, pipActive: pipActiveNow(), pipSlow: !!(window.__fish && window.__fish.pipSlow) };
   }
 
   /**
@@ -22995,6 +23285,7 @@ const SPECIES = [
     try {
       if (!state) return;
       var now = Date.now();
+      try { syncPipState(); } catch (e) {}
       /** @type {FishStatus | null} */
       var status = null;
       try { status = fish() && fish().status ? fish().status() : null; } catch (e) {}
@@ -23014,7 +23305,7 @@ const SPECIES = [
       // A hidden tab throttles intervals, so silence there is the browser, not a broken panel.
       var silent = state.phase === 'running' && lastTickAt &&
         now - lastTickAt > TICK_GUARD_MS &&
-        document.visibilityState === 'visible';
+        fishingVisibleNow();
       if (silent) {
         noteTickError('watchdog', new Error('no tick for ' + (now - lastTickAt) + ' ms'));
         tick();                       // re-enter it: reporting a dead loop is not enough
@@ -23087,7 +23378,7 @@ const SPECIES = [
       // keep wall clocks honest and let a cooldown end on its own
       if (state.phase === 'cooldown' && state.cooldownUntil && Date.now() >= state.cooldownUntil) {
         var cdDispatchAt = performance.now();
-        dispatch({ type: 'tick', at: Date.now(), visible: document.visibilityState === 'visible', catches: 0, errors: 0, todayMs: baseTodayMs, seat: false, gift: false, focus: focusOn });
+        dispatch({ type: 'tick', at: Date.now(), visible: fishingVisibleNow(), catches: 0, errors: 0, todayMs: baseTodayMs, seat: false, gift: false, focus: focusOn });
         tickMark(tp, 'dispatch', cdDispatchAt);
         banner = '';
       } else {
@@ -23100,7 +23391,7 @@ const SPECIES = [
     dispatch({
       type: 'tick',
       at: Date.now(),
-      visible: document.visibilityState === 'visible',
+      visible: fishingVisibleNow(),
       catches: status ? status.catchCount || 0 : 0,
       errors: status && status.stats ? status.stats.errors || 0 : 0,
       todayMs: baseTodayMs,
@@ -23180,6 +23471,7 @@ const SPECIES = [
 
   async function mountInner() {
     await waitForDocument();
+    pageHiding = false;
     try { await deps(); } catch (e) {
       alert('AutoFish: start fishserve first (node fishserve.js), then click the bookmarklet again.');
       throw e;
@@ -23272,9 +23564,10 @@ const SPECIES = [
     window.addEventListener('resize', refitTrophyShot);
     window.addEventListener('blur', onPanelBlur);
     window.addEventListener('focus', onPanelFocus);
-    hiddenAt = document.visibilityState === 'hidden' ? Date.now() : null;
+    hiddenAt = document.visibilityState === 'hidden' && !fishingVisibleNow() ? Date.now() : null;
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
 
     window.__panel.mounted = true;
     window.__panel.rareChime = rareChimePref;
@@ -23294,6 +23587,8 @@ const SPECIES = [
     window.__panel.downloadReceipt = downloadReceipt;
     window.__panel.lastTravel = function () { try { return fish().travelState ? fish().travelState() : null; } catch (e) { return null; } };
     window.__panel.dispatch = dispatch;
+    window.__panel.tick = tick;
+    window.__panel.pipActive = pipActiveNow;
     window.__panel.unmount = unmount;
     window.__panel.captureDiag = captureDiag;
     window.__panel.focus = inFocusSession;
@@ -23384,7 +23679,7 @@ const SPECIES = [
       if (state && (state.phase === 'running' || state.phase === 'waiting')) acquireWakeLock();
       markPanelDirty();
     } else {
-      hiddenAt = Date.now();
+      hiddenAt = fishingVisibleNow() ? null : Date.now();
       if (state) {
         try { dispatch({ type: 'hidden-start', at: Date.now() }); }
         catch (e) { noteTickError('hidden-start', e); }
@@ -23403,6 +23698,8 @@ const SPECIES = [
   }
 
   function unmount() {
+    pageHiding = true;
+    disposePip();
     closeTrophyPop();
     if (trophyLbHintTimer) { clearTimeout(trophyLbHintTimer); trophyLbHintTimer = null; }
     if (trophyLbCloseTimer) { clearTimeout(trophyLbCloseTimer); trophyLbCloseTimer = null; }
@@ -23420,6 +23717,7 @@ const SPECIES = [
     window.removeEventListener('focus', onPanelFocus);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('pagehide', onPageHide);
+    window.removeEventListener('pageshow', onPageShow);
     hiddenAt = null;
     releaseWakeLock();
     if (host && host.parentNode) host.parentNode.removeChild(host);

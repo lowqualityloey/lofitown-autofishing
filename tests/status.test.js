@@ -22,10 +22,11 @@ function extract(name) {
   return CORE.slice(start, end + '\n  };'.length);
 }
 
-function mkStatus(F) {
-  return new Function('F', 'loadLedger', 'uiFrame', 'now', 'pressVerdictReport',
+function mkStatus(F, realVisible, pipActive) {
+  return new Function('F', 'loadLedger', 'uiFrame', 'now', 'pressVerdictReport', 'realVisible', 'pipActive',
     extract('status') + '\nreturn F.status;'
-  )(F, () => ({ total: 0, species: {} }), () => null, () => 5000, pressVerdictReport);
+  )(F, () => ({ total: 0, species: {} }), () => null, () => 5000, pressVerdictReport,
+    realVisible || (() => true), pipActive || (() => false));
 }
 
 function mkAccuracy(F) {
@@ -59,6 +60,18 @@ test('catchCount is a sequence, not the length of the 400-row display ring', () 
     events: [], widthReport: () => [],
   };
   assert.equal(mkStatus(F)().catchCount, 401, 'the 401st catch must still read as a catch');
+});
+
+test('status reports real visibility and pipActive separately', () => {
+  const F = { stats: {}, catches: [], events: [], widthReport: () => [] };
+  const hidden = mkStatus(F, () => false, () => true)();
+  assert.equal(hidden.visible, false, 'the page is still reported hidden');
+  assert.equal(hidden.hidden, true, 'hidden is the real visibility, not the PiP override');
+  assert.equal(hidden.pipActive, true, 'pipActive is its own field');
+  const visible = mkStatus(F, () => true, () => false)();
+  assert.equal(visible.visible, true);
+  assert.equal(visible.hidden, false);
+  assert.equal(visible.pipActive, false);
 });
 
 test('an old stats object with no catchSeq reports nothing rather than the ring', () => {

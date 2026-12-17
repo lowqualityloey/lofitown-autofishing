@@ -1026,7 +1026,9 @@
    * @returns {number | null}
    */
   function blindSilence(s) {
-    if (!s || s.stalled || s.visible === false) return null;
+    if (!s || s.stalled) return null;
+    var fishingVisible = s.fishingVisible !== undefined ? s.fishingVisible : s.visible;
+    if (fishingVisible === false) return null;
     var retryPause = s.phase === 'paused' &&
       (s.pauseReason === 'cast-stall' || s.pauseReason === 'no-catch');
     if (!s.running && !retryPause) return null;

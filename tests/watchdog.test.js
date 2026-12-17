@@ -35,7 +35,8 @@ test('the loop records every tick, so a silent stall can be told from a slow one
 test('a missing frame is noticed, counted and logged once', () => {
   assert.match(CORE, /const STALL_MS = 2000;/, 'the stall threshold is missing');
   const fn = slice('function checkStall()', 'function step() {');
-  assert.match(fn, /document\.visibilityState !== 'visible'/, 'a hidden tab is not a stall: the game is frozen by design');
+  assert.match(fn, /if \(!realVis && !pip\) return;/, 'a hidden tab is not a stall unless PiP keeps it alive');
+  assert.match(fn, /PIP_MIN_FPS/, 'a hidden PiP tab has a low-fps guard');
   assert.match(fn, /age <= STALL_MS/);
   assert.match(fn, /F\.stalled = true;/);
   assert.match(fn, /F\.stats\.stalls = \(F\.stats\.stalls \|\| 0\) \+ 1;/, 'the stall is counted');

@@ -416,6 +416,7 @@ function coreHarness(doc, clock) {
   const ctx = {
     F,
     document: doc,
+    fishingVisible: () => doc.visibilityState === 'visible',
     now: () => clock.t,
     tap: (x, y) => { taps.push({ x, y }); return true; },
     uiCssSize: () => ({ w: 900, h: 600, sx: 1, sy: 1 }),

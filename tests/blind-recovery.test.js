@@ -39,6 +39,7 @@ const BREAKER = {
   SOFT_REPAIR_WAIT_MS: 2000,
   softRepair: null,
   document: { visibilityState: 'visible' },
+  fishingVisibleNow: function () { return true; },
   gameReadable: function () { return true; },
   promptOnScreen: function () { return false; },
   repairHold: function () { return false; },
@@ -51,6 +52,7 @@ function eligibleSandbox(over) {
   const sandbox = {
       ...receiptHooks,
     document: { visibilityState: 'visible' },
+    fishingVisibleNow: function () { return sandbox.document.visibilityState === 'visible'; },
     state: { phase: 'running', pauseReason: null, stallExhausted: false },
     focusOn: false,
     inFocusSession: function () { return false; },
@@ -68,6 +70,7 @@ test('blind repair eligibility is visible, active, seated and hold-free', () => 
   assert.equal(s.blind(Object.assign({}, running, { running: false })), false, 'a stopped core is not a blind reload');
   assert.equal(s.blind(Object.assign({}, running, { stalled: true })), false, 'a stalled loop owns its own repair');
   assert.equal(eligibleSandbox({ document: { visibilityState: 'hidden' } }).blind(running), false, 'a hidden tab is not blind');
+  assert.equal(eligibleSandbox({ document: { visibilityState: 'hidden' }, fishingVisibleNow: function () { return true; } }).blind(running), true, 'a hidden tab kept alive by PiP is still eligible');
   for (const key of ['needsSeat', 'typing', 'profileOpen', 'playerBlocked']) {
     assert.equal(s.blind(Object.assign({}, running, { [key]: true })), false, key + ' is a hold');
   }
@@ -94,6 +97,7 @@ test('three failed dial recalibrations stop with detector and never navigate', (
   const sandbox = {
     state: { phase: 'running', pauseReason: null },
     document: { visibilityState: 'visible' },
+    fishingVisibleNow: function () { return true; },
     gameReadable: function () { return true; },
     repairHold: function () { return false; },
     detectorHealthNow: function () {
@@ -132,6 +136,7 @@ test('a recalibration with no dial on screen is a wait, not a third strike', () 
   const sandbox = {
     state: { phase: 'running', pauseReason: null },
     document: { visibilityState: 'visible' },
+    fishingVisibleNow: function () { return true; },
     gameReadable: function () { return true; },
     repairHold: function () { return false; },
     detectorHealthNow: function () {
@@ -199,6 +204,9 @@ test('the health timer repairs a paused no-catch run with a live or stopped core
         startedAt: T - 240_000, blindPauseMs: 0
       },
       document: { visibilityState: 'visible' },
+      fishingVisibleNow: function () { return true; },
+      pipActiveNow: function () { return false; },
+      syncPipState: function () {},
       fish: function () { return { status: function () { return status; } }; },
       focusOn: false,
       inFocusSession: function () { return false; },
@@ -724,6 +732,8 @@ test('health runs the blind repair before a tick that would throw', () => {
     tick: function () { calls.tick += 1; throw new Error('tick went boom'); },
     noteTickError: function () { calls.errors += 1; },
     document: { visibilityState: 'visible' },
+    fishingVisibleNow: function () { return true; },
+    syncPipState: function () {},
     lastTickAt: 0,
     TICK_GUARD_MS: 5000,
     window: {}
@@ -742,6 +752,8 @@ test('health runs the blind repair before a tick that would throw', () => {
     tick: function () { calls.tick += 1; throw new Error('tick went boom'); },
     noteTickError: function () { calls.errors += 1; },
     document: { visibilityState: 'visible' },
+    fishingVisibleNow: function () { return true; },
+    syncPipState: function () {},
     lastTickAt: T - 6000,
     TICK_GUARD_MS: 5000,
     window: {}

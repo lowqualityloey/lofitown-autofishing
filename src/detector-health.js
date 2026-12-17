@@ -279,10 +279,10 @@ const detectorHealthThresholds = Object.freeze({
     const retryPause = phase === 'paused' && (f.pauseReason === 'no-catch' || f.pauseReason === 'cast-stall');
     // The panel's phase is authoritative for a session; a core flag can lag a pause by one tick.
     const coreRunning = (phase == null || phase === 'running') && !!f.running && !f.paused;
-    const active = !f.stalled && f.visible !== false && (coreRunning || retryPause);
+    const active = !f.stalled && (f.visible !== false || !!f.pipActive) && (coreRunning || retryPause);
     /** @type {string | null} */
     let hold = null;
-    if (f.hidden) hold = 'hidden';
+    if (f.hidden && !f.pipActive) hold = 'hidden';
     else if (f.stalled) hold = 'stalled';
     else if (f.needsSeat) hold = 'seat';
     else if (f.giftBlocked) hold = 'gift-blocked';
@@ -326,7 +326,7 @@ const detectorHealthThresholds = Object.freeze({
       'phase=' + (lc.phase == null ? '' : lc.phase), 'pr=' + (f.pauseReason == null ? '' : String(f.pauseReason)),
       'hold=' + (hold == null ? '' : hold), 'active=' + (lc.active ? 1 : 0),
       'flags=' + [
-        !!f.running, !!f.paused, f.visible !== false, !!f.stalled, !!f.hidden, !!f.needsSeat,
+        !!f.running, !!f.paused, f.visible !== false, !!f.stalled, !!f.hidden, !!f.pipActive, !!f.pipSlow, !!f.needsSeat,
         !!f.giftOpen, !!f.giftBlocked, !!f.typing, !!f.profileOpen, !!f.traveling,
         !!f.resultMissing, !!card.pending,
       ].join(','),
@@ -409,6 +409,10 @@ const detectorHealthThresholds = Object.freeze({
       finding('card', 'high', 'result-missing', 'wait for the result card; the session already holds/repairs this',
         { why: card.lastParseWhy || null });
     }
+    if (f.hidden && f.pipActive && f.pipSlow) {
+      finding('pip', 'medium', 'pip-slow', 'PiP is below 15 fps: switch back to the tab or close PiP',
+        { pipSlow: true });
+    }
 
     if (hold) {
       // A deliberate hold is not detector blindness. Keep real readback/result evidence above, but
@@ -462,6 +466,7 @@ const detectorHealthThresholds = Object.freeze({
 
     const permanentFinding = findings.some(function (x) { return x.code === 'readback-permanent' || x.code === 'result-missing'; });
     const readbackFinding = findings.some(function (x) { return x.channel === 'readback'; });
+    const pipFinding = findings.some(function (x) { return x.code === 'pip-slow'; });
     const channelFinding = findings.some(function (x) { return x.channel === 'prompt' || x.channel === 'dial' || x.channel === 'card'; });
     const doctorFinding = (doctor.severity === 'high' || doctor.severity === 'warn') &&
       ['detector-blind', 'warming', 'waiting-bite', 'fishing', 'idle', 'paused'].indexOf(String(doctor.verdict || '')) < 0;
@@ -496,7 +501,7 @@ const detectorHealthThresholds = Object.freeze({
       reason = 'calibration-drift';
       severity = 'medium';
       action = 'review the explicit calibration before trusting a press';
-    } else if (readbackFinding || channelFinding || doctorFinding || (calibration && calibration.status === 'weak')) {
+    } else if (readbackFinding || channelFinding || pipFinding || doctorFinding || (calibration && calibration.status === 'weak')) {
       state = 'degraded';
       reason = (findings[0] && findings[0].code) || (doctorFinding ? String(doctor.verdict || 'doctor-warning') : 'calibration-weak');
       severity = findings.some(function (x) { return x.severity === 'medium'; }) || doctorFinding ? 'medium' : 'low';
@@ -556,6 +561,10 @@ const detectorHealthThresholds = Object.freeze({
       active: !!active,
       held: !!hold,
       hold: hold,
+      visible: f.visible !== false,
+      hidden: !!f.hidden,
+      pipActive: !!f.pipActive,
+      pipSlow: !!f.pipSlow,
       runAgeMs: runAge,
       silenceMs: silenceMs,
       pauseMs: lc.pauseMs,

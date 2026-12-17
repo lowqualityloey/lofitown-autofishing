@@ -151,7 +151,7 @@ test('the core press primitive is element-targeted PointerEvents with a visibili
   assert.ok(end > start, 'pressElement body must be sliceable');
   const body = src.slice(start, end);
   assert.match(body, /PointerEvent\('pointerdown'/);
-  assert.match(body, /visibilityState/);
+  assert.match(body, /fishingVisible/);
   assert.doesNotMatch(body, /\.click\(/);
 });
 
@@ -173,7 +173,7 @@ test('the D2 claim pass guards every click (opt-in, visible, HARD-1 stand-downs,
   assert.ok(start >= 0 && end > start, 'autoClaimPass must be present');
   const body = panel.slice(start, end);
   assert.match(body, /!autoClaimPref/, 'the pass must be gated on the opt-in pref');
-  assert.match(body, /visibilityState !== 'visible'/, 'claims require a visible tab');
+  assert.match(body, /fishingVisibleNow\(\)/, 'claims require a fishing-visible tab');
   assert.match(body, /focus session active - HARD-1 stand-down/);
   assert.match(body, /upsellRoot\(\)/, 'the pass must stand down while the Cozier upsell is on screen');
   assert.doesNotMatch(body, /\.click\(/);

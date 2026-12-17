@@ -1646,6 +1646,8 @@ function autoReloadHarness(mode, durationMs, opts) {
     softRepair: null,
     continueMode: 'ask',
     document: { visibilityState: 'visible', wasDiscarded: !!(opts && opts.wasDiscarded) },
+    fishingVisibleNow: function () { return true; },
+    disposePip: function () {},
     markPanelDirty: function () {},
     gameReadable: function () { return true; },
     promptOnScreen: function () { return false; },

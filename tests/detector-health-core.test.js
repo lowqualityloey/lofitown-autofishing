@@ -78,6 +78,8 @@ test('F.detectorHealth projects the real counters through one perf snapshot', ()
     viewScaleNow: function () { return 3; },
     now: function () { return t; },
     document: { visibilityState: 'visible' },
+    realVisible: function () { return sandbox.document.visibilityState === 'visible'; },
+    pipActive: function () { return false; },
   };
   vm.runInNewContext(slice('F.detectorHealth = function (opts)', '/** Apply numeric timing knobs') +
     '\nthis.read = function () { return F.detectorHealth({ phase: "running" }); };', sandbox);
@@ -362,6 +364,8 @@ test('F.detectorHealth carries a no-dial calibration verdict without degrading h
     viewScaleNow: function () { return 3; },
     now: function () { return 100000; },
     document: { visibilityState: 'visible' },
+    realVisible: function () { return sandbox.document.visibilityState === 'visible'; },
+    pipActive: function () { return false; },
   };
   vm.runInNewContext(slice('F.detectorHealth = function (opts)', '/** Apply numeric timing knobs') + '\nthis.read = function () { return F.detectorHealth({ phase: "running" }); };', sandbox);
   const report = sandbox.read();
@@ -640,6 +644,8 @@ test('F.healthKey and F.perfKey are cheap raw-input keys that never call perf/do
     lastCalibration: { status: 'ok', advice: 'palette matches the reference dial; no retune needed' },
     viewScaleNow: function () { return 3; },
     document: { visibilityState: 'visible' },
+    realVisible: function () { return sandbox.document.visibilityState === 'visible'; },
+    pipActive: function () { return false; },
     readbackStatus: Vision.readbackStatus,
     uiCssSize: function () { return null; },
     uiCanvas: {}, glCtx: {}, sgl: {},
@@ -733,9 +739,19 @@ test('F.healthKey and F.perfKey are cheap raw-input keys that never call perf/do
   assert.match(snapRetry, /rb=gl,false,canvas2d,false,true/);
   sandbox.sglHealth.off = false; sandbox.sglHealth.reason = null;
   assert.equal(sandbox.healthKey(opts), baseHealth);
-  F.hidden = true;
-  assert.notEqual(sandbox.healthKey(opts), baseHealth, 'a changed hold flag changes the health key');
-  F.hidden = false;
+  var realVisibleBase = sandbox.realVisible;
+  sandbox.realVisible = function () { return false; };
+  assert.notEqual(sandbox.healthKey(opts), baseHealth, 'a hidden page changes the health key');
+  sandbox.pipActive = function () { return true; };
+  const pipHiddenKey = sandbox.healthKey(opts);
+  assert.notEqual(pipHiddenKey, baseHealth, 'a hidden page with PiP open is not the hidden hold');
+  F.pipSlow = true;
+  const pipSlowKey = sandbox.healthKey(opts);
+  assert.notEqual(pipSlowKey, pipHiddenKey, 'a slow PiP stream changes the health key');
+  assert.match(pipSlowKey, /doc=pip-slow\|warn\|/, 'the slow PiP verdict reaches the key');
+  F.pipSlow = false;
+  sandbox.realVisible = realVisibleBase;
+  sandbox.pipActive = function () { return false; };
 
   // Doctor verdict transitions: warming, waiting-bite, detector-blind and frame-stalls.
   F.lastBubbleAt = null; F.geoAt = null; F.startedAt = 999000;

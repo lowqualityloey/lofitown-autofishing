@@ -50,6 +50,22 @@
    */
   const F = { version: 'dev' };
   const now = () => performance.now();
+  const PIP_MIN_FPS = 15;
+  const PIP_FPS_WINDOW_MS = 5000;
+  function pipWindow() {
+    try {
+      const dp = /** @type {any} */ (window).documentPictureInPicture;
+      const w = dp && dp.window;
+      return w && !w.closed ? w : null;
+    } catch (e) { return null; }
+  }
+  function pipActive() { return !!pipWindow(); }
+  function realVisible() {
+    return typeof document === 'undefined' || document.visibilityState === 'visible';
+  }
+  function fishingVisible() {
+    return realVisible() || (pipActive() && !F.pipSlow && !F.stalled);
+  }
   const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const detectorHealthApi = /** @type {any} */ (window.AutoFishDetectorHealth) || {};
   const {
@@ -3472,7 +3488,7 @@
    */
   F.pressElement = function (el) {
     if (!el || !el.dispatchEvent) return false;
-    if (document.visibilityState !== 'visible') return false;
+    if (!fishingVisible()) return false;
     /** @type {DOMRect | null} */
     let r = null;
     try { r = el.getBoundingClientRect(); } catch (e) { r = null; }
@@ -3497,7 +3513,7 @@
    */
   F.clickElement = function (el) {
     if (!el || !el.dispatchEvent) return false;
-    if (document.visibilityState !== 'visible') return false;
+    if (!fishingVisible()) return false;
     if (el.isConnected === false) return false;
     try { if (el.getClientRects && !el.getClientRects().length) return false; } catch (e) { return false; }
     if (!F.pressElement(el)) return false;
@@ -3551,7 +3567,7 @@
     var fresh = (F.opts && F.opts.giftPromptFreshMs) || 2500;
     var t = now();
     return {
-      hidden: typeof document !== 'undefined' && document.visibilityState !== 'visible',
+      hidden: !fishingVisible(),
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
       focus: false,
       dialog: d || null,
@@ -4244,6 +4260,7 @@
     F.lastCard = 0; F.cardCheckAt = 0; F.cardScan = 0;
     F.pressesThisDial = 0;
     F.running = true; F.startedAt = now(); F.hiddenPauses = 0;
+    F.pipSlow = false; F.pipWindowStart = 0; F.pipFrameBase = 0;
     F.lastTickAt = now(); F.stalled = false;
     L('start', { opts: F.opts, ui: !!uiCanvas, game: !!gameCanvas });
     if (!F._raf) F._raf = requestAnimationFrame(loop);
@@ -4269,6 +4286,7 @@
     F._raf = null;
     if (F._stallTimer) { clearInterval(F._stallTimer); F._stallTimer = null; }
     F.stalled = false;
+    F.pipSlow = false; F.pipWindowStart = 0; F.pipFrameBase = 0;
     clearResultMissing('stop');
     resetDetectorStats();
     L('stop', { stats: F.stats });
@@ -4775,9 +4793,36 @@
   const STALL_MS = 2000;
   function checkStall() {
     if (!F.running) return;
+    const realVis = realVisible();
+    const pip = pipActive();
+    if (!pip || realVis) {
+      F.pipSlow = false;
+      F.pipWindowStart = 0;
+      F.pipFrameBase = 0;
+    }
     // A hidden tab is not a stall: the game is frozen by design, and the panel's hidden-tab rule
-    // already pauses the clock. Only a visible window owes frames.
-    if (document.visibilityState !== 'visible') return;
+    // already pauses the clock. Only a visible window, or a hidden tab kept alive by a Document
+    // PiP window, owes frames. The low-fps window counts real step frames (F.stats.frames), not
+    // rAF ticks: a game that renders slowly also steps the bot slowly. A full stop is F.stalled.
+    if (!realVis && !pip) return;
+    if (pip && !realVis) {
+      const t = now();
+      const stepFrames = (F.stats && F.stats.frames) || 0;
+      if (!F.pipWindowStart) { F.pipWindowStart = t; F.pipFrameBase = stepFrames; }
+      const elapsed = t - F.pipWindowStart;
+      if (elapsed >= PIP_FPS_WINDOW_MS) {
+        const frames = Math.max(0, stepFrames - (F.pipFrameBase || 0));
+        const fps = frames * 1000 / elapsed;
+        if (fps < PIP_MIN_FPS) {
+          if (!F.pipSlow) { F.pipSlow = true; L('pip slow', { fps: Math.round(fps) }); }
+        } else {
+          if (F.pipSlow) L('pip recovered', { fps: Math.round(fps) });
+          F.pipSlow = false;
+        }
+        F.pipWindowStart = t;
+        F.pipFrameBase = stepFrames;
+      }
+    }
     // A renderer the game replaced takes the hook with it; re-wrap a replaced one. A game that is
     // simply not drawing stays a stall - falling back to rAF would read the cleared buffer and
     // report a live scene as empty.
@@ -4800,7 +4845,7 @@
 
   /** @type {LoopIo} */
   const loopIo = {
-    isVisible: () => document.visibilityState === 'visible',
+    isVisible: fishingVisible,
     now,
     traveling: () => !!(F.travelActive && F.travelActive()),
     stop: () => F.stop(),
@@ -4939,7 +4984,8 @@
       lastTickAgoMs: F.lastTickAt ? Math.round(now() - F.lastTickAt) : null,
       runAgeMs: F.running && F.startedAt ? Math.round(now() - F.startedAt) : null,
       catchCount: s.catchSeq || 0,
-      hidden: !!F.hidden,
+      visible: realVisible(),
+      hidden: !realVisible(), pipActive: pipActive(), pipSlow: !!F.pipSlow,
       geo: F.geo ? { cx: F.geo.cx, cy: F.geo.cy, R: F.geo.R, width: F.geo.width && Math.round(F.geo.width) } : null,
       hint: F.hint,
       pxScale: frame && frame.cw ? +(frame.w / frame.cw).toFixed(3) : null,
@@ -5031,7 +5077,7 @@
     return {
       running: !!F.running,
       paused: !!F.paused,
-      hidden: !!F.hidden,
+      hidden: !realVisible(), pipActive: pipActive(), pipSlow: !!F.pipSlow,
       stalled: !!F.stalled,
       runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,
       lastTickAgoMs: F.lastTickAt ? Math.round(t - F.lastTickAt) : null,
@@ -5216,9 +5262,9 @@
         pauseReason: o.pauseReason || null,
         running: !!F.running,
         paused: !!F.paused,
-        visible: typeof document === 'undefined' || document.visibilityState === 'visible',
+        visible: realVisible(),
         stalled: !!F.stalled,
-        hidden: !!F.hidden,
+        hidden: !realVisible(), pipActive: pipActive(), pipSlow: !!F.pipSlow,
         needsSeat: !!F.needsSeat,
         giftOpen: !!F.giftOpen,
         giftBlocked: !!F.giftBlocked,
@@ -5263,9 +5309,9 @@
         pauseReason: o.pauseReason || null,
         running: !!F.running,
         paused: !!F.paused,
-        visible: typeof document === 'undefined' || document.visibilityState === 'visible',
+        visible: realVisible(),
         stalled: !!F.stalled,
-        hidden: !!F.hidden,
+        hidden: !realVisible(), pipActive: pipActive(), pipSlow: !!F.pipSlow,
         needsSeat: !!F.needsSeat,
         giftOpen: !!F.giftOpen,
         giftBlocked: !!F.giftBlocked,
@@ -5573,6 +5619,8 @@
       },
       doctor: F.doctor ? F.doctor() : null,
       guard: panelState && panelState.guard ? panelState.guard : null,
+      pipActive: panelState && panelState.pipActive != null ? !!panelState.pipActive : null,
+      pipSlow: panelState && panelState.pipSlow != null ? !!panelState.pipSlow : null,
       blind: panelState && panelState.blind ? panelState.blind : null,
       diagError: panelState && panelState.error ? panelState.error : null,
       opts: F.opts,
@@ -5915,6 +5963,7 @@
   };
 
   surfaces();
+  F.pipActive = pipActive; F.fishingVisible = fishingVisible; F.realVisible = realVisible;
   window.__fish = F;
   return { installed: F.version, ui: !!uiCanvas, game: !!gameCanvas };
 })();

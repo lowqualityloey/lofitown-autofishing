@@ -1008,6 +1008,8 @@ function makeRealHealthCore() {
     lastCalibration: { status: 'ok', advice: 'palette matches the reference dial; no retune needed', baseline: false, thresholds: DetectorHealth.THRESHOLDS, drift: { wedge: null, base: null, rim: null, pin: null } },
     viewScaleNow: function () { return 3; },
     document: { visibilityState: 'visible' },
+    realVisible: function () { return sandbox.document.visibilityState === 'visible'; },
+    pipActive: function () { return false; },
     readbackStatus: Vision.readbackStatus,
     readScaleFor: Vision.readScaleFor,
     perfRates: Timing.perfRates,
@@ -2189,6 +2191,258 @@ test('A2 unchanged repaint skips ledger DOM writes and checks healthKey once per
     assert.equal(metaSets, 1, 'a changed ledger repaints its DOM once');
     assert.equal(keyCalls, 2, 'the next paint checks healthKey once');
   } finally {
+    closePanel(h);
+  }
+});
+
+function pipRow(h) {
+  const rows = Array.from(h.root.querySelectorAll('.row'));
+  const row = rows.find((r) => {
+    const label = r.querySelector('.label');
+    return label && label.textContent === 'Keep running in PiP';
+  });
+  assert.ok(row, 'the Keep running in PiP row exists');
+  const button = row.querySelector('button');
+  assert.ok(button, 'the PiP toggle exists');
+  const status = row.nextElementSibling;
+  assert.ok(status && status.classList.contains('pip-status'), 'the PiP status line follows the row');
+  return { row, button, status };
+}
+
+function installPip(window) {
+  const pipDom = new JSDOM('<!doctype html><html><head></head><body></body></html>');
+  const pipDoc = pipDom.window.document;
+  const listeners = {};
+  const pipWin = {
+    closed: false,
+    document: pipDoc,
+    addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    close() {
+      if (this.closed) return;
+      this.closed = true;
+      if (window.documentPictureInPicture && window.documentPictureInPicture.window === this) {
+        window.documentPictureInPicture.window = null;
+      }
+      (listeners.pagehide || []).slice().forEach((fn) => fn());
+    },
+  };
+  window.documentPictureInPicture = {
+    window: null,
+    requestWindow: async () => {
+      window.documentPictureInPicture.window = pipWin;
+      return pipWin;
+    },
+  };
+  window.__fish.pipActive = () => !!(window.documentPictureInPicture &&
+    window.documentPictureInPicture.window && !window.documentPictureInPicture.window.closed);
+  window.__fish.fishingVisible = () => window.document.visibilityState === 'visible' ||
+    (window.__fish.pipActive() && !window.__fish.pipSlow && !window.__fish.stalled);
+  return {
+    pipWin,
+    pipDoc,
+    close() {
+      try { pipWin.close(); } catch (e) {}
+      try { pipDom.window.close(); } catch (e) {}
+    },
+  };
+}
+
+function setVisibility(window, state) {
+  Object.defineProperty(window.document, 'visibilityState', { value: state, configurable: true });
+  window.document.dispatchEvent(new window.Event('visibilitychange'));
+}
+
+function setRunningStatus(h, over) {
+  const base = h.window.__fish.status();
+  const st = Object.assign({}, base, {
+    running: true, paused: false, stalled: false, postRender: true,
+    lastTickAgoMs: 0, runAgeMs: 1000, sinceBubbleMs: 1000, sinceDialMs: 1000,
+  }, over || {});
+  h.window.__fish.status = () => Object.assign({}, st);
+  return st;
+}
+
+function installClock(h) {
+  const realNow = h.window.Date.now;
+  let t = realNow();
+  h.window.Date.now = () => t;
+  return {
+    advance(ms) { t += ms; },
+    restore() { h.window.Date.now = realNow; },
+  };
+}
+
+test('Keep running in PiP is off by default, opens a small window, and closing clears state', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button, status } = pipRow(h);
+    assert.equal(button.textContent, 'off', 'the control starts off');
+    assert.equal(button.getAttribute('aria-pressed'), 'false');
+    assert.ok(status.classList.contains('hide'), 'the status line is hidden until used');
+
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'running');
+
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    assert.equal(button.textContent, 'on');
+    assert.equal(button.getAttribute('aria-pressed'), 'true');
+    assert.match(status.textContent, /PiP open — keep the small window open/);
+    const phase = pip.pipDoc.getElementById('af-pip-phase');
+    const catches = pip.pipDoc.getElementById('af-pip-catches');
+    const note = pip.pipDoc.getElementById('af-pip-note');
+    assert.ok(phase && catches && note, 'the PiP window has phase, catches and note');
+    assert.match(phase.textContent, /^Phase: running$/);
+    assert.match(catches.textContent, /^Catches: 0$/);
+    assert.match(note.textContent, /Keep this window open/);
+
+    setRunningStatus(h, { catchCount: 4 });
+    h.panel.tick();
+    assert.equal(catches.textContent, 'Catches: 4', 'the PiP window follows the catch count');
+
+    pip.pipWin.close();
+    assert.equal(h.panel.pipActive(), false, 'closing clears the PiP state');
+    assert.equal(button.textContent, 'off');
+    assert.equal(button.getAttribute('aria-pressed'), 'false');
+    assert.ok(status.classList.contains('hide'), 'the status line clears');
+    assert.equal(h.panel.state().phase, 'running', 'closing while visible does not pause');
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('Keep running in PiP shows a clear fallback when the browser has no Document PiP', async () => {
+  const h = await mountPanel();
+  try {
+    openSection(h, 'Session & guards');
+    const { button, status } = pipRow(h);
+    assert.equal(h.window.documentPictureInPicture, undefined, 'jsdom has no Document PiP');
+    button.click();
+    assert.equal(button.textContent, 'off');
+    assert.match(status.textContent, /PiP is not supported in this browser — keep this tab visible/);
+    await tick(80);
+    const banner = h.root.querySelector('.banner');
+    assert.match(banner.textContent, /PiP is not supported in this browser — keep this tab visible/);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a second click while PiP is opening does not open a second window or clear the first', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    let resolveReq = null;
+    let calls = 0;
+    const dp = h.window.documentPictureInPicture;
+    dp.requestWindow = function () {
+      calls++;
+      return new Promise(function (resolve) { resolveReq = resolve; }).then(function () {
+        dp.window = pip.pipWin;
+        return pip.pipWin;
+      });
+    };
+    button.click();
+    button.click();
+    assert.equal(calls, 1, 'the second click is ignored while the first open is pending');
+    resolveReq();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    assert.equal(h.panel.pipActive(), true);
+    const phase = pip.pipDoc.getElementById('af-pip-phase');
+    assert.ok(phase, 'the resolved window is built');
+    pip.pipWin.close();
+    assert.equal(h.panel.pipActive(), false);
+    assert.equal(button.textContent, 'off');
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('hidden+PiP keeps fishing and closing PiP while hidden restores the hidden pause', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  const clock = installClock(h);
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'running');
+
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+
+    setVisibility(h.window, 'hidden');
+    h.panel.tick();
+    assert.equal(h.window.document.visibilityState, 'hidden', 'visibilityState is never spoofed');
+    assert.equal(h.panel.state().phase, 'running', 'hidden+PiP keeps the run running');
+    assert.equal(h.panel.state().pauseReason, null);
+    clock.advance(6000);
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'running', 'hidden+PiP ignores the normal hidden timer');
+    h.window.__fish.pipSlow = true;
+    h.panel.tick();
+    assert.equal(h.window.__fish.fishingVisible(), false, 'a slow PiP stream stops fishing');
+    h.window.__fish.pipSlow = false;
+    h.panel.tick();
+    assert.equal(h.window.__fish.fishingVisible(), true, 'a recovered PiP stream fishes again');
+    const diag = h.window.__fish.exportDiag();
+    assert.equal(diag.pipActive, true);
+    assert.equal(diag.blind.visible, false, 'diagnostics still report real hidden');
+    assert.equal(diag.blind.fishingVisible, true);
+    assert.equal(diag.blind.pipActive, true);
+
+    pip.pipWin.close();
+    h.panel.tick();
+    assert.equal(h.panel.pipActive(), false);
+    assert.equal(h.window.document.visibilityState, 'hidden');
+    assert.equal(h.panel.state().phase, 'running', 'closing PiP starts the normal hidden timer, not an instant pause');
+    const after = h.window.__fish.exportDiag();
+    assert.equal(after.pipActive, false);
+    assert.equal(after.blind.visible, false);
+    assert.equal(after.blind.fishingVisible, false);
+    clock.advance(6000);
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'paused', 'closing PiP while hidden restores the hidden pause');
+    assert.equal(h.panel.state().pauseReason, 'hidden');
+    var hiddenStopMs = h.panel.state().hiddenStopMs;
+    clock.advance(hiddenStopMs + 1);
+    h.panel.tick();
+    assert.equal(h.panel.state().stopReason, 'hidden', 'Stop when hidden still fires after closing PiP');
+    assert.notEqual(h.panel.state().phase, 'paused', 'the hidden pause ends in a stop');
+  } finally {
+    clock.restore();
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('a hidden tab without PiP still pauses as before', async () => {
+  const h = await mountPanel();
+  const clock = installClock(h);
+  try {
+    openSection(h, 'Session & guards');
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    h.panel.tick();
+    setVisibility(h.window, 'hidden');
+    h.panel.tick();
+    clock.advance(6000);
+    h.panel.tick();
+    assert.equal(h.window.document.visibilityState, 'hidden');
+    assert.equal(h.panel.state().phase, 'paused');
+    assert.equal(h.panel.state().pauseReason, 'hidden');
+  } finally {
+    clock.restore();
     closePanel(h);
   }
 });

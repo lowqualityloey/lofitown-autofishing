@@ -124,11 +124,12 @@ test('status() reports profileOpen without needing a DOM', () => {
   assert.match(CORE, /profileOpen: typeof F\.profileOpen === 'function' \? !!F\.profileOpen\(\) : false,/);
   const start = CORE.indexOf('  F.status = function () {');
   const end = CORE.indexOf('\n  };', start);
-  const status = new Function('F', 'loadLedger', 'uiFrame', 'now', 'pressVerdictReport',
+  const status = new Function('F', 'loadLedger', 'uiFrame', 'now', 'pressVerdictReport', 'realVisible', 'pipActive',
     CORE.slice(start, end + '\n  };'.length) + '\nreturn F.status;'
   )({ stats: {}, catches: [], events: [], widthReport: () => [] },
     () => ({ total: 0, species: {} }), () => null, () => 5000,
-    () => ({ observed: { rate: null }, assumed: { rate: null }, timing: { rate: null } }));
+    () => ({ observed: { rate: null }, assumed: { rate: null }, timing: { rate: null } }),
+    () => true, () => false);
   assert.equal(status().profileOpen, false, 'no document in scope reads closed, not throws');
 });
 
