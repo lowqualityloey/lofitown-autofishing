@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.122 · approved release candidate 2026-12-17 (not committed, tagged or published) · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.122 · published 2026-12-17 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.122
 tag: v3.9.122
-commit: 2cc824ac8bfc856823d483a306624e7c34a466a6
-status: approved
-asset_size_bytes: 0
-asset_sha256:
+commit: d2b021dc51bdd675cb8dd7e6ba33f6e9fcbb5250
+status: published
+asset_size_bytes: 1125206
+asset_sha256: 70d66c882e8c95b5fabac17a729693e3260434d731fd37e3afb4a6ea46082f87
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not verified yet and is not claimed as supported; the browser claim stays Chrome/Edge only until a signed-in live session passes (see the [owner runbook](docs/reviews/2026-12-16-owner-live-runbook.md)).
@@ -87,15 +87,15 @@ __fish.version
 
 ## Status
 
-**Approved release candidate: 3.9.122, 2026-12-17 — not committed, tagged or published.** Fixes the named panel render costs (A2: ledger paint memo, one health key per paint, cached display CSS size, guarded writes) and bubble-scan idle cost (A3: negative pixel-miss reuse with exact prompt bypass; hits never cached). Build **1,125,206 bytes / `70d66c88…`**, two identical builds; typecheck, focused tests, full suite, docs and doctor pass. The approved manifest records three waived live gates deferred to 3.9.123, all **not passed** (no live game/browser session for the candidate). Details: [docs/releases/3.9.122.md](docs/releases/3.9.122.md).
+**Published: 3.9.122, 2026-12-17.** Tag `v3.9.122` → `d2b021d`; source and mirror both **1,125,206 bytes / `70d66c88…`**, source `07:14:48Z`, mirror `07:15:05Z`; CI `49998781286` green; `release.js --check` 0; fresh-profile install/panel **PASS in 15.2 s**. Fixes the named panel render costs (A2: ledger paint memo, one health key per paint, cached display CSS size, guarded writes) and bubble-scan idle cost (A3: negative pixel-miss reuse with exact prompt bypass; hits never cached). The published manifest records three waived live gates deferred to 3.9.123, all **not passed** (no live game/browser session for the candidate). [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.122). Details: [docs/releases/3.9.122.md](docs/releases/3.9.122.md).
 
-**Prior shipped: 3.9.121, published 2026-12-17.** Fixes the **Last run** receipt summary: it now counts catches and losses from the compact `exportRun()` rows (`v`/`sp`/`r`/`t`) as well as the legacy row shape, so the panel no longer shows 0 catches and 0%. Build **1,120,563 bytes / `db6e2bcf…`**; source and mirror match, CI `49979820750` green, fresh-profile install/panel **PASS in 11.8 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.121). Details: [docs/releases/3.9.121.md](docs/releases/3.9.121.md).
+**Prior release: 3.9.121, published 2026-12-17.** Fixes the **Last run** receipt summary: it now counts catches and losses from the compact `exportRun()` rows (`v`/`sp`/`r`/`t`) as well as the legacy row shape, so the panel no longer shows 0 catches and 0%. Build **1,120,563 bytes / `db6e2bcf…`**; source and mirror match, CI `49979820750` green, fresh-profile install/panel **PASS in 11.8 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.121). Details: [docs/releases/3.9.121.md](docs/releases/3.9.121.md).
 
 **Prior release: 3.9.120, published 2026-12-17.** Hardens the cached Species reload fallback: one query-cache pass accepts the saved snapshot after a reload when the live game queries carry the same account id, and rejects it when old and new account queries coexist. Build **1,119,826 bytes / `344847e8…`**; source and mirror match, CI `49945985715` green, fresh-profile install/panel **PASS in 13.5 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.120). Details: [docs/releases/3.9.120.md](docs/releases/3.9.120.md).
 
 **Prior release: 3.9.119, published 2026-12-16.** Combined the Batch A follow-ups and Batch B held-gate code: bounded cached game collection with cached Species hint/labels, `Old capture` trophy badge and safe same-group replacement, shared repair reload helper, Chrome/Edge-only claim, C1 structured calibration verdicts, A2 render caches and no neutral-tick layout reads, A3 bubble-scan fallback gating and manager cache, and A1 measurement prep. Build **1,118,930 bytes / `0adcd40b…`**; source and mirror match, CI `49785928433` green, fresh-profile install/panel **PASS in 11.7 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.119). Details: [docs/releases/3.9.119.md](docs/releases/3.9.119.md).
 
-**Owner live gates:** the fresh synced-Species README capture passed 2026-12-16, the cached Species reload check (D1) passed on the hardened 3.9.120 candidate on 2026-12-17 with Town Almanac closed ([live check note](docs/reviews/2026-12-17-cached-species-reload-3.9.120.md)), and the old trophy cards live check passed on 3.9.120. The speed/calibration matrix (C1 pass, A1 unmeasured, A2 and A3 measured fail), the Firefox live session (measured fail as written) and the remaining field-watch checks (partially observed) are waived to **3.9.122** and **not passed**. Details and raw evidence: [owner live check note](docs/reviews/2026-12-17-owner-live-checks-3.9.120.md).
+**Owner live gates:** the fresh synced-Species README capture passed 2026-12-16, the cached Species reload check (D1) passed on the hardened 3.9.120 candidate on 2026-12-17 with Town Almanac closed ([live check note](docs/reviews/2026-12-17-cached-species-reload-3.9.120.md)), and the old trophy cards live check passed on 3.9.120. The speed/calibration matrix, the Firefox live session and the remaining field-watch checks are waived in the **3.9.122** manifest, deferred to **3.9.123**, and **not passed**. Details and raw evidence: [owner live check note](docs/reviews/2026-12-17-owner-live-checks-3.9.120.md).
 
 **Prior release: 3.9.117, published 2026-12-16.** The Species tab now reads the game's `fishingJournal` collection (read-only, no extra fetch), shows four location rows only, colors missing fish names by rarity, and labels the local-ledger fallback. Build **1,065,135 bytes / `f7d0aa63…`**; source and mirror match, CI `49715600290` green, fresh-profile install/panel **PASS in 15.0 s**. Installed 3.9.117 in BrowserOS Tampermonkey and checked live in lofi.town: `225/232`, four locations, 7 colored missing names, Flow run continued; after a reload the panel shows the labelled local-ledger fallback until Town Almanac → Fishing overview loads the game cache. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.117). Details: [docs/releases/3.9.117.md](docs/releases/3.9.117.md).
 

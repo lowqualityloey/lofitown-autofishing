@@ -587,3 +587,15 @@ Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-16 (3.9.116 release) | not tracked | host telemetry unavailable | not measured | verification=1006 tests (1005 pass, 1 skipped), focused 200/200, typecheck 0, build 1,054,507 / `9fd7c14a…` twice, docs 4/4, doctor 0, CI `49696456613` green, fresh-profile PASS 9.9 s; in-game tab check waived to 3.9.117; outcome=published |
 | 2026-12-16 (3.9.117 release) | not tracked | host telemetry unavailable | not measured | verification=1019 tests (1018 pass, 1 skipped), focused 183/183, typecheck 0, build 1,065,135 / `f7d0aa63…` twice, docs 4/4, doctor 0, CI `49715600290` green, fresh-profile PASS 15.0 s, installed BrowserOS live check passed (225/232); outcome=published |
+
+### Section 8 — Session Continuity Log
+
+| Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
+| :--- | :--- | :--- | :--- |
+| 2026-12-16 | Buffy | 3.9.118/3.9.119 candidate code | Batch A: species snapshot cache + cached Species labels/hint, `Old capture` badge/refresh rule, repair reload helper, Chrome/Edge-only claims; Batch B: structured calibration verdicts/first-ok baseline, render phase attribution + Diagnostics text/health/rows/receipt/JSON formatting cache + no neutral-tick layout reads, bubble-scan fallback gating + shared manager cache + real boxed/band/anywhere fixture parity, single detector-health threshold owner; A1 no code change; dev-only Firefox BiDi harness rebuilt; no version bump/tag/push/publish. Build 1,118,930 / `d6c763c2…` twice (version stamp 3.9.117); focused 147/147; full 1057 (1056 pass, 1 skipped); typecheck 0; docs 4/4; doctor 0; live owner checks pending. | `src/game-journal.js`; `autofish.js`; `panel.js`; `types.d.ts`; `scripts/firefox-audit.js`; `README.md`; `PRODUCT.md`; `AUTOFISH.md`; `docs/specs/2026-12-16-3.9.118-followups.md`; `docs/specs/2026-12-07-3.9.101-held-gate-fix-pass.md`; `docs/tasks/TASK-2026-12-16-3.9.118-followups.md`; `docs/tasks/TASK-2026-12-16-3.9.119-held-gate-code.md`; `docs/reviews/2026-12-16-owner-live-runbook.md`; `docs/perf/README.md`; `docs/README.md` |
+
+### Section 9 — Session Spend Ledger
+
+| Session | Turns | Measured in/out | Estimated context payload | Note |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-16 (3.9.118/3.9.119 candidate code) | not tracked | host telemetry unavailable | not measured | verification=1057 tests (1056 pass, 1 skipped), focused 147/147, typecheck 0, build 1,118,930 / `d6c763c2…` twice, docs 4/4, doctor 0, `git diff --check` clean; no version bump/tag/push/publish; live owner checks pending; outcome=incomplete |
