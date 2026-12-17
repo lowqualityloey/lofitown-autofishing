@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.121 · release candidate 2026-12-17 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.121 · published 2026-12-17 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.121
 tag: v3.9.121
-commit: 8c012af28f149d58c0f3ebd148c2ae7e59c55a77
-status: approved
-asset_size_bytes: 0
-asset_sha256:
+commit: 74de212228423105c9394e31f1030ddf24c381e9
+status: published
+asset_size_bytes: 1120563
+asset_sha256: db6e2bcf98f61ae1602d0e3e9c071e484d4bddbbc677c7de600afe158e6c6ea1
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not verified yet and is not claimed as supported; the browser claim stays Chrome/Edge only until a signed-in live session passes (see the [owner runbook](docs/reviews/2026-12-16-owner-live-runbook.md)).
@@ -87,7 +87,7 @@ __fish.version
 
 ## Status
 
-**Release candidate: 3.9.121, approved to publish 2026-12-17.** Fixes the **Last run** receipt summary: it now counts catches and losses from the compact `exportRun()` rows (`v`/`sp`/`r`/`t`) as well as the legacy row shape, so the panel no longer shows 0 catches and 0%. Build **1,120,563 bytes / `db6e2bcf…`**; not tagged, pushed or published yet. Details: [docs/releases/3.9.121.md](docs/releases/3.9.121.md).
+**Shipped: 3.9.121, published 2026-12-17.** Fixes the **Last run** receipt summary: it now counts catches and losses from the compact `exportRun()` rows (`v`/`sp`/`r`/`t`) as well as the legacy row shape, so the panel no longer shows 0 catches and 0%. Build **1,120,563 bytes / `db6e2bcf…`**; source and mirror match, CI `49979820750` green, fresh-profile install/panel **PASS in 11.8 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.121). Details: [docs/releases/3.9.121.md](docs/releases/3.9.121.md).
 
 **Prior release: 3.9.120, published 2026-12-17.** Hardens the cached Species reload fallback: one query-cache pass accepts the saved snapshot after a reload when the live game queries carry the same account id, and rejects it when old and new account queries coexist. Build **1,119,826 bytes / `344847e8…`**; source and mirror match, CI `49945985715` green, fresh-profile install/panel **PASS in 13.5 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.120). Details: [docs/releases/3.9.120.md](docs/releases/3.9.120.md).
 
