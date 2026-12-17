@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.119 · published 2026-12-16 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.120 · release candidate 2026-12-17 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.119
-tag: v3.9.119
-commit: 3c2d3bb8110aaaafdad60849dff4a6027ace9b78
-status: published
-asset_size_bytes: 1118930
-asset_sha256: 0adcd40ba6ed4b119acc1b5ef8af6bda8b594871b08ab441f1717d66a831f25a
+version: 3.9.120
+tag: v3.9.120
+commit: a1dd98b4987744ea0376e6284ae3bbc6bf7d24b4
+status: approved
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not verified yet and is not claimed as supported; the browser claim stays Chrome/Edge only until a signed-in live session passes (see the [owner runbook](docs/reviews/2026-12-16-owner-live-runbook.md)).
@@ -64,11 +64,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.119`) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.120`) or this browser-console command:
 
 ```js
 __fish.version
-// "3.9.119"
+// "3.9.120"
 ```
 
 ### Nothing happened?
@@ -87,9 +87,11 @@ __fish.version
 
 ## Status
 
-**Shipped: 3.9.119, published 2026-12-16.** Combined the Batch A follow-ups and Batch B held-gate code: bounded cached game collection with cached Species hint/labels, `Old capture` trophy badge and safe same-group replacement, shared repair reload helper, Chrome/Edge-only claim, C1 structured calibration verdicts, A2 render caches and no neutral-tick layout reads, A3 bubble-scan fallback gating and manager cache, and A1 measurement prep. Build **1,118,930 bytes / `0adcd40b…`**; source and mirror match, CI `49785928433` green, fresh-profile install/panel **PASS in 11.7 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.119). Details: [docs/releases/3.9.119.md](docs/releases/3.9.119.md).
+**Release candidate: 3.9.120, approved to publish 2026-12-17.** Hardens the cached Species reload fallback: one query-cache pass accepts the saved snapshot after a reload when the live game queries carry the same account id, and rejects it when old and new account queries coexist. Build **1,119,826 bytes / `344847e8…`**; not tagged, pushed or published yet. Details: [docs/releases/3.9.120.md](docs/releases/3.9.120.md).
 
-**Owner live gates (2026-12-16 run):** fresh synced-Species README capture **passed**; cached Species reload and old trophy viewer are **re-held**; the speed/calibration matrix is **re-held** (C1 pass, A1 unmeasured, A2 and A3 measured fail); Firefox and the remaining field-watch checks remain **waived** to 3.9.120. Details and raw evidence: [owner live check note](docs/reviews/2026-12-16-owner-live-checks-3.9.119.md).
+**Prior release: 3.9.119, published 2026-12-16.** Combined the Batch A follow-ups and Batch B held-gate code: bounded cached game collection with cached Species hint/labels, `Old capture` trophy badge and safe same-group replacement, shared repair reload helper, Chrome/Edge-only claim, C1 structured calibration verdicts, A2 render caches and no neutral-tick layout reads, A3 bubble-scan fallback gating and manager cache, and A1 measurement prep. Build **1,118,930 bytes / `0adcd40b…`**; source and mirror match, CI `49785928433` green, fresh-profile install/panel **PASS in 11.7 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.119). Details: [docs/releases/3.9.119.md](docs/releases/3.9.119.md).
+
+**Owner live gates:** the fresh synced-Species README capture passed 2026-12-16, and the cached Species reload check (D1) passed on the hardened 3.9.120 candidate on 2026-12-17 with Town Almanac closed ([live check note](docs/reviews/2026-12-17-cached-species-reload-3.9.120.md)). The old trophy viewer, the speed/calibration matrix (C1 pass, A1 unmeasured, A2 and A3 measured fail), the Firefox live session and the remaining field-watch checks are waived to **3.9.121** and **not passed**. Details and raw evidence: [owner live check note](docs/reviews/2026-12-16-owner-live-checks-3.9.119.md).
 
 **Prior release: 3.9.117, published 2026-12-16.** The Species tab now reads the game's `fishingJournal` collection (read-only, no extra fetch), shows four location rows only, colors missing fish names by rarity, and labels the local-ledger fallback. Build **1,065,135 bytes / `f7d0aa63…`**; source and mirror match, CI `49715600290` green, fresh-profile install/panel **PASS in 15.0 s**. Installed 3.9.117 in BrowserOS Tampermonkey and checked live in lofi.town: `225/232`, four locations, 7 colored missing names, Flow run continued; after a reload the panel shows the labelled local-ledger fallback until Town Almanac → Fishing overview loads the game cache. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.117). Details: [docs/releases/3.9.117.md](docs/releases/3.9.117.md).
 

@@ -569,3 +569,21 @@ Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` on 2026-1
 Moved from `docs/STATE.md` §1 under the bounded Section 1 compaction path in `.promptkit/workflows/checkpoint.md` Phase 4 Step 0, at the owner's request to clear the `state-freshness` near-guard warning after the mechanical flush left it at 5847 tok. §3 active working set was refreshed (the npm/UNC and `release.js` tag caveats were kept in its verification line) and §7 was condensed in place to the current queued actions; §3 and §7 were not archived. Pre-compaction `docs/STATE.md`: 145 lines / 5847 tok; post-compaction: 132 lines / 4476 tok (`state-freshness OK`).
 
 - 3.9.116 published 2026-12-16 (tag `v3.9.116` → `723466f`; CI `49696456613`; 1,054,507 / `9fd7c14a…`; fresh-profile PASS 9.9 s; Species location/event groups); its deferred in-game check was observed on installed 3.9.117, not separately on 3.9.116. 3.9.115 prior; earlier summaries are in `docs/STATE-ARCHIVE.md`.
+
+## Archived 2026-12-17
+
+Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the `state-retention:` rule in `PROMPTKIT.md` (§0). Pre-flush `docs/STATE.md`: 138 lines / 5459 tok. No row was renumbered, re-sorted or reworded.
+
+### Section 8 — Session Continuity Log
+
+| Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
+| :--- | :--- | :--- | :--- |
+| 2026-12-16 | Buffy | 3.9.116 release | Species location/event groups, panel rows and grouped missing list; build 1,054,507 / `9fd7c14a…`; 1006 tests (1005 pass, 1 skipped); focused 200/200; typecheck 0; tag `v3.9.116` → `723466f`; CI `49696456613`; source/mirror published; fresh-profile PASS 9.9 s; in-game tab check waived to 3.9.117, not passed. | `src/ledger.js`; `panel.js`; `types.d.ts`; `tests/species.test.js`; `tests/panel-render.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.116*`; `docs/tasks/TASK-2026-12-15-3.9.116-species-locations.md` |
+| 2026-12-16 | Buffy | 3.9.117 release | Species tab synced from the game fishing collection with labelled local fallback, four locations only, rarity-colored missing names; build 1,065,135 / `f7d0aa63…`; 1019 tests (1018 pass, 1 skipped); focused 183/183; typecheck 0; docs 4/4; tag `v3.9.117` → `ac850da`; CI `49715600290`; source/mirror published; fresh-profile PASS 15.0 s; installed BrowserOS live check passed (225/232; Flow continued); no open waivers. | `src/game-journal.js`; `src/ledger.js`; `autofish.js`; `panel.js`; `types.d.ts`; `tests/game-journal.test.js`; `tests/species.test.js`; `tests/panel-render.test.js`; `tests/panel.test.js`; `dist/autofish.user.js`; `docs/releases/3.9.117*`; `docs/tasks/TASK-2026-12-16-3.9.117-species-game-sync.md` |
+
+### Section 9 — Session Spend Ledger
+
+| Session | Turns | Measured in/out | Estimated context payload | Note |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-16 (3.9.116 release) | not tracked | host telemetry unavailable | not measured | verification=1006 tests (1005 pass, 1 skipped), focused 200/200, typecheck 0, build 1,054,507 / `9fd7c14a…` twice, docs 4/4, doctor 0, CI `49696456613` green, fresh-profile PASS 9.9 s; in-game tab check waived to 3.9.117; outcome=published |
+| 2026-12-16 (3.9.117 release) | not tracked | host telemetry unavailable | not measured | verification=1019 tests (1018 pass, 1 skipped), focused 183/183, typecheck 0, build 1,065,135 / `f7d0aa63…` twice, docs 4/4, doctor 0, CI `49715600290` green, fresh-profile PASS 15.0 s, installed BrowserOS live check passed (225/232); outcome=published |
