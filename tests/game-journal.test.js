@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const Journal = require('../src/game-journal.js');
+const Ledger = require('../src/ledger.js');
 
 function fakeClient(queries) {
   return {
@@ -217,6 +218,174 @@ test('a reload without live data falls back to the saved account snapshot', () =
   assert.equal(win.fetch, undefined, 'no fetch is added');
 });
 
+test('a reload with no fishingJournal query key still uses the cached 225-species snapshot for the same account', () => {
+  const scope = '37531c1b-92c7-4692-8d7e-9e896317d6e4';
+  const names = Array.from({ length: 225 }, (_, i) => 'Fish ' + String(i + 1).padStart(3, '0'));
+  const storage = memoryStorage();
+  const first = {
+    queryKey: ['fishingJournal', scope],
+    state: {
+      data: { stats: { uniqueFishCaught: names, uniqueShinyCaught: names.slice(0, 50) } },
+      dataUpdatedAt: 1,
+    },
+  };
+  const live = readerFor(storage, first).reader.read();
+  assert.equal(live.names.length, 225);
+  assert.equal(live.shiny, 50);
+  assert.equal(live.scope, scope);
+
+  // Live 3.9.119 reload cache: no fishingJournal query key, but the other cached game queries
+  // still carry the signed-in account id. First confirm no snapshot shows before one appears.
+  const reloadQueries = [{ queryKey: ['other'], state: { data: null, dataUpdatedAt: 0 } }];
+  const reloadDoc = docFor(fakeClient(reloadQueries));
+  const reload = Journal.createReader({ document: reloadDoc, localStorage: storage }, reloadDoc);
+  assert.equal(reload.readCached(), null, 'no snapshot before a query carries the account id');
+  reloadQueries.push(
+    { queryKey: ['burrow-preview', JSON.stringify([scope, false, '7442c049-dcac-41d0-8095-18a1529a9d17', 'apartment-sm'])], state: { data: null, dataUpdatedAt: 0 } },
+    { queryKey: ['lobbyPlayer', 'iridescent', scope, { ids: [''] }], state: { data: null, dataUpdatedAt: 0 } },
+    { queryKey: ['pagedLobbyList', 'iridescent', scope, 'listLobbyPlayers', {}, 50] },
+  );
+  assert.equal(reload.read(), null, 'no live fishingJournal data after reload');
+  const cached = reload.readCached();
+  assert.ok(cached, 'cached journal is available without a fishingJournal query key');
+  assert.equal(cached.names.length, 225);
+  assert.equal(cached.shiny, 50);
+  assert.equal(cached.key, live.key);
+  assert.equal(cached.scope, scope);
+  assert.equal(cached.savedAt, live.savedAt);
+  assert.equal(reload.readCached(), cached, 'the stored snapshot stays cached in memory');
+  assert.equal(storage.sets, 1, 'reading the fallback never rewrites storage');
+
+  // Another signed-in account in the other queries must not receive this snapshot.
+  const otherDoc = docFor(fakeClient([
+    { queryKey: ['lobbyPlayer', 'iridescent', 'another-account', { ids: [''] }], state: { data: null } },
+  ]));
+  const other = Journal.createReader({ document: otherDoc, localStorage: storage }, otherDoc);
+  assert.equal(other.readCached(), null, 'the snapshot stays scoped to its account');
+});
+
+test('reloads with conflicting old and new account queries do not expose the stale snapshot', () => {
+  const storage = memoryStorage();
+  const first = {
+    queryKey: ['fishingJournal', 'user-1'],
+    state: { data: { stats: { uniqueFishCaught: ['Tuna', 'Bass'] } }, dataUpdatedAt: 1 },
+  };
+  readerFor(storage, first).reader.read();
+  const queries = [
+    { queryKey: ['lobbyPlayer', 'iridescent', 'user-1', { ids: [''] }], state: { data: null } },
+    { queryKey: ['pagedLobbyList', 'iridescent', 'user-1', 'listLobbyPlayers', {}, 50], state: { data: null } },
+    { queryKey: ['lobbyPlayer', 'iridescent', 'user-2', { ids: [''] }], state: { data: null } },
+  ];
+  const doc = docFor(fakeClient(queries));
+  const reader = Journal.createReader({ document: doc, localStorage: storage }, doc);
+  assert.equal(reader.readCached(), null, 'old and new lobby queries reject the old snapshot');
+
+  queries.length = 0;
+  queries.push(
+    { queryKey: ['lobbyPlayer', 'iridescent', 'user-1', { ids: [''] }], state: { data: null } },
+    { queryKey: ['burrow-preview', JSON.stringify(['user-2', false, 'apt-2', 'apartment-sm'])], state: { data: null } },
+  );
+  assert.equal(reader.readCached(), null, 'a new account burrow-preview also rejects the old snapshot');
+
+  queries.length = 0;
+  queries.push(
+    { queryKey: ['lobbyPlayer', 'iridescent', 'user-1', { ids: [''] }], state: { data: null } },
+    { queryKey: ['pagedLobbyList', 'iridescent', 'user-1', 'listLobbyPlayers', {}, 50], state: { data: null } },
+  );
+  assert.equal(reader.readCached().names.length, 2, 'only one matching live account restores the snapshot');
+  queries.push({ queryKey: ['lobbyPlayer', 'iridescent', 'user-2', { ids: [''] }], state: { data: null } });
+  assert.equal(reader.readCached(), null, 'a new conflicting account query drops the snapshot cached in memory');
+
+  for (const entries of [
+    [
+      { queryKey: ['fishingJournal', 'user-1'], state: { data: null, dataUpdatedAt: 0 } },
+      { queryKey: ['lobbyPlayer', 'iridescent', 'user-2', { ids: [''] }], state: { data: null } },
+    ],
+    [
+      { queryKey: ['lobbyPlayer', 'iridescent', 'user-2', { ids: [''] }], state: { data: null } },
+      { queryKey: ['fishingJournal', 'user-1'], state: { data: null, dataUpdatedAt: 0 } },
+    ],
+  ]) {
+    const d = docFor(fakeClient(entries));
+    const r = Journal.createReader({ document: d, localStorage: storage }, d);
+    assert.equal(r.readCached(), null, 'old fishingJournal + new account query reject the snapshot in either order');
+  }
+
+  for (const entries of [
+    [
+      { queryKey: ['fishingJournal', 'user-1'], state: { data: { stats: { uniqueFishCaught: ['Tuna', 'Bass'] } }, dataUpdatedAt: 1 } },
+      { queryKey: ['fishingJournal', 'user-2'], state: { data: null, dataUpdatedAt: 0 } },
+    ],
+    [
+      { queryKey: ['fishingJournal', 'user-2'], state: { data: null, dataUpdatedAt: 0 } },
+      { queryKey: ['fishingJournal', 'user-1'], state: { data: { stats: { uniqueFishCaught: ['Tuna', 'Bass'] } }, dataUpdatedAt: 1 } },
+    ],
+  ]) {
+    const d = docFor(fakeClient(entries));
+    const r = Journal.createReader({ document: d, localStorage: storage }, d);
+    assert.equal(r.read(), null, 'conflicting fishingJournal entries do not return old live data');
+    assert.equal(r.readCached(), null, 'conflicting fishingJournal entries reject the saved snapshot in either order');
+  }
+
+  const numericStorage = memoryStorage();
+  const numericFirst = { queryKey: ['fishingJournal', 42], state: { data: { stats: { uniqueFishCaught: ['Tuna'] } }, dataUpdatedAt: 1 } };
+  readerFor(numericStorage, numericFirst).reader.read();
+  const numericDoc = docFor(fakeClient([{ queryKey: ['lobbyPlayer', 'iridescent', 42, { ids: [''] }], state: { data: null } }]));
+  const numeric = Journal.createReader({ document: numericDoc, localStorage: numericStorage }, numericDoc);
+  assert.deepEqual(numeric.readCached().names, ['Tuna'], 'numeric live account ids match the saved snapshot');
+});
+
+test('F.log() gives the panel the cached 225-species collection after reload without a fishingJournal key', () => {
+  const core = fs.readFileSync(path.join(__dirname, '..', 'autofish.js'), 'utf8');
+  const start = core.indexOf("let logSummaryKey = '';");
+  const end = core.indexOf('F.logProfile = function (name)');
+  assert.ok(start > 0 && end > start, 'F.log block is sliceable from autofish.js');
+  const block = core.slice(start, end);
+  const scope = '37531c1b-92c7-4692-8d7e-9e896317d6e4';
+  const caught = Ledger.SPECIES.map((row) => row[0]).slice(0, 225);
+  const storage = memoryStorage();
+  const first = {
+    queryKey: ['fishingJournal', scope],
+    state: {
+      data: { stats: { uniqueFishCaught: caught, uniqueShinyCaught: caught.slice(0, 50) } },
+      dataUpdatedAt: 1,
+    },
+  };
+  readerFor(storage, first).reader.read();
+  const reloadQueries = [
+    { queryKey: ['burrow-preview', JSON.stringify([scope, false, '7442c049-dcac-41d0-8095-18a1529a9d17', 'apartment-sm'])], state: { data: null, dataUpdatedAt: 0 } },
+    { queryKey: ['lobbyPlayer', 'iridescent', scope, { ids: [''] }], state: { data: null, dataUpdatedAt: 0 } },
+    { queryKey: ['pagedLobbyList', 'iridescent', scope, 'listLobbyPlayers', {}, 50], state: { data: null, dataUpdatedAt: 0 } },
+  ];
+  const reloadDoc = docFor(fakeClient(reloadQueries));
+  const reload = Journal.createReader({ document: reloadDoc, localStorage: storage }, reloadDoc);
+  let cachedReads = 0;
+  const sandbox = {
+    F: {}, Date,
+    logDay: () => '2026-12-16',
+    ledgerStore: { getEpoch: () => 1 },
+    gameJournalReader: {
+      read: () => reload.read(),
+      readCached: () => { cachedReads += 1; return reload.readCached(); },
+    },
+    loadLedger: () => Ledger.emptyLog(),
+    logSummary: Ledger.logSummary,
+    unknownWorklist: Ledger.unknownWorklist,
+    speciesCompletion: Ledger.speciesCompletion,
+    speciesCompletionFromNames: Ledger.speciesCompletionFromNames,
+  };
+  vm.runInNewContext(block, sandbox);
+  const summary = sandbox.F.log();
+  assert.equal(summary.speciesSource, 'game-cache');
+  assert.equal(summary.speciesKey, Journal.normalizeJournal(first.state.data).key);
+  assert.equal(summary.speciesSyncedAt, JSON.parse(storage.getItem(Journal.SNAPSHOT_KEY)).savedAt);
+  assert.equal(summary.gameCompletion.caught, 225);
+  assert.equal(summary.gameCompletion.total, 232);
+  assert.equal(summary.gameCompletion.variants.shiny, 50);
+  assert.equal(summary.completion.caught, 0, 'the local ledger stays empty');
+  assert.equal(cachedReads, 1, 'the panel reaches the cached reader once');
+});
+
 test('corrupt, oversized, malformed and wrong-key snapshots are ignored', () => {
   const storage = memoryStorage();
   const query = { queryKey: ['fishingJournal', 'user-1'], state: { data: null, dataUpdatedAt: 0 } };
@@ -240,7 +409,7 @@ test('corrupt, oversized, malformed and wrong-key snapshots are ignored', () => 
     'shiny is part of the key, so a key from shiny 0 cannot validate shiny 1');
 });
 
-test('a saved snapshot is ignored without a known account scope or with a missing query key', () => {
+test('a saved snapshot is ignored without a known account scope or a matching live account id', () => {
   const storage = memoryStorage();
   const q1 = { queryKey: ['fishingJournal', 'user-1'], state: { data: { stats: { uniqueFishCaught: ['Tuna'] } }, dataUpdatedAt: 1 } };
   readerFor(storage, q1).reader.read();
@@ -250,11 +419,11 @@ test('a saved snapshot is ignored without a known account scope or with a missin
     'a scope-less stored snapshot is rejected');
   assert.equal(Journal.validateSnapshot(stored, ''), null,
     'a snapshot cannot validate without the expected account scope');
-  // Same storage, but the current client has no fishingJournal query key yet: account is unknown.
+  // Same storage, but the current client has no query key carrying the account scope.
   const unknownClient = fakeClient([{ queryKey: ['other'], state: { data: null } }]);
   const unknownDoc = docFor(unknownClient);
   const unknown = Journal.createReader({ document: unknownDoc, localStorage: storage }, unknownDoc);
-  assert.equal(unknown.readCached(), null, 'no query key means no scope, so no cached collection is exposed');
+  assert.equal(unknown.readCached(), null, 'no query key carries the scope, so no cached collection is exposed');
   // Same query key but a different account: the stored snapshot must not leak.
   const other = readerFor(storage, { queryKey: ['fishingJournal', 'user-2'], state: { data: null } }).reader;
   assert.equal(other.readCached(), null, 'another account does not receive the user-1 snapshot');

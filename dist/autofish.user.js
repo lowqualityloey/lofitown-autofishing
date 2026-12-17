@@ -1716,7 +1716,8 @@ const SPECIES = [
  *
  * One bounded local snapshot keeps the last live collection across reloads until the player opens
  * the overview again. It is written only when the live journal changes, validated on read, and
- * scoped to the query uid so one account's collection cannot leak into another.
+ * scoped to the query uid so one account's collection cannot leak into another. After a reload it
+ * is still usable while another cached game query carries the same account id.
  *
  * UMD: browser global AutoFishGameJournal, CommonJS require('./src/game-journal.js').
  */
@@ -1815,12 +1816,16 @@ const SPECIES = [
     return names.length.toString(36) + '-' + hashText(names.join('\u001f') + '|' + shiny);
   }
 
+  /** @param {any} raw */
+  function accountScope(raw) {
+    if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+    return String(raw).trim().slice(0, 100);
+  }
+
   /** The query uid scope, or '' when the key carries no uid. @param {any} key */
   function queryScope(key) {
     if (!Array.isArray(key)) return '';
-    var raw = key[1];
-    if (typeof raw !== 'string' && typeof raw !== 'number') return '';
-    return String(raw).trim().slice(0, 100);
+    return accountScope(key[1]);
   }
 
   /**
@@ -1872,47 +1877,55 @@ const SPECIES = [
   }
 
   /**
-   * Read the newest `fishingJournal` entry (data plus its uid scope) from a React Query client.
+   * One query-cache pass: the newest `fishingJournal` entry and every account scope carried by
+   * live game queries (`fishingJournal`, `lobbyPlayer`, `pagedLobbyList`, `burrow-preview`).
+   * More than one distinct scope means old and new account queries coexist.
    * @param {any} client
-   * @returns {{ data: any, scope: string, knownScope: string } | null}
+   * @returns {{ entry: { data: any, scope: string, knownScope: string } | null, scopes: string[] }}
    */
-  function findJournalEntry(client) {
+  function cacheFacts(client) {
+    /** @type {{ entry: { data: any, scope: string, knownScope: string } | null, scopes: string[] }} */
+    var facts = { entry: null, scopes: [] };
     try {
-      if (!looksLikeQueryClient(client)) return null;
+      if (!looksLikeQueryClient(client)) return facts;
       var cache = client.getQueryCache();
       var queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
       var best = null, bestAt = -1, bestScope = '', knownScope = '';
       for (var i = 0; i < queries.length; i++) {
         var query = queries[i];
         var key = query && query.queryKey;
-        if (!Array.isArray(key) || key[0] !== 'fishingJournal') continue;
-        var scope = queryScope(key);
-        if (!knownScope && scope) knownScope = scope;
-        var data = query.state && query.state.data;
-        if (!data || typeof data !== 'object') continue;
-        var at = Number(query.state && query.state.dataUpdatedAt) || 0;
-        if (!best || at >= bestAt) { best = data; bestAt = at; bestScope = scope; }
+        if (!Array.isArray(key)) continue;
+        var scope = '';
+        if (key[0] === 'fishingJournal') {
+          scope = queryScope(key);
+          if (scope && !knownScope) knownScope = scope;
+          var data = query.state && query.state.data;
+          if (data && typeof data === 'object') {
+            var at = Number(query.state && query.state.dataUpdatedAt) || 0;
+            if (!best || at >= bestAt) { best = data; bestAt = at; bestScope = scope; }
+          }
+        } else if (key[0] === 'lobbyPlayer' || key[0] === 'pagedLobbyList') {
+          scope = accountScope(key[2]);
+        } else if (key[0] === 'burrow-preview' && typeof key[1] === 'string') {
+          try {
+            var parts = JSON.parse(key[1]);
+            if (Array.isArray(parts)) scope = accountScope(parts[0]);
+          } catch (e) {}
+        }
+        if (scope && facts.scopes.indexOf(scope) < 0) facts.scopes.push(scope);
       }
-      if (!best) return null;
-      return { data: best, scope: bestScope || knownScope, knownScope: knownScope };
-    } catch (e) { return null; }
+      if (best) facts.entry = { data: best, scope: bestScope || knownScope, knownScope: knownScope };
+    } catch (e) {}
+    return facts;
   }
 
-  /** The scope carried by any loaded fishingJournal query, even before its data arrives. */
-  function journalScopeOf(client) {
-    try {
-      if (!looksLikeQueryClient(client)) return '';
-      var cache = client.getQueryCache();
-      var queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
-      for (var i = 0; i < queries.length; i++) {
-        var key = queries[i] && queries[i].queryKey;
-        if (Array.isArray(key) && key[0] === 'fishingJournal') {
-          var scope = queryScope(key);
-          if (scope) return scope;
-        }
-      }
-    } catch (e) {}
-    return '';
+  /**
+   * Read the newest `fishingJournal` entry (data plus its uid scope) from a React Query client.
+   * @param {any} client
+   * @returns {{ data: any, scope: string, knownScope: string } | null}
+   */
+  function findJournalEntry(client) {
+    return cacheFacts(client).entry;
   }
 
   /**
@@ -1986,8 +1999,9 @@ const SPECIES = [
    * Reader with a cached QueryClient lookup and one bounded local snapshot.
    *
    * `read()` is the live cache reader (read-only). `readCached()` returns the last saved snapshot
-   * for this account when live data is not loaded. Neither method fetches, reads a token or writes
-   * game state; storage writes happen only when the live journal changes.
+   * for this account when live data is not loaded, including after a reload before the game
+   * recreates its fishingJournal query. Neither method fetches, reads a token or writes game state;
+   * storage writes happen only when the live journal changes.
    * @param {any} win
    * @param {any} [doc]
    */
@@ -2003,19 +2017,21 @@ const SPECIES = [
     var cachedSnapshot = null;
     var cacheLoaded = false;
     var cacheScope = '';
-    var lastScope = '';
 
-    function loadStored(expectedScope) {
-      if (!expectedScope) return null;
+    /** @returns {any} */
+    function readStoredRaw() {
       var st = snapshotStorage(win);
       if (!st) return null;
       /** @type {any} */
       var raw = null;
       try { raw = st.getItem(SNAPSHOT_KEY); } catch (e) { return null; }
       if (typeof raw !== 'string' || !raw || raw.length > SNAPSHOT_MAX_BYTES) return null;
-      var parsed;
-      try { parsed = JSON.parse(raw); } catch (e) { return null; }
-      return validateSnapshot(parsed, expectedScope || '');
+      try { return JSON.parse(raw); } catch (e) { return null; }
+    }
+
+    function loadStored(expectedScope) {
+      if (!expectedScope) return null;
+      return validateSnapshot(readStoredRaw(), expectedScope || '');
     }
 
     function writeStored(snap) {
@@ -2024,7 +2040,10 @@ const SPECIES = [
       if (!snap || snap.names.length > SNAPSHOT_MAX_NAMES) return false;
       var json = encodeSnapshot(snap);
       if (json.length > SNAPSHOT_MAX_BYTES) return false;
-      try { st.setItem(SNAPSHOT_KEY, json); return true; } catch (e) { return false; }
+      try {
+        st.setItem(SNAPSHOT_KEY, json);
+        return true;
+      } catch (e) { return false; }
     }
 
     function read() {
@@ -2036,10 +2055,11 @@ const SPECIES = [
         if (!client) return null;
       }
       try {
-        var entry = findJournalEntry(client);
+        var facts = cacheFacts(client);
+        if (facts.scopes.length > 1) return null;
+        var entry = facts.entry;
         if (!entry) return null;
         var scope = entry.scope || entry.knownScope || '';
-        lastScope = scope;
         if (lastSnapshot && lastSnapshot.scope === scope && entry.data === lastData) return lastSnapshot;
         var snapshot = normalizeJournal(entry.data);
         if (!snapshot) return null;
@@ -2073,8 +2093,9 @@ const SPECIES = [
 
     function readCached() {
       if (!client) client = findQueryClient(doc || (win && win.document));
-      var scope = journalScopeOf(client);
-      if (!scope) return null;
+      var scopes = cacheFacts(client).scopes;
+      if (scopes.length !== 1) return null;
+      var scope = scopes[0];
       if (!cacheLoaded || cacheScope !== scope) {
         cacheLoaded = true;
         cacheScope = scope;
