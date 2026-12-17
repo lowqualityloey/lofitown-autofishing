@@ -1,0 +1,7418 @@
+{
+ "at": "2026-12-17T02:34:47.458Z",
+ "before": {
+  "at": "2026-12-17T02:34:07.691Z",
+  "version": "3.9.120",
+  "focus": true,
+  "visibility": "visible",
+  "readyState": "complete",
+  "href": "https://app.lofi.town/?ref=home_hero",
+  "panelMounted": true,
+  "running": true,
+  "paused": false,
+  "catchCount": 4,
+  "stalled": false,
+  "travel": {
+   "spot": "vivid-swamp-marlins-rear",
+   "label": "Vivid Swamp seat",
+   "phase": "done",
+   "reason": null,
+   "elapsedMs": 39026,
+   "actions": 16,
+   "lastAction": "done"
+  },
+  "traveling": false,
+  "needsSeat": false,
+  "hint": {
+   "x": 585,
+   "y": 493.4820155
+  },
+  "status": {
+   "running": true,
+   "paused": false,
+   "catchCount": 4,
+   "stalled": false,
+   "travel": {
+    "spot": "vivid-swamp-marlins-rear",
+    "label": "Vivid Swamp seat",
+    "phase": "done",
+    "reason": null,
+    "elapsedMs": 39026,
+    "actions": 16,
+    "lastAction": "done"
+   },
+   "traveling": false,
+   "needsSeat": false,
+   "hint": {
+    "x": 585,
+    "y": 493.4820155
+   },
+   "stats": {
+    "attempts": 4,
+    "caught": 4,
+    "lost": 0,
+    "dials": 4,
+    "bubbles": 19
+   }
+  },
+  "state": {
+   "phase": "running",
+   "mode": "flow",
+   "startedAt": 1797473489438,
+   "durationMs": 3600000,
+   "pauseReason": null,
+   "keys": [
+    "mode",
+    "phase",
+    "durationMs",
+    "cooldownMs",
+    "dailyCapMs",
+    "hiddenStopMs",
+    "chain",
+    "window",
+    "fishingMs",
+    "todayMs",
+    "carriedMs",
+    "dayStartMs",
+    "startedAt",
+    "lastTickAt",
+    "pauseReason",
+    "pausedAt",
+    "hiddenSince",
+    "visibleSince",
+    "retryAt",
+    "retries",
+    "seatOverrideUntil",
+    "giftSince",
+    "resultSince",
+    "stallSince",
+    "stallExhausted",
+    "cooldownUntil",
+    "lastCatchAt",
+    "catchCount",
+    "baseCatchCount",
+    "errWindowAt",
+    "errCount",
+    "errTotal",
+    "stopReason",
+    "stalled",
+    "blindPauseMs",
+    "blindPauseAt",
+    "blindBubbleMs",
+    "blindDialMs",
+    "blindHiddenPause"
+   ]
+  },
+  "prefs": {
+   "continueAfterReload": "auto",
+   "returnSpot": "vivid-swamp-marlins-rear",
+   "autoRecover": true,
+   "mode": "flow",
+   "durationMs": 3600000
+  },
+  "live": {
+   "startedAt": 1797473489438,
+   "mode": "flow",
+   "catches": 27,
+   "fishingMs": 1123344,
+   "phase": "running"
+  },
+  "run": {},
+  "sessionReloads": [
+   1797474273784,
+   1797474726979
+  ],
+  "receipts": {
+   "count": 5,
+   "rows": [
+    {
+     "startedAt": 1797473489438,
+     "endedAt": 1797474726980,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797474157559,
+       "type": "pause",
+       "detail": "cast-stall"
+      },
+      {
+       "at": 1797474194559,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797474241559,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797474580790,
+       "type": "pause",
+       "detail": "cast-stall"
+      },
+      {
+       "at": 1797474640790,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797474726206,
+       "type": "reload",
+       "detail": "external"
+      }
+     ]
+    },
+    {
+     "startedAt": 1797471826463,
+     "endedAt": 1797473374597,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797473050390,
+       "type": "pause",
+       "detail": "gift"
+      },
+      {
+       "at": 1797473053755,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797473219398,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797473240183,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797473261691,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797473374597,
+       "type": "pause",
+       "detail": "seat"
+      }
+     ]
+    },
+    {
+     "startedAt": 1797468190100,
+     "endedAt": 1797471746725,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797471595366,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797471690364,
+       "type": "pause",
+       "detail": "hidden"
+      },
+      {
+       "at": 1797471721950,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797471728867,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797471740787,
+       "type": "pause",
+       "detail": "user"
+      },
+      {
+       "at": 1797471746725,
+       "type": "stop",
+       "detail": "user"
+      }
+     ]
+    },
+    {
+     "startedAt": 1797467922512,
+     "endedAt": 1797468143129,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797468027363,
+       "type": "pause",
+       "detail": "hidden"
+      },
+      {
+       "at": 1797468143129,
+       "type": "stop",
+       "detail": "hidden"
+      }
+     ]
+    },
+    {
+     "startedAt": 1797445492515,
+     "endedAt": 1797447400764,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797446162820,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797447035027,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797447271716,
+       "type": "pause",
+       "detail": "cast-stall"
+      },
+      {
+       "at": 1797447282712,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797447283298,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797447400086,
+       "type": "reload",
+       "detail": "external"
+      }
+     ]
+    }
+   ]
+  },
+  "guard": {
+   "lastTickAt": 1797474846987,
+   "tickErrors": 0,
+   "lastTickError": "",
+   "zombieRevives": 0,
+   "lastBlindReload": {
+    "at": 1797404704205,
+    "why": "detector-blind",
+    "outcome": "reloaded",
+    "phase": "running",
+    "pauseReason": null,
+    "blindMs": 183476,
+    "sinceBubbleMs": 188473,
+    "sinceDialMs": 197909,
+    "tickErrors": 0,
+    "lastTickError": null,
+    "retries": 1
+   }
+  },
+  "species": {
+   "keys": [
+    "caught",
+    "total",
+    "pct",
+    "byRarity",
+    "groups",
+    "missing",
+    "caughtSpecies",
+    "variants",
+    "unknown"
+   ],
+   "source": null,
+   "gameCompletion": null,
+   "gameShiny": null,
+   "speciesKey": null,
+   "speciesSyncedAt": null,
+   "localCaught": null,
+   "hint": null
+  },
+  "flog": {
+   "keys": [
+    "total",
+    "speciesCount",
+    "shiny",
+    "golden",
+    "byRarity",
+    "top",
+    "best",
+    "unknown",
+    "unknownNames",
+    "last",
+    "today",
+    "updatedAt",
+    "since",
+    "days",
+    "worklist",
+    "completion",
+    "gameCompletion",
+    "speciesSource",
+    "speciesKey",
+    "speciesSyncedAt"
+   ],
+   "speciesSource": "game-cache",
+   "gameCompletion": {
+    "caught": 225,
+    "total": 232,
+    "pct": 97,
+    "byRarity": [
+     {
+      "rarity": "Common",
+      "total": 43,
+      "caught": 43,
+      "pct": 100
+     },
+     {
+      "rarity": "Uncommon",
+      "total": 41,
+      "caught": 41,
+      "pct": 100
+     },
+     {
+      "rarity": "Rare",
+      "total": 39,
+      "caught": 39,
+      "pct": 100
+     },
+     {
+      "rarity": "Epic",
+      "total": 45,
+      "caught": 45,
+      "pct": 100
+     },
+     {
+      "rarity": "Legendary",
+      "total": 42,
+      "caught": 37,
+      "pct": 88.1
+     },
+     {
+      "rarity": "Secret",
+      "total": 10,
+      "caught": 8,
+      "pct": 80
+     },
+     {
+      "rarity": "Halloween",
+      "total": 6,
+      "caught": 6,
+      "pct": 100
+     },
+     {
+      "rarity": "Christmas",
+      "total": 6,
+      "caught": 6,
+      "pct": 100
+     }
+    ],
+    "groups": [
+     {
+      "id": "pier",
+      "label": "Fishing Pier",
+      "kind": "location",
+      "total": 58,
+      "caught": 56,
+      "pct": 96.6,
+      "missing": [
+       "Gulper Eel",
+       "Red Handfish"
+      ]
+     },
+     {
+      "id": "swamp",
+      "label": "Swamp",
+      "kind": "location",
+      "total": 61,
+      "caught": 60,
+      "pct": 98.4,
+      "missing": [
+       "White Steel Eel"
+      ]
+     },
+     {
+      "id": "volcano",
+      "label": "Volcano",
+      "kind": "location",
+      "total": 51,
+      "caught": 50,
+      "pct": 98,
+      "missing": [
+       "Ignis Cephalopod"
+      ]
+     },
+     {
+      "id": "arctic",
+      "label": "Arctic",
+      "kind": "location",
+      "total": 46,
+      "caught": 46,
+      "pct": 100,
+      "missing": []
+     },
+     {
+      "id": "halloween",
+      "label": "Halloween",
+      "kind": "event",
+      "total": 6,
+      "caught": 6,
+      "pct": 100,
+      "missing": []
+     },
+     {
+      "id": "christmas",
+      "label": "Christmas",
+      "kind": "event",
+      "total": 6,
+      "caught": 6,
+      "pct": 100,
+      "missing": []
+     },
+     {
+      "id": "shared",
+      "label": "Shared Betta",
+      "kind": "other",
+      "total": 1,
+      "caught": 1,
+      "pct": 100,
+      "missing": []
+     },
+     {
+      "id": "special",
+      "label": "Special",
+      "kind": "other",
+      "total": 3,
+      "caught": 0,
+      "pct": 0,
+      "missing": [
+       "Lofee Bean Can",
+       "Marlin's Boot",
+       "Pink Canny"
+      ]
+     }
+    ],
+    "missing": [
+     "Ignis Cephalopod",
+     "Lofee Bean Can",
+     "Marlin's Boot",
+     "Pink Canny",
+     "White Steel Eel",
+     "Gulper Eel",
+     "Red Handfish"
+    ],
+    "caughtSpecies": [
+     {
+      "name": "Anchovy",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Arctic Cod",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Bartlett's Anthias",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Bass",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Black Sea Bass",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Bluegills",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Boops",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Boxfish",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Capelin",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Catfish",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Cod",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Eelpouts",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Eyeless Shrimp",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Firefly Squid",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Flounder",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Frozen Fish",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Golden Shiner",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Hatched Fish",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Hawaiian Gregory",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Herring",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Keeltail Needlefish",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Lantern Fish",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Largemouth Bass",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Leech",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Lobster",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Mackerel",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Minnow",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Mud Crab",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Northern Shrimp",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Riftia",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Sand Lance",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Sardine",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Sea Cucumber",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Sea Urchin",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Shrimp",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Snook",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Star Fish",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Swamp Barb",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Tadpole",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "The Deepest Rock",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "White Sucker",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Yellow Perch",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Yellowstripe Goatfish",
+      "rarity": "Common",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Alligator Gar",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Arctic Char",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Arctic Skate",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Asian Swamp Eel",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Clown Fish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Crawfish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Eel",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "European Toad",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Flagtail Blanquillo",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Forceps Fish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Goby Fish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Greenland Halibut",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Hagfish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Hawaiian Bigeye",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Kelp Snailfish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Larger Mouth Bass",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Moon Jellyfish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Moorish Idol",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Mudfish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Mudskipper",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Oyster",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Puffer Fish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Rainbow Darter",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Rocks with Mussels",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Roi Fish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Salmon",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Sea Sponge",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Seahorse",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Snailfish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Snow Crab",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Spiny Dogfish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Squid",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Sturgeon",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Tarpon",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Tetra",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Trevally",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Tripod Fish",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Tubenose Poacher",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Tuna",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Walleye",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Yellow Tang",
+      "rarity": "Uncommon",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Anemone",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Axolotl",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Banded Pipefish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Beaver",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Blobfish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Bull Frog",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Coelacanth",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Dragon Fish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Dumbo Octopus",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Flying Fish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Frog Fish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Giant Isopod",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Goldfish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Green Coral",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Greenland Shark",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Harlequin Shrimp",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Harp Seal",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Koi Carp",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Lamprey",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Longfin Batfish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Lumpsucker",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Mekong Catfish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Nautilus",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Nurse Shark",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Pancake Batfish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Pink Coral",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Plant Fish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Platypus",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Pompeii Worm",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Ribbon Moray",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Semicircle Angelfish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Snapping Turtle",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Snipe Eel",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Softshell Turtle",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Stingray",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Surgeon Fish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Thats A Huge Mouth Bass",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Unicorn Fish",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Vulcanoctopus",
+      "rarity": "Rare",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "American Alligator",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Anomalocaris",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Arowana",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Banana Moray",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Basking Shark",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Beluga Whale",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Betta",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Blue Lobster",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Crown of Thorns",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Fried Egg Jellyfish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Frilled Shark",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Goliath Tigerfish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Great Barracuda",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Hammer Shark",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Hermit Crab",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Horseshoe Crab",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Lais Tembiring",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Lion Fish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Mandarinfish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Manta Ray",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Marlin",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Mushroom Jellyfish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Octopus",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Ogre Fish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Orca",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Paddle Fish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Parrotfish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Pharooh Cuddlefish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Pike",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Piranha",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Polar Bear",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Spider Crab",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Stargazer Fish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Sun Fish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Swamp Chimera",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Swamp Pupper",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "The Largest Mouth Bass",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Tiger Shark",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Titan Triggerfish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Twinspot Lionfish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Viperfish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Wels Catfish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Whale Shark",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Wolffish",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Yeti Crab",
+      "rarity": "Epic",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "A Penguin?",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Akhlut",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Amarok",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Anaconda",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Arapaima",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Berg",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Bowhead Whale",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Cthulhu",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Definitely not Catfish",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Dipterus",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Giant Clam",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Giant Squid",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Golden Goldfish",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Green Sea Turtle",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Humphead Wrasse",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Kappa",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Kelpie",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Lush Witch",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Mantis Shrimp",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Megalodon",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Menehune",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Mermaid",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Mermaid?",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Moʻo",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Nyarlathotep",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Ocean Man",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Ogre King",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Oh Boy Thats A Big Bass",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Phantom Jellyfish",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Sea Bunny",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Snapping Dragon",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Sperm Whale",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Swamp Monster",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "The Bloop",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "True Blobfish",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Volcanic Snail",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "White Lobster",
+      "rarity": "Legendary",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Barreleye Fish",
+      "rarity": "Secret",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Billy Bass",
+      "rarity": "Secret",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Black Seadevil Anglerfish",
+      "rarity": "Secret",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Devil's Hole Pupfish",
+      "rarity": "Secret",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Flowerhorn Cichlid",
+      "rarity": "Secret",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Ghost Shark",
+      "rarity": "Secret",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Goblin Shark",
+      "rarity": "Secret",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Plankton",
+      "rarity": "Secret",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Bobbit Worm",
+      "rarity": "Halloween",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Nessie",
+      "rarity": "Halloween",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Siren",
+      "rarity": "Halloween",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Skeleton Fish",
+      "rarity": "Halloween",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "The Great Angler",
+      "rarity": "Halloween",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Vampire Squid",
+      "rarity": "Halloween",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Fish-Deer",
+      "rarity": "Christmas",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Garden Eel",
+      "rarity": "Christmas",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Narwhal",
+      "rarity": "Christmas",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Ornated Jelly Fish",
+      "rarity": "Christmas",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Pinecone Fish",
+      "rarity": "Christmas",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     },
+     {
+      "name": "Walrus",
+      "rarity": "Christmas",
+      "first": null,
+      "last": null,
+      "n": 1,
+      "variants": 0
+     }
+    ],
+    "variants": {
+     "shiny": 50,
+     "golden": 0
+    },
+    "unknown": 0
+   },
+   "speciesKey": "69-47ddbb90",
+   "speciesSyncedAt": 1797421802877,
+   "caughtLen": null
+  },
+  "journal": {
+   "names": 225,
+   "shiny": 50,
+   "key": "69-47ddbb90",
+   "savedAt": 1797421802877
+  }
+ },
+ "auto": {
+  "reload": {
+   "waitMs": 1195,
+   "state": {
+    "ready": "complete",
+    "fish": true,
+    "panel": true,
+    "mounted": true,
+    "version": "3.9.120",
+    "href": "https://app.lofi.town/?ref=home_hero"
+   },
+   "clearedStorm": "[1797474273784,1797474726979]"
+  },
+  "promptCheck": {
+   "snap": {
+    "at": "2026-12-17T02:34:12.087Z",
+    "version": "3.9.120",
+    "focus": true,
+    "visibility": "visible",
+    "readyState": "complete",
+    "href": "https://app.lofi.town/?ref=home_hero",
+    "panelMounted": true,
+    "running": true,
+    "paused": false,
+    "catchCount": 0,
+    "stalled": false,
+    "travel": {
+     "spot": "vivid-swamp-marlins-rear",
+     "label": "Vivid Swamp seat",
+     "phase": "boot",
+     "reason": null,
+     "elapsedMs": 3510,
+     "actions": 0,
+     "lastAction": null
+    },
+    "traveling": true,
+    "needsSeat": false,
+    "hint": {
+     "x": 585,
+     "y": 367
+    },
+    "status": {
+     "running": true,
+     "paused": false,
+     "catchCount": 0,
+     "stalled": false,
+     "travel": {
+      "spot": "vivid-swamp-marlins-rear",
+      "label": "Vivid Swamp seat",
+      "phase": "boot",
+      "reason": null,
+      "elapsedMs": 3510,
+      "actions": 0,
+      "lastAction": null
+     },
+     "traveling": true,
+     "needsSeat": false,
+     "hint": {
+      "x": 585,
+      "y": 367
+     },
+     "stats": {
+      "attempts": 0,
+      "caught": 0,
+      "lost": 0,
+      "dials": 0,
+      "bubbles": 0
+     }
+    },
+    "state": {
+     "phase": "running",
+     "mode": "flow",
+     "startedAt": 1797473489438,
+     "durationMs": 3600000,
+     "pauseReason": null,
+     "keys": [
+      "mode",
+      "phase",
+      "durationMs",
+      "cooldownMs",
+      "dailyCapMs",
+      "hiddenStopMs",
+      "chain",
+      "window",
+      "fishingMs",
+      "todayMs",
+      "carriedMs",
+      "dayStartMs",
+      "startedAt",
+      "lastTickAt",
+      "pauseReason",
+      "pausedAt",
+      "hiddenSince",
+      "visibleSince",
+      "retryAt",
+      "retries",
+      "seatOverrideUntil",
+      "giftSince",
+      "resultSince",
+      "stallSince",
+      "stallExhausted",
+      "cooldownUntil",
+      "lastCatchAt",
+      "catchCount",
+      "baseCatchCount",
+      "errWindowAt",
+      "errCount",
+      "errTotal",
+      "stopReason",
+      "stalled",
+      "blindPauseMs",
+      "blindPauseAt",
+      "blindBubbleMs",
+      "blindDialMs",
+      "blindHiddenPause"
+     ]
+    },
+    "prefs": {
+     "continueAfterReload": "auto",
+     "returnSpot": "vivid-swamp-marlins-rear",
+     "autoRecover": true,
+     "mode": "flow",
+     "durationMs": 3600000
+    },
+    "live": {
+     "startedAt": 1797473489438,
+     "mode": "flow",
+     "catches": 28,
+     "fishingMs": 1151362,
+     "phase": "running"
+    },
+    "run": {},
+    "sessionReloads": [
+     1797474848590
+    ],
+    "receipts": {
+     "count": 5,
+     "rows": [
+      {
+       "startedAt": 1797473489438,
+       "endedAt": 1797474848590,
+       "catches": 0,
+       "events": [
+        {
+         "at": 1797474194559,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797474241559,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797474580790,
+         "type": "pause",
+         "detail": "cast-stall"
+        },
+        {
+         "at": 1797474640790,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797474726206,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797474847804,
+         "type": "reload",
+         "detail": "external"
+        }
+       ]
+      },
+      {
+       "startedAt": 1797471826463,
+       "endedAt": 1797473374597,
+       "catches": 0,
+       "events": [
+        {
+         "at": 1797473050390,
+         "type": "pause",
+         "detail": "gift"
+        },
+        {
+         "at": 1797473053755,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797473219398,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797473240183,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797473261691,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797473374597,
+         "type": "pause",
+         "detail": "seat"
+        }
+       ]
+      },
+      {
+       "startedAt": 1797468190100,
+       "endedAt": 1797471746725,
+       "catches": 0,
+       "events": [
+        {
+         "at": 1797471595366,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797471690364,
+         "type": "pause",
+         "detail": "hidden"
+        },
+        {
+         "at": 1797471721950,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797471728867,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797471740787,
+         "type": "pause",
+         "detail": "user"
+        },
+        {
+         "at": 1797471746725,
+         "type": "stop",
+         "detail": "user"
+        }
+       ]
+      },
+      {
+       "startedAt": 1797467922512,
+       "endedAt": 1797468143129,
+       "catches": 0,
+       "events": [
+        {
+         "at": 1797468027363,
+         "type": "pause",
+         "detail": "hidden"
+        },
+        {
+         "at": 1797468143129,
+         "type": "stop",
+         "detail": "hidden"
+        }
+       ]
+      },
+      {
+       "startedAt": 1797445492515,
+       "endedAt": 1797447400764,
+       "catches": 0,
+       "events": [
+        {
+         "at": 1797446162820,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797447035027,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797447271716,
+         "type": "pause",
+         "detail": "cast-stall"
+        },
+        {
+         "at": 1797447282712,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797447283298,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797447400086,
+         "type": "reload",
+         "detail": "external"
+        }
+       ]
+      }
+     ]
+    },
+    "guard": {
+     "lastTickAt": 1797474851597,
+     "tickErrors": 0,
+     "lastTickError": "",
+     "zombieRevives": 0,
+     "lastBlindReload": {
+      "at": 1797404704205,
+      "why": "detector-blind",
+      "outcome": "reloaded",
+      "phase": "running",
+      "pauseReason": null,
+      "blindMs": 183476,
+      "sinceBubbleMs": 188473,
+      "sinceDialMs": 197909,
+      "tickErrors": 0,
+      "lastTickError": null,
+      "retries": 1
+     }
+    },
+    "species": {
+     "keys": [
+      "caught",
+      "total",
+      "pct",
+      "byRarity",
+      "groups",
+      "missing",
+      "caughtSpecies",
+      "variants",
+      "unknown"
+     ],
+     "source": null,
+     "gameCompletion": null,
+     "gameShiny": null,
+     "speciesKey": null,
+     "speciesSyncedAt": null,
+     "localCaught": null,
+     "hint": null
+    },
+    "flog": {
+     "keys": [
+      "total",
+      "speciesCount",
+      "shiny",
+      "golden",
+      "byRarity",
+      "top",
+      "best",
+      "unknown",
+      "unknownNames",
+      "last",
+      "today",
+      "updatedAt",
+      "since",
+      "days",
+      "worklist",
+      "completion",
+      "gameCompletion",
+      "speciesSource",
+      "speciesKey",
+      "speciesSyncedAt"
+     ],
+     "speciesSource": "local",
+     "gameCompletion": null,
+     "speciesKey": "",
+     "speciesSyncedAt": null,
+     "caughtLen": null
+    },
+    "journal": {
+     "names": 225,
+     "shiny": 50,
+     "key": "69-47ddbb90",
+     "savedAt": 1797421802877
+    }
+   },
+   "buttons": [
+    {
+     "text": "Reload game",
+     "aria": "Reload the game page and continue this run",
+     "title": "reload the page and continue this run"
+    },
+    {
+     "text": "Skip box",
+     "aria": "Skip this gift box and resume casting",
+     "title": "ignore this box for 10 minutes and keep casting"
+    },
+    {
+     "text": "on",
+     "aria": "",
+     "title": "after 60 s with no result, or a cast that never lands, reload the game tab (<=2/h) and continue the same run; off leaves the clock held for a manual Reload game"
+    },
+    {
+     "text": "Last run26 min · 0/30 caught · reload",
+     "aria": "",
+     "title": ""
+    }
+   ],
+   "ax": [
+    "Species completion from the local ledger: 101 of 232 catalogue species, 44 percent",
+    "page reloaded externally · run continued",
+    "page reloaded externally · run continued"
+   ]
+  },
+  "runningCheck": {
+   "wait": {
+    "waitedMs": 5,
+    "timedOut": false
+   },
+   "snap": {
+    "at": "2026-12-17T02:34:15.436Z",
+    "version": "3.9.120",
+    "focus": true,
+    "visibility": "visible",
+    "readyState": "complete",
+    "href": "https://app.lofi.town/?ref=home_hero",
+    "panelMounted": true,
+    "running": true,
+    "paused": false,
+    "catchCount": 0,
+    "stalled": false,
+    "travel": {
+     "spot": "vivid-swamp-marlins-rear",
+     "label": "Vivid Swamp seat",
+     "phase": "mapWait",
+     "reason": null,
+     "elapsedMs": 6859,
+     "actions": 2,
+     "lastAction": "clickMap"
+    },
+    "traveling": true,
+    "needsSeat": false,
+    "hint": {
+     "x": 585,
+     "y": 367
+    },
+    "status": {
+     "running": true,
+     "paused": false,
+     "catchCount": 0,
+     "stalled": false,
+     "travel": {
+      "spot": "vivid-swamp-marlins-rear",
+      "label": "Vivid Swamp seat",
+      "phase": "mapWait",
+      "reason": null,
+      "elapsedMs": 6859,
+      "actions": 2,
+      "lastAction": "clickMap"
+     },
+     "traveling": true,
+     "needsSeat": false,
+     "hint": {
+      "x": 585,
+      "y": 367
+     },
+     "stats": {
+      "attempts": 0,
+      "caught": 0,
+      "lost": 0,
+      "dials": 0,
+      "bubbles": 0
+     }
+    },
+    "state": {
+     "phase": "running",
+     "mode": "flow",
+     "startedAt": 1797473489438,
+     "durationMs": 3600000,
+     "pauseReason": null,
+     "keys": [
+      "mode",
+      "phase",
+      "durationMs",
+      "cooldownMs",
+      "dailyCapMs",
+      "hiddenStopMs",
+      "chain",
+      "window",
+      "fishingMs",
+      "todayMs",
+      "carriedMs",
+      "dayStartMs",
+      "startedAt",
+      "lastTickAt",
+      "pauseReason",
+      "pausedAt",
+      "hiddenSince",
+      "visibleSince",
+      "retryAt",
+      "retries",
+      "seatOverrideUntil",
+      "giftSince",
+      "resultSince",
+      "stallSince",
+      "stallExhausted",
+      "cooldownUntil",
+      "lastCatchAt",
+      "catchCount",
+      "baseCatchCount",
+      "errWindowAt",
+      "errCount",
+      "errTotal",
+      "stopReason",
+      "stalled",
+      "blindPauseMs",
+      "blindPauseAt",
+      "blindBubbleMs",
+      "blindDialMs",
+      "blindHiddenPause"
+     ]
+    },
+    "prefs": {
+     "continueAfterReload": "auto",
+     "returnSpot": "vivid-swamp-marlins-rear",
+     "autoRecover": true,
+     "mode": "flow",
+     "durationMs": 3600000
+    },
+    "live": {
+     "startedAt": 1797473489438,
+     "mode": "flow",
+     "catches": 28,
+     "fishingMs": 1151362,
+     "phase": "running"
+    },
+    "run": {},
+    "sessionReloads": [
+     1797474848590
+    ],
+    "receipts": {
+     "count": 5,
+     "rows": [
+      {
+       "startedAt": 1797473489438,
+       "endedAt": 1797474848590,
+       "catches": 0,
+       "events": [
+        {
+         "at": 1797474194559,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797474241559,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797474580790,
+         "type": "pause",
+         "detail": "cast-stall"
+        },
+        {
+         "at": 1797474640790,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797474726206,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797474847804,
+         "type": "reload",
+         "detail": "external"
+        }
+       ]
+      },
+      {
+       "startedAt": 1797471826463,
+       "endedAt": 1797473374597,
+       "catches": 0,
+       "events": [
+        {
+         "at": 1797473050390,
+         "type": "pause",
+         "detail": "gift"
+        },
+        {
+         "at": 1797473053755,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797473219398,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797473240183,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797473261691,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797473374597,
+         "type": "pause",
+         "detail": "seat"
+        }
+       ]
+      },
+      {
+       "startedAt": 1797468190100,
+       "endedAt": 1797471746725,
+       "catches": 0,
+       "events": [
+        {
+         "at": 1797471595366,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797471690364,
+         "type": "pause",
+         "detail": "hidden"
+        },
+        {
+         "at": 1797471721950,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797471728867,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797471740787,
+         "type": "pause",
+         "detail": "user"
+        },
+        {
+         "at": 1797471746725,
+         "type": "stop",
+         "detail": "user"
+        }
+       ]
+      },
+      {
+       "startedAt": 1797467922512,
+       "endedAt": 1797468143129,
+       "catches": 0,
+       "events": [
+        {
+         "at": 1797468027363,
+         "type": "pause",
+         "detail": "hidden"
+        },
+        {
+         "at": 1797468143129,
+         "type": "stop",
+         "detail": "hidden"
+        }
+       ]
+      },
+      {
+       "startedAt": 1797445492515,
+       "endedAt": 1797447400764,
+       "catches": 0,
+       "events": [
+        {
+         "at": 1797446162820,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797447035027,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797447271716,
+         "type": "pause",
+         "detail": "cast-stall"
+        },
+        {
+         "at": 1797447282712,
+         "type": "resume",
+         "detail": null
+        },
+        {
+         "at": 1797447283298,
+         "type": "reload",
+         "detail": "external"
+        },
+        {
+         "at": 1797447400086,
+         "type": "reload",
+         "detail": "external"
+        }
+       ]
+      }
+     ]
+    },
+    "guard": {
+     "lastTickAt": 1797474854598,
+     "tickErrors": 0,
+     "lastTickError": "",
+     "zombieRevives": 0,
+     "lastBlindReload": {
+      "at": 1797404704205,
+      "why": "detector-blind",
+      "outcome": "reloaded",
+      "phase": "running",
+      "pauseReason": null,
+      "blindMs": 183476,
+      "sinceBubbleMs": 188473,
+      "sinceDialMs": 197909,
+      "tickErrors": 0,
+      "lastTickError": null,
+      "retries": 1
+     }
+    },
+    "species": {
+     "keys": [
+      "caught",
+      "total",
+      "pct",
+      "byRarity",
+      "groups",
+      "missing",
+      "caughtSpecies",
+      "variants",
+      "unknown"
+     ],
+     "source": null,
+     "gameCompletion": null,
+     "gameShiny": null,
+     "speciesKey": null,
+     "speciesSyncedAt": null,
+     "localCaught": null,
+     "hint": null
+    },
+    "flog": {
+     "keys": [
+      "total",
+      "speciesCount",
+      "shiny",
+      "golden",
+      "byRarity",
+      "top",
+      "best",
+      "unknown",
+      "unknownNames",
+      "last",
+      "today",
+      "updatedAt",
+      "since",
+      "days",
+      "worklist",
+      "completion",
+      "gameCompletion",
+      "speciesSource",
+      "speciesKey",
+      "speciesSyncedAt"
+     ],
+     "speciesSource": "game-cache",
+     "gameCompletion": {
+      "caught": 225,
+      "total": 232,
+      "pct": 97,
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "total": 43,
+        "caught": 43,
+        "pct": 100
+       },
+       {
+        "rarity": "Uncommon",
+        "total": 41,
+        "caught": 41,
+        "pct": 100
+       },
+       {
+        "rarity": "Rare",
+        "total": 39,
+        "caught": 39,
+        "pct": 100
+       },
+       {
+        "rarity": "Epic",
+        "total": 45,
+        "caught": 45,
+        "pct": 100
+       },
+       {
+        "rarity": "Legendary",
+        "total": 42,
+        "caught": 37,
+        "pct": 88.1
+       },
+       {
+        "rarity": "Secret",
+        "total": 10,
+        "caught": 8,
+        "pct": 80
+       },
+       {
+        "rarity": "Halloween",
+        "total": 6,
+        "caught": 6,
+        "pct": 100
+       },
+       {
+        "rarity": "Christmas",
+        "total": 6,
+        "caught": 6,
+        "pct": 100
+       }
+      ],
+      "groups": [
+       {
+        "id": "pier",
+        "label": "Fishing Pier",
+        "kind": "location",
+        "total": 58,
+        "caught": 56,
+        "pct": 96.6,
+        "missing": [
+         "Gulper Eel",
+         "Red Handfish"
+        ]
+       },
+       {
+        "id": "swamp",
+        "label": "Swamp",
+        "kind": "location",
+        "total": 61,
+        "caught": 60,
+        "pct": 98.4,
+        "missing": [
+         "White Steel Eel"
+        ]
+       },
+       {
+        "id": "volcano",
+        "label": "Volcano",
+        "kind": "location",
+        "total": 51,
+        "caught": 50,
+        "pct": 98,
+        "missing": [
+         "Ignis Cephalopod"
+        ]
+       },
+       {
+        "id": "arctic",
+        "label": "Arctic",
+        "kind": "location",
+        "total": 46,
+        "caught": 46,
+        "pct": 100,
+        "missing": []
+       },
+       {
+        "id": "halloween",
+        "label": "Halloween",
+        "kind": "event",
+        "total": 6,
+        "caught": 6,
+        "pct": 100,
+        "missing": []
+       },
+       {
+        "id": "christmas",
+        "label": "Christmas",
+        "kind": "event",
+        "total": 6,
+        "caught": 6,
+        "pct": 100,
+        "missing": []
+       },
+       {
+        "id": "shared",
+        "label": "Shared Betta",
+        "kind": "other",
+        "total": 1,
+        "caught": 1,
+        "pct": 100,
+        "missing": []
+       },
+       {
+        "id": "special",
+        "label": "Special",
+        "kind": "other",
+        "total": 3,
+        "caught": 0,
+        "pct": 0,
+        "missing": [
+         "Lofee Bean Can",
+         "Marlin's Boot",
+         "Pink Canny"
+        ]
+       }
+      ],
+      "missing": [
+       "Ignis Cephalopod",
+       "Lofee Bean Can",
+       "Marlin's Boot",
+       "Pink Canny",
+       "White Steel Eel",
+       "Gulper Eel",
+       "Red Handfish"
+      ],
+      "caughtSpecies": [
+       {
+        "name": "Anchovy",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Arctic Cod",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Bartlett's Anthias",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Bass",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Black Sea Bass",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Bluegills",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Boops",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Boxfish",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Capelin",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Catfish",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Cod",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Eelpouts",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Eyeless Shrimp",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Firefly Squid",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Flounder",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Frozen Fish",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Golden Shiner",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Hatched Fish",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Hawaiian Gregory",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Herring",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Keeltail Needlefish",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Lantern Fish",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Largemouth Bass",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Leech",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Lobster",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Mackerel",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Minnow",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Mud Crab",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Northern Shrimp",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Riftia",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Sand Lance",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Sardine",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Sea Cucumber",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Sea Urchin",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Shrimp",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Snook",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Star Fish",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Swamp Barb",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Tadpole",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "The Deepest Rock",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "White Sucker",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Yellow Perch",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Yellowstripe Goatfish",
+        "rarity": "Common",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Alligator Gar",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Arctic Char",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Arctic Skate",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Asian Swamp Eel",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Clown Fish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Crawfish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Eel",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "European Toad",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Flagtail Blanquillo",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Forceps Fish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Goby Fish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Greenland Halibut",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Hagfish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Hawaiian Bigeye",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Kelp Snailfish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Larger Mouth Bass",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Moon Jellyfish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Moorish Idol",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Mudfish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Mudskipper",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Oyster",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Puffer Fish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Rainbow Darter",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Rocks with Mussels",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Roi Fish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Salmon",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Sea Sponge",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Seahorse",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Snailfish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Snow Crab",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Spiny Dogfish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Squid",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Sturgeon",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Tarpon",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Tetra",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Trevally",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Tripod Fish",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Tubenose Poacher",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Tuna",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Walleye",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Yellow Tang",
+        "rarity": "Uncommon",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Anemone",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Axolotl",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Banded Pipefish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Beaver",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Blobfish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Bull Frog",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Coelacanth",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Dragon Fish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Dumbo Octopus",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Flying Fish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Frog Fish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Giant Isopod",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Goldfish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Green Coral",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Greenland Shark",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Harlequin Shrimp",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Harp Seal",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Koi Carp",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Lamprey",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Longfin Batfish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Lumpsucker",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Mekong Catfish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Nautilus",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Nurse Shark",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Pancake Batfish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Pink Coral",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Plant Fish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Platypus",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Pompeii Worm",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Ribbon Moray",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Semicircle Angelfish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Snapping Turtle",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Snipe Eel",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Softshell Turtle",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Stingray",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Surgeon Fish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Thats A Huge Mouth Bass",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Unicorn Fish",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Vulcanoctopus",
+        "rarity": "Rare",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "American Alligator",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Anomalocaris",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Arowana",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Banana Moray",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Basking Shark",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Beluga Whale",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Betta",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Blue Lobster",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Crown of Thorns",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Fried Egg Jellyfish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Frilled Shark",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Goliath Tigerfish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Great Barracuda",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Hammer Shark",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Hermit Crab",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Horseshoe Crab",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Lais Tembiring",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Lion Fish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Mandarinfish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Manta Ray",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Marlin",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Mushroom Jellyfish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Octopus",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Ogre Fish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Orca",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Paddle Fish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Parrotfish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Pharooh Cuddlefish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Pike",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Piranha",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Polar Bear",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Spider Crab",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Stargazer Fish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Sun Fish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Swamp Chimera",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Swamp Pupper",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "The Largest Mouth Bass",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Tiger Shark",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Titan Triggerfish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Twinspot Lionfish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Viperfish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Wels Catfish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Whale Shark",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Wolffish",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Yeti Crab",
+        "rarity": "Epic",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "A Penguin?",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Akhlut",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Amarok",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Anaconda",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Arapaima",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Berg",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Bowhead Whale",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Cthulhu",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Definitely not Catfish",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Dipterus",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Giant Clam",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Giant Squid",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Golden Goldfish",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Green Sea Turtle",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Humphead Wrasse",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Kappa",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Kelpie",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Lush Witch",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Mantis Shrimp",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Megalodon",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Menehune",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Mermaid",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Mermaid?",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Moʻo",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Nyarlathotep",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Ocean Man",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Ogre King",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Oh Boy Thats A Big Bass",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Phantom Jellyfish",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Sea Bunny",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Snapping Dragon",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Sperm Whale",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Swamp Monster",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "The Bloop",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "True Blobfish",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Volcanic Snail",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "White Lobster",
+        "rarity": "Legendary",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Barreleye Fish",
+        "rarity": "Secret",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Billy Bass",
+        "rarity": "Secret",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Black Seadevil Anglerfish",
+        "rarity": "Secret",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Devil's Hole Pupfish",
+        "rarity": "Secret",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Flowerhorn Cichlid",
+        "rarity": "Secret",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Ghost Shark",
+        "rarity": "Secret",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Goblin Shark",
+        "rarity": "Secret",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Plankton",
+        "rarity": "Secret",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Bobbit Worm",
+        "rarity": "Halloween",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Nessie",
+        "rarity": "Halloween",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Siren",
+        "rarity": "Halloween",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Skeleton Fish",
+        "rarity": "Halloween",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "The Great Angler",
+        "rarity": "Halloween",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Vampire Squid",
+        "rarity": "Halloween",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Fish-Deer",
+        "rarity": "Christmas",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Garden Eel",
+        "rarity": "Christmas",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Narwhal",
+        "rarity": "Christmas",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Ornated Jelly Fish",
+        "rarity": "Christmas",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Pinecone Fish",
+        "rarity": "Christmas",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       },
+       {
+        "name": "Walrus",
+        "rarity": "Christmas",
+        "first": null,
+        "last": null,
+        "n": 1,
+        "variants": 0
+       }
+      ],
+      "variants": {
+       "shiny": 50,
+       "golden": 0
+      },
+      "unknown": 0
+     },
+     "speciesKey": "69-47ddbb90",
+     "speciesSyncedAt": 1797421802877,
+     "caughtLen": null
+    },
+    "journal": {
+     "names": 225,
+     "shiny": 50,
+     "key": "69-47ddbb90",
+     "savedAt": 1797421802877
+    }
+   },
+   "buttons": [
+    {
+     "text": "Reload game",
+     "aria": "Reload the game page and continue this run",
+     "title": "reload the page and continue this run"
+    },
+    {
+     "text": "Skip box",
+     "aria": "Skip this gift box and resume casting",
+     "title": "ignore this box for 10 minutes and keep casting"
+    },
+    {
+     "text": "on",
+     "aria": "",
+     "title": "after 60 s with no result, or a cast that never lands, reload the game tab (<=2/h) and continue the same run; off leaves the clock held for a manual Reload game"
+    },
+    {
+     "text": "Last run26 min · 0/30 caught · reload",
+     "aria": "",
+     "title": ""
+    }
+   ],
+   "ax": [
+    "Species completion from the saved game collection: 225 of 232 catalogue species, 97 percent, saved 17 Dec 12:50 am; Open Town Almanac → Fishing overview to sync",
+    "225/232 · 97%",
+    "225/232 · 97%",
+    "Town Almanac"
+   ]
+  },
+  "travelWait": {
+   "waitedMs": 29385,
+   "timedOut": false
+  },
+  "settled": {
+   "at": "2026-12-17T02:34:47.438Z",
+   "version": "3.9.120",
+   "focus": true,
+   "visibility": "visible",
+   "readyState": "complete",
+   "href": "https://app.lofi.town/?ref=home_hero",
+   "panelMounted": true,
+   "running": true,
+   "paused": false,
+   "catchCount": 0,
+   "stalled": false,
+   "travel": {
+    "spot": "vivid-swamp-marlins-rear",
+    "label": "Vivid Swamp seat",
+    "phase": "done",
+    "reason": null,
+    "elapsedMs": 36022,
+    "actions": 16,
+    "lastAction": "done"
+   },
+   "traveling": false,
+   "needsSeat": false,
+   "hint": {
+    "x": 585,
+    "y": 495.5
+   },
+   "status": {
+    "running": true,
+    "paused": false,
+    "catchCount": 0,
+    "stalled": false,
+    "travel": {
+     "spot": "vivid-swamp-marlins-rear",
+     "label": "Vivid Swamp seat",
+     "phase": "done",
+     "reason": null,
+     "elapsedMs": 36022,
+     "actions": 16,
+     "lastAction": "done"
+    },
+    "traveling": false,
+    "needsSeat": false,
+    "hint": {
+     "x": 585,
+     "y": 495.5
+    },
+    "stats": {
+     "attempts": 0,
+     "caught": 0,
+     "lost": 0,
+     "dials": 0,
+     "bubbles": 2
+    }
+   },
+   "state": {
+    "phase": "running",
+    "mode": "flow",
+    "startedAt": 1797473489438,
+    "durationMs": 3600000,
+    "pauseReason": null,
+    "keys": [
+     "mode",
+     "phase",
+     "durationMs",
+     "cooldownMs",
+     "dailyCapMs",
+     "hiddenStopMs",
+     "chain",
+     "window",
+     "fishingMs",
+     "todayMs",
+     "carriedMs",
+     "dayStartMs",
+     "startedAt",
+     "lastTickAt",
+     "pauseReason",
+     "pausedAt",
+     "hiddenSince",
+     "visibleSince",
+     "retryAt",
+     "retries",
+     "seatOverrideUntil",
+     "giftSince",
+     "resultSince",
+     "stallSince",
+     "stallExhausted",
+     "cooldownUntil",
+     "lastCatchAt",
+     "catchCount",
+     "baseCatchCount",
+     "errWindowAt",
+     "errCount",
+     "errTotal",
+     "stopReason",
+     "stalled",
+     "blindPauseMs",
+     "blindPauseAt",
+     "blindBubbleMs",
+     "blindDialMs",
+     "blindHiddenPause"
+    ]
+   },
+   "prefs": {
+    "continueAfterReload": "auto",
+    "returnSpot": "vivid-swamp-marlins-rear",
+    "autoRecover": true,
+    "mode": "flow",
+    "durationMs": 3600000
+   },
+   "live": {
+    "startedAt": 1797473489438,
+    "mode": "flow",
+    "catches": 28,
+    "fishingMs": 1181371,
+    "phase": "running"
+   },
+   "run": {},
+   "sessionReloads": [
+    1797474848590
+   ],
+   "receipts": {
+    "count": 5,
+    "rows": [
+     {
+      "startedAt": 1797473489438,
+      "endedAt": 1797474848590,
+      "catches": 0,
+      "events": [
+       {
+        "at": 1797474194559,
+        "type": "resume",
+        "detail": null
+       },
+       {
+        "at": 1797474241559,
+        "type": "reload",
+        "detail": "external"
+       },
+       {
+        "at": 1797474580790,
+        "type": "pause",
+        "detail": "cast-stall"
+       },
+       {
+        "at": 1797474640790,
+        "type": "resume",
+        "detail": null
+       },
+       {
+        "at": 1797474726206,
+        "type": "reload",
+        "detail": "external"
+       },
+       {
+        "at": 1797474847804,
+        "type": "reload",
+        "detail": "external"
+       }
+      ]
+     },
+     {
+      "startedAt": 1797471826463,
+      "endedAt": 1797473374597,
+      "catches": 0,
+      "events": [
+       {
+        "at": 1797473050390,
+        "type": "pause",
+        "detail": "gift"
+       },
+       {
+        "at": 1797473053755,
+        "type": "resume",
+        "detail": null
+       },
+       {
+        "at": 1797473219398,
+        "type": "reload",
+        "detail": "external"
+       },
+       {
+        "at": 1797473240183,
+        "type": "reload",
+        "detail": "external"
+       },
+       {
+        "at": 1797473261691,
+        "type": "reload",
+        "detail": "external"
+       },
+       {
+        "at": 1797473374597,
+        "type": "pause",
+        "detail": "seat"
+       }
+      ]
+     },
+     {
+      "startedAt": 1797468190100,
+      "endedAt": 1797471746725,
+      "catches": 0,
+      "events": [
+       {
+        "at": 1797471595366,
+        "type": "resume",
+        "detail": null
+       },
+       {
+        "at": 1797471690364,
+        "type": "pause",
+        "detail": "hidden"
+       },
+       {
+        "at": 1797471721950,
+        "type": "resume",
+        "detail": null
+       },
+       {
+        "at": 1797471728867,
+        "type": "reload",
+        "detail": "external"
+       },
+       {
+        "at": 1797471740787,
+        "type": "pause",
+        "detail": "user"
+       },
+       {
+        "at": 1797471746725,
+        "type": "stop",
+        "detail": "user"
+       }
+      ]
+     },
+     {
+      "startedAt": 1797467922512,
+      "endedAt": 1797468143129,
+      "catches": 0,
+      "events": [
+       {
+        "at": 1797468027363,
+        "type": "pause",
+        "detail": "hidden"
+       },
+       {
+        "at": 1797468143129,
+        "type": "stop",
+        "detail": "hidden"
+       }
+      ]
+     },
+     {
+      "startedAt": 1797445492515,
+      "endedAt": 1797447400764,
+      "catches": 0,
+      "events": [
+       {
+        "at": 1797446162820,
+        "type": "resume",
+        "detail": null
+       },
+       {
+        "at": 1797447035027,
+        "type": "reload",
+        "detail": "external"
+       },
+       {
+        "at": 1797447271716,
+        "type": "pause",
+        "detail": "cast-stall"
+       },
+       {
+        "at": 1797447282712,
+        "type": "resume",
+        "detail": null
+       },
+       {
+        "at": 1797447283298,
+        "type": "reload",
+        "detail": "external"
+       },
+       {
+        "at": 1797447400086,
+        "type": "reload",
+        "detail": "external"
+       }
+      ]
+     }
+    ]
+   },
+   "guard": {
+    "lastTickAt": 1797474886596,
+    "tickErrors": 0,
+    "lastTickError": "",
+    "zombieRevives": 0,
+    "lastBlindReload": {
+     "at": 1797404704205,
+     "why": "detector-blind",
+     "outcome": "reloaded",
+     "phase": "running",
+     "pauseReason": null,
+     "blindMs": 183476,
+     "sinceBubbleMs": 188473,
+     "sinceDialMs": 197909,
+     "tickErrors": 0,
+     "lastTickError": null,
+     "retries": 1
+    }
+   },
+   "species": {
+    "keys": [
+     "caught",
+     "total",
+     "pct",
+     "byRarity",
+     "groups",
+     "missing",
+     "caughtSpecies",
+     "variants",
+     "unknown"
+    ],
+    "source": null,
+    "gameCompletion": null,
+    "gameShiny": null,
+    "speciesKey": null,
+    "speciesSyncedAt": null,
+    "localCaught": null,
+    "hint": null
+   },
+   "flog": {
+    "keys": [
+     "total",
+     "speciesCount",
+     "shiny",
+     "golden",
+     "byRarity",
+     "top",
+     "best",
+     "unknown",
+     "unknownNames",
+     "last",
+     "today",
+     "updatedAt",
+     "since",
+     "days",
+     "worklist",
+     "completion",
+     "gameCompletion",
+     "speciesSource",
+     "speciesKey",
+     "speciesSyncedAt"
+    ],
+    "speciesSource": "game-cache",
+    "gameCompletion": {
+     "caught": 225,
+     "total": 232,
+     "pct": 97,
+     "byRarity": [
+      {
+       "rarity": "Common",
+       "total": 43,
+       "caught": 43,
+       "pct": 100
+      },
+      {
+       "rarity": "Uncommon",
+       "total": 41,
+       "caught": 41,
+       "pct": 100
+      },
+      {
+       "rarity": "Rare",
+       "total": 39,
+       "caught": 39,
+       "pct": 100
+      },
+      {
+       "rarity": "Epic",
+       "total": 45,
+       "caught": 45,
+       "pct": 100
+      },
+      {
+       "rarity": "Legendary",
+       "total": 42,
+       "caught": 37,
+       "pct": 88.1
+      },
+      {
+       "rarity": "Secret",
+       "total": 10,
+       "caught": 8,
+       "pct": 80
+      },
+      {
+       "rarity": "Halloween",
+       "total": 6,
+       "caught": 6,
+       "pct": 100
+      },
+      {
+       "rarity": "Christmas",
+       "total": 6,
+       "caught": 6,
+       "pct": 100
+      }
+     ],
+     "groups": [
+      {
+       "id": "pier",
+       "label": "Fishing Pier",
+       "kind": "location",
+       "total": 58,
+       "caught": 56,
+       "pct": 96.6,
+       "missing": [
+        "Gulper Eel",
+        "Red Handfish"
+       ]
+      },
+      {
+       "id": "swamp",
+       "label": "Swamp",
+       "kind": "location",
+       "total": 61,
+       "caught": 60,
+       "pct": 98.4,
+       "missing": [
+        "White Steel Eel"
+       ]
+      },
+      {
+       "id": "volcano",
+       "label": "Volcano",
+       "kind": "location",
+       "total": 51,
+       "caught": 50,
+       "pct": 98,
+       "missing": [
+        "Ignis Cephalopod"
+       ]
+      },
+      {
+       "id": "arctic",
+       "label": "Arctic",
+       "kind": "location",
+       "total": 46,
+       "caught": 46,
+       "pct": 100,
+       "missing": []
+      },
+      {
+       "id": "halloween",
+       "label": "Halloween",
+       "kind": "event",
+       "total": 6,
+       "caught": 6,
+       "pct": 100,
+       "missing": []
+      },
+      {
+       "id": "christmas",
+       "label": "Christmas",
+       "kind": "event",
+       "total": 6,
+       "caught": 6,
+       "pct": 100,
+       "missing": []
+      },
+      {
+       "id": "shared",
+       "label": "Shared Betta",
+       "kind": "other",
+       "total": 1,
+       "caught": 1,
+       "pct": 100,
+       "missing": []
+      },
+      {
+       "id": "special",
+       "label": "Special",
+       "kind": "other",
+       "total": 3,
+       "caught": 0,
+       "pct": 0,
+       "missing": [
+        "Lofee Bean Can",
+        "Marlin's Boot",
+        "Pink Canny"
+       ]
+      }
+     ],
+     "missing": [
+      "Ignis Cephalopod",
+      "Lofee Bean Can",
+      "Marlin's Boot",
+      "Pink Canny",
+      "White Steel Eel",
+      "Gulper Eel",
+      "Red Handfish"
+     ],
+     "caughtSpecies": [
+      {
+       "name": "Anchovy",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Arctic Cod",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Bartlett's Anthias",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Bass",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Black Sea Bass",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Bluegills",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Boops",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Boxfish",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Capelin",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Catfish",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Cod",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Eelpouts",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Eyeless Shrimp",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Firefly Squid",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Flounder",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Frozen Fish",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Golden Shiner",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Hatched Fish",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Hawaiian Gregory",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Herring",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Keeltail Needlefish",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Lantern Fish",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Largemouth Bass",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Leech",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Lobster",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Mackerel",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Minnow",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Mud Crab",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Northern Shrimp",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Riftia",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Sand Lance",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Sardine",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Sea Cucumber",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Sea Urchin",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Shrimp",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Snook",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Star Fish",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Swamp Barb",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Tadpole",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "The Deepest Rock",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "White Sucker",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Yellow Perch",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Yellowstripe Goatfish",
+       "rarity": "Common",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Alligator Gar",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Arctic Char",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Arctic Skate",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Asian Swamp Eel",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Clown Fish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Crawfish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Eel",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "European Toad",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Flagtail Blanquillo",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Forceps Fish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Goby Fish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Greenland Halibut",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Hagfish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Hawaiian Bigeye",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Kelp Snailfish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Larger Mouth Bass",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Moon Jellyfish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Moorish Idol",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Mudfish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Mudskipper",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Oyster",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Puffer Fish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Rainbow Darter",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Rocks with Mussels",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Roi Fish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Salmon",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Sea Sponge",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Seahorse",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Snailfish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Snow Crab",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Spiny Dogfish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Squid",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Sturgeon",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Tarpon",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Tetra",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Trevally",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Tripod Fish",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Tubenose Poacher",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Tuna",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Walleye",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Yellow Tang",
+       "rarity": "Uncommon",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Anemone",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Axolotl",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Banded Pipefish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Beaver",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Blobfish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Bull Frog",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Coelacanth",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Dragon Fish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Dumbo Octopus",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Flying Fish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Frog Fish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Giant Isopod",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Goldfish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Green Coral",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Greenland Shark",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Harlequin Shrimp",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Harp Seal",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Koi Carp",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Lamprey",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Longfin Batfish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Lumpsucker",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Mekong Catfish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Nautilus",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Nurse Shark",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Pancake Batfish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Pink Coral",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Plant Fish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Platypus",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Pompeii Worm",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Ribbon Moray",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Semicircle Angelfish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Snapping Turtle",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Snipe Eel",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Softshell Turtle",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Stingray",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Surgeon Fish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Thats A Huge Mouth Bass",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Unicorn Fish",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Vulcanoctopus",
+       "rarity": "Rare",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "American Alligator",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Anomalocaris",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Arowana",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Banana Moray",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Basking Shark",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Beluga Whale",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Betta",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Blue Lobster",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Crown of Thorns",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Fried Egg Jellyfish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Frilled Shark",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Goliath Tigerfish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Great Barracuda",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Hammer Shark",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Hermit Crab",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Horseshoe Crab",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Lais Tembiring",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Lion Fish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Mandarinfish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Manta Ray",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Marlin",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Mushroom Jellyfish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Octopus",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Ogre Fish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Orca",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Paddle Fish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Parrotfish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Pharooh Cuddlefish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Pike",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Piranha",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Polar Bear",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Spider Crab",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Stargazer Fish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Sun Fish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Swamp Chimera",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Swamp Pupper",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "The Largest Mouth Bass",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Tiger Shark",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Titan Triggerfish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Twinspot Lionfish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Viperfish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Wels Catfish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Whale Shark",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Wolffish",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Yeti Crab",
+       "rarity": "Epic",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "A Penguin?",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Akhlut",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Amarok",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Anaconda",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Arapaima",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Berg",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Bowhead Whale",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Cthulhu",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Definitely not Catfish",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Dipterus",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Giant Clam",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Giant Squid",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Golden Goldfish",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Green Sea Turtle",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Humphead Wrasse",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Kappa",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Kelpie",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Lush Witch",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Mantis Shrimp",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Megalodon",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Menehune",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Mermaid",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Mermaid?",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Moʻo",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Nyarlathotep",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Ocean Man",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Ogre King",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Oh Boy Thats A Big Bass",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Phantom Jellyfish",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Sea Bunny",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Snapping Dragon",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Sperm Whale",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Swamp Monster",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "The Bloop",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "True Blobfish",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Volcanic Snail",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "White Lobster",
+       "rarity": "Legendary",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Barreleye Fish",
+       "rarity": "Secret",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Billy Bass",
+       "rarity": "Secret",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Black Seadevil Anglerfish",
+       "rarity": "Secret",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Devil's Hole Pupfish",
+       "rarity": "Secret",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Flowerhorn Cichlid",
+       "rarity": "Secret",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Ghost Shark",
+       "rarity": "Secret",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Goblin Shark",
+       "rarity": "Secret",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Plankton",
+       "rarity": "Secret",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Bobbit Worm",
+       "rarity": "Halloween",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Nessie",
+       "rarity": "Halloween",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Siren",
+       "rarity": "Halloween",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Skeleton Fish",
+       "rarity": "Halloween",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "The Great Angler",
+       "rarity": "Halloween",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Vampire Squid",
+       "rarity": "Halloween",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Fish-Deer",
+       "rarity": "Christmas",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Garden Eel",
+       "rarity": "Christmas",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Narwhal",
+       "rarity": "Christmas",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Ornated Jelly Fish",
+       "rarity": "Christmas",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Pinecone Fish",
+       "rarity": "Christmas",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      },
+      {
+       "name": "Walrus",
+       "rarity": "Christmas",
+       "first": null,
+       "last": null,
+       "n": 1,
+       "variants": 0
+      }
+     ],
+     "variants": {
+      "shiny": 50,
+      "golden": 0
+     },
+     "unknown": 0
+    },
+    "speciesKey": "69-47ddbb90",
+    "speciesSyncedAt": 1797421802877,
+    "caughtLen": null
+   },
+   "journal": {
+    "names": 225,
+    "shiny": 50,
+    "key": "69-47ddbb90",
+    "savedAt": 1797421802877
+   }
+  },
+  "settledAx": [
+   "Species completion from the saved game collection: 225 of 232 catalogue species, 97 percent, saved 17 Dec 12:50 am; Open Town Almanac → Fishing overview to sync",
+   "Town Almanac"
+  ]
+ }
+}

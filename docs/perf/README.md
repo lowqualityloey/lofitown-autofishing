@@ -159,9 +159,12 @@ actions cover some states; the real pass additionally remounted the shipped pane
 its closed root for the collapsed/expanded/Diagnostics/viewer controls. The 1459×954 pass uses
 `--viewport 1459x954`; the soak uses `--mode soak --soak-minutes 30 --sample-seconds 60`. The result
 is judged against the pre-written gates in the audit report, not by the harness itself. The
-2026-12-16 rebuild is unrun: no live-profile Firefox pass has been recorded for 3.9.119, and the
-Firefox live gate is waived to 3.9.120 (not passed), so the README/PRODUCT claim remains Chrome/Edge
-only until an owner session saves JSON and a review note.
+2026-12-16 rebuild was not run for 3.9.119: no live-profile Firefox pass has been recorded for
+3.9.119, and that Firefox live gate was waived. It was later run for 3.9.120 on 2026-12-17 with a
+dev-only BiDi session handshake patch (Firefox 163+ needs `session.new {}` on `/session` and
+`session.end {}` before close; uncommitted `firefox-audit-bidi/3`); see the 3.9.120 section below.
+That pass is **measured fail as written**, so the README/PRODUCT claim remains Chrome/Edge only.
+An owner session must still save JSON and a review note for any future claim change.
 
 ## 3.9.119 owner live checks — 2026-12-16
 
@@ -175,3 +178,17 @@ Raw JSON for [the 3.9.119 owner live check note](../reviews/2026-12-16-owner-liv
 - `2026-12-16-3.9.119-trophy-inventory.json`: old-trophy drawer inventory (40 saved, 10 kept, width min 372 / max 526 px, no card under 320 px; **re-held**).
 
 Images and `SHA256SUMS`: [`../images/live/2026-12-16/`](../images/live/2026-12-16/). Firefox live session was not run (waived; see [the Firefox waiver note](../reviews/2026-12-16-firefox-live-3.9.119.md); README/PRODUCT remain Chrome/Edge only).
+
+## 3.9.120 owner live checks — 2026-12-17
+
+Raw JSON for [the 3.9.120 owner live check note](../reviews/2026-12-17-owner-live-checks-3.9.120.md) and [the Firefox live session note](../reviews/2026-12-17-firefox-live-3.9.120.md):
+
+- C1: `2026-12-17-3.9.120-c1-probe.json`, `-c1-raw.json`, `-c1-repeat.json` — first probe recorded only `unreadable`/`weak` dial attempts and structured `no-dial` (no baseline); second probe recorded `ok` baseline (geo cx584 cy339 R85 width75, 360 samples/348 classified), `ok` comparison with drift `{wedge:0, base:0, rim:0, pin:0}`, and two `no-dial` idle attempts. **C1 pass**.
+- A1: `2026-12-17-3.9.120-a1-baseline.json`, `-a1-attempts.json` — 1170×874 DPR 1 baseline (canvases 1170×874 CSS ratio 1/1, `readScale: 1`, detector 1170×874, GL-only); four zoom/device attempts did not raise the backing store; `trueDevicePixelObserved: false`; **unmeasured / HOLD** (AC-03 decision needed).
+- A2: `2026-12-17-3.9.120-a2-tick-window-1.json`..`3.json`, `-a2-all.json`, `-a2-retries.json` — three remounted 20-tick windows; p95 **10.5 / 11.5 / 11.5 ms** > 4 ms; paints 20 / skips 0; panel source 484,156 bytes / `36761fd1…`; render attribution present; guard 0; **measured fail**.
+- A3: `2026-12-17-3.9.120-a3-candidate-window.json`, `-a3-control-3.9.93-window.json`, `-a3-control-restore.json`, `-a3-control-core-3.9.93.json`, `-a3-profile-60s.json`, `-a3-profile-raw.json` — candidate vs v3.9.93 control core on the same scene: table `findBubble` **2.67 vs 0.58 ms/call (+360%)**, `perf.rates` 3.19 vs 0.61 ms/call; candidate restored (1,119,826 / `344847e8…`); 60 s profile focused start/end with 6 brief refocuses, detector self 3.57%, `readPixels` 3.51%, exploratory only; **measured fail** on ms/call gate.
+- Old trophies: `2026-12-17-3.9.120-trophy-store-before.json`, `-trophy-store-0206.json`, `-trophy-store-0225.json`, `-trophy-small-cards.json`, `-trophy-small-0206.json`, `-trophy-small-0225.json`, `-trophy-viewer.json`, `-trophy-viewer-new-attempt.json`, `-trophy-after.json` — old Sun Fish/Octopus badges and tooltip in list and viewer; fresh complete Pinecone Fish (442×553) and Tiger Shark (376×470) replaced old unkept small copies; all 11 kept IDs preserved; old Sun Fish viewer natural 314×393 at scale 1 in 517.4×646.8 stage; new-card viewer capture not obtained; **pass**.
+- Field-watch: `2026-12-17-3.9.120-field-reload.json`, `-field-auto-reload.json`, `-field-ask-reload.json`, `-field-prefs-restore.json`, `-field-post-restore.json`, `-field-reload-attempt-1.json` — Ask reload prompt/Continue Flow and Auto reload continued the same run (`startedAt 1797473489438`, travel done, guard 0); prefs restored Auto; transient early local-ledger line then cached 225/232 hint; **L-01/L-03/L-04/L-08 pass**, L-02 partial, remaining items re-held/unobserved.
+- Firefox: `firefox-real-running.json`, `firefox-real-pause.json`, `firefox-real-drawer.json`, `firefox-real-1459.json`, `firefox-real-soak.json` — real signed-in Developer Edition profile via WebDriver BiDi on 3.9.120; **measured fail as written** (1459 running 100.5 fps / 72.1% of 139.4 paused baseline / 2360.5 ms worst; high-severity doctor rows; the 30-minute soak is partial — `firefox-real-soak.json` holds 11 of 30 planned samples from a 16-minute run: 105.7 fps median, p95 20.9 ms median, worst 2263 ms, 4/11 high `detector-blind`, 1 `frame-stalls` warn; full 30-minute soak missing). Dev-only `scripts/firefox-audit.js` patch (`firefox-audit-bidi/3`, uncommitted) adds `session.new {}` / `session.end {}` for Firefox 163+; the real profile's userscript was updated offline to exact 3.9.120 (metadata stays 3.9.87). README/PRODUCT stay Chrome/Edge only.
+
+Images and `SHA256SUMS`: [`../images/live/2026-12-17/`](../images/live/2026-12-17/).

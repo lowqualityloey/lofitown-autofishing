@@ -1,0 +1,6516 @@
+{
+ "startedAt": "2026-12-17T01:56:50.690Z",
+ "version": "3.9.120",
+ "attempts": [],
+ "dials": [],
+ "idle": {
+  "beforePause": {
+   "at": "2026-12-17T01:57:22.541Z",
+   "perfNow": 914234.7,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": false,
+   "catchCount": 16,
+   "geo": null,
+   "sinceDialMs": 4476,
+   "lastCalibration": {
+    "opts": {
+     "trigger": "contain",
+     "pressWith": "pointer",
+     "leadMs": 25,
+     "marginDeg": 4,
+     "midDeg": 6,
+     "biasMs": 0,
+     "firstPressMinN": 6,
+     "firstPressMinSpanMs": 150,
+     "fastFirstPress": false,
+     "firstPressMaxRms": 2,
+     "firstPressMaxWaitMs": 2500,
+     "insideNowMs": 60,
+     "stallDialMs": 0,
+     "firstPressMaxWidthDeg": 60,
+     "firstPressFastOmega": 300
+    },
+    "press": {
+     "accepted": 93,
+     "rejected": 0,
+     "rate": 1
+    },
+    "byWidth": [
+     {
+      "band": "narrow",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     },
+     {
+      "band": "mid",
+      "attempts": 7,
+      "caught": 7,
+      "lost": 0,
+      "presses": 41,
+      "accepted": 41,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 7,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.86,
+      "catchRate": 1
+     },
+     {
+      "band": "wide",
+      "attempts": 5,
+      "caught": 5,
+      "lost": 0,
+      "presses": 26,
+      "accepted": 26,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 5,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.2,
+      "catchRate": 1
+     },
+     {
+      "band": "full",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     }
+    ],
+    "byBand": [
+     {
+      "band": "mid",
+      "attempts": 4,
+      "caught": 4,
+      "lost": 0,
+      "presses": 21,
+      "catchRate": 1
+     },
+     {
+      "band": "fast",
+      "attempts": 10,
+      "caught": 10,
+      "lost": 0,
+      "presses": 56,
+      "catchRate": 1
+     },
+     {
+      "band": "blur",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "catchRate": 1
+     }
+    ],
+    "byRarity": [
+     {
+      "rarity": "Common",
+      "caught": 6,
+      "presses": 29,
+      "avgWidth": 122.5,
+      "pressesPerCatch": 4.83
+     },
+     {
+      "rarity": "Uncommon",
+      "caught": 6,
+      "presses": 32,
+      "avgWidth": 77.5,
+      "pressesPerCatch": 5.33
+     },
+     {
+      "rarity": "Rare",
+      "caught": 2,
+      "presses": 12,
+      "avgWidth": 70,
+      "pressesPerCatch": 6
+     },
+     {
+      "rarity": "Epic",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 85,
+      "pressesPerCatch": 7
+     },
+     {
+      "rarity": "Christmas",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 60,
+      "pressesPerCatch": 7
+     }
+    ],
+    "detector": {
+     "lastCalibration": {
+      "status": "unreadable",
+      "advice": "the dial palette is not readable; check the canvas scale and readback path",
+      "baseline": false,
+      "samples": 360,
+      "classified": 342,
+      "unclassified": 18,
+      "palette": {
+       "base": {
+        "n": 274,
+        "share": 0.761,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 64,
+        "share": 0.178,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         237,
+         146,
+         94
+        ]
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    },
+    "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+   },
+   "guard": {
+    "tickErrors": 0,
+    "zombieRevives": 0
+   }
+  },
+  "pausedSnap": {
+   "at": "2026-12-17T01:57:22.621Z",
+   "perfNow": 914315.3,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": true,
+   "catchCount": 16,
+   "geo": null,
+   "sinceDialMs": 4557,
+   "lastCalibration": {
+    "opts": {
+     "trigger": "contain",
+     "pressWith": "pointer",
+     "leadMs": 25,
+     "marginDeg": 4,
+     "midDeg": 6,
+     "biasMs": 0,
+     "firstPressMinN": 6,
+     "firstPressMinSpanMs": 150,
+     "fastFirstPress": false,
+     "firstPressMaxRms": 2,
+     "firstPressMaxWaitMs": 2500,
+     "insideNowMs": 60,
+     "stallDialMs": 0,
+     "firstPressMaxWidthDeg": 60,
+     "firstPressFastOmega": 300
+    },
+    "press": {
+     "accepted": 93,
+     "rejected": 0,
+     "rate": 1
+    },
+    "byWidth": [
+     {
+      "band": "narrow",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     },
+     {
+      "band": "mid",
+      "attempts": 7,
+      "caught": 7,
+      "lost": 0,
+      "presses": 41,
+      "accepted": 41,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 7,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.86,
+      "catchRate": 1
+     },
+     {
+      "band": "wide",
+      "attempts": 5,
+      "caught": 5,
+      "lost": 0,
+      "presses": 26,
+      "accepted": 26,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 5,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.2,
+      "catchRate": 1
+     },
+     {
+      "band": "full",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     }
+    ],
+    "byBand": [
+     {
+      "band": "mid",
+      "attempts": 4,
+      "caught": 4,
+      "lost": 0,
+      "presses": 21,
+      "catchRate": 1
+     },
+     {
+      "band": "fast",
+      "attempts": 10,
+      "caught": 10,
+      "lost": 0,
+      "presses": 56,
+      "catchRate": 1
+     },
+     {
+      "band": "blur",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "catchRate": 1
+     }
+    ],
+    "byRarity": [
+     {
+      "rarity": "Common",
+      "caught": 6,
+      "presses": 29,
+      "avgWidth": 122.5,
+      "pressesPerCatch": 4.83
+     },
+     {
+      "rarity": "Uncommon",
+      "caught": 6,
+      "presses": 32,
+      "avgWidth": 77.5,
+      "pressesPerCatch": 5.33
+     },
+     {
+      "rarity": "Rare",
+      "caught": 2,
+      "presses": 12,
+      "avgWidth": 70,
+      "pressesPerCatch": 6
+     },
+     {
+      "rarity": "Epic",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 85,
+      "pressesPerCatch": 7
+     },
+     {
+      "rarity": "Christmas",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 60,
+      "pressesPerCatch": 7
+     }
+    ],
+    "detector": {
+     "lastCalibration": {
+      "status": "unreadable",
+      "advice": "the dial palette is not readable; check the canvas scale and readback path",
+      "baseline": false,
+      "samples": 360,
+      "classified": 342,
+      "unclassified": 18,
+      "palette": {
+       "base": {
+        "n": 274,
+        "share": 0.761,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 64,
+        "share": 0.178,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         237,
+         146,
+         94
+        ]
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    },
+    "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+   },
+   "guard": {
+    "tickErrors": 0,
+    "zombieRevives": 0
+   }
+  },
+  "attempts": [
+   {
+    "i": 0,
+    "label": "idle",
+    "atWall": "2026-12-17T01:57:22.629Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:22.622Z",
+     "perfNow": 914315.6,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 16,
+     "geo": null,
+     "sinceDialMs": 4557,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 93,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 5,
+        "caught": 5,
+        "lost": 0,
+        "presses": 26,
+        "accepted": 26,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 5,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.2,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 6,
+        "presses": 29,
+        "avgWidth": 122.5,
+        "pressesPerCatch": 4.83
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": {
+        "status": "unreadable",
+        "advice": "the dial palette is not readable; check the canvas scale and readback path",
+        "baseline": false,
+        "samples": 360,
+        "classified": 342,
+        "unclassified": 18,
+        "palette": {
+         "base": {
+          "n": 274,
+          "share": 0.761,
+          "rgb": [
+           142,
+           138,
+           111
+          ]
+         },
+         "wedge": {
+          "n": 64,
+          "share": 0.178,
+          "rgb": [
+           182,
+           188,
+           132
+          ]
+         },
+         "pin": {
+          "n": 4,
+          "share": 0.011,
+          "rgb": [
+           237,
+           146,
+           94
+          ]
+         },
+         "rim": {
+          "n": 0,
+          "share": 0,
+          "rgb": null
+         }
+        },
+        "drift": {
+         "wedge": null,
+         "base": null,
+         "rim": null,
+         "pin": null
+        },
+        "thresholds": {
+         "blindMs": 45000,
+         "blindRepairMs": 180000,
+         "driftRgb": 24,
+         "minSamples": 12,
+         "minChannelShare": 0.04
+        }
+       }
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "error": "no dial on screen",
+     "analysis": {
+      "status": "no-dial",
+      "advice": "no dial on screen (idle or hidden); keep the dial in view and run calibration again",
+      "baseline": false,
+      "samples": 0,
+      "classified": 0,
+      "unclassified": 0,
+      "palette": {
+       "base": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "wedge": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "pin": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   },
+   {
+    "i": 1,
+    "label": "idle",
+    "atWall": "2026-12-17T01:57:22.798Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:22.790Z",
+     "perfNow": 914484.2,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 16,
+     "geo": null,
+     "sinceDialMs": 4725,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 93,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 5,
+        "caught": 5,
+        "lost": 0,
+        "presses": 26,
+        "accepted": 26,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 5,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.2,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 6,
+        "presses": 29,
+        "avgWidth": 122.5,
+        "pressesPerCatch": 4.83
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": {
+        "status": "no-dial",
+        "advice": "no dial on screen (idle or hidden); keep the dial in view and run calibration again",
+        "baseline": false,
+        "samples": 0,
+        "classified": 0,
+        "unclassified": 0,
+        "palette": {
+         "base": {
+          "n": 0,
+          "share": 0,
+          "rgb": null
+         },
+         "wedge": {
+          "n": 0,
+          "share": 0,
+          "rgb": null
+         },
+         "pin": {
+          "n": 0,
+          "share": 0,
+          "rgb": null
+         },
+         "rim": {
+          "n": 0,
+          "share": 0,
+          "rgb": null
+         }
+        },
+        "drift": {
+         "wedge": null,
+         "base": null,
+         "rim": null,
+         "pin": null
+        },
+        "thresholds": {
+         "blindMs": 45000,
+         "blindRepairMs": 180000,
+         "driftRgb": 24,
+         "minSamples": 12,
+         "minChannelShare": 0.04
+        }
+       }
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "error": "no dial on screen",
+     "analysis": {
+      "status": "no-dial",
+      "advice": "no dial on screen (idle or hidden); keep the dial in view and run calibration again",
+      "baseline": false,
+      "samples": 0,
+      "classified": 0,
+      "unclassified": 0,
+      "palette": {
+       "base": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "wedge": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "pin": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   }
+  ],
+  "afterResume": {
+   "at": "2026-12-17T01:57:22.960Z",
+   "perfNow": 914654.4,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": false,
+   "catchCount": 16,
+   "geo": null,
+   "sinceDialMs": 4896,
+   "lastCalibration": {
+    "opts": {
+     "trigger": "contain",
+     "pressWith": "pointer",
+     "leadMs": 25,
+     "marginDeg": 4,
+     "midDeg": 6,
+     "biasMs": 0,
+     "firstPressMinN": 6,
+     "firstPressMinSpanMs": 150,
+     "fastFirstPress": false,
+     "firstPressMaxRms": 2,
+     "firstPressMaxWaitMs": 2500,
+     "insideNowMs": 60,
+     "stallDialMs": 0,
+     "firstPressMaxWidthDeg": 60,
+     "firstPressFastOmega": 300
+    },
+    "press": {
+     "accepted": 93,
+     "rejected": 0,
+     "rate": 1
+    },
+    "byWidth": [
+     {
+      "band": "narrow",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     },
+     {
+      "band": "mid",
+      "attempts": 7,
+      "caught": 7,
+      "lost": 0,
+      "presses": 41,
+      "accepted": 41,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 7,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.86,
+      "catchRate": 1
+     },
+     {
+      "band": "wide",
+      "attempts": 5,
+      "caught": 5,
+      "lost": 0,
+      "presses": 26,
+      "accepted": 26,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 5,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.2,
+      "catchRate": 1
+     },
+     {
+      "band": "full",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     }
+    ],
+    "byBand": [
+     {
+      "band": "mid",
+      "attempts": 4,
+      "caught": 4,
+      "lost": 0,
+      "presses": 21,
+      "catchRate": 1
+     },
+     {
+      "band": "fast",
+      "attempts": 10,
+      "caught": 10,
+      "lost": 0,
+      "presses": 56,
+      "catchRate": 1
+     },
+     {
+      "band": "blur",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "catchRate": 1
+     }
+    ],
+    "byRarity": [
+     {
+      "rarity": "Common",
+      "caught": 6,
+      "presses": 29,
+      "avgWidth": 122.5,
+      "pressesPerCatch": 4.83
+     },
+     {
+      "rarity": "Uncommon",
+      "caught": 6,
+      "presses": 32,
+      "avgWidth": 77.5,
+      "pressesPerCatch": 5.33
+     },
+     {
+      "rarity": "Rare",
+      "caught": 2,
+      "presses": 12,
+      "avgWidth": 70,
+      "pressesPerCatch": 6
+     },
+     {
+      "rarity": "Epic",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 85,
+      "pressesPerCatch": 7
+     },
+     {
+      "rarity": "Christmas",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 60,
+      "pressesPerCatch": 7
+     }
+    ],
+    "detector": {
+     "lastCalibration": {
+      "status": "no-dial",
+      "advice": "no dial on screen (idle or hidden); keep the dial in view and run calibration again",
+      "baseline": false,
+      "samples": 0,
+      "classified": 0,
+      "unclassified": 0,
+      "palette": {
+       "base": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "wedge": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "pin": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    },
+    "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+   },
+   "guard": {
+    "tickErrors": 0,
+    "zombieRevives": 0
+   }
+  }
+ },
+ "dial1Wait": {
+  "geo": {
+   "cx": 584,
+   "cy": 342,
+   "R": 83,
+   "width": 125
+  },
+  "waitedMs": 10785.1
+ },
+ "dial1": {
+  "beforePause": {
+   "at": "2026-12-17T01:57:01.476Z",
+   "perfNow": 893169.7,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": false,
+   "catchCount": 15,
+   "geo": {
+    "cx": 584,
+    "cy": 342,
+    "R": 83,
+    "width": 125
+   },
+   "sinceDialMs": 11,
+   "lastCalibration": {
+    "opts": {
+     "trigger": "contain",
+     "pressWith": "pointer",
+     "leadMs": 25,
+     "marginDeg": 4,
+     "midDeg": 6,
+     "biasMs": 0,
+     "firstPressMinN": 6,
+     "firstPressMinSpanMs": 150,
+     "fastFirstPress": false,
+     "firstPressMaxRms": 2,
+     "firstPressMaxWaitMs": 2500,
+     "insideNowMs": 60,
+     "stallDialMs": 0,
+     "firstPressMaxWidthDeg": 60,
+     "firstPressFastOmega": 300
+    },
+    "press": {
+     "accepted": 82,
+     "rejected": 0,
+     "rate": 1
+    },
+    "byWidth": [
+     {
+      "band": "narrow",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     },
+     {
+      "band": "mid",
+      "attempts": 7,
+      "caught": 7,
+      "lost": 0,
+      "presses": 41,
+      "accepted": 41,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 7,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.86,
+      "catchRate": 1
+     },
+     {
+      "band": "wide",
+      "attempts": 4,
+      "caught": 4,
+      "lost": 0,
+      "presses": 21,
+      "accepted": 21,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 4,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.25,
+      "catchRate": 1
+     },
+     {
+      "band": "full",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     }
+    ],
+    "byBand": [
+     {
+      "band": "mid",
+      "attempts": 3,
+      "caught": 3,
+      "lost": 0,
+      "presses": 16,
+      "catchRate": 1
+     },
+     {
+      "band": "fast",
+      "attempts": 10,
+      "caught": 10,
+      "lost": 0,
+      "presses": 56,
+      "catchRate": 1
+     },
+     {
+      "band": "blur",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "catchRate": 1
+     }
+    ],
+    "byRarity": [
+     {
+      "rarity": "Common",
+      "caught": 5,
+      "presses": 24,
+      "avgWidth": 122,
+      "pressesPerCatch": 4.8
+     },
+     {
+      "rarity": "Uncommon",
+      "caught": 6,
+      "presses": 32,
+      "avgWidth": 77.5,
+      "pressesPerCatch": 5.33
+     },
+     {
+      "rarity": "Rare",
+      "caught": 2,
+      "presses": 12,
+      "avgWidth": 70,
+      "pressesPerCatch": 6
+     },
+     {
+      "rarity": "Epic",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 85,
+      "pressesPerCatch": 7
+     },
+     {
+      "rarity": "Christmas",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 60,
+      "pressesPerCatch": 7
+     }
+    ],
+    "detector": {
+     "lastCalibration": null
+    },
+    "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+   },
+   "guard": {
+    "tickErrors": 0,
+    "zombieRevives": 0
+   }
+  },
+  "pausedSnap": {
+   "at": "2026-12-17T01:57:01.521Z",
+   "perfNow": 893214.9,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": true,
+   "catchCount": 15,
+   "geo": null,
+   "sinceDialMs": 56,
+   "lastCalibration": {
+    "opts": {
+     "trigger": "contain",
+     "pressWith": "pointer",
+     "leadMs": 25,
+     "marginDeg": 4,
+     "midDeg": 6,
+     "biasMs": 0,
+     "firstPressMinN": 6,
+     "firstPressMinSpanMs": 150,
+     "fastFirstPress": false,
+     "firstPressMaxRms": 2,
+     "firstPressMaxWaitMs": 2500,
+     "insideNowMs": 60,
+     "stallDialMs": 0,
+     "firstPressMaxWidthDeg": 60,
+     "firstPressFastOmega": 300
+    },
+    "press": {
+     "accepted": 82,
+     "rejected": 0,
+     "rate": 1
+    },
+    "byWidth": [
+     {
+      "band": "narrow",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     },
+     {
+      "band": "mid",
+      "attempts": 7,
+      "caught": 7,
+      "lost": 0,
+      "presses": 41,
+      "accepted": 41,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 7,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.86,
+      "catchRate": 1
+     },
+     {
+      "band": "wide",
+      "attempts": 4,
+      "caught": 4,
+      "lost": 0,
+      "presses": 21,
+      "accepted": 21,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 4,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.25,
+      "catchRate": 1
+     },
+     {
+      "band": "full",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     }
+    ],
+    "byBand": [
+     {
+      "band": "mid",
+      "attempts": 3,
+      "caught": 3,
+      "lost": 0,
+      "presses": 16,
+      "catchRate": 1
+     },
+     {
+      "band": "fast",
+      "attempts": 10,
+      "caught": 10,
+      "lost": 0,
+      "presses": 56,
+      "catchRate": 1
+     },
+     {
+      "band": "blur",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "catchRate": 1
+     }
+    ],
+    "byRarity": [
+     {
+      "rarity": "Common",
+      "caught": 5,
+      "presses": 24,
+      "avgWidth": 122,
+      "pressesPerCatch": 4.8
+     },
+     {
+      "rarity": "Uncommon",
+      "caught": 6,
+      "presses": 32,
+      "avgWidth": 77.5,
+      "pressesPerCatch": 5.33
+     },
+     {
+      "rarity": "Rare",
+      "caught": 2,
+      "presses": 12,
+      "avgWidth": 70,
+      "pressesPerCatch": 6
+     },
+     {
+      "rarity": "Epic",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 85,
+      "pressesPerCatch": 7
+     },
+     {
+      "rarity": "Christmas",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 60,
+      "pressesPerCatch": 7
+     }
+    ],
+    "detector": {
+     "lastCalibration": null
+    },
+    "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+   },
+   "guard": {
+    "tickErrors": 0,
+    "zombieRevives": 0
+   }
+  },
+  "attempts": [
+   {
+    "i": 0,
+    "label": "dial1",
+    "atWall": "2026-12-17T01:57:01.535Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:01.521Z",
+     "perfNow": 893215.4,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 15,
+     "geo": null,
+     "sinceDialMs": 56,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 82,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "accepted": 21,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 4,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.25,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 3,
+        "caught": 3,
+        "lost": 0,
+        "presses": 16,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 5,
+        "presses": 24,
+        "avgWidth": 122,
+        "pressesPerCatch": 4.8
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": null
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "geo": {
+      "cx": 584,
+      "cy": 342,
+      "R": 83,
+      "_hist": [
+       {
+        "t": 893223.299999997,
+        "mid": 245
+       }
+      ],
+      "_mid": 245,
+      "_mt": 893223.299999997,
+      "_om": null,
+      "_fit": null,
+      "width": 120
+     },
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 235
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 125
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 240
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 235
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 225
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 155
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 115
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 80
+       },
+       {
+        "rgb": "244,174,105",
+        "degrees": 10
+       }
+      ]
+     },
+     "analysis": {
+      "status": "unreadable",
+      "advice": "the dial palette is not readable; check the canvas scale and readback path",
+      "baseline": false,
+      "samples": 360,
+      "classified": 342,
+      "unclassified": 18,
+      "palette": {
+       "base": {
+        "n": 218,
+        "share": 0.606,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 120,
+        "share": 0.333,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         237,
+         146,
+         94
+        ]
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   },
+   {
+    "i": 1,
+    "label": "dial1",
+    "atWall": "2026-12-17T01:57:01.713Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:01.696Z",
+     "perfNow": 893389.9,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 15,
+     "geo": null,
+     "sinceDialMs": 231,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 82,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "accepted": 21,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 4,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.25,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 3,
+        "caught": 3,
+        "lost": 0,
+        "presses": 16,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 5,
+        "presses": 24,
+        "avgWidth": 122,
+        "pressesPerCatch": 4.8
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": {
+        "status": "unreadable",
+        "advice": "the dial palette is not readable; check the canvas scale and readback path",
+        "baseline": false,
+        "samples": 360,
+        "classified": 342,
+        "unclassified": 18,
+        "palette": {
+         "base": {
+          "n": 218,
+          "share": 0.606,
+          "rgb": [
+           142,
+           138,
+           111
+          ]
+         },
+         "wedge": {
+          "n": 120,
+          "share": 0.333,
+          "rgb": [
+           182,
+           188,
+           132
+          ]
+         },
+         "pin": {
+          "n": 4,
+          "share": 0.011,
+          "rgb": [
+           237,
+           146,
+           94
+          ]
+         },
+         "rim": {
+          "n": 0,
+          "share": 0,
+          "rgb": null
+         }
+        },
+        "drift": {
+         "wedge": null,
+         "base": null,
+         "rim": null,
+         "pin": null
+        },
+        "thresholds": {
+         "blindMs": 45000,
+         "blindRepairMs": 180000,
+         "driftRgb": 24,
+         "minSamples": 12,
+         "minChannelShare": 0.04
+        }
+       }
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "_hist": [
+       {
+        "t": 893403.5,
+        "mid": 222.5
+       }
+      ],
+      "_mid": 222.5,
+      "_mt": 893403.5,
+      "_om": null,
+      "_fit": null,
+      "width": 125
+     },
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 235
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 125
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 235
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 125
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 225
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 125
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 220
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 125
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 120
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 100
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "analysis": {
+      "status": "weak",
+      "advice": "the dial palette is only partly visible; center the dial and try again",
+      "baseline": false,
+      "samples": 360,
+      "classified": 334,
+      "unclassified": 26,
+      "palette": {
+       "base": {
+        "n": 207,
+        "share": 0.575,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 120,
+        "share": 0.333,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         217,
+         112,
+         88
+        ]
+       },
+       "rim": {
+        "n": 3,
+        "share": 0.008,
+        "rgb": [
+         204,
+         199,
+         192
+        ]
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   },
+   {
+    "i": 2,
+    "label": "dial1",
+    "atWall": "2026-12-17T01:57:01.895Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:01.877Z",
+     "perfNow": 893570.9,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 15,
+     "geo": null,
+     "sinceDialMs": 412,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 82,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "accepted": 21,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 4,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.25,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 3,
+        "caught": 3,
+        "lost": 0,
+        "presses": 16,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 5,
+        "presses": 24,
+        "avgWidth": 122,
+        "pressesPerCatch": 4.8
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": {
+        "status": "weak",
+        "advice": "the dial palette is only partly visible; center the dial and try again",
+        "baseline": false,
+        "samples": 360,
+        "classified": 334,
+        "unclassified": 26,
+        "palette": {
+         "base": {
+          "n": 207,
+          "share": 0.575,
+          "rgb": [
+           142,
+           138,
+           111
+          ]
+         },
+         "wedge": {
+          "n": 120,
+          "share": 0.333,
+          "rgb": [
+           182,
+           188,
+           132
+          ]
+         },
+         "pin": {
+          "n": 4,
+          "share": 0.011,
+          "rgb": [
+           217,
+           112,
+           88
+          ]
+         },
+         "rim": {
+          "n": 3,
+          "share": 0.008,
+          "rgb": [
+           204,
+           199,
+           192
+          ]
+         }
+        },
+        "drift": {
+         "wedge": null,
+         "base": null,
+         "rim": null,
+         "pin": null
+        },
+        "thresholds": {
+         "blindMs": 45000,
+         "blindRepairMs": 180000,
+         "driftRgb": 24,
+         "minSamples": 12,
+         "minChannelShare": 0.04
+        }
+       }
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "_hist": [
+       {
+        "t": 893583.5,
+        "mid": 200
+       }
+      ],
+      "_mid": 200,
+      "_mt": 893583.5,
+      "_om": null,
+      "_fit": null,
+      "width": 120
+     },
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 240
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 240
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 230
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 225
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "142,138,111",
+        "degrees": 115
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 105
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "analysis": {
+      "status": "weak",
+      "advice": "the dial palette is only partly visible; center the dial and try again",
+      "baseline": false,
+      "samples": 360,
+      "classified": 334,
+      "unclassified": 26,
+      "palette": {
+       "base": {
+        "n": 210,
+        "share": 0.583,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 117,
+        "share": 0.325,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         217,
+         112,
+         88
+        ]
+       },
+       "rim": {
+        "n": 3,
+        "share": 0.008,
+        "rgb": [
+         204,
+         199,
+         192
+        ]
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   },
+   {
+    "i": 3,
+    "label": "dial1",
+    "atWall": "2026-12-17T01:57:02.073Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:02.061Z",
+     "perfNow": 893754.8,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 15,
+     "geo": null,
+     "sinceDialMs": 596,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 82,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "accepted": 21,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 4,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.25,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 3,
+        "caught": 3,
+        "lost": 0,
+        "presses": 16,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 5,
+        "presses": 24,
+        "avgWidth": 122,
+        "pressesPerCatch": 4.8
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": {
+        "status": "weak",
+        "advice": "the dial palette is only partly visible; center the dial and try again",
+        "baseline": false,
+        "samples": 360,
+        "classified": 334,
+        "unclassified": 26,
+        "palette": {
+         "base": {
+          "n": 210,
+          "share": 0.583,
+          "rgb": [
+           142,
+           138,
+           111
+          ]
+         },
+         "wedge": {
+          "n": 117,
+          "share": 0.325,
+          "rgb": [
+           182,
+           188,
+           132
+          ]
+         },
+         "pin": {
+          "n": 4,
+          "share": 0.011,
+          "rgb": [
+           217,
+           112,
+           88
+          ]
+         },
+         "rim": {
+          "n": 3,
+          "share": 0.008,
+          "rgb": [
+           204,
+           199,
+           192
+          ]
+         }
+        },
+        "drift": {
+         "wedge": null,
+         "base": null,
+         "rim": null,
+         "pin": null
+        },
+        "thresholds": {
+         "blindMs": 45000,
+         "blindRepairMs": 180000,
+         "driftRgb": 24,
+         "minSamples": 12,
+         "minChannelShare": 0.04
+        }
+       }
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "geo": {
+      "cx": 584,
+      "cy": 342,
+      "R": 83,
+      "_hist": [
+       {
+        "t": 893760.299999997,
+        "mid": 180
+       }
+      ],
+      "_mid": 180,
+      "_mt": 893760.299999997,
+      "_om": null,
+      "_fit": null,
+      "width": 120
+     },
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 240
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 240
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 235
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 225
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 160
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 110
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 80
+       },
+       {
+        "rgb": "244,174,105",
+        "degrees": 10
+       }
+      ]
+     },
+     "analysis": {
+      "status": "unreadable",
+      "advice": "the dial palette is not readable; check the canvas scale and readback path",
+      "baseline": false,
+      "samples": 360,
+      "classified": 342,
+      "unclassified": 18,
+      "palette": {
+       "base": {
+        "n": 220,
+        "share": 0.611,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 118,
+        "share": 0.328,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         237,
+         146,
+         94
+        ]
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   },
+   {
+    "i": 4,
+    "label": "dial1",
+    "atWall": "2026-12-17T01:57:02.243Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:02.234Z",
+     "perfNow": 893927.6,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 15,
+     "geo": null,
+     "sinceDialMs": 769,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 82,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "accepted": 21,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 4,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.25,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 3,
+        "caught": 3,
+        "lost": 0,
+        "presses": 16,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 5,
+        "presses": 24,
+        "avgWidth": 122,
+        "pressesPerCatch": 4.8
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": {
+        "status": "unreadable",
+        "advice": "the dial palette is not readable; check the canvas scale and readback path",
+        "baseline": false,
+        "samples": 360,
+        "classified": 342,
+        "unclassified": 18,
+        "palette": {
+         "base": {
+          "n": 220,
+          "share": 0.611,
+          "rgb": [
+           142,
+           138,
+           111
+          ]
+         },
+         "wedge": {
+          "n": 118,
+          "share": 0.328,
+          "rgb": [
+           182,
+           188,
+           132
+          ]
+         },
+         "pin": {
+          "n": 4,
+          "share": 0.011,
+          "rgb": [
+           237,
+           146,
+           94
+          ]
+         },
+         "rim": {
+          "n": 0,
+          "share": 0,
+          "rgb": null
+         }
+        },
+        "drift": {
+         "wedge": null,
+         "base": null,
+         "rim": null,
+         "pin": null
+        },
+        "thresholds": {
+         "blindMs": 45000,
+         "blindRepairMs": 180000,
+         "driftRgb": 24,
+         "minSamples": 12,
+         "minChannelShare": 0.04
+        }
+       }
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "_hist": [
+       {
+        "t": 893934.700000003,
+        "mid": 160
+       }
+      ],
+      "_mid": 160,
+      "_mt": 893934.700000003,
+      "_om": null,
+      "_fit": null,
+      "width": 120
+     },
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 245
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 115
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 245
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 115
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 230
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 225
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 120
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "142,138,111",
+        "degrees": 110
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 110
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "analysis": {
+      "status": "weak",
+      "advice": "the dial palette is only partly visible; center the dial and try again",
+      "baseline": false,
+      "samples": 360,
+      "classified": 334,
+      "unclassified": 26,
+      "palette": {
+       "base": {
+        "n": 211,
+        "share": 0.586,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 116,
+        "share": 0.322,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         217,
+         112,
+         88
+        ]
+       },
+       "rim": {
+        "n": 3,
+        "share": 0.008,
+        "rgb": [
+         204,
+         199,
+         192
+        ]
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   },
+   {
+    "i": 5,
+    "label": "dial1",
+    "atWall": "2026-12-17T01:57:02.421Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:02.409Z",
+     "perfNow": 894102.8,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 15,
+     "geo": null,
+     "sinceDialMs": 944,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 82,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "accepted": 21,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 4,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.25,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 3,
+        "caught": 3,
+        "lost": 0,
+        "presses": 16,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 5,
+        "presses": 24,
+        "avgWidth": 122,
+        "pressesPerCatch": 4.8
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": {
+        "status": "weak",
+        "advice": "the dial palette is only partly visible; center the dial and try again",
+        "baseline": false,
+        "samples": 360,
+        "classified": 334,
+        "unclassified": 26,
+        "palette": {
+         "base": {
+          "n": 211,
+          "share": 0.586,
+          "rgb": [
+           142,
+           138,
+           111
+          ]
+         },
+         "wedge": {
+          "n": 116,
+          "share": 0.322,
+          "rgb": [
+           182,
+           188,
+           132
+          ]
+         },
+         "pin": {
+          "n": 4,
+          "share": 0.011,
+          "rgb": [
+           217,
+           112,
+           88
+          ]
+         },
+         "rim": {
+          "n": 3,
+          "share": 0.008,
+          "rgb": [
+           204,
+           199,
+           192
+          ]
+         }
+        },
+        "drift": {
+         "wedge": null,
+         "base": null,
+         "rim": null,
+         "pin": null
+        },
+        "thresholds": {
+         "blindMs": 45000,
+         "blindRepairMs": 180000,
+         "driftRgb": 24,
+         "minSamples": 12,
+         "minChannelShare": 0.04
+        }
+       }
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "_hist": [
+       {
+        "t": 894112.299999997,
+        "mid": 137.5
+       }
+      ],
+      "_mid": 137.5,
+      "_mt": 894112.299999997,
+      "_om": null,
+      "_fit": null,
+      "width": 115
+     },
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 245
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 115
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 245
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 115
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 235
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 115
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 230
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 115
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "142,138,111",
+        "degrees": 110
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 110
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "analysis": {
+      "status": "weak",
+      "advice": "the dial palette is only partly visible; center the dial and try again",
+      "baseline": false,
+      "samples": 360,
+      "classified": 334,
+      "unclassified": 26,
+      "palette": {
+       "base": {
+        "n": 213,
+        "share": 0.592,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 114,
+        "share": 0.317,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         217,
+         112,
+         88
+        ]
+       },
+       "rim": {
+        "n": 3,
+        "share": 0.008,
+        "rgb": [
+         204,
+         199,
+         192
+        ]
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   }
+  ],
+  "afterResume": {
+   "at": "2026-12-17T01:57:02.582Z",
+   "perfNow": 894276.2,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": false,
+   "catchCount": 15,
+   "geo": null,
+   "sinceDialMs": 1117,
+   "lastCalibration": {
+    "opts": {
+     "trigger": "contain",
+     "pressWith": "pointer",
+     "leadMs": 25,
+     "marginDeg": 4,
+     "midDeg": 6,
+     "biasMs": 0,
+     "firstPressMinN": 6,
+     "firstPressMinSpanMs": 150,
+     "fastFirstPress": false,
+     "firstPressMaxRms": 2,
+     "firstPressMaxWaitMs": 2500,
+     "insideNowMs": 60,
+     "stallDialMs": 0,
+     "firstPressMaxWidthDeg": 60,
+     "firstPressFastOmega": 300
+    },
+    "press": {
+     "accepted": 82,
+     "rejected": 0,
+     "rate": 1
+    },
+    "byWidth": [
+     {
+      "band": "narrow",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     },
+     {
+      "band": "mid",
+      "attempts": 7,
+      "caught": 7,
+      "lost": 0,
+      "presses": 41,
+      "accepted": 41,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 7,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.86,
+      "catchRate": 1
+     },
+     {
+      "band": "wide",
+      "attempts": 4,
+      "caught": 4,
+      "lost": 0,
+      "presses": 21,
+      "accepted": 21,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 4,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.25,
+      "catchRate": 1
+     },
+     {
+      "band": "full",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     }
+    ],
+    "byBand": [
+     {
+      "band": "mid",
+      "attempts": 3,
+      "caught": 3,
+      "lost": 0,
+      "presses": 16,
+      "catchRate": 1
+     },
+     {
+      "band": "fast",
+      "attempts": 10,
+      "caught": 10,
+      "lost": 0,
+      "presses": 56,
+      "catchRate": 1
+     },
+     {
+      "band": "blur",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "catchRate": 1
+     }
+    ],
+    "byRarity": [
+     {
+      "rarity": "Common",
+      "caught": 5,
+      "presses": 24,
+      "avgWidth": 122,
+      "pressesPerCatch": 4.8
+     },
+     {
+      "rarity": "Uncommon",
+      "caught": 6,
+      "presses": 32,
+      "avgWidth": 77.5,
+      "pressesPerCatch": 5.33
+     },
+     {
+      "rarity": "Rare",
+      "caught": 2,
+      "presses": 12,
+      "avgWidth": 70,
+      "pressesPerCatch": 6
+     },
+     {
+      "rarity": "Epic",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 85,
+      "pressesPerCatch": 7
+     },
+     {
+      "rarity": "Christmas",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 60,
+      "pressesPerCatch": 7
+     }
+    ],
+    "detector": {
+     "lastCalibration": {
+      "status": "weak",
+      "advice": "the dial palette is only partly visible; center the dial and try again",
+      "baseline": false,
+      "samples": 360,
+      "classified": 334,
+      "unclassified": 26,
+      "palette": {
+       "base": {
+        "n": 213,
+        "share": 0.592,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 114,
+        "share": 0.317,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         217,
+         112,
+         88
+        ]
+       },
+       "rim": {
+        "n": 3,
+        "share": 0.008,
+        "rgb": [
+         204,
+         199,
+         192
+        ]
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    },
+    "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+   },
+   "guard": {
+    "tickErrors": 0,
+    "zombieRevives": 0
+   }
+  }
+ },
+ "dial2Wait": {
+  "geo": {
+   "cx": 584,
+   "cy": 342,
+   "R": 83,
+   "width": 65
+  },
+  "waitedMs": 10755.8
+ },
+ "dial2": {
+  "beforePause": {
+   "at": "2026-12-17T01:57:17.336Z",
+   "perfNow": 909029.7,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": false,
+   "catchCount": 16,
+   "geo": {
+    "cx": 584,
+    "cy": 342,
+    "R": 83,
+    "width": 65
+   },
+   "sinceDialMs": 17,
+   "lastCalibration": {
+    "opts": {
+     "trigger": "contain",
+     "pressWith": "pointer",
+     "leadMs": 25,
+     "marginDeg": 4,
+     "midDeg": 6,
+     "biasMs": 0,
+     "firstPressMinN": 6,
+     "firstPressMinSpanMs": 150,
+     "fastFirstPress": false,
+     "firstPressMaxRms": 2,
+     "firstPressMaxWaitMs": 2500,
+     "insideNowMs": 60,
+     "stallDialMs": 0,
+     "firstPressMaxWidthDeg": 60,
+     "firstPressFastOmega": 300
+    },
+    "press": {
+     "accepted": 87,
+     "rejected": 0,
+     "rate": 1
+    },
+    "byWidth": [
+     {
+      "band": "narrow",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     },
+     {
+      "band": "mid",
+      "attempts": 7,
+      "caught": 7,
+      "lost": 0,
+      "presses": 41,
+      "accepted": 41,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 7,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.86,
+      "catchRate": 1
+     },
+     {
+      "band": "wide",
+      "attempts": 5,
+      "caught": 5,
+      "lost": 0,
+      "presses": 26,
+      "accepted": 26,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 5,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.2,
+      "catchRate": 1
+     },
+     {
+      "band": "full",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     }
+    ],
+    "byBand": [
+     {
+      "band": "mid",
+      "attempts": 4,
+      "caught": 4,
+      "lost": 0,
+      "presses": 21,
+      "catchRate": 1
+     },
+     {
+      "band": "fast",
+      "attempts": 10,
+      "caught": 10,
+      "lost": 0,
+      "presses": 56,
+      "catchRate": 1
+     },
+     {
+      "band": "blur",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "catchRate": 1
+     }
+    ],
+    "byRarity": [
+     {
+      "rarity": "Common",
+      "caught": 6,
+      "presses": 29,
+      "avgWidth": 122.5,
+      "pressesPerCatch": 4.83
+     },
+     {
+      "rarity": "Uncommon",
+      "caught": 6,
+      "presses": 32,
+      "avgWidth": 77.5,
+      "pressesPerCatch": 5.33
+     },
+     {
+      "rarity": "Rare",
+      "caught": 2,
+      "presses": 12,
+      "avgWidth": 70,
+      "pressesPerCatch": 6
+     },
+     {
+      "rarity": "Epic",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 85,
+      "pressesPerCatch": 7
+     },
+     {
+      "rarity": "Christmas",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 60,
+      "pressesPerCatch": 7
+     }
+    ],
+    "detector": {
+     "lastCalibration": {
+      "status": "weak",
+      "advice": "the dial palette is only partly visible; center the dial and try again",
+      "baseline": false,
+      "samples": 360,
+      "classified": 334,
+      "unclassified": 26,
+      "palette": {
+       "base": {
+        "n": 213,
+        "share": 0.592,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 114,
+        "share": 0.317,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         217,
+         112,
+         88
+        ]
+       },
+       "rim": {
+        "n": 3,
+        "share": 0.008,
+        "rgb": [
+         204,
+         199,
+         192
+        ]
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    },
+    "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+   },
+   "guard": {
+    "tickErrors": 0,
+    "zombieRevives": 0
+   }
+  },
+  "pausedSnap": {
+   "at": "2026-12-17T01:57:17.377Z",
+   "perfNow": 909070.8,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": true,
+   "catchCount": 16,
+   "geo": null,
+   "sinceDialMs": 58,
+   "lastCalibration": {
+    "opts": {
+     "trigger": "contain",
+     "pressWith": "pointer",
+     "leadMs": 25,
+     "marginDeg": 4,
+     "midDeg": 6,
+     "biasMs": 0,
+     "firstPressMinN": 6,
+     "firstPressMinSpanMs": 150,
+     "fastFirstPress": false,
+     "firstPressMaxRms": 2,
+     "firstPressMaxWaitMs": 2500,
+     "insideNowMs": 60,
+     "stallDialMs": 0,
+     "firstPressMaxWidthDeg": 60,
+     "firstPressFastOmega": 300
+    },
+    "press": {
+     "accepted": 87,
+     "rejected": 0,
+     "rate": 1
+    },
+    "byWidth": [
+     {
+      "band": "narrow",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     },
+     {
+      "band": "mid",
+      "attempts": 7,
+      "caught": 7,
+      "lost": 0,
+      "presses": 41,
+      "accepted": 41,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 7,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.86,
+      "catchRate": 1
+     },
+     {
+      "band": "wide",
+      "attempts": 5,
+      "caught": 5,
+      "lost": 0,
+      "presses": 26,
+      "accepted": 26,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 5,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.2,
+      "catchRate": 1
+     },
+     {
+      "band": "full",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     }
+    ],
+    "byBand": [
+     {
+      "band": "mid",
+      "attempts": 4,
+      "caught": 4,
+      "lost": 0,
+      "presses": 21,
+      "catchRate": 1
+     },
+     {
+      "band": "fast",
+      "attempts": 10,
+      "caught": 10,
+      "lost": 0,
+      "presses": 56,
+      "catchRate": 1
+     },
+     {
+      "band": "blur",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "catchRate": 1
+     }
+    ],
+    "byRarity": [
+     {
+      "rarity": "Common",
+      "caught": 6,
+      "presses": 29,
+      "avgWidth": 122.5,
+      "pressesPerCatch": 4.83
+     },
+     {
+      "rarity": "Uncommon",
+      "caught": 6,
+      "presses": 32,
+      "avgWidth": 77.5,
+      "pressesPerCatch": 5.33
+     },
+     {
+      "rarity": "Rare",
+      "caught": 2,
+      "presses": 12,
+      "avgWidth": 70,
+      "pressesPerCatch": 6
+     },
+     {
+      "rarity": "Epic",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 85,
+      "pressesPerCatch": 7
+     },
+     {
+      "rarity": "Christmas",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 60,
+      "pressesPerCatch": 7
+     }
+    ],
+    "detector": {
+     "lastCalibration": {
+      "status": "weak",
+      "advice": "the dial palette is only partly visible; center the dial and try again",
+      "baseline": false,
+      "samples": 360,
+      "classified": 334,
+      "unclassified": 26,
+      "palette": {
+       "base": {
+        "n": 213,
+        "share": 0.592,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 114,
+        "share": 0.317,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         217,
+         112,
+         88
+        ]
+       },
+       "rim": {
+        "n": 3,
+        "share": 0.008,
+        "rgb": [
+         204,
+         199,
+         192
+        ]
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    },
+    "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+   },
+   "guard": {
+    "tickErrors": 0,
+    "zombieRevives": 0
+   }
+  },
+  "attempts": [
+   {
+    "i": 0,
+    "label": "dial2",
+    "atWall": "2026-12-17T01:57:17.385Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:17.377Z",
+     "perfNow": 909070.9,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 16,
+     "geo": null,
+     "sinceDialMs": 58,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 87,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 5,
+        "caught": 5,
+        "lost": 0,
+        "presses": 26,
+        "accepted": 26,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 5,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.2,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 6,
+        "presses": 29,
+        "avgWidth": 122.5,
+        "pressesPerCatch": 4.83
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": {
+        "status": "weak",
+        "advice": "the dial palette is only partly visible; center the dial and try again",
+        "baseline": false,
+        "samples": 360,
+        "classified": 334,
+        "unclassified": 26,
+        "palette": {
+         "base": {
+          "n": 213,
+          "share": 0.592,
+          "rgb": [
+           142,
+           138,
+           111
+          ]
+         },
+         "wedge": {
+          "n": 114,
+          "share": 0.317,
+          "rgb": [
+           182,
+           188,
+           132
+          ]
+         },
+         "pin": {
+          "n": 4,
+          "share": 0.011,
+          "rgb": [
+           217,
+           112,
+           88
+          ]
+         },
+         "rim": {
+          "n": 3,
+          "share": 0.008,
+          "rgb": [
+           204,
+           199,
+           192
+          ]
+         }
+        },
+        "drift": {
+         "wedge": null,
+         "base": null,
+         "rim": null,
+         "pin": null
+        },
+        "thresholds": {
+         "blindMs": 45000,
+         "blindRepairMs": 180000,
+         "driftRgb": 24,
+         "minSamples": 12,
+         "minChannelShare": 0.04
+        }
+       }
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "geo": {
+      "cx": 584,
+      "cy": 342,
+      "R": 83,
+      "_hist": [
+       {
+        "t": 909077.1000000089,
+        "mid": 290
+       }
+      ],
+      "_mid": 290,
+      "_mt": 909077.1000000089,
+      "_om": null,
+      "_fit": null,
+      "width": 70
+     },
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 205
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 80
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       },
+       {
+        "rgb": "244,174,105",
+        "degrees": 10
+       }
+      ]
+     },
+     "analysis": {
+      "status": "unreadable",
+      "advice": "the dial palette is not readable; check the canvas scale and readback path",
+      "baseline": false,
+      "samples": 360,
+      "classified": 342,
+      "unclassified": 18,
+      "palette": {
+       "base": {
+        "n": 269,
+        "share": 0.747,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 69,
+        "share": 0.192,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         237,
+         146,
+         94
+        ]
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   },
+   {
+    "i": 1,
+    "label": "dial2",
+    "atWall": "2026-12-17T01:57:17.556Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:17.546Z",
+     "perfNow": 909239.8,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 16,
+     "geo": null,
+     "sinceDialMs": 227,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 87,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 5,
+        "caught": 5,
+        "lost": 0,
+        "presses": 26,
+        "accepted": 26,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 5,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.2,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 6,
+        "presses": 29,
+        "avgWidth": 122.5,
+        "pressesPerCatch": 4.83
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": {
+        "status": "unreadable",
+        "advice": "the dial palette is not readable; check the canvas scale and readback path",
+        "baseline": false,
+        "samples": 360,
+        "classified": 342,
+        "unclassified": 18,
+        "palette": {
+         "base": {
+          "n": 269,
+          "share": 0.747,
+          "rgb": [
+           142,
+           138,
+           111
+          ]
+         },
+         "wedge": {
+          "n": 69,
+          "share": 0.192,
+          "rgb": [
+           182,
+           188,
+           132
+          ]
+         },
+         "pin": {
+          "n": 4,
+          "share": 0.011,
+          "rgb": [
+           237,
+           146,
+           94
+          ]
+         },
+         "rim": {
+          "n": 0,
+          "share": 0,
+          "rgb": null
+         }
+        },
+        "drift": {
+         "wedge": null,
+         "base": null,
+         "rim": null,
+         "pin": null
+        },
+        "thresholds": {
+         "blindMs": 45000,
+         "blindRepairMs": 180000,
+         "driftRgb": 24,
+         "minSamples": 12,
+         "minChannelShare": 0.04
+        }
+       }
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "_hist": [
+       {
+        "t": 909247.6000000089,
+        "mid": 267.5
+       }
+      ],
+      "_mid": 267.5,
+      "_mt": 909247.6000000089,
+      "_om": null,
+      "_fit": null,
+      "width": 65
+     },
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 295
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 295
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 180
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 40
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "analysis": {
+      "status": "weak",
+      "advice": "the dial palette is only partly visible; center the dial and try again",
+      "baseline": false,
+      "samples": 360,
+      "classified": 334,
+      "unclassified": 26,
+      "palette": {
+       "base": {
+        "n": 266,
+        "share": 0.739,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 61,
+        "share": 0.169,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         217,
+         112,
+         88
+        ]
+       },
+       "rim": {
+        "n": 3,
+        "share": 0.008,
+        "rgb": [
+         204,
+         199,
+         192
+        ]
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   },
+   {
+    "i": 2,
+    "label": "dial2",
+    "atWall": "2026-12-17T01:57:17.729Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:17.718Z",
+     "perfNow": 909411.6,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 16,
+     "geo": null,
+     "sinceDialMs": 399,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 87,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 5,
+        "caught": 5,
+        "lost": 0,
+        "presses": 26,
+        "accepted": 26,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 5,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.2,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 6,
+        "presses": 29,
+        "avgWidth": 122.5,
+        "pressesPerCatch": 4.83
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": {
+        "status": "weak",
+        "advice": "the dial palette is only partly visible; center the dial and try again",
+        "baseline": false,
+        "samples": 360,
+        "classified": 334,
+        "unclassified": 26,
+        "palette": {
+         "base": {
+          "n": 266,
+          "share": 0.739,
+          "rgb": [
+           142,
+           138,
+           111
+          ]
+         },
+         "wedge": {
+          "n": 61,
+          "share": 0.169,
+          "rgb": [
+           182,
+           188,
+           132
+          ]
+         },
+         "pin": {
+          "n": 4,
+          "share": 0.011,
+          "rgb": [
+           217,
+           112,
+           88
+          ]
+         },
+         "rim": {
+          "n": 3,
+          "share": 0.008,
+          "rgb": [
+           204,
+           199,
+           192
+          ]
+         }
+        },
+        "drift": {
+         "wedge": null,
+         "base": null,
+         "rim": null,
+         "pin": null
+        },
+        "thresholds": {
+         "blindMs": 45000,
+         "blindRepairMs": 180000,
+         "driftRgb": 24,
+         "minSamples": 12,
+         "minChannelShare": 0.04
+        }
+       }
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "_hist": [
+       {
+        "t": 909420.799999997,
+        "mid": 247.5
+       }
+      ],
+      "_mid": 247.5,
+      "_mt": 909420.799999997,
+      "_om": null,
+      "_fit": null,
+      "width": 65
+     },
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 295
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 165
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 55
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "analysis": {
+      "status": "weak",
+      "advice": "the dial palette is only partly visible; center the dial and try again",
+      "baseline": false,
+      "samples": 360,
+      "classified": 334,
+      "unclassified": 26,
+      "palette": {
+       "base": {
+        "n": 263,
+        "share": 0.731,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 64,
+        "share": 0.178,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         217,
+         112,
+         88
+        ]
+       },
+       "rim": {
+        "n": 3,
+        "share": 0.008,
+        "rgb": [
+         204,
+         199,
+         192
+        ]
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   },
+   {
+    "i": 3,
+    "label": "dial2",
+    "atWall": "2026-12-17T01:57:17.901Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T01:57:17.891Z",
+     "perfNow": 909584.7,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 16,
+     "geo": null,
+     "sinceDialMs": 572,
+     "lastCalibration": {
+      "opts": {
+       "trigger": "contain",
+       "pressWith": "pointer",
+       "leadMs": 25,
+       "marginDeg": 4,
+       "midDeg": 6,
+       "biasMs": 0,
+       "firstPressMinN": 6,
+       "firstPressMinSpanMs": 150,
+       "fastFirstPress": false,
+       "firstPressMaxRms": 2,
+       "firstPressMaxWaitMs": 2500,
+       "insideNowMs": 60,
+       "stallDialMs": 0,
+       "firstPressMaxWidthDeg": 60,
+       "firstPressFastOmega": 300
+      },
+      "press": {
+       "accepted": 87,
+       "rejected": 0,
+       "rate": 1
+      },
+      "byWidth": [
+       {
+        "band": "narrow",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       },
+       {
+        "band": "mid",
+        "attempts": 7,
+        "caught": 7,
+        "lost": 0,
+        "presses": 41,
+        "accepted": 41,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 7,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.86,
+        "catchRate": 1
+       },
+       {
+        "band": "wide",
+        "attempts": 5,
+        "caught": 5,
+        "lost": 0,
+        "presses": 26,
+        "accepted": 26,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 5,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5.2,
+        "catchRate": 1
+       },
+       {
+        "band": "full",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "accepted": 10,
+        "rejected": 0,
+        "pressHitRate": 1,
+        "dialHits": 2,
+        "dialMisses": 0,
+        "dialHitRate": 1,
+        "pressesPerAttempt": 5,
+        "catchRate": 1
+       }
+      ],
+      "byBand": [
+       {
+        "band": "mid",
+        "attempts": 4,
+        "caught": 4,
+        "lost": 0,
+        "presses": 21,
+        "catchRate": 1
+       },
+       {
+        "band": "fast",
+        "attempts": 10,
+        "caught": 10,
+        "lost": 0,
+        "presses": 56,
+        "catchRate": 1
+       },
+       {
+        "band": "blur",
+        "attempts": 2,
+        "caught": 2,
+        "lost": 0,
+        "presses": 10,
+        "catchRate": 1
+       }
+      ],
+      "byRarity": [
+       {
+        "rarity": "Common",
+        "caught": 6,
+        "presses": 29,
+        "avgWidth": 122.5,
+        "pressesPerCatch": 4.83
+       },
+       {
+        "rarity": "Uncommon",
+        "caught": 6,
+        "presses": 32,
+        "avgWidth": 77.5,
+        "pressesPerCatch": 5.33
+       },
+       {
+        "rarity": "Rare",
+        "caught": 2,
+        "presses": 12,
+        "avgWidth": 70,
+        "pressesPerCatch": 6
+       },
+       {
+        "rarity": "Epic",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 85,
+        "pressesPerCatch": 7
+       },
+       {
+        "rarity": "Christmas",
+        "caught": 1,
+        "presses": 7,
+        "avgWidth": 60,
+        "pressesPerCatch": 7
+       }
+      ],
+      "detector": {
+       "lastCalibration": {
+        "status": "weak",
+        "advice": "the dial palette is only partly visible; center the dial and try again",
+        "baseline": false,
+        "samples": 360,
+        "classified": 334,
+        "unclassified": 26,
+        "palette": {
+         "base": {
+          "n": 263,
+          "share": 0.731,
+          "rgb": [
+           142,
+           138,
+           111
+          ]
+         },
+         "wedge": {
+          "n": 64,
+          "share": 0.178,
+          "rgb": [
+           182,
+           188,
+           132
+          ]
+         },
+         "pin": {
+          "n": 4,
+          "share": 0.011,
+          "rgb": [
+           217,
+           112,
+           88
+          ]
+         },
+         "rim": {
+          "n": 3,
+          "share": 0.008,
+          "rgb": [
+           204,
+           199,
+           192
+          ]
+         }
+        },
+        "drift": {
+         "wedge": null,
+         "base": null,
+         "rim": null,
+         "pin": null
+        },
+        "thresholds": {
+         "blindMs": 45000,
+         "blindRepairMs": 180000,
+         "driftRgb": 24,
+         "minSamples": 12,
+         "minChannelShare": 0.04
+        }
+       }
+      },
+      "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+     },
+     "guard": {
+      "tickErrors": 0,
+      "zombieRevives": 0
+     }
+    },
+    "result": {
+     "baseline": false,
+     "geo": {
+      "cx": 584,
+      "cy": 342,
+      "R": 83,
+      "_hist": [
+       {
+        "t": 909593.1000000089,
+        "mid": 227.5
+       }
+      ],
+      "_mid": 227.5,
+      "_mt": 909593.1000000089,
+      "_om": null,
+      "_fit": null,
+      "width": 65
+     },
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 295
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 295
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 210
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 80
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "244,174,105",
+        "degrees": 10
+       }
+      ]
+     },
+     "analysis": {
+      "status": "unreadable",
+      "advice": "the dial palette is not readable; check the canvas scale and readback path",
+      "baseline": false,
+      "samples": 360,
+      "classified": 342,
+      "unclassified": 18,
+      "palette": {
+       "base": {
+        "n": 274,
+        "share": 0.761,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 64,
+        "share": 0.178,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         237,
+         146,
+         94
+        ]
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   }
+  ],
+  "afterResume": {
+   "at": "2026-12-17T01:57:18.062Z",
+   "perfNow": 909756,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": false,
+   "catchCount": 16,
+   "geo": null,
+   "sinceDialMs": 744,
+   "lastCalibration": {
+    "opts": {
+     "trigger": "contain",
+     "pressWith": "pointer",
+     "leadMs": 25,
+     "marginDeg": 4,
+     "midDeg": 6,
+     "biasMs": 0,
+     "firstPressMinN": 6,
+     "firstPressMinSpanMs": 150,
+     "fastFirstPress": false,
+     "firstPressMaxRms": 2,
+     "firstPressMaxWaitMs": 2500,
+     "insideNowMs": 60,
+     "stallDialMs": 0,
+     "firstPressMaxWidthDeg": 60,
+     "firstPressFastOmega": 300
+    },
+    "press": {
+     "accepted": 87,
+     "rejected": 0,
+     "rate": 1
+    },
+    "byWidth": [
+     {
+      "band": "narrow",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     },
+     {
+      "band": "mid",
+      "attempts": 7,
+      "caught": 7,
+      "lost": 0,
+      "presses": 41,
+      "accepted": 41,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 7,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.86,
+      "catchRate": 1
+     },
+     {
+      "band": "wide",
+      "attempts": 5,
+      "caught": 5,
+      "lost": 0,
+      "presses": 26,
+      "accepted": 26,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 5,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5.2,
+      "catchRate": 1
+     },
+     {
+      "band": "full",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "accepted": 10,
+      "rejected": 0,
+      "pressHitRate": 1,
+      "dialHits": 2,
+      "dialMisses": 0,
+      "dialHitRate": 1,
+      "pressesPerAttempt": 5,
+      "catchRate": 1
+     }
+    ],
+    "byBand": [
+     {
+      "band": "mid",
+      "attempts": 4,
+      "caught": 4,
+      "lost": 0,
+      "presses": 21,
+      "catchRate": 1
+     },
+     {
+      "band": "fast",
+      "attempts": 10,
+      "caught": 10,
+      "lost": 0,
+      "presses": 56,
+      "catchRate": 1
+     },
+     {
+      "band": "blur",
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 10,
+      "catchRate": 1
+     }
+    ],
+    "byRarity": [
+     {
+      "rarity": "Common",
+      "caught": 6,
+      "presses": 29,
+      "avgWidth": 122.5,
+      "pressesPerCatch": 4.83
+     },
+     {
+      "rarity": "Uncommon",
+      "caught": 6,
+      "presses": 32,
+      "avgWidth": 77.5,
+      "pressesPerCatch": 5.33
+     },
+     {
+      "rarity": "Rare",
+      "caught": 2,
+      "presses": 12,
+      "avgWidth": 70,
+      "pressesPerCatch": 6
+     },
+     {
+      "rarity": "Epic",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 85,
+      "pressesPerCatch": 7
+     },
+     {
+      "rarity": "Christmas",
+      "caught": 1,
+      "presses": 7,
+      "avgWidth": 60,
+      "pressesPerCatch": 7
+     }
+    ],
+    "detector": {
+     "lastCalibration": {
+      "status": "unreadable",
+      "advice": "the dial palette is not readable; check the canvas scale and readback path",
+      "baseline": false,
+      "samples": 360,
+      "classified": 342,
+      "unclassified": 18,
+      "palette": {
+       "base": {
+        "n": 274,
+        "share": 0.761,
+        "rgb": [
+         142,
+         138,
+         111
+        ]
+       },
+       "wedge": {
+        "n": 64,
+        "share": 0.178,
+        "rgb": [
+         182,
+         188,
+         132
+        ]
+       },
+       "pin": {
+        "n": 4,
+        "share": 0.011,
+        "rgb": [
+         237,
+         146,
+         94
+        ]
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    },
+    "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+   },
+   "guard": {
+    "tickErrors": 0,
+    "zombieRevives": 0
+   }
+  }
+ },
+ "calmWait": {
+  "waitedMs": 4478.3
+ },
+ "endedAt": "2026-12-17T01:57:22.961Z",
+ "final": {
+  "at": "2026-12-17T01:57:22.961Z",
+  "perfNow": 914654.5,
+  "version": "3.9.120",
+  "visibility": "visible",
+  "focus": false,
+  "running": true,
+  "paused": false,
+  "catchCount": 16,
+  "geo": null,
+  "sinceDialMs": 4896,
+  "lastCalibration": {
+   "opts": {
+    "trigger": "contain",
+    "pressWith": "pointer",
+    "leadMs": 25,
+    "marginDeg": 4,
+    "midDeg": 6,
+    "biasMs": 0,
+    "firstPressMinN": 6,
+    "firstPressMinSpanMs": 150,
+    "fastFirstPress": false,
+    "firstPressMaxRms": 2,
+    "firstPressMaxWaitMs": 2500,
+    "insideNowMs": 60,
+    "stallDialMs": 0,
+    "firstPressMaxWidthDeg": 60,
+    "firstPressFastOmega": 300
+   },
+   "press": {
+    "accepted": 93,
+    "rejected": 0,
+    "rate": 1
+   },
+   "byWidth": [
+    {
+     "band": "narrow",
+     "attempts": 2,
+     "caught": 2,
+     "lost": 0,
+     "presses": 10,
+     "accepted": 10,
+     "rejected": 0,
+     "pressHitRate": 1,
+     "dialHits": 2,
+     "dialMisses": 0,
+     "dialHitRate": 1,
+     "pressesPerAttempt": 5,
+     "catchRate": 1
+    },
+    {
+     "band": "mid",
+     "attempts": 7,
+     "caught": 7,
+     "lost": 0,
+     "presses": 41,
+     "accepted": 41,
+     "rejected": 0,
+     "pressHitRate": 1,
+     "dialHits": 7,
+     "dialMisses": 0,
+     "dialHitRate": 1,
+     "pressesPerAttempt": 5.86,
+     "catchRate": 1
+    },
+    {
+     "band": "wide",
+     "attempts": 5,
+     "caught": 5,
+     "lost": 0,
+     "presses": 26,
+     "accepted": 26,
+     "rejected": 0,
+     "pressHitRate": 1,
+     "dialHits": 5,
+     "dialMisses": 0,
+     "dialHitRate": 1,
+     "pressesPerAttempt": 5.2,
+     "catchRate": 1
+    },
+    {
+     "band": "full",
+     "attempts": 2,
+     "caught": 2,
+     "lost": 0,
+     "presses": 10,
+     "accepted": 10,
+     "rejected": 0,
+     "pressHitRate": 1,
+     "dialHits": 2,
+     "dialMisses": 0,
+     "dialHitRate": 1,
+     "pressesPerAttempt": 5,
+     "catchRate": 1
+    }
+   ],
+   "byBand": [
+    {
+     "band": "mid",
+     "attempts": 4,
+     "caught": 4,
+     "lost": 0,
+     "presses": 21,
+     "catchRate": 1
+    },
+    {
+     "band": "fast",
+     "attempts": 10,
+     "caught": 10,
+     "lost": 0,
+     "presses": 56,
+     "catchRate": 1
+    },
+    {
+     "band": "blur",
+     "attempts": 2,
+     "caught": 2,
+     "lost": 0,
+     "presses": 10,
+     "catchRate": 1
+    }
+   ],
+   "byRarity": [
+    {
+     "rarity": "Common",
+     "caught": 6,
+     "presses": 29,
+     "avgWidth": 122.5,
+     "pressesPerCatch": 4.83
+    },
+    {
+     "rarity": "Uncommon",
+     "caught": 6,
+     "presses": 32,
+     "avgWidth": 77.5,
+     "pressesPerCatch": 5.33
+    },
+    {
+     "rarity": "Rare",
+     "caught": 2,
+     "presses": 12,
+     "avgWidth": 70,
+     "pressesPerCatch": 6
+    },
+    {
+     "rarity": "Epic",
+     "caught": 1,
+     "presses": 7,
+     "avgWidth": 85,
+     "pressesPerCatch": 7
+    },
+    {
+     "rarity": "Christmas",
+     "caught": 1,
+     "presses": 7,
+     "avgWidth": 60,
+     "pressesPerCatch": 7
+    }
+   ],
+   "detector": {
+    "lastCalibration": {
+     "status": "no-dial",
+     "advice": "no dial on screen (idle or hidden); keep the dial in view and run calibration again",
+     "baseline": false,
+     "samples": 0,
+     "classified": 0,
+     "unclassified": 0,
+     "palette": {
+      "base": {
+       "n": 0,
+       "share": 0,
+       "rgb": null
+      },
+      "wedge": {
+       "n": 0,
+       "share": 0,
+       "rgb": null
+      },
+      "pin": {
+       "n": 0,
+       "share": 0,
+       "rgb": null
+      },
+      "rim": {
+       "n": 0,
+       "share": 0,
+       "rgb": null
+      }
+     },
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "thresholds": {
+      "blindMs": 45000,
+      "blindRepairMs": 180000,
+      "driftRgb": 24,
+      "minSamples": 12,
+      "minChannelShare": 0.04
+     }
+    }
+   },
+   "note": "read byWidth/byBand after a session; a band needs five attempts before its rate means anything"
+  },
+  "guard": {
+   "tickErrors": 0,
+   "zombieRevives": 0
+  }
+ }
+}

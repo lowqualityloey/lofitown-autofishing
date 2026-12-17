@@ -1,0 +1,375 @@
+{
+ "version": "3.9.120",
+ "viewer": {
+  "at": "2026-12-17T01:55:06.601Z",
+  "version": "3.9.120",
+  "viewport": {
+   "w": 1170,
+   "h": 874,
+   "dpr": 1
+  },
+  "focus": false,
+  "visibility": "visible",
+  "layout": {
+   "open": true,
+   "viewport": {
+    "w": 1170,
+    "h": 874,
+    "dpr": 1
+   },
+   "shell": {
+    "x": 255,
+    "y": 45,
+    "w": 660,
+    "h": 784,
+    "cx": 585,
+    "cy": 437
+   },
+   "row": {
+    "x": 255,
+    "y": 67.6,
+    "w": 660,
+    "h": 646.8,
+    "cx": 585,
+    "cy": 391
+   },
+   "stage": {
+    "x": 326.3,
+    "y": 67.6,
+    "w": 517.4,
+    "h": 646.8,
+    "cx": 585,
+    "cy": 391
+   },
+   "shot": {
+    "x": 428,
+    "y": 194.5,
+    "w": 314,
+    "h": 393,
+    "cx": 585,
+    "cy": 391
+   },
+   "figure": {
+    "x": 428,
+    "y": 194.5,
+    "w": 314,
+    "h": 393,
+    "cx": 585,
+    "cy": 391
+   },
+   "img": {
+    "x": 428,
+    "y": 194.5,
+    "w": 314,
+    "h": 393,
+    "cx": 585,
+    "cy": 391
+   },
+   "missing": null,
+   "note": null,
+   "dock": {
+    "x": 271,
+    "y": 730.4,
+    "w": 628,
+    "h": 76,
+    "cx": 585,
+    "cy": 768.4
+   },
+   "hint": {
+    "x": 0,
+    "y": 0,
+    "w": 0,
+    "h": 0,
+    "cx": 0,
+    "cy": 0
+   },
+   "natural": {
+    "w": 314,
+    "h": 393
+   },
+   "fit": {
+    "id": "1797470202039:bp7kj",
+    "nw": 314,
+    "nh": 393,
+    "targetH": 393,
+    "scale": 1,
+    "w": "314px",
+    "h": "393px"
+   }
+  },
+  "guard": {
+   "lastTickAt": 1797472506450,
+   "tickErrors": 0,
+   "lastTickError": "",
+   "zombieRevives": 0,
+   "lastBlindReload": {
+    "at": 1797404704205,
+    "why": "detector-blind",
+    "outcome": "reloaded",
+    "phase": "running",
+    "pauseReason": null,
+    "blindMs": 183476,
+    "sinceBubbleMs": 188473,
+    "sinceDialMs": 197909,
+    "tickErrors": 0,
+    "lastTickError": null,
+    "retries": 1
+   }
+  },
+  "status": {
+   "running": true,
+   "paused": false,
+   "catchCount": 13,
+   "geo": null
+  }
+ },
+ "listOldBadges": [
+  {
+   "nodeId": 1192,
+   "text": "Old capture",
+   "title": "Saved before the settle gate; a new catch of this fish replaces this card.",
+   "aria": null,
+   "cls": "trophy-badge"
+  },
+  {
+   "nodeId": 1207,
+   "text": "Old capture",
+   "title": "Saved before the settle gate; a new catch of this fish replaces this card.",
+   "aria": null,
+   "cls": "trophy-badge"
+  },
+  {
+   "nodeId": 1222,
+   "text": "Old capture",
+   "title": "Saved before the settle gate; a new catch of this fish replaces this card.",
+   "aria": null,
+   "cls": "trophy-badge"
+  },
+  {
+   "nodeId": 1235,
+   "text": "Old capture",
+   "title": "Saved before the settle gate; a new catch of this fish replaces this card.",
+   "aria": null,
+   "cls": "trophy-badge"
+  }
+ ],
+ "rows": [
+  {
+   "nodeId": 1172,
+   "aria": "Preview Blue Lobster (Epic) catch card",
+   "title": "Click to view full card preview",
+   "old": false
+  },
+  {
+   "nodeId": 1183,
+   "aria": "Preview Tiger Shark (Epic) catch card; 2 in this group; old capture",
+   "title": "Click to view full card preview · 2 cards in this group",
+   "old": true
+  },
+  {
+   "nodeId": 1198,
+   "aria": "Preview Octopus (Epic) catch card; 2 in this group; old capture",
+   "title": "Click to view full card preview · 2 cards in this group",
+   "old": true
+  },
+  {
+   "nodeId": 1213,
+   "aria": "Preview Sun Fish (Epic) catch card; old capture",
+   "title": "Click to view full card preview",
+   "old": true
+  },
+  {
+   "nodeId": 1226,
+   "aria": "Preview Pinecone Fish (Christmas) catch card; 3 in this group; old capture",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "old": true
+  },
+  {
+   "nodeId": 1241,
+   "aria": "Preview Golden Goldfish (Legendary) catch card; 2 in this group; includes a kept card",
+   "title": "Click to view full card preview · 2 cards in this group",
+   "old": false
+  },
+  {
+   "nodeId": 1256,
+   "aria": "Preview Wels Catfish (Epic) catch card; 2 in this group",
+   "title": "Click to view full card preview · 2 cards in this group",
+   "old": false
+  },
+  {
+   "nodeId": 1269,
+   "aria": "Preview Narwhal (Christmas) catch card; 3 in this group",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "old": false
+  },
+  {
+   "nodeId": 1282,
+   "aria": "Preview Fish-Deer (Christmas) catch card; 3 in this group",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "old": false
+  },
+  {
+   "nodeId": 1295,
+   "aria": "Preview Ornated Jelly Fish (Christmas) catch card; 3 in this group",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "old": false
+  },
+  {
+   "nodeId": 1308,
+   "aria": "Preview The Largest Mouth Bass (Epic) catch card",
+   "title": "Click to view full card preview",
+   "old": false
+  },
+  {
+   "nodeId": 1319,
+   "aria": "Preview Betta (Epic) catch card; 3 in this group; includes a kept card",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "old": false
+  },
+  {
+   "nodeId": 1334,
+   "aria": "Preview Walrus (Christmas) catch card; 3 in this group",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "old": false
+  },
+  {
+   "nodeId": 1347,
+   "aria": "Preview Horseshoe Crab (Epic) catch card",
+   "title": "Click to view full card preview",
+   "old": false
+  },
+  {
+   "nodeId": 1358,
+   "aria": "Preview Garden Eel (Christmas) catch card; 2 in this group",
+   "title": "Click to view full card preview · 2 cards in this group",
+   "old": false
+  },
+  {
+   "nodeId": 1371,
+   "aria": "Preview Shiny Bull Frog (Rare) catch card",
+   "title": "Click to view full card preview",
+   "old": false
+  },
+  {
+   "nodeId": 1386,
+   "aria": "Preview Shiny Leech (Common) catch card",
+   "title": "Click to view full card preview",
+   "old": false
+  },
+  {
+   "nodeId": 1401,
+   "aria": "Preview Shiny Softshell Turtle (Rare) catch card",
+   "title": "Click to view full card preview",
+   "old": false
+  },
+  {
+   "nodeId": 1416,
+   "aria": "Preview Shiny Mudfish (Uncommon) catch card",
+   "title": "Click to view full card preview",
+   "old": false
+  },
+  {
+   "nodeId": 1431,
+   "aria": "Preview Shiny White Sucker (Common) catch card",
+   "title": "Click to view full card preview",
+   "old": false
+  },
+  {
+   "nodeId": 1446,
+   "aria": "Preview Kelpie (Legendary) catch card",
+   "title": "Click to view full card preview",
+   "old": false
+  },
+  {
+   "nodeId": 1459,
+   "aria": "Preview Mermaid? (Legendary) catch card",
+   "title": "Click to view full card preview",
+   "old": false
+  },
+  {
+   "nodeId": 1472,
+   "aria": "Preview Shiny Puffer Fish (Uncommon) catch card",
+   "title": "Click to view full card preview",
+   "old": false
+  }
+ ],
+ "clicked": "Preview Sun Fish (Epic) catch card; old capture",
+ "axNames": [
+  {
+   "role": "dialog",
+   "name": "Trophy catch card preview"
+  },
+  {
+   "role": "button",
+   "name": "Keep this trophy card past 24h expiry"
+  },
+  {
+   "role": "button",
+   "name": "Download this trophy card’s full art as a PNG"
+  },
+  {
+   "role": "button",
+   "name": "Close trophy preview"
+  },
+  {
+   "role": "image",
+   "name": "Sun Fish catch card"
+  },
+  {
+   "role": "StaticText",
+   "name": "Keep"
+  },
+  {
+   "role": "StaticText",
+   "name": "Sun Fish"
+  },
+  {
+   "role": "StaticText",
+   "name": "Old capture"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Keep"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Sun Fish"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Old capture"
+  }
+ ],
+ "oldBadgesAfterOpen": [
+  {
+   "nodeId": 2934,
+   "text": "Old capture",
+   "title": "Saved before the settle gate; a new catch of this fish replaces this card.",
+   "cls": "trophy-badge"
+  },
+  {
+   "nodeId": 2949,
+   "text": "Old capture",
+   "title": "Saved before the settle gate; a new catch of this fish replaces this card.",
+   "cls": "trophy-badge"
+  },
+  {
+   "nodeId": 2964,
+   "text": "Old capture",
+   "title": "Saved before the settle gate; a new catch of this fish replaces this card.",
+   "cls": "trophy-badge"
+  },
+  {
+   "nodeId": 2977,
+   "text": "Old capture",
+   "title": "Saved before the settle gate; a new catch of this fish replaces this card.",
+   "cls": "trophy-badge"
+  },
+  {
+   "nodeId": 3261,
+   "text": "Old capture",
+   "title": "Saved before the settle gate; a new catch of this fish replaces this card.",
+   "cls": "trophy-badge"
+  }
+ ]
+}

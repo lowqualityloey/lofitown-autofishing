@@ -1,0 +1,18 @@
+{
+ "tabClicked": "Show All trophy cards (40)",
+ "clicked": null,
+ "info": {
+  "at": "2026-12-17T02:29:34.386Z",
+  "version": "3.9.120",
+  "focus": true,
+  "visibility": "visible",
+  "layout": {
+   "open": false
+  },
+  "guard": 0,
+  "status": {
+   "running": true,
+   "catchCount": 6
+  }
+ }
+}

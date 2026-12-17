@@ -1,0 +1,121 @@
+{
+ "at": "2026-12-17T02:59:13.796Z",
+ "version": "3.9.120",
+ "focus": false,
+ "visibility": "visible",
+ "panelMounted": true,
+ "running": true,
+ "catchCount": 3,
+ "travel": {
+  "spot": "vivid-swamp-marlins-rear",
+  "label": "Vivid Swamp seat",
+  "phase": "done",
+  "reason": null,
+  "elapsedMs": 42022,
+  "actions": 16,
+  "lastAction": "done"
+ },
+ "traveling": false,
+ "needsSeat": false,
+ "state": {
+  "phase": "running",
+  "mode": "flow",
+  "startedAt": 1797473489438,
+  "fishingMs": 2574045,
+  "todayMs": 21641932,
+  "catchCount": 56,
+  "baseCatchCount": 53,
+  "durationMs": 3600000,
+  "pauseReason": null
+ },
+ "live": {
+  "startedAt": 1797473489438,
+  "phase": "running",
+  "mode": "flow",
+  "fishingMs": 2561043,
+  "catches": 56,
+  "todayMs": 21856951,
+  "at": 1797476340173
+ },
+ "receiptsTop": [
+  {
+   "startedAt": 1797473489438,
+   "endedAt": 1797476125153,
+   "catches": 0,
+   "events": [
+    {
+     "at": 1797474726206,
+     "type": "reload",
+     "detail": null
+    },
+    {
+     "at": 1797474847804,
+     "type": "reload",
+     "detail": null
+    },
+    {
+     "at": 1797474888380,
+     "type": "reload",
+     "detail": null
+    },
+    {
+     "at": 1797475042093,
+     "type": "pause",
+     "detail": null
+    },
+    {
+     "at": 1797475055092,
+     "type": "resume",
+     "detail": null
+    },
+    {
+     "at": 1797475290107,
+     "type": "pause",
+     "detail": null
+    },
+    {
+     "at": 1797475291671,
+     "type": "resume",
+     "detail": null
+    },
+    {
+     "at": 1797476028093,
+     "type": "pause",
+     "detail": null
+    },
+    {
+     "at": 1797476089094,
+     "type": "resume",
+     "detail": null
+    },
+    {
+     "at": 1797476124093,
+     "type": "reload",
+     "detail": null
+    }
+   ]
+  }
+ ],
+ "receiptCount": 5,
+ "guard": {
+  "tickErrors": 0,
+  "lastTickError": ""
+ },
+ "log": {
+  "speciesSource": "game-cache",
+  "gameCompletion": {
+   "caught": 225,
+   "total": 232,
+   "pct": 97
+  },
+  "speciesKey": "69-47ddbb90",
+  "speciesSyncedAt": 1797421802877
+ },
+ "prefs": {
+  "continueAfterReload": "auto",
+  "returnSpot": "vivid-swamp-marlins-rear",
+  "autoRecover": true,
+  "mode": "flow",
+  "durationMs": 3600000
+ }
+}

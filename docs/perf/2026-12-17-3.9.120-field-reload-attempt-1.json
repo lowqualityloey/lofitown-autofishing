@@ -1,0 +1,713 @@
+{
+ "startedAt": "2026-12-17T02:32:03.379Z",
+ "selectBefore": {
+  "value": "auto",
+  "title": "auto: a proven reload continues the run at once",
+  "options": [
+   {
+    "value": "off",
+    "text": "Off — end the run",
+    "selected": false
+   },
+   {
+    "value": "ask",
+    "text": "Ask — offer the run back",
+    "selected": false
+   },
+   {
+    "value": "auto",
+    "text": "Auto — continue at once",
+    "selected": true
+   }
+  ]
+ },
+ "auto": {},
+ "ask": {},
+ "restore": null,
+ "beforeAny": {
+  "at": "2026-12-17T02:32:05.651Z",
+  "version": "3.9.120",
+  "focus": true,
+  "visibility": "visible",
+  "readyState": "complete",
+  "href": "https://app.lofi.town/?ref=home_hero",
+  "panelMounted": true,
+  "running": true,
+  "paused": false,
+  "catchCount": 9,
+  "stalled": false,
+  "travel": null,
+  "traveling": false,
+  "needsSeat": false,
+  "hint": {
+   "x": 585,
+   "y": 339.5
+  },
+  "status": {
+   "running": true,
+   "paused": false,
+   "catchCount": 9,
+   "stalled": false,
+   "travel": null,
+   "traveling": false,
+   "needsSeat": false,
+   "hint": {
+    "x": 585,
+    "y": 339.5
+   },
+   "stats": {
+    "attempts": 9,
+    "caught": 9,
+    "lost": 0,
+    "dials": 9,
+    "bubbles": 34
+   }
+  },
+  "state": {
+   "phase": "running",
+   "mode": "flow",
+   "startedAt": 1797473489438,
+   "durationMs": 3600000,
+   "pauseReason": null,
+   "keys": [
+    "mode",
+    "phase",
+    "durationMs",
+    "cooldownMs",
+    "dailyCapMs",
+    "hiddenStopMs",
+    "chain",
+    "window",
+    "fishingMs",
+    "todayMs",
+    "carriedMs",
+    "dayStartMs",
+    "startedAt",
+    "lastTickAt",
+    "pauseReason",
+    "pausedAt",
+    "hiddenSince",
+    "visibleSince",
+    "retryAt",
+    "retries",
+    "seatOverrideUntil",
+    "giftSince",
+    "resultSince",
+    "stallSince",
+    "stallExhausted",
+    "cooldownUntil",
+    "lastCatchAt",
+    "catchCount",
+    "baseCatchCount",
+    "errWindowAt",
+    "errCount",
+    "errTotal",
+    "stopReason",
+    "stalled",
+    "blindPauseMs",
+    "blindPauseAt",
+    "blindBubbleMs",
+    "blindDialMs",
+    "blindHiddenPause",
+    "seatSince"
+   ]
+  },
+  "prefs": {
+   "continueAfterReload": "auto",
+   "returnSpot": "vivid-swamp-marlins-rear",
+   "autoRecover": true,
+   "mode": "flow",
+   "durationMs": 3600000
+  },
+  "live": {
+   "startedAt": 1797473489438,
+   "mode": "flow",
+   "catches": 23,
+   "fishingMs": 1007318,
+   "phase": "running"
+  },
+  "run": {},
+  "sessionReloads": [
+   1797473749555,
+   1797474273784
+  ],
+  "receipts": {
+   "count": 5,
+   "rows": [
+    {
+     "startedAt": 1797473489438,
+     "endedAt": 1797474640790,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797473728068,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797474157559,
+       "type": "pause",
+       "detail": "cast-stall"
+      },
+      {
+       "at": 1797474194559,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797474241559,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797474580790,
+       "type": "pause",
+       "detail": "cast-stall"
+      },
+      {
+       "at": 1797474640790,
+       "type": "resume",
+       "detail": null
+      }
+     ]
+    },
+    {
+     "startedAt": 1797471826463,
+     "endedAt": 1797473374597,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797473050390,
+       "type": "pause",
+       "detail": "gift"
+      },
+      {
+       "at": 1797473053755,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797473219398,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797473240183,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797473261691,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797473374597,
+       "type": "pause",
+       "detail": "seat"
+      }
+     ]
+    },
+    {
+     "startedAt": 1797468190100,
+     "endedAt": 1797471746725,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797471595366,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797471690364,
+       "type": "pause",
+       "detail": "hidden"
+      },
+      {
+       "at": 1797471721950,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797471728867,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797471740787,
+       "type": "pause",
+       "detail": "user"
+      },
+      {
+       "at": 1797471746725,
+       "type": "stop",
+       "detail": "user"
+      }
+     ]
+    },
+    {
+     "startedAt": 1797467922512,
+     "endedAt": 1797468143129,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797468027363,
+       "type": "pause",
+       "detail": "hidden"
+      },
+      {
+       "at": 1797468143129,
+       "type": "stop",
+       "detail": "hidden"
+      }
+     ]
+    },
+    {
+     "startedAt": 1797445492515,
+     "endedAt": 1797447400764,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797446162820,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797447035027,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797447271716,
+       "type": "pause",
+       "detail": "cast-stall"
+      },
+      {
+       "at": 1797447282712,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797447283298,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797447400086,
+       "type": "reload",
+       "detail": "external"
+      }
+     ]
+    }
+   ]
+  },
+  "guard": {
+   "lastTickAt": 1797474724791,
+   "tickErrors": 0,
+   "lastTickError": "",
+   "zombieRevives": 0,
+   "lastBlindReload": {
+    "at": 1797404704205,
+    "why": "detector-blind",
+    "outcome": "reloaded",
+    "phase": "running",
+    "pauseReason": null,
+    "blindMs": 183476,
+    "sinceBubbleMs": 188473,
+    "sinceDialMs": 197909,
+    "tickErrors": 0,
+    "lastTickError": null,
+    "retries": 1
+   }
+  },
+  "species": {
+   "keys": [
+    "caught",
+    "total",
+    "pct",
+    "byRarity",
+    "groups",
+    "missing",
+    "caughtSpecies",
+    "variants",
+    "unknown"
+   ],
+   "source": null,
+   "gameCompletion": null,
+   "gameShiny": null,
+   "speciesKey": null,
+   "speciesSyncedAt": null,
+   "localCaught": null,
+   "hint": null
+  },
+  "journal": {
+   "names": 225,
+   "shiny": 50,
+   "key": "69-47ddbb90",
+   "savedAt": 1797421802877
+  }
+ },
+ "error": "Error: reload wait timeout: \"TypeError: Cannot read properties of undefined (reading 'ready')\"\n    at reloadPage (C:\\Users\\jonel\\AppData\\Local\\Temp\\af-gates\\field-reload.js:158:9)\n    at async C:\\Users\\jonel\\AppData\\Local\\Temp\\af-gates\\field-reload.js:190:24",
+ "errorSnap": {
+  "at": "2026-12-17T02:32:50.871Z",
+  "version": "3.9.120",
+  "focus": true,
+  "visibility": "visible",
+  "readyState": "complete",
+  "href": "https://app.lofi.town/?ref=home_hero",
+  "panelMounted": true,
+  "running": true,
+  "paused": false,
+  "catchCount": 0,
+  "stalled": false,
+  "travel": {
+   "spot": "vivid-swamp-marlins-rear",
+   "label": "Vivid Swamp seat",
+   "phase": "done",
+   "reason": null,
+   "elapsedMs": 39026,
+   "actions": 16,
+   "lastAction": "done"
+  },
+  "traveling": false,
+  "needsSeat": false,
+  "hint": {
+   "x": 585,
+   "y": 495.5
+  },
+  "status": {
+   "running": true,
+   "paused": false,
+   "catchCount": 0,
+   "stalled": false,
+   "travel": {
+    "spot": "vivid-swamp-marlins-rear",
+    "label": "Vivid Swamp seat",
+    "phase": "done",
+    "reason": null,
+    "elapsedMs": 39026,
+    "actions": 16,
+    "lastAction": "done"
+   },
+   "traveling": false,
+   "needsSeat": false,
+   "hint": {
+    "x": 585,
+    "y": 495.5
+   },
+   "stats": {
+    "attempts": 0,
+    "caught": 0,
+    "lost": 0,
+    "dials": 0,
+    "bubbles": 2
+   }
+  },
+  "state": {
+   "phase": "running",
+   "mode": "flow",
+   "startedAt": 1797473489438,
+   "durationMs": 3600000,
+   "pauseReason": null,
+   "keys": [
+    "mode",
+    "phase",
+    "durationMs",
+    "cooldownMs",
+    "dailyCapMs",
+    "hiddenStopMs",
+    "chain",
+    "window",
+    "fishingMs",
+    "todayMs",
+    "carriedMs",
+    "dayStartMs",
+    "startedAt",
+    "lastTickAt",
+    "pauseReason",
+    "pausedAt",
+    "hiddenSince",
+    "visibleSince",
+    "retryAt",
+    "retries",
+    "seatOverrideUntil",
+    "giftSince",
+    "resultSince",
+    "stallSince",
+    "stallExhausted",
+    "cooldownUntil",
+    "lastCatchAt",
+    "catchCount",
+    "baseCatchCount",
+    "errWindowAt",
+    "errCount",
+    "errTotal",
+    "stopReason",
+    "stalled",
+    "blindPauseMs",
+    "blindPauseAt",
+    "blindBubbleMs",
+    "blindDialMs",
+    "blindHiddenPause"
+   ]
+  },
+  "prefs": {
+   "continueAfterReload": "auto",
+   "returnSpot": "vivid-swamp-marlins-rear",
+   "autoRecover": true,
+   "mode": "flow",
+   "durationMs": 3600000
+  },
+  "live": {
+   "startedAt": 1797473489438,
+   "mode": "flow",
+   "catches": 24,
+   "fishingMs": 1061352,
+   "phase": "running"
+  },
+  "run": {},
+  "sessionReloads": [
+   1797474273784,
+   1797474726979
+  ],
+  "receipts": {
+   "count": 5,
+   "rows": [
+    {
+     "startedAt": 1797473489438,
+     "endedAt": 1797474726980,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797474157559,
+       "type": "pause",
+       "detail": "cast-stall"
+      },
+      {
+       "at": 1797474194559,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797474241559,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797474580790,
+       "type": "pause",
+       "detail": "cast-stall"
+      },
+      {
+       "at": 1797474640790,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797474726206,
+       "type": "reload",
+       "detail": "external"
+      }
+     ]
+    },
+    {
+     "startedAt": 1797471826463,
+     "endedAt": 1797473374597,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797473050390,
+       "type": "pause",
+       "detail": "gift"
+      },
+      {
+       "at": 1797473053755,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797473219398,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797473240183,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797473261691,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797473374597,
+       "type": "pause",
+       "detail": "seat"
+      }
+     ]
+    },
+    {
+     "startedAt": 1797468190100,
+     "endedAt": 1797471746725,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797471595366,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797471690364,
+       "type": "pause",
+       "detail": "hidden"
+      },
+      {
+       "at": 1797471721950,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797471728867,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797471740787,
+       "type": "pause",
+       "detail": "user"
+      },
+      {
+       "at": 1797471746725,
+       "type": "stop",
+       "detail": "user"
+      }
+     ]
+    },
+    {
+     "startedAt": 1797467922512,
+     "endedAt": 1797468143129,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797468027363,
+       "type": "pause",
+       "detail": "hidden"
+      },
+      {
+       "at": 1797468143129,
+       "type": "stop",
+       "detail": "hidden"
+      }
+     ]
+    },
+    {
+     "startedAt": 1797445492515,
+     "endedAt": 1797447400764,
+     "catches": 0,
+     "events": [
+      {
+       "at": 1797446162820,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797447035027,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797447271716,
+       "type": "pause",
+       "detail": "cast-stall"
+      },
+      {
+       "at": 1797447282712,
+       "type": "resume",
+       "detail": null
+      },
+      {
+       "at": 1797447283298,
+       "type": "reload",
+       "detail": "external"
+      },
+      {
+       "at": 1797447400086,
+       "type": "reload",
+       "detail": "external"
+      }
+     ]
+    }
+   ]
+  },
+  "guard": {
+   "lastTickAt": 1797474769990,
+   "tickErrors": 0,
+   "lastTickError": "",
+   "zombieRevives": 0,
+   "lastBlindReload": {
+    "at": 1797404704205,
+    "why": "detector-blind",
+    "outcome": "reloaded",
+    "phase": "running",
+    "pauseReason": null,
+    "blindMs": 183476,
+    "sinceBubbleMs": 188473,
+    "sinceDialMs": 197909,
+    "tickErrors": 0,
+    "lastTickError": null,
+    "retries": 1
+   }
+  },
+  "species": {
+   "keys": [
+    "caught",
+    "total",
+    "pct",
+    "byRarity",
+    "groups",
+    "missing",
+    "caughtSpecies",
+    "variants",
+    "unknown"
+   ],
+   "source": null,
+   "gameCompletion": null,
+   "gameShiny": null,
+   "speciesKey": null,
+   "speciesSyncedAt": null,
+   "localCaught": null,
+   "hint": null
+  },
+  "journal": {
+   "names": 225,
+   "shiny": 50,
+   "key": "69-47ddbb90",
+   "savedAt": 1797421802877
+  }
+ },
+ "errorRestore": {
+  "setResult": "auto",
+  "select": {
+   "value": "auto",
+   "title": "auto: a proven reload continues the run at once",
+   "options": [
+    {
+     "value": "off",
+     "text": "Off — end the run",
+     "selected": false
+    },
+    {
+     "value": "ask",
+     "text": "Ask — offer the run back",
+     "selected": false
+    },
+    {
+     "value": "auto",
+     "text": "Auto — continue at once",
+     "selected": true
+    }
+   ]
+  }
+ }
+}

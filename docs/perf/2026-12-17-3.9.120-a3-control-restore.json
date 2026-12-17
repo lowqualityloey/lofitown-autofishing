@@ -1,0 +1,94 @@
+{
+ "restoreInjected": {
+  "installed": true,
+  "version": "3.9.120"
+ },
+ "firstRestored": {
+  "at": "2026-12-17T02:24:33.916Z",
+  "version": "3.9.120",
+  "mounted": true,
+  "running": true,
+  "paused": false,
+  "catchCount": 0,
+  "panelState": {
+   "phase": "running",
+   "mode": "flow",
+   "startedAt": 1797473489438,
+   "banner": null
+  },
+  "live": {
+   "startedAt": 1797473489438,
+   "phase": "running",
+   "mode": "flow",
+   "minutes": 11,
+   "fishingMs": 639316,
+   "catches": 15,
+   "catchCount": 15,
+   "todayMs": 19935224,
+   "tabId": "tab-b9c431e8f5325810",
+   "returnSpot": "vivid-swamp-marlins-rear",
+   "at": 1797474273790
+  },
+  "guard": {
+   "tickErrors": 0,
+   "lastTickError": ""
+  }
+ },
+ "clickedButton": null,
+ "final": {
+  "at": "2026-12-17T02:24:36.043Z",
+  "version": "3.9.120",
+  "focus": true,
+  "visibility": "visible",
+  "mounted": true,
+  "running": true,
+  "paused": false,
+  "catchCount": 0,
+  "panelState": {
+   "phase": "running",
+   "mode": "flow",
+   "startedAt": 1797473489438,
+   "banner": null
+  },
+  "live": {
+   "startedAt": 1797473489438,
+   "phase": "running",
+   "mode": "flow",
+   "minutes": 11,
+   "fishingMs": 639316,
+   "catches": 15,
+   "catchCount": 15,
+   "todayMs": 19935224,
+   "tabId": "tab-b9c431e8f5325810",
+   "returnSpot": "vivid-swamp-marlins-rear",
+   "at": 1797474273790
+  },
+  "session": [
+   1797473749555,
+   1797474273784
+  ],
+  "guard": {
+   "lastTickAt": 1797474275792,
+   "tickErrors": 0,
+   "lastTickError": "",
+   "zombieRevives": 0,
+   "lastBlindReload": {
+    "at": 1797404704205,
+    "why": "detector-blind",
+    "outcome": "reloaded",
+    "phase": "running",
+    "pauseReason": null,
+    "blindMs": 183476,
+    "sinceBubbleMs": 188473,
+    "sinceDialMs": 197909,
+    "tickErrors": 0,
+    "lastTickError": null,
+    "retries": 1
+   }
+  }
+ },
+ "candidateDist": {
+  "bytes": 1119826,
+  "sha256": "344847e8cc78405ed4cda15c1c9dd9a6a4bd810f739047850050487592eae96a"
+ }
+}

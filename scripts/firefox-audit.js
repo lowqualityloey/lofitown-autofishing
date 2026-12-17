@@ -14,6 +14,10 @@
  *     --state '' --mode probe --seconds 20 --windows 3 \
  *     --out docs/perf/firefox-real-running.json
  *
+ * Firefox 163+ needs an explicit WebDriver BiDi session on /session, so the harness sends
+ * session.new after connecting and session.end before closing; without it every command fails
+ * with "invalid session id" and the next connection hits the active-session limit.
+ *
  * The script only observes the page: it reads __fish.perf()/status()/doctor(),
  * __panel.guard()/tickPerf(), and an in-page requestAnimationFrame series. Fixed-state actions:
  *   '' / running-idle / running  no action (measure the current live state)
@@ -27,7 +31,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const VERSION = 'firefox-audit-bidi/2';
+const VERSION = 'firefox-audit-bidi/3';
 
 function usage() {
   return [
@@ -406,8 +410,13 @@ async function main() {
       console.log('[firefox-audit] saved ' + outPath);
     }
   }
+  let sessionStarted = false;
 
   try {
+    const session = await client.send('session.new', { capabilities: {} });
+    sessionStarted = true;
+    out.bidiSession = session && session.sessionId ? 'started' : 'active';
+    console.log('[firefox-audit] BiDi session ready');
     const tree = await client.send('browsingContext.getTree', { maxDepth: 0 });
     const contexts = (tree && tree.contexts) || [];
     const app = contexts.find((c) => /app\.lofi\.town/i.test(c.url || '')) ||
@@ -528,6 +537,13 @@ async function main() {
     console.log('[firefox-audit] done: ' + JSON.stringify(summary));
     if (!outPath) console.log(JSON.stringify(out, null, 2));
   } finally {
+    if (sessionStarted) {
+      try {
+        await client.send('session.end', {});
+      } catch (e) {
+        console.log('[firefox-audit] session.end failed: ' + (e && e.message || e));
+      }
+    }
     client.close();
   }
 }

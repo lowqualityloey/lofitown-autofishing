@@ -1,0 +1,673 @@
+{
+ "version": "3.9.120",
+ "panelSrc": {
+  "bytes": 484156,
+  "sha256": "36761fd151f6ad038327e475b51d3474c04bac18f986edf159854e33b62bd5ff"
+ },
+ "windows": [
+  {
+   "attempt": 1,
+   "wall": "2026-12-17T02:15:06.491Z",
+   "version": "3.9.120",
+   "viewport": {
+    "w": 1170,
+    "h": 874,
+    "dpr": 1
+   },
+   "focus": true,
+   "visibility": "visible",
+   "guard": {
+    "lastTickAt": 1797473725554,
+    "tickErrors": 0,
+    "lastTickError": "",
+    "zombieRevives": 0,
+    "lastBlindReload": {
+     "at": 1797404704205,
+     "why": "detector-blind",
+     "outcome": "reloaded",
+     "phase": "running",
+     "pauseReason": null,
+     "blindMs": 183476,
+     "sinceBubbleMs": 188473,
+     "sinceDialMs": 197909,
+     "tickErrors": 0,
+     "lastTickError": null,
+     "retries": 1
+    }
+   },
+   "status": {
+    "running": true,
+    "paused": false,
+    "catchCount": 1,
+    "flow": false,
+    "phase": null
+   },
+   "panelState": {
+    "phase": "running",
+    "mode": "flow",
+    "startedAt": 1797473489438,
+    "banner": null,
+    "bannerTone": null
+   },
+   "live": {
+    "startedAt": 1797473489438,
+    "phase": "running",
+    "mode": "flow",
+    "minutes": 3,
+    "fishingMs": 185832,
+    "catches": 5,
+    "catchCount": 5,
+    "todayMs": 19449734,
+    "tabId": "tab-b9c431e8f5325810",
+    "returnSpot": "vivid-swamp-marlins-rear",
+    "at": 1797473706552
+   },
+   "overlay": 0,
+   "canvases": [
+    {
+     "w": 1170,
+     "h": 874,
+     "cssW": 1170,
+     "cssH": 874
+    },
+    {
+     "w": 1170,
+     "h": 874,
+     "cssW": 1170,
+     "cssH": 874
+    }
+   ],
+   "healthState": {
+    "state": "waiting",
+    "reason": "waiting-bite",
+    "severity": "ok"
+   },
+   "tickPerf": {
+    "calls": 20,
+    "p50": 7.2,
+    "p95": 10.5,
+    "worst": 10.5,
+    "last": 8.8,
+    "paints": 20,
+    "skips": 0,
+    "phases": {
+     "focus": {
+      "totalMs": 0.2,
+      "avgMs": 0.01,
+      "share": 0.001
+     },
+     "heal": {
+      "totalMs": 0.2,
+      "avgMs": 0.01,
+      "share": 0.001
+     },
+     "status": {
+      "totalMs": 2.4,
+      "avgMs": 0.12,
+      "share": 0.017
+     },
+     "dispatch": {
+      "totalMs": 2.5,
+      "avgMs": 0.125,
+      "share": 0.018
+     },
+     "stall": {
+      "totalMs": 0,
+      "avgMs": 0,
+      "share": 0
+     },
+     "diag": {
+      "totalMs": 0,
+      "avgMs": 0,
+      "share": 0
+     },
+     "heartbeat": {
+      "totalMs": 0.4,
+      "avgMs": 0.02,
+      "share": 0.003
+     },
+     "render": {
+      "totalMs": 137.7,
+      "avgMs": 6.885,
+      "share": 0.971
+     }
+    },
+    "renderPhases": {
+     "status": {
+      "totalMs": 14.7,
+      "avgPerPaintMs": 0.735
+     },
+     "controls": {
+      "totalMs": 13.1,
+      "avgPerPaintMs": 0.655
+     },
+     "log": {
+      "totalMs": 31.1,
+      "avgPerPaintMs": 1.555
+     },
+     "perf": {
+      "totalMs": 47,
+      "avgPerPaintMs": 2.35
+     },
+     "diag": {
+      "totalMs": 19.5,
+      "avgPerPaintMs": 0.975
+     },
+     "receipt": {
+      "totalMs": 2.8,
+      "avgPerPaintMs": 0.14
+     },
+     "banner": {
+      "totalMs": 6.6,
+      "avgPerPaintMs": 0.33
+     },
+     "layout": {
+      "totalMs": 2.8,
+      "avgPerPaintMs": 0.14
+     }
+    }
+   },
+   "callsAtDiagOpen": 3,
+   "openedAtCalls": 2,
+   "remount": {
+    "before": {
+     "catchCount": 3,
+     "running": true,
+     "paused": false
+    },
+    "mountMs": 4.4,
+    "mounted": true,
+    "callsAtMount": 1,
+    "afterMountStatus": {
+     "running": true,
+     "paused": false,
+     "catchCount": 0
+    },
+    "srcChars": 483758
+   },
+   "panelSrc": {
+    "bytes": 484156,
+    "sha256": "36761fd151f6ad038327e475b51d3474c04bac18f986edf159854e33b62bd5ff"
+   },
+   "panelSrcSha": {
+    "changed": false,
+    "page": {
+     "chars": 483758
+    },
+    "value": {
+     "chars": 483758,
+     "sha": "36761fd151f6ad038327e475b51d3474c04bac18f986edf159854e33b62bd5ff"
+    }
+   },
+   "diagClicked": 1075,
+   "diagLineBefore": "Diagnostics [collapsed] aria-expanded=false",
+   "diagLineAfter": "Diagnostics [expanded] aria-expanded=true",
+   "diagError": null,
+   "before": {
+    "catchCount": 3,
+    "running": true,
+    "paused": false
+   },
+   "preFocus": {
+    "focus": true,
+    "visibility": "visible",
+    "focusStart": {
+     "s": "visible",
+     "f": true
+    }
+   },
+   "pollCount": 231,
+   "focusFalsePolls": 1,
+   "refocusCount": 1,
+   "focusLostDuring": 1,
+   "refocusEvents": [
+    {
+     "atWall": "2026-12-17T02:15:11.328Z",
+     "calls": 3,
+     "focusAfter": true
+    }
+   ]
+  },
+  {
+   "attempt": 2,
+   "wall": "2026-12-17T02:15:28.028Z",
+   "version": "3.9.120",
+   "viewport": {
+    "w": 1170,
+    "h": 874,
+    "dpr": 1
+   },
+   "focus": true,
+   "visibility": "visible",
+   "guard": {
+    "lastTickAt": 1797473747071,
+    "tickErrors": 0,
+    "lastTickError": "",
+    "zombieRevives": 0,
+    "lastBlindReload": {
+     "at": 1797404704205,
+     "why": "detector-blind",
+     "outcome": "reloaded",
+     "phase": "running",
+     "pauseReason": null,
+     "blindMs": 183476,
+     "sinceBubbleMs": 188473,
+     "sinceDialMs": 197909,
+     "tickErrors": 0,
+     "lastTickError": null,
+     "retries": 1
+    }
+   },
+   "status": {
+    "running": true,
+    "paused": false,
+    "catchCount": 0,
+    "flow": false,
+    "phase": null
+   },
+   "panelState": {
+    "phase": "running",
+    "mode": "flow",
+    "startedAt": 1797473489438,
+    "banner": null,
+    "bannerTone": null
+   },
+   "live": {
+    "startedAt": 1797473489438,
+    "phase": "running",
+    "mode": "flow",
+    "minutes": 3,
+    "fishingMs": 185846,
+    "catches": 5,
+    "catchCount": 5,
+    "todayMs": 19470752,
+    "tabId": "tab-b9c431e8f5325810",
+    "returnSpot": "vivid-swamp-marlins-rear",
+    "at": 1797473728068
+   },
+   "overlay": 0,
+   "canvases": [
+    {
+     "w": 1170,
+     "h": 874,
+     "cssW": 1170,
+     "cssH": 874
+    },
+    {
+     "w": 1170,
+     "h": 874,
+     "cssW": 1170,
+     "cssH": 874
+    }
+   ],
+   "healthState": {
+    "state": "waiting",
+    "reason": "waiting-bite",
+    "severity": "ok"
+   },
+   "tickPerf": {
+    "calls": 20,
+    "p50": 7.3,
+    "p95": 11.5,
+    "worst": 11.5,
+    "last": 8,
+    "paints": 20,
+    "skips": 0,
+    "phases": {
+     "focus": {
+      "totalMs": 0.4,
+      "avgMs": 0.02,
+      "share": 0.003
+     },
+     "heal": {
+      "totalMs": 0.6,
+      "avgMs": 0.03,
+      "share": 0.004
+     },
+     "status": {
+      "totalMs": 2.3,
+      "avgMs": 0.115,
+      "share": 0.016
+     },
+     "dispatch": {
+      "totalMs": 2.3,
+      "avgMs": 0.115,
+      "share": 0.016
+     },
+     "stall": {
+      "totalMs": 0.1,
+      "avgMs": 0.005,
+      "share": 0.001
+     },
+     "diag": {
+      "totalMs": 0,
+      "avgMs": 0,
+      "share": 0
+     },
+     "heartbeat": {
+      "totalMs": 0.4,
+      "avgMs": 0.02,
+      "share": 0.003
+     },
+     "render": {
+      "totalMs": 137.9,
+      "avgMs": 6.895,
+      "share": 0.975
+     }
+    },
+    "renderPhases": {
+     "status": {
+      "totalMs": 12.9,
+      "avgPerPaintMs": 0.645
+     },
+     "controls": {
+      "totalMs": 12.7,
+      "avgPerPaintMs": 0.635
+     },
+     "log": {
+      "totalMs": 29.7,
+      "avgPerPaintMs": 1.485
+     },
+     "perf": {
+      "totalMs": 49.6,
+      "avgPerPaintMs": 2.48
+     },
+     "diag": {
+      "totalMs": 20.1,
+      "avgPerPaintMs": 1.005
+     },
+     "receipt": {
+      "totalMs": 2.4,
+      "avgPerPaintMs": 0.12
+     },
+     "banner": {
+      "totalMs": 8.5,
+      "avgPerPaintMs": 0.425
+     },
+     "layout": {
+      "totalMs": 1.9,
+      "avgPerPaintMs": 0.095
+     }
+    }
+   },
+   "callsAtDiagOpen": 2,
+   "openedAtCalls": 2,
+   "remount": {
+    "before": {
+     "catchCount": 1,
+     "running": true,
+     "paused": false
+    },
+    "mountMs": 5.2,
+    "mounted": true,
+    "callsAtMount": 1,
+    "afterMountStatus": {
+     "running": true,
+     "paused": false,
+     "catchCount": 0
+    },
+    "srcChars": 483758
+   },
+   "panelSrc": {
+    "bytes": 484156,
+    "sha256": "36761fd151f6ad038327e475b51d3474c04bac18f986edf159854e33b62bd5ff"
+   },
+   "panelSrcSha": {
+    "changed": false,
+    "page": {
+     "chars": 483758
+    },
+    "value": {
+     "chars": 483758,
+     "sha": "36761fd151f6ad038327e475b51d3474c04bac18f986edf159854e33b62bd5ff"
+    }
+   },
+   "diagClicked": 5277,
+   "diagLineBefore": "Diagnostics [collapsed] aria-expanded=false",
+   "diagLineAfter": "Diagnostics [expanded] aria-expanded=true",
+   "diagError": null,
+   "before": {
+    "catchCount": 1,
+    "running": true,
+    "paused": false
+   },
+   "preFocus": {
+    "focus": true,
+    "visibility": "visible",
+    "focusStart": {
+     "s": "visible",
+     "f": true
+    }
+   },
+   "pollCount": 275,
+   "focusFalsePolls": 0,
+   "refocusCount": 0,
+   "focusLostDuring": 0,
+   "refocusEvents": []
+  },
+  {
+   "attempt": 3,
+   "wall": "2026-12-17T02:15:49.523Z",
+   "version": "3.9.120",
+   "viewport": {
+    "w": 1170,
+    "h": 874,
+    "dpr": 1
+   },
+   "focus": true,
+   "visibility": "visible",
+   "guard": {
+    "lastTickAt": 1797473768560,
+    "tickErrors": 0,
+    "lastTickError": "",
+    "zombieRevives": 0,
+    "lastBlindReload": {
+     "at": 1797404704205,
+     "why": "detector-blind",
+     "outcome": "reloaded",
+     "phase": "running",
+     "pauseReason": null,
+     "blindMs": 183476,
+     "sinceBubbleMs": 188473,
+     "sinceDialMs": 197909,
+     "tickErrors": 0,
+     "lastTickError": null,
+     "retries": 1
+    }
+   },
+   "status": {
+    "running": true,
+    "paused": false,
+    "catchCount": 0,
+    "flow": false,
+    "phase": null
+   },
+   "panelState": {
+    "phase": "running",
+    "mode": "flow",
+    "startedAt": 1797473489438,
+    "banner": null,
+    "bannerTone": null
+   },
+   "live": {
+    "startedAt": 1797473489438,
+    "phase": "running",
+    "mode": "flow",
+    "minutes": 3,
+    "fishingMs": 185862,
+    "catches": 5,
+    "catchCount": 5,
+    "todayMs": 19481770,
+    "tabId": "tab-b9c431e8f5325810",
+    "returnSpot": "vivid-swamp-marlins-rear",
+    "at": 1797473749559
+   },
+   "overlay": 0,
+   "canvases": [
+    {
+     "w": 1170,
+     "h": 874,
+     "cssW": 1170,
+     "cssH": 874
+    },
+    {
+     "w": 1170,
+     "h": 874,
+     "cssW": 1170,
+     "cssH": 874
+    }
+   ],
+   "healthState": {
+    "state": "waiting",
+    "reason": "waiting-bite",
+    "severity": "ok"
+   },
+   "tickPerf": {
+    "calls": 20,
+    "p50": 7,
+    "p95": 11.5,
+    "worst": 11.5,
+    "last": 5.6,
+    "paints": 20,
+    "skips": 0,
+    "phases": {
+     "focus": {
+      "totalMs": 0.6,
+      "avgMs": 0.03,
+      "share": 0.004
+     },
+     "heal": {
+      "totalMs": 0.3,
+      "avgMs": 0.015,
+      "share": 0.002
+     },
+     "status": {
+      "totalMs": 2.5,
+      "avgMs": 0.125,
+      "share": 0.017
+     },
+     "dispatch": {
+      "totalMs": 1.7,
+      "avgMs": 0.085,
+      "share": 0.012
+     },
+     "stall": {
+      "totalMs": 0.2,
+      "avgMs": 0.01,
+      "share": 0.001
+     },
+     "diag": {
+      "totalMs": 0,
+      "avgMs": 0,
+      "share": 0
+     },
+     "heartbeat": {
+      "totalMs": 0.7,
+      "avgMs": 0.035,
+      "share": 0.005
+     },
+     "render": {
+      "totalMs": 141.9,
+      "avgMs": 7.095,
+      "share": 0.983
+     }
+    },
+    "renderPhases": {
+     "status": {
+      "totalMs": 14.8,
+      "avgPerPaintMs": 0.74
+     },
+     "controls": {
+      "totalMs": 13.2,
+      "avgPerPaintMs": 0.66
+     },
+     "log": {
+      "totalMs": 31.2,
+      "avgPerPaintMs": 1.56
+     },
+     "perf": {
+      "totalMs": 48.7,
+      "avgPerPaintMs": 2.435
+     },
+     "diag": {
+      "totalMs": 19.8,
+      "avgPerPaintMs": 0.99
+     },
+     "receipt": {
+      "totalMs": 2.9,
+      "avgPerPaintMs": 0.145
+     },
+     "banner": {
+      "totalMs": 9.3,
+      "avgPerPaintMs": 0.465
+     },
+     "layout": {
+      "totalMs": 2,
+      "avgPerPaintMs": 0.1
+     }
+    }
+   },
+   "callsAtDiagOpen": 2,
+   "openedAtCalls": 2,
+   "remount": {
+    "before": {
+     "catchCount": 1,
+     "running": true,
+     "paused": false
+    },
+    "mountMs": 2.8,
+    "mounted": true,
+    "callsAtMount": 1,
+    "afterMountStatus": {
+     "running": true,
+     "paused": false,
+     "catchCount": 0
+    },
+    "srcChars": 483758
+   },
+   "panelSrc": {
+    "bytes": 484156,
+    "sha256": "36761fd151f6ad038327e475b51d3474c04bac18f986edf159854e33b62bd5ff"
+   },
+   "panelSrcSha": {
+    "changed": false,
+    "page": {
+     "chars": 483758
+    },
+    "value": {
+     "chars": 483758,
+     "sha": "36761fd151f6ad038327e475b51d3474c04bac18f986edf159854e33b62bd5ff"
+    }
+   },
+   "diagClicked": 9486,
+   "diagLineBefore": "Diagnostics [collapsed] aria-expanded=false",
+   "diagLineAfter": "Diagnostics [expanded] aria-expanded=true",
+   "diagError": null,
+   "before": {
+    "catchCount": 1,
+    "running": true,
+    "paused": false
+   },
+   "preFocus": {
+    "focus": true,
+    "visibility": "visible",
+    "focusStart": {
+     "s": "visible",
+     "f": true
+    }
+   },
+   "pollCount": 236,
+   "focusFalsePolls": 1,
+   "refocusCount": 1,
+   "focusLostDuring": 1,
+   "refocusEvents": [
+    {
+     "atWall": "2026-12-17T02:15:56.146Z",
+     "calls": 5,
+     "focusAfter": true
+    }
+   ]
+  }
+ ],
+ "retryCount": 0
+}

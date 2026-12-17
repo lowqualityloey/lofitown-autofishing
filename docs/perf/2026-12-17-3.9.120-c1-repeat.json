@@ -1,0 +1,6551 @@
+{
+ "startedAt": "2026-12-17T02:02:21.179Z",
+ "version": "3.9.120",
+ "dials": [
+  {
+   "d": 0,
+   "wait": {
+    "waitedMs": 10828.4,
+    "geo": {
+     "cx": 584,
+     "cy": 342,
+     "R": 83,
+     "width": 75
+    }
+   },
+   "beforePause": {
+    "at": "2026-12-17T02:02:32.008Z",
+    "perfNow": 1223702.2,
+    "version": "3.9.120",
+    "visibility": "visible",
+    "focus": false,
+    "running": true,
+    "paused": false,
+    "catchCount": 21,
+    "dials": 27,
+    "catchSeq": 21,
+    "geo": {
+     "cx": 584,
+     "cy": 342,
+     "R": 83,
+     "width": 75
+    },
+    "sinceDialMs": 16
+   },
+   "pausedSnap": {
+    "at": "2026-12-17T02:02:32.059Z",
+    "perfNow": 1223752.8,
+    "version": "3.9.120",
+    "visibility": "visible",
+    "focus": false,
+    "running": true,
+    "paused": true,
+    "catchCount": 21,
+    "dials": 27,
+    "catchSeq": 21,
+    "geo": null,
+    "sinceDialMs": 66
+   },
+   "attempts": [
+    {
+     "i": 0,
+     "atWall": "2026-12-17T02:02:32.066Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:32.059Z",
+      "perfNow": 1223752.8,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 27,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 66
+     },
+     "topBaseline": false,
+     "status": "unreadable",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 263,
+       "share": 0.731,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 75,
+       "share": 0.208,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        237,
+        146,
+        94
+       ]
+      },
+      "rim": {
+       "n": 0,
+       "share": 0,
+       "rgb": null
+      }
+     },
+     "advice": "the dial palette is not readable; check the canvas scale and readback path",
+     "geo": {
+      "cx": 584,
+      "cy": 342,
+      "R": 83,
+      "width": 75
+     },
+     "samples": 360,
+     "classified": 342,
+     "unclassified": 18,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 80
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 270
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 200
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 80
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "244,174,105",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 584,
+       "cy": 342,
+       "R": 83,
+       "_hist": [
+        {
+         "t": 1223757.799999997,
+         "mid": 157.5
+        }
+       ],
+       "_mid": 157.5,
+       "_mt": 1223757.799999997,
+       "_om": null,
+       "_fit": null,
+       "width": 75
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 275
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 80
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 270
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 200
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 80
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "244,174,105",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "unreadable",
+       "advice": "the dial palette is not readable; check the canvas scale and readback path",
+       "baseline": false,
+       "samples": 360,
+       "classified": 342,
+       "unclassified": 18,
+       "palette": {
+        "base": {
+         "n": 263,
+         "share": 0.731,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 75,
+         "share": 0.208,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          237,
+          146,
+          94
+         ]
+        },
+        "rim": {
+         "n": 0,
+         "share": 0,
+         "rgb": null
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 1,
+     "atWall": "2026-12-17T02:02:32.151Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:32.139Z",
+      "perfNow": 1223832.5,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 27,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 146
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 258,
+       "share": 0.717,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 69,
+       "share": 0.192,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        217,
+        112,
+        88
+       ]
+      },
+      "rim": {
+       "n": 3,
+       "share": 0.008,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "width": 70
+     },
+     "samples": 360,
+     "classified": 334,
+     "unclassified": 26,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 155
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 583,
+       "cy": 341,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1223842.900000006,
+         "mid": 150
+        }
+       ],
+       "_mid": 150,
+       "_mt": 1223842.900000006,
+       "_om": null,
+       "_fit": null,
+       "width": 70
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 280
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 275
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 155
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 115
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 65
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 15
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 334,
+       "unclassified": 26,
+       "palette": {
+        "base": {
+         "n": 258,
+         "share": 0.717,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 69,
+         "share": 0.192,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          217,
+          112,
+          88
+         ]
+        },
+        "rim": {
+         "n": 3,
+         "share": 0.008,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 2,
+     "atWall": "2026-12-17T02:02:32.236Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:32.222Z",
+      "perfNow": 1223916.3,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 27,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 230
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 258,
+       "share": 0.717,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 69,
+       "share": 0.192,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        217,
+        112,
+        88
+       ]
+      },
+      "rim": {
+       "n": 3,
+       "share": 0.008,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "width": 70
+     },
+     "samples": 360,
+     "classified": 334,
+     "unclassified": 26,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 155
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 583,
+       "cy": 341,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1223927,
+         "mid": 140
+        }
+       ],
+       "_mid": 140,
+       "_mt": 1223927,
+       "_om": null,
+       "_fit": null,
+       "width": 70
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 280
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 275
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 155
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 115
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 65
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 15
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 334,
+       "unclassified": 26,
+       "palette": {
+        "base": {
+         "n": 258,
+         "share": 0.717,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 69,
+         "share": 0.192,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          217,
+          112,
+          88
+         ]
+        },
+        "rim": {
+         "n": 3,
+         "share": 0.008,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 3,
+     "atWall": "2026-12-17T02:02:32.319Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:32.307Z",
+      "perfNow": 1224000.7,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 27,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 314
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 257,
+       "share": 0.714,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 70,
+       "share": 0.194,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        217,
+        112,
+        88
+       ]
+      },
+      "rim": {
+       "n": 3,
+       "share": 0.008,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "width": 70
+     },
+     "samples": 360,
+     "classified": 334,
+     "unclassified": 26,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 150
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 583,
+       "cy": 341,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1224010.5,
+         "mid": 130
+        }
+       ],
+       "_mid": 130,
+       "_mt": 1224010.5,
+       "_om": null,
+       "_fit": null,
+       "width": 70
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 280
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 275
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 150
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 115
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 15
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 334,
+       "unclassified": 26,
+       "palette": {
+        "base": {
+         "n": 257,
+         "share": 0.714,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 70,
+         "share": 0.194,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          217,
+          112,
+          88
+         ]
+        },
+        "rim": {
+         "n": 3,
+         "share": 0.008,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 4,
+     "atWall": "2026-12-17T02:02:32.404Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:32.390Z",
+      "perfNow": 1224083.9,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 27,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 397
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 257,
+       "share": 0.714,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 70,
+       "share": 0.194,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        217,
+        112,
+        88
+       ]
+      },
+      "rim": {
+       "n": 3,
+       "share": 0.008,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "width": 70
+     },
+     "samples": 360,
+     "classified": 334,
+     "unclassified": 26,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 150
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 583,
+       "cy": 341,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1224095.299999997,
+         "mid": 120
+        }
+       ],
+       "_mid": 120,
+       "_mt": 1224095.299999997,
+       "_om": null,
+       "_fit": null,
+       "width": 70
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 280
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 275
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 150
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 115
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 15
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 334,
+       "unclassified": 26,
+       "palette": {
+        "base": {
+         "n": 257,
+         "share": 0.714,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 70,
+         "share": 0.194,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          217,
+          112,
+          88
+         ]
+        },
+        "rim": {
+         "n": 3,
+         "share": 0.008,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 5,
+     "atWall": "2026-12-17T02:02:32.490Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:32.476Z",
+      "perfNow": 1224169.8,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 27,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 483
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 257,
+       "share": 0.714,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 70,
+       "share": 0.194,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        217,
+        112,
+        88
+       ]
+      },
+      "rim": {
+       "n": 3,
+       "share": 0.008,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "width": 70
+     },
+     "samples": 360,
+     "classified": 334,
+     "unclassified": 26,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 150
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 583,
+       "cy": 341,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1224181.299999997,
+         "mid": 110
+        }
+       ],
+       "_mid": 110,
+       "_mt": 1224181.299999997,
+       "_om": null,
+       "_fit": null,
+       "width": 70
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 280
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 275
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 150
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 115
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 15
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 334,
+       "unclassified": 26,
+       "palette": {
+        "base": {
+         "n": 257,
+         "share": 0.714,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 70,
+         "share": 0.194,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          217,
+          112,
+          88
+         ]
+        },
+        "rim": {
+         "n": 3,
+         "share": 0.008,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 6,
+     "atWall": "2026-12-17T02:02:32.569Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:32.561Z",
+      "perfNow": 1224254.9,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 27,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 568
+     },
+     "topBaseline": false,
+     "status": "unreadable",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 267,
+       "share": 0.742,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 71,
+       "share": 0.197,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        237,
+        146,
+        94
+       ]
+      },
+      "rim": {
+       "n": 0,
+       "share": 0,
+       "rgb": null
+      }
+     },
+     "advice": "the dial palette is not readable; check the canvas scale and readback path",
+     "geo": {
+      "cx": 584,
+      "cy": 342,
+      "R": 83,
+      "width": 70
+     },
+     "samples": 360,
+     "classified": 342,
+     "unclassified": 18,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 200
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 80
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "244,174,105",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 584,
+       "cy": 342,
+       "R": 83,
+       "_hist": [
+        {
+         "t": 1224260.200000003,
+         "mid": 100
+        }
+       ],
+       "_mid": 100,
+       "_mt": 1224260.200000003,
+       "_om": null,
+       "_fit": null,
+       "width": 70
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 275
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 200
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 80
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "244,174,105",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "unreadable",
+       "advice": "the dial palette is not readable; check the canvas scale and readback path",
+       "baseline": false,
+       "samples": 360,
+       "classified": 342,
+       "unclassified": 18,
+       "palette": {
+        "base": {
+         "n": 267,
+         "share": 0.742,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 71,
+         "share": 0.197,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          237,
+          146,
+          94
+         ]
+        },
+        "rim": {
+         "n": 0,
+         "share": 0,
+         "rgb": null
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 7,
+     "atWall": "2026-12-17T02:02:32.657Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:32.641Z",
+      "perfNow": 1224334.7,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 27,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 648
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 255,
+       "share": 0.708,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 72,
+       "share": 0.2,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        217,
+        112,
+        88
+       ]
+      },
+      "rim": {
+       "n": 3,
+       "share": 0.008,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "width": 75
+     },
+     "samples": 360,
+     "classified": 334,
+     "unclassified": 26,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 145
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 583,
+       "cy": 341,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1224348.299999997,
+         "mid": 92.5
+        }
+       ],
+       "_mid": 92.5,
+       "_mt": 1224348.299999997,
+       "_om": null,
+       "_fit": null,
+       "width": 75
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 275
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 275
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 145
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 115
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 15
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 334,
+       "unclassified": 26,
+       "palette": {
+        "base": {
+         "n": 255,
+         "share": 0.708,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 72,
+         "share": 0.2,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          217,
+          112,
+          88
+         ]
+        },
+        "rim": {
+         "n": 3,
+         "share": 0.008,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    }
+   ],
+   "afterResume": {
+    "at": "2026-12-17T02:02:32.727Z",
+    "perfNow": 1224421.3,
+    "version": "3.9.120",
+    "visibility": "visible",
+    "focus": false,
+    "running": true,
+    "paused": false,
+    "catchCount": 21,
+    "dials": 27,
+    "catchSeq": 21,
+    "geo": null,
+    "sinceDialMs": 735
+   }
+  },
+  {
+   "d": 1,
+   "wait": {
+    "waitedMs": 0.3,
+    "geo": {
+     "cx": 583,
+     "cy": 341,
+     "R": 84,
+     "width": 70
+    }
+   },
+   "beforePause": {
+    "at": "2026-12-17T02:02:32.985Z",
+    "perfNow": 1224679.3,
+    "version": "3.9.120",
+    "visibility": "visible",
+    "focus": false,
+    "running": true,
+    "paused": false,
+    "catchCount": 21,
+    "dials": 28,
+    "catchSeq": 21,
+    "geo": {
+     "cx": 583,
+     "cy": 341,
+     "R": 84,
+     "width": 70
+    },
+    "sinceDialMs": 255
+   },
+   "pausedSnap": {
+    "at": "2026-12-17T02:02:33.038Z",
+    "perfNow": 1224731.7,
+    "version": "3.9.120",
+    "visibility": "visible",
+    "focus": false,
+    "running": true,
+    "paused": true,
+    "catchCount": 21,
+    "dials": 28,
+    "catchSeq": 21,
+    "geo": null,
+    "sinceDialMs": 307
+   },
+   "attempts": [
+    {
+     "i": 0,
+     "atWall": "2026-12-17T02:02:33.051Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:33.038Z",
+      "perfNow": 1224731.7,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 28,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 307
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 268,
+       "share": 0.744,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 63,
+       "share": 0.175,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 5,
+       "share": 0.014,
+       "rgb": [
+        219,
+        113,
+        87
+       ]
+      },
+      "rim": {
+       "n": 13,
+       "share": 0.036,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 585,
+      "cy": 340,
+      "R": 84,
+      "width": 70
+     },
+     "samples": 360,
+     "classified": 349,
+     "unclassified": 11,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 80
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 10
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 275
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 225
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 65
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 40
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 20
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 585,
+       "cy": 340,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1224742.600000009,
+         "mid": 45
+        }
+       ],
+       "_mid": 45,
+       "_mt": 1224742.600000009,
+       "_om": null,
+       "_fit": null,
+       "width": 70
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 280
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 80
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 275
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 10
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 275
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 225
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 65
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 40
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 20
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 349,
+       "unclassified": 11,
+       "palette": {
+        "base": {
+         "n": 268,
+         "share": 0.744,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 63,
+         "share": 0.175,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 5,
+         "share": 0.014,
+         "rgb": [
+          219,
+          113,
+          87
+         ]
+        },
+        "rim": {
+         "n": 13,
+         "share": 0.036,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 1,
+     "atWall": "2026-12-17T02:02:33.134Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:33.124Z",
+      "perfNow": 1224817.7,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 28,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 393
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 269,
+       "share": 0.747,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 58,
+       "share": 0.161,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        217,
+        112,
+        88
+       ]
+      },
+      "rim": {
+       "n": 3,
+       "share": 0.008,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "width": 55
+     },
+     "samples": 360,
+     "classified": 334,
+     "unclassified": 26,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 290
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 70
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 195
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 25
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 583,
+       "cy": 341,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1224824,
+         "mid": 42.5
+        }
+       ],
+       "_mid": 42.5,
+       "_mt": 1224824,
+       "_om": null,
+       "_fit": null,
+       "width": 55
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 290
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 70
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 65
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 195
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 115
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 25
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 15
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 334,
+       "unclassified": 26,
+       "palette": {
+        "base": {
+         "n": 269,
+         "share": 0.747,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 58,
+         "share": 0.161,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          217,
+          112,
+          88
+         ]
+        },
+        "rim": {
+         "n": 3,
+         "share": 0.008,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 2,
+     "atWall": "2026-12-17T02:02:33.228Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:33.211Z",
+      "perfNow": 1224905.2,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 28,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 480
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 277,
+       "share": 0.769,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 54,
+       "share": 0.15,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 5,
+       "share": 0.014,
+       "rgb": [
+        219,
+        113,
+        87
+       ]
+      },
+      "rim": {
+       "n": 13,
+       "share": 0.036,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 585,
+      "cy": 340,
+      "R": 84,
+      "width": 75
+     },
+     "samples": 360,
+     "classified": 349,
+     "unclassified": 11,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 10
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 245
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 65
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 40
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 585,
+       "cy": 340,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1224918.600000009,
+         "mid": 22.5
+        }
+       ],
+       "_mid": 22.5,
+       "_mt": 1224918.600000009,
+       "_om": null,
+       "_fit": null,
+       "width": 75
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 10
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 245
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 65
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 40
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 349,
+       "unclassified": 11,
+       "palette": {
+        "base": {
+         "n": 277,
+         "share": 0.769,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 54,
+         "share": 0.15,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 5,
+         "share": 0.014,
+         "rgb": [
+          219,
+          113,
+          87
+         ]
+        },
+        "rim": {
+         "n": 13,
+         "share": 0.036,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 3,
+     "atWall": "2026-12-17T02:02:33.309Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:33.298Z",
+      "perfNow": 1224992.1,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 28,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 567
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 277,
+       "share": 0.769,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 54,
+       "share": 0.15,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 5,
+       "share": 0.014,
+       "rgb": [
+        219,
+        113,
+        87
+       ]
+      },
+      "rim": {
+       "n": 13,
+       "share": 0.036,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 585,
+      "cy": 340,
+      "R": 84,
+      "width": 75
+     },
+     "samples": 360,
+     "classified": 349,
+     "unclassified": 11,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 10
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 245
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 65
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 40
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 585,
+       "cy": 340,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1225000.600000009,
+         "mid": 12.5
+        }
+       ],
+       "_mid": 12.5,
+       "_mt": 1225000.600000009,
+       "_om": null,
+       "_fit": null,
+       "width": 75
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 10
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 245
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 65
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 40
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 349,
+       "unclassified": 11,
+       "palette": {
+        "base": {
+         "n": 277,
+         "share": 0.769,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 54,
+         "share": 0.15,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 5,
+         "share": 0.014,
+         "rgb": [
+          219,
+          113,
+          87
+         ]
+        },
+        "rim": {
+         "n": 13,
+         "share": 0.036,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 4,
+     "atWall": "2026-12-17T02:02:33.394Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:33.381Z",
+      "perfNow": 1225074.8,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 28,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 650
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 277,
+       "share": 0.769,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 54,
+       "share": 0.15,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 5,
+       "share": 0.014,
+       "rgb": [
+        219,
+        113,
+        87
+       ]
+      },
+      "rim": {
+       "n": 13,
+       "share": 0.036,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 585,
+      "cy": 340,
+      "R": 84,
+      "width": 75
+     },
+     "samples": 360,
+     "classified": 349,
+     "unclassified": 11,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 10
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 245
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 65
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 40
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 585,
+       "cy": 340,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1225085.200000003,
+         "mid": 2.5
+        }
+       ],
+       "_mid": 2.5,
+       "_mt": 1225085.200000003,
+       "_om": null,
+       "_fit": null,
+       "width": 75
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 10
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 245
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 65
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 40
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 349,
+       "unclassified": 11,
+       "palette": {
+        "base": {
+         "n": 277,
+         "share": 0.769,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 54,
+         "share": 0.15,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 5,
+         "share": 0.014,
+         "rgb": [
+          219,
+          113,
+          87
+         ]
+        },
+        "rim": {
+         "n": 13,
+         "share": 0.036,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 5,
+     "atWall": "2026-12-17T02:02:33.479Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:33.464Z",
+      "perfNow": 1225157.9,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 28,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 733
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 275,
+       "share": 0.764,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 56,
+       "share": 0.156,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 5,
+       "share": 0.014,
+       "rgb": [
+        219,
+        113,
+        87
+       ]
+      },
+      "rim": {
+       "n": 13,
+       "share": 0.036,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 585,
+      "cy": 340,
+      "R": 84,
+      "width": 75
+     },
+     "samples": 360,
+     "classified": 349,
+     "unclassified": 11,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 80
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 80
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 10
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 245
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 65
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 40
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 585,
+       "cy": 340,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1225170,
+         "mid": 352.5
+        }
+       ],
+       "_mid": 352.5,
+       "_mt": 1225170,
+       "_om": null,
+       "_fit": null,
+       "width": 75
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 280
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 80
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 280
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 80
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 10
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 245
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 65
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 40
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 349,
+       "unclassified": 11,
+       "palette": {
+        "base": {
+         "n": 275,
+         "share": 0.764,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 56,
+         "share": 0.156,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 5,
+         "share": 0.014,
+         "rgb": [
+          219,
+          113,
+          87
+         ]
+        },
+        "rim": {
+         "n": 13,
+         "share": 0.036,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 6,
+     "atWall": "2026-12-17T02:02:33.561Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:33.549Z",
+      "perfNow": 1225243.3,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 28,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 819
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 275,
+       "share": 0.764,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 56,
+       "share": 0.156,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 5,
+       "share": 0.014,
+       "rgb": [
+        219,
+        113,
+        87
+       ]
+      },
+      "rim": {
+       "n": 13,
+       "share": 0.036,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 585,
+      "cy": 340,
+      "R": 84,
+      "width": 75
+     },
+     "samples": 360,
+     "classified": 349,
+     "unclassified": 11,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 80
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 280
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 80
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 10
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 245
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 65
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 40
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 585,
+       "cy": 340,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1225252.900000006,
+         "mid": 342.5
+        }
+       ],
+       "_mid": 342.5,
+       "_mt": 1225252.900000006,
+       "_om": null,
+       "_fit": null,
+       "width": 75
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 280
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 80
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 280
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 80
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 10
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 245
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 65
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 40
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 349,
+       "unclassified": 11,
+       "palette": {
+        "base": {
+         "n": 275,
+         "share": 0.764,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 56,
+         "share": 0.156,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 5,
+         "share": 0.014,
+         "rgb": [
+          219,
+          113,
+          87
+         ]
+        },
+        "rim": {
+         "n": 13,
+         "share": 0.036,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 7,
+     "atWall": "2026-12-17T02:02:33.641Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:33.632Z",
+      "perfNow": 1225326.1,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 28,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 901
+     },
+     "topBaseline": false,
+     "status": "weak",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 272,
+       "share": 0.756,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 55,
+       "share": 0.153,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        217,
+        112,
+        88
+       ]
+      },
+      "rim": {
+       "n": 3,
+       "share": 0.008,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "the dial palette is only partly visible; center the dial and try again",
+     "geo": {
+      "cx": 583,
+      "cy": 341,
+      "R": 84,
+      "width": 60
+     },
+     "samples": 360,
+     "classified": 334,
+     "unclassified": 26,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 65
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 60
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 5
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 220
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 115
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 15
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 583,
+       "cy": 341,
+       "R": 84,
+       "_hist": [
+        {
+         "t": 1225332.600000009,
+         "mid": 325
+        }
+       ],
+       "_mid": 325,
+       "_mt": 1225332.600000009,
+       "_om": null,
+       "_fit": null,
+       "width": 60
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 65
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 60
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 5
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 220
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 115
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 15
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "weak",
+       "advice": "the dial palette is only partly visible; center the dial and try again",
+       "baseline": false,
+       "samples": 360,
+       "classified": 334,
+       "unclassified": 26,
+       "palette": {
+        "base": {
+         "n": 272,
+         "share": 0.756,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 55,
+         "share": 0.153,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          217,
+          112,
+          88
+         ]
+        },
+        "rim": {
+         "n": 3,
+         "share": 0.008,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    }
+   ],
+   "afterResume": {
+    "at": "2026-12-17T02:02:33.714Z",
+    "perfNow": 1225408.3,
+    "version": "3.9.120",
+    "visibility": "visible",
+    "focus": false,
+    "running": true,
+    "paused": false,
+    "catchCount": 21,
+    "dials": 28,
+    "catchSeq": 21,
+    "geo": null,
+    "sinceDialMs": 984
+   }
+  },
+  {
+   "d": 2,
+   "wait": {
+    "waitedMs": 0.1,
+    "geo": {
+     "cx": 585,
+     "cy": 340,
+     "R": 84,
+     "width": 70
+    }
+   },
+   "beforePause": {
+    "at": "2026-12-17T02:02:33.969Z",
+    "perfNow": 1225663.2,
+    "version": "3.9.120",
+    "visibility": "visible",
+    "focus": false,
+    "running": true,
+    "paused": false,
+    "catchCount": 21,
+    "dials": 29,
+    "catchSeq": 21,
+    "geo": {
+     "cx": 585,
+     "cy": 340,
+     "R": 84,
+     "width": 70
+    },
+    "sinceDialMs": 250
+   },
+   "pausedSnap": {
+    "at": "2026-12-17T02:02:34.022Z",
+    "perfNow": 1225716.4,
+    "version": "3.9.120",
+    "visibility": "visible",
+    "focus": false,
+    "running": true,
+    "paused": true,
+    "catchCount": 21,
+    "dials": 29,
+    "catchSeq": 21,
+    "geo": null,
+    "sinceDialMs": 303
+   },
+   "attempts": [
+    {
+     "i": 0,
+     "atWall": "2026-12-17T02:02:34.039Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:34.023Z",
+      "perfNow": 1225716.4,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 29,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 303
+     },
+     "topBaseline": true,
+     "status": "ok",
+     "analysisBaseline": true,
+     "drift": {
+      "wedge": null,
+      "base": null,
+      "rim": null,
+      "pin": null
+     },
+     "palette": {
+      "base": {
+       "n": 256,
+       "share": 0.711,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 67,
+       "share": 0.186,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        217,
+        112,
+        88
+       ]
+      },
+      "rim": {
+       "n": 21,
+       "share": 0.058,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "baseline recorded; later calibrations in this run will compare against it",
+     "geo": {
+      "cx": 584,
+      "cy": 339,
+      "R": 85,
+      "width": 75
+     },
+     "samples": 360,
+     "classified": 348,
+     "unclassified": 12,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 270
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 270
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 170
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 105
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 40
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 35
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": true,
+      "geo": {
+       "cx": 584,
+       "cy": 339,
+       "R": 85,
+       "_hist": [
+        {
+         "t": 1225729.700000003,
+         "mid": 282.5
+        }
+       ],
+       "_mid": 282.5,
+       "_mt": 1225729.700000003,
+       "_om": null,
+       "_fit": null,
+       "width": 75
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 270
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 270
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 170
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 105
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 40
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 35
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "ok",
+       "advice": "baseline recorded; later calibrations in this run will compare against it",
+       "baseline": true,
+       "samples": 360,
+       "classified": 348,
+       "unclassified": 12,
+       "palette": {
+        "base": {
+         "n": 256,
+         "share": 0.711,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 67,
+         "share": 0.186,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          217,
+          112,
+          88
+         ]
+        },
+        "rim": {
+         "n": 21,
+         "share": 0.058,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": null,
+        "base": null,
+        "rim": null,
+        "pin": null
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    },
+    {
+     "i": 1,
+     "atWall": "2026-12-17T02:02:34.124Z",
+     "error": null,
+     "before": {
+      "at": "2026-12-17T02:02:34.112Z",
+      "perfNow": 1225805.8,
+      "version": "3.9.120",
+      "visibility": "visible",
+      "focus": false,
+      "running": true,
+      "paused": true,
+      "catchCount": 21,
+      "dials": 29,
+      "catchSeq": 21,
+      "geo": null,
+      "sinceDialMs": 393
+     },
+     "topBaseline": false,
+     "status": "ok",
+     "analysisBaseline": false,
+     "drift": {
+      "wedge": 0,
+      "base": 0,
+      "rim": 0,
+      "pin": 0
+     },
+     "palette": {
+      "base": {
+       "n": 254,
+       "share": 0.706,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 69,
+       "share": 0.192,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        217,
+        112,
+        88
+       ]
+      },
+      "rim": {
+       "n": 21,
+       "share": 0.058,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "advice": "palette matches the reference dial; no retune needed",
+     "geo": {
+      "cx": 584,
+      "cy": 339,
+      "R": 85,
+      "width": 75
+     },
+     "samples": 360,
+     "classified": 348,
+     "unclassified": 12,
+     "radii": {
+      "r=0.4": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.5": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 285
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       }
+      ],
+      "r=0.62": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 270
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.74": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 270
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 75
+       },
+       {
+        "rgb": "229,118,83",
+        "degrees": 10
+       },
+       {
+        "rgb": "255,211,103",
+        "degrees": 5
+       }
+      ],
+      "r=0.86": [
+       {
+        "rgb": "142,138,111",
+        "degrees": 160
+       },
+       {
+        "rgb": "204,199,192",
+        "degrees": 105
+       },
+       {
+        "rgb": "182,188,132",
+        "degrees": 45
+       },
+       {
+        "rgb": "98,78,58",
+        "degrees": 40
+       },
+       {
+        "rgb": "204,105,92",
+        "degrees": 10
+       }
+      ]
+     },
+     "result": {
+      "baseline": false,
+      "geo": {
+       "cx": 584,
+       "cy": 339,
+       "R": 85,
+       "_hist": [
+        {
+         "t": 1225815.5,
+         "mid": 272.5
+        }
+       ],
+       "_mid": 272.5,
+       "_mt": 1225815.5,
+       "_om": null,
+       "_fit": null,
+       "width": 75
+      },
+      "radii": {
+       "r=0.4": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.5": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 285
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        }
+       ],
+       "r=0.62": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 270
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.74": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 270
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 75
+        },
+        {
+         "rgb": "229,118,83",
+         "degrees": 10
+        },
+        {
+         "rgb": "255,211,103",
+         "degrees": 5
+        }
+       ],
+       "r=0.86": [
+        {
+         "rgb": "142,138,111",
+         "degrees": 160
+        },
+        {
+         "rgb": "204,199,192",
+         "degrees": 105
+        },
+        {
+         "rgb": "182,188,132",
+         "degrees": 45
+        },
+        {
+         "rgb": "98,78,58",
+         "degrees": 40
+        },
+        {
+         "rgb": "204,105,92",
+         "degrees": 10
+        }
+       ]
+      },
+      "analysis": {
+       "status": "ok",
+       "advice": "palette matches the reference dial; no retune needed",
+       "baseline": false,
+       "samples": 360,
+       "classified": 348,
+       "unclassified": 12,
+       "palette": {
+        "base": {
+         "n": 254,
+         "share": 0.706,
+         "rgb": [
+          142,
+          138,
+          111
+         ]
+        },
+        "wedge": {
+         "n": 69,
+         "share": 0.192,
+         "rgb": [
+          182,
+          188,
+          132
+         ]
+        },
+        "pin": {
+         "n": 4,
+         "share": 0.011,
+         "rgb": [
+          217,
+          112,
+          88
+         ]
+        },
+        "rim": {
+         "n": 21,
+         "share": 0.058,
+         "rgb": [
+          204,
+          199,
+          192
+         ]
+        }
+       },
+       "drift": {
+        "wedge": 0,
+        "base": 0,
+        "rim": 0,
+        "pin": 0
+       },
+       "thresholds": {
+        "blindMs": 45000,
+        "blindRepairMs": 180000,
+        "driftRgb": 24,
+        "minSamples": 12,
+        "minChannelShare": 0.04
+       }
+      }
+     }
+    }
+   ],
+   "afterResume": {
+    "at": "2026-12-17T02:02:34.197Z",
+    "perfNow": 1225890.8,
+    "version": "3.9.120",
+    "visibility": "visible",
+    "focus": false,
+    "running": true,
+    "paused": false,
+    "catchCount": 21,
+    "dials": 29,
+    "catchSeq": 21,
+    "geo": null,
+    "sinceDialMs": 478
+   }
+  }
+ ],
+ "baseline": {
+  "dial": 2,
+  "attempt": 0,
+  "before": {
+   "at": "2026-12-17T02:02:34.023Z",
+   "perfNow": 1225716.4,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": true,
+   "catchCount": 21,
+   "dials": 29,
+   "catchSeq": 21,
+   "geo": null,
+   "sinceDialMs": 303
+  },
+  "pausedSnap": {
+   "at": "2026-12-17T02:02:34.022Z",
+   "perfNow": 1225716.4,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": true,
+   "catchCount": 21,
+   "dials": 29,
+   "catchSeq": 21,
+   "geo": null,
+   "sinceDialMs": 303
+  },
+  "result": {
+   "baseline": true,
+   "geo": {
+    "cx": 584,
+    "cy": 339,
+    "R": 85,
+    "_hist": [
+     {
+      "t": 1225729.700000003,
+      "mid": 282.5
+     }
+    ],
+    "_mid": 282.5,
+    "_mt": 1225729.700000003,
+    "_om": null,
+    "_fit": null,
+    "width": 75
+   },
+   "radii": {
+    "r=0.4": [
+     {
+      "rgb": "142,138,111",
+      "degrees": 285
+     },
+     {
+      "rgb": "182,188,132",
+      "degrees": 75
+     }
+    ],
+    "r=0.5": [
+     {
+      "rgb": "142,138,111",
+      "degrees": 285
+     },
+     {
+      "rgb": "182,188,132",
+      "degrees": 75
+     }
+    ],
+    "r=0.62": [
+     {
+      "rgb": "142,138,111",
+      "degrees": 270
+     },
+     {
+      "rgb": "182,188,132",
+      "degrees": 75
+     },
+     {
+      "rgb": "98,78,58",
+      "degrees": 10
+     },
+     {
+      "rgb": "255,211,103",
+      "degrees": 5
+     }
+    ],
+    "r=0.74": [
+     {
+      "rgb": "142,138,111",
+      "degrees": 270
+     },
+     {
+      "rgb": "182,188,132",
+      "degrees": 75
+     },
+     {
+      "rgb": "229,118,83",
+      "degrees": 10
+     },
+     {
+      "rgb": "255,211,103",
+      "degrees": 5
+     }
+    ],
+    "r=0.86": [
+     {
+      "rgb": "142,138,111",
+      "degrees": 170
+     },
+     {
+      "rgb": "204,199,192",
+      "degrees": 105
+     },
+     {
+      "rgb": "98,78,58",
+      "degrees": 40
+     },
+     {
+      "rgb": "182,188,132",
+      "degrees": 35
+     },
+     {
+      "rgb": "204,105,92",
+      "degrees": 10
+     }
+    ]
+   },
+   "analysis": {
+    "status": "ok",
+    "advice": "baseline recorded; later calibrations in this run will compare against it",
+    "baseline": true,
+    "samples": 360,
+    "classified": 348,
+    "unclassified": 12,
+    "palette": {
+     "base": {
+      "n": 256,
+      "share": 0.711,
+      "rgb": [
+       142,
+       138,
+       111
+      ]
+     },
+     "wedge": {
+      "n": 67,
+      "share": 0.186,
+      "rgb": [
+       182,
+       188,
+       132
+      ]
+     },
+     "pin": {
+      "n": 4,
+      "share": 0.011,
+      "rgb": [
+       217,
+       112,
+       88
+      ]
+     },
+     "rim": {
+      "n": 21,
+      "share": 0.058,
+      "rgb": [
+       204,
+       199,
+       192
+      ]
+     }
+    },
+    "drift": {
+     "wedge": null,
+     "base": null,
+     "rim": null,
+     "pin": null
+    },
+    "thresholds": {
+     "blindMs": 45000,
+     "blindRepairMs": 180000,
+     "driftRgb": 24,
+     "minSamples": 12,
+     "minChannelShare": 0.04
+    }
+   }
+  },
+  "radii": {
+   "r=0.4": [
+    {
+     "rgb": "142,138,111",
+     "degrees": 285
+    },
+    {
+     "rgb": "182,188,132",
+     "degrees": 75
+    }
+   ],
+   "r=0.5": [
+    {
+     "rgb": "142,138,111",
+     "degrees": 285
+    },
+    {
+     "rgb": "182,188,132",
+     "degrees": 75
+    }
+   ],
+   "r=0.62": [
+    {
+     "rgb": "142,138,111",
+     "degrees": 270
+    },
+    {
+     "rgb": "182,188,132",
+     "degrees": 75
+    },
+    {
+     "rgb": "98,78,58",
+     "degrees": 10
+    },
+    {
+     "rgb": "255,211,103",
+     "degrees": 5
+    }
+   ],
+   "r=0.74": [
+    {
+     "rgb": "142,138,111",
+     "degrees": 270
+    },
+    {
+     "rgb": "182,188,132",
+     "degrees": 75
+    },
+    {
+     "rgb": "229,118,83",
+     "degrees": 10
+    },
+    {
+     "rgb": "255,211,103",
+     "degrees": 5
+    }
+   ],
+   "r=0.86": [
+    {
+     "rgb": "142,138,111",
+     "degrees": 170
+    },
+    {
+     "rgb": "204,199,192",
+     "degrees": 105
+    },
+    {
+     "rgb": "98,78,58",
+     "degrees": 40
+    },
+    {
+     "rgb": "182,188,132",
+     "degrees": 35
+    },
+    {
+     "rgb": "204,105,92",
+     "degrees": 10
+    }
+   ]
+  }
+ },
+ "comparison": [
+  {
+   "dial": 2,
+   "attempt": 1,
+   "before": {
+    "at": "2026-12-17T02:02:34.112Z",
+    "perfNow": 1225805.8,
+    "version": "3.9.120",
+    "visibility": "visible",
+    "focus": false,
+    "running": true,
+    "paused": true,
+    "catchCount": 21,
+    "dials": 29,
+    "catchSeq": 21,
+    "geo": null,
+    "sinceDialMs": 393
+   },
+   "result": {
+    "baseline": false,
+    "geo": {
+     "cx": 584,
+     "cy": 339,
+     "R": 85,
+     "_hist": [
+      {
+       "t": 1225815.5,
+       "mid": 272.5
+      }
+     ],
+     "_mid": 272.5,
+     "_mt": 1225815.5,
+     "_om": null,
+     "_fit": null,
+     "width": 75
+    },
+    "radii": {
+     "r=0.4": [
+      {
+       "rgb": "142,138,111",
+       "degrees": 285
+      },
+      {
+       "rgb": "182,188,132",
+       "degrees": 75
+      }
+     ],
+     "r=0.5": [
+      {
+       "rgb": "142,138,111",
+       "degrees": 285
+      },
+      {
+       "rgb": "182,188,132",
+       "degrees": 75
+      }
+     ],
+     "r=0.62": [
+      {
+       "rgb": "142,138,111",
+       "degrees": 270
+      },
+      {
+       "rgb": "182,188,132",
+       "degrees": 75
+      },
+      {
+       "rgb": "98,78,58",
+       "degrees": 10
+      },
+      {
+       "rgb": "255,211,103",
+       "degrees": 5
+      }
+     ],
+     "r=0.74": [
+      {
+       "rgb": "142,138,111",
+       "degrees": 270
+      },
+      {
+       "rgb": "182,188,132",
+       "degrees": 75
+      },
+      {
+       "rgb": "229,118,83",
+       "degrees": 10
+      },
+      {
+       "rgb": "255,211,103",
+       "degrees": 5
+      }
+     ],
+     "r=0.86": [
+      {
+       "rgb": "142,138,111",
+       "degrees": 160
+      },
+      {
+       "rgb": "204,199,192",
+       "degrees": 105
+      },
+      {
+       "rgb": "182,188,132",
+       "degrees": 45
+      },
+      {
+       "rgb": "98,78,58",
+       "degrees": 40
+      },
+      {
+       "rgb": "204,105,92",
+       "degrees": 10
+      }
+     ]
+    },
+    "analysis": {
+     "status": "ok",
+     "advice": "palette matches the reference dial; no retune needed",
+     "baseline": false,
+     "samples": 360,
+     "classified": 348,
+     "unclassified": 12,
+     "palette": {
+      "base": {
+       "n": 254,
+       "share": 0.706,
+       "rgb": [
+        142,
+        138,
+        111
+       ]
+      },
+      "wedge": {
+       "n": 69,
+       "share": 0.192,
+       "rgb": [
+        182,
+        188,
+        132
+       ]
+      },
+      "pin": {
+       "n": 4,
+       "share": 0.011,
+       "rgb": [
+        217,
+        112,
+        88
+       ]
+      },
+      "rim": {
+       "n": 21,
+       "share": 0.058,
+       "rgb": [
+        204,
+        199,
+        192
+       ]
+      }
+     },
+     "drift": {
+      "wedge": 0,
+      "base": 0,
+      "rim": 0,
+      "pin": 0
+     },
+     "thresholds": {
+      "blindMs": 45000,
+      "blindRepairMs": 180000,
+      "driftRgb": 24,
+      "minSamples": 12,
+      "minChannelShare": 0.04
+     }
+    }
+   },
+   "radii": {
+    "r=0.4": [
+     {
+      "rgb": "142,138,111",
+      "degrees": 285
+     },
+     {
+      "rgb": "182,188,132",
+      "degrees": 75
+     }
+    ],
+    "r=0.5": [
+     {
+      "rgb": "142,138,111",
+      "degrees": 285
+     },
+     {
+      "rgb": "182,188,132",
+      "degrees": 75
+     }
+    ],
+    "r=0.62": [
+     {
+      "rgb": "142,138,111",
+      "degrees": 270
+     },
+     {
+      "rgb": "182,188,132",
+      "degrees": 75
+     },
+     {
+      "rgb": "98,78,58",
+      "degrees": 10
+     },
+     {
+      "rgb": "255,211,103",
+      "degrees": 5
+     }
+    ],
+    "r=0.74": [
+     {
+      "rgb": "142,138,111",
+      "degrees": 270
+     },
+     {
+      "rgb": "182,188,132",
+      "degrees": 75
+     },
+     {
+      "rgb": "229,118,83",
+      "degrees": 10
+     },
+     {
+      "rgb": "255,211,103",
+      "degrees": 5
+     }
+    ],
+    "r=0.86": [
+     {
+      "rgb": "142,138,111",
+      "degrees": 160
+     },
+     {
+      "rgb": "204,199,192",
+      "degrees": 105
+     },
+     {
+      "rgb": "182,188,132",
+      "degrees": 45
+     },
+     {
+      "rgb": "98,78,58",
+      "degrees": 40
+     },
+     {
+      "rgb": "204,105,92",
+      "degrees": 10
+     }
+    ]
+   }
+  }
+ ],
+ "idle": {
+  "calm": {
+   "waitedMs": 5622.9,
+   "snap": {
+    "at": "2026-12-17T02:02:39.820Z",
+    "perfNow": 1231513.9,
+    "version": "3.9.120",
+    "visibility": "visible",
+    "focus": false,
+    "running": true,
+    "paused": false,
+    "catchCount": 21,
+    "dials": 30,
+    "catchSeq": 21,
+    "geo": null,
+    "sinceDialMs": 5620
+   }
+  },
+  "beforePause": {
+   "at": "2026-12-17T02:02:39.820Z",
+   "perfNow": 1231514,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": false,
+   "catchCount": 21,
+   "dials": 30,
+   "catchSeq": 21,
+   "geo": null,
+   "sinceDialMs": 5620
+  },
+  "pausedSnap": {
+   "at": "2026-12-17T02:02:39.904Z",
+   "perfNow": 1231597.6,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": true,
+   "catchCount": 21,
+   "dials": 30,
+   "catchSeq": 21,
+   "geo": null,
+   "sinceDialMs": 5704
+  },
+  "attempts": [
+   {
+    "i": 0,
+    "atWall": "2026-12-17T02:02:39.917Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T02:02:39.904Z",
+     "perfNow": 1231597.6,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 21,
+     "dials": 30,
+     "catchSeq": 21,
+     "geo": null,
+     "sinceDialMs": 5704
+    },
+    "status": "no-dial",
+    "advice": "no dial on screen (idle or hidden); keep the dial in view and run calibration again",
+    "result": {
+     "baseline": false,
+     "error": "no dial on screen",
+     "analysis": {
+      "status": "no-dial",
+      "advice": "no dial on screen (idle or hidden); keep the dial in view and run calibration again",
+      "baseline": false,
+      "samples": 0,
+      "classified": 0,
+      "unclassified": 0,
+      "palette": {
+       "base": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "wedge": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "pin": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   },
+   {
+    "i": 1,
+    "atWall": "2026-12-17T02:02:40.007Z",
+    "error": null,
+    "before": {
+     "at": "2026-12-17T02:02:39.997Z",
+     "perfNow": 1231691.5,
+     "version": "3.9.120",
+     "visibility": "visible",
+     "focus": false,
+     "running": true,
+     "paused": true,
+     "catchCount": 21,
+     "dials": 30,
+     "catchSeq": 21,
+     "geo": null,
+     "sinceDialMs": 5797
+    },
+    "status": "no-dial",
+    "advice": "no dial on screen (idle or hidden); keep the dial in view and run calibration again",
+    "result": {
+     "baseline": false,
+     "error": "no dial on screen",
+     "analysis": {
+      "status": "no-dial",
+      "advice": "no dial on screen (idle or hidden); keep the dial in view and run calibration again",
+      "baseline": false,
+      "samples": 0,
+      "classified": 0,
+      "unclassified": 0,
+      "palette": {
+       "base": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "wedge": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "pin": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       },
+       "rim": {
+        "n": 0,
+        "share": 0,
+        "rgb": null
+       }
+      },
+      "drift": {
+       "wedge": null,
+       "base": null,
+       "rim": null,
+       "pin": null
+      },
+      "thresholds": {
+       "blindMs": 45000,
+       "blindRepairMs": 180000,
+       "driftRgb": 24,
+       "minSamples": 12,
+       "minChannelShare": 0.04
+      }
+     }
+    }
+   }
+  ],
+  "afterResume": {
+   "at": "2026-12-17T02:02:40.089Z",
+   "perfNow": 1231782.5,
+   "version": "3.9.120",
+   "visibility": "visible",
+   "focus": false,
+   "running": true,
+   "paused": false,
+   "catchCount": 21,
+   "dials": 30,
+   "catchSeq": 21,
+   "geo": null,
+   "sinceDialMs": 5888
+  }
+ },
+ "endedAt": "2026-12-17T02:02:40.089Z",
+ "final": {
+  "at": "2026-12-17T02:02:40.089Z",
+  "perfNow": 1231782.6,
+  "version": "3.9.120",
+  "visibility": "visible",
+  "focus": false,
+  "running": true,
+  "paused": false,
+  "catchCount": 21,
+  "dials": 30,
+  "catchSeq": 21,
+  "geo": null,
+  "sinceDialMs": 5889
+ }
+}

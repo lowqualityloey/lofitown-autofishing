@@ -1,0 +1,647 @@
+{
+ "version": "3.9.120",
+ "note": "Four real zoom/device attempts after the baseline; no attempt changed the canvas backing store above CSS size. A1 true device-pixel read remains unmeasured.",
+ "baseline": {
+  "wall": "2026-12-17T02:07:01.318Z",
+  "version": "3.9.120",
+  "dpr": 1,
+  "innerWidth": 1170,
+  "innerHeight": 874,
+  "focus": true,
+  "visibility": "visible",
+  "status": {
+   "running": true,
+   "paused": false,
+   "catchCount": 26,
+   "phase": null,
+   "flow": false,
+   "travel": {
+    "spot": "vivid-swamp-marlins-rear",
+    "label": "Vivid Swamp seat",
+    "phase": "failed",
+    "reason": "stopped",
+    "elapsedMs": 17364,
+    "actions": 3,
+    "lastAction": "clickMap"
+   }
+  },
+  "guard": {
+   "tickErrors": 0,
+   "zombieRevives": 0,
+   "lastTickError": ""
+  },
+  "overlay": 0,
+  "overlayTag": false,
+  "canvases": [
+   {
+    "w": 1170,
+    "h": 874,
+    "cssW": 1170,
+    "cssH": 874,
+    "ratioX": 1,
+    "ratioY": 1
+   },
+   {
+    "w": 1170,
+    "h": 874,
+    "cssW": 1170,
+    "cssH": 874,
+    "ratioX": 1,
+    "ratioY": 1
+   }
+  ],
+  "readback": {
+   "calls": 28051,
+   "gl": 28051,
+   "canvas2d": 0,
+   "mb": 5600.1,
+   "allocMB": 4.88,
+   "allocMBPerSec": 0,
+   "bufferMB": 2.6,
+   "readScale": 1,
+   "detector": {
+    "w": 1170,
+    "h": 874
+   },
+   "health": {
+    "ui": {
+     "path": "gl",
+     "reason": null,
+     "retryInMs": null,
+     "fails": 0,
+     "recoveries": 0,
+     "permanent": false
+    },
+    "snapshot": {
+     "path": "gl",
+     "reason": null,
+     "retryInMs": null,
+     "fails": 0,
+     "recoveries": 0,
+     "permanent": false
+    }
+   }
+  },
+  "snapshot": {
+   "gl": 11255,
+   "canvas2d": 0,
+   "cacheHits": 13969,
+   "realReads": 11255
+  },
+  "perfRates": {
+   "snapshot": {
+    "callsPerSec": 18.1,
+    "msPerCall": 1.56,
+    "msPerSec": 28.2,
+    "share": 0.028
+   },
+   "findBubble": {
+    "callsPerSec": 9.6,
+    "msPerCall": 3.54,
+    "msPerSec": 34.1,
+    "share": 0.034
+   },
+   "lockDial": {
+    "callsPerSec": 5.4,
+    "msPerCall": 3.73,
+    "msPerSec": 20.1,
+    "share": 0.02
+   },
+   "sample": {
+    "callsPerSec": 10.7,
+    "msPerCall": 2.29,
+    "msPerSec": 24.4,
+    "share": 0.024
+   },
+   "findCatch": {
+    "callsPerSec": 6.5,
+    "msPerCall": 0.31,
+    "msPerSec": 2,
+    "share": 0.002
+   }
+  },
+  "canvasBackingRatio": {
+   "x": 1,
+   "y": 1
+  },
+  "detectorBufferRatio": {
+   "x": 1,
+   "y": 1
+  },
+  "readScale": 1,
+  "detector": {
+   "w": 1170,
+   "h": 874
+  },
+  "focusSetup": {
+   "ps": "before foreground hwnd=1379428 title='Freebuff: One free AI for everything'\r\nTrue\r\nattached=True setForeground=True pid=9416 hwnd=264466\r\nafter foreground hwnd=264466 title='lofi.town - BrowserOS neo'\r\n",
+   "state": {
+    "s": "visible",
+    "f": true
+   }
+  }
+ },
+ "attempts": [
+  {
+   "label": "cdp-device-metrics-dpr2",
+   "wall": "2026-12-17T02:07:06.187Z",
+   "error": null,
+   "before": {
+    "dpr": 1,
+    "innerWidth": 1170,
+    "innerHeight": 874,
+    "canvases": [
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 1170,
+     "h": 874
+    },
+    "focus": false,
+    "visibility": "visible"
+   },
+   "during": {
+    "dpr": 2,
+    "innerWidth": 1170,
+    "innerHeight": 874,
+    "canvases": [
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 1170,
+     "h": 874
+    },
+    "focus": false,
+    "visibility": "visible"
+   },
+   "after": {
+    "dpr": 1,
+    "innerWidth": 1170,
+    "innerHeight": 874,
+    "canvases": [
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 1170,
+     "h": 874
+    },
+    "focus": false,
+    "visibility": "visible"
+   }
+  },
+  {
+   "label": "cdp-dpr-1.25-936x699",
+   "wall": "2026-12-17T02:07:10.021Z",
+   "error": null,
+   "before": {
+    "dpr": 1,
+    "innerWidth": 1170,
+    "innerHeight": 874,
+    "canvases": [
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 1170,
+     "h": 874
+    },
+    "focus": false,
+    "visibility": "visible"
+   },
+   "during": {
+    "dpr": 1.25,
+    "innerWidth": 936,
+    "innerHeight": 699,
+    "canvases": [
+     {
+      "w": 936,
+      "h": 699,
+      "cssW": 936,
+      "cssH": 699,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 936,
+      "h": 699,
+      "cssW": 936,
+      "cssH": 699,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 936,
+     "h": 699
+    },
+    "focus": false,
+    "visibility": "visible"
+   },
+   "after": {
+    "dpr": 1,
+    "innerWidth": 1170,
+    "innerHeight": 874,
+    "canvases": [
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 1170,
+     "h": 874
+    },
+    "focus": false,
+    "visibility": "visible"
+   }
+  },
+  {
+   "label": "cdp-page-scale-1.25",
+   "wall": "2026-12-17T02:07:13.993Z",
+   "error": null,
+   "before": {
+    "dpr": 1,
+    "innerWidth": 1170,
+    "innerHeight": 874,
+    "canvases": [
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 1170,
+     "h": 874
+    },
+    "focus": true,
+    "visibility": "visible"
+   },
+   "during": {
+    "dpr": 1,
+    "innerWidth": 1170,
+    "innerHeight": 874,
+    "canvases": [
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 1170,
+     "h": 874
+    },
+    "focus": true,
+    "visibility": "visible"
+   },
+   "after": {
+    "dpr": 1,
+    "innerWidth": 1170,
+    "innerHeight": 874,
+    "canvases": [
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 1170,
+     "h": 874
+    },
+    "focus": true,
+    "visibility": "visible"
+   }
+  },
+  {
+   "label": "cdp-ctrl-plus-key",
+   "wall": "2026-12-17T02:07:18.021Z",
+   "error": null,
+   "before": {
+    "dpr": 1,
+    "innerWidth": 1170,
+    "innerHeight": 874,
+    "canvases": [
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 1170,
+     "h": 874
+    },
+    "focus": true,
+    "visibility": "visible"
+   },
+   "during": {
+    "dpr": 1,
+    "innerWidth": 1170,
+    "innerHeight": 874,
+    "canvases": [
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 1170,
+     "h": 874
+    },
+    "focus": true,
+    "visibility": "visible"
+   },
+   "after": {
+    "dpr": 1,
+    "innerWidth": 1170,
+    "innerHeight": 874,
+    "canvases": [
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     },
+     {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874,
+      "ratioX": 1,
+      "ratioY": 1
+     }
+    ],
+    "readScale": 1,
+    "detector": {
+     "w": 1170,
+     "h": 874
+    },
+    "focus": true,
+    "visibility": "visible"
+   }
+  }
+ ],
+ "trueDevicePixelObserved": false,
+ "post": {
+  "wall": "2026-12-17T02:07:18.024Z",
+  "version": "3.9.120",
+  "dpr": 1,
+  "innerWidth": 1170,
+  "innerHeight": 874,
+  "focus": true,
+  "visibility": "visible",
+  "status": {
+   "running": true,
+   "paused": false,
+   "catchCount": 26,
+   "phase": null,
+   "flow": false,
+   "travel": {
+    "spot": "vivid-swamp-marlins-rear",
+    "label": "Vivid Swamp seat",
+    "phase": "failed",
+    "reason": "stopped",
+    "elapsedMs": 17364,
+    "actions": 3,
+    "lastAction": "clickMap"
+   }
+  },
+  "guard": {
+   "tickErrors": 0,
+   "zombieRevives": 0,
+   "lastTickError": ""
+  },
+  "overlay": 0,
+  "overlayTag": false,
+  "canvases": [
+   {
+    "w": 1170,
+    "h": 874,
+    "cssW": 1170,
+    "cssH": 874,
+    "ratioX": 1,
+    "ratioY": 1
+   },
+   {
+    "w": 1170,
+    "h": 874,
+    "cssW": 1170,
+    "cssH": 874,
+    "ratioX": 1,
+    "ratioY": 1
+   }
+  ],
+  "readback": {
+   "calls": 28184,
+   "gl": 28184,
+   "canvas2d": 0,
+   "mb": 5629.3,
+   "allocMB": 4.88,
+   "allocMBPerSec": 0,
+   "bufferMB": 2.6,
+   "readScale": 1,
+   "detector": {
+    "w": 1170,
+    "h": 874
+   },
+   "health": {
+    "ui": {
+     "path": "gl",
+     "reason": null,
+     "retryInMs": null,
+     "fails": 0,
+     "recoveries": 0,
+     "permanent": false
+    },
+    "snapshot": {
+     "path": "gl",
+     "reason": null,
+     "retryInMs": null,
+     "fails": 0,
+     "recoveries": 0,
+     "permanent": false
+    }
+   }
+  },
+  "snapshot": {
+   "gl": 11427,
+   "canvas2d": 0,
+   "cacheHits": 14094,
+   "realReads": 11427
+  },
+  "perfRates": {
+   "snapshot": {
+    "callsPerSec": 18.1,
+    "msPerCall": 1.56,
+    "msPerSec": 28.3,
+    "share": 0.028
+   },
+   "findBubble": {
+    "callsPerSec": 9.6,
+    "msPerCall": 3.56,
+    "msPerSec": 34.2,
+    "share": 0.034
+   },
+   "lockDial": {
+    "callsPerSec": 5.4,
+    "msPerCall": 3.72,
+    "msPerSec": 20.2,
+    "share": 0.02
+   },
+   "sample": {
+    "callsPerSec": 10.5,
+    "msPerCall": 2.29,
+    "msPerSec": 24.1,
+    "share": 0.024
+   },
+   "findCatch": {
+    "callsPerSec": 6.4,
+    "msPerCall": 0.31,
+    "msPerSec": 2,
+    "share": 0.002
+   }
+  }
+ }
+}

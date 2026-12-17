@@ -1,0 +1,601 @@
+{
+ "at": "2026-12-17T02:26:11.280Z",
+ "before": {
+  "version": "3.9.120",
+  "mounted": true,
+  "focus": false,
+  "visibility": "visible"
+ },
+ "state": {
+  "version": "3.9.120",
+  "status": {
+   "running": true,
+   "catchCount": 2
+  },
+  "guard": 0,
+  "focus": true,
+  "visibility": "visible"
+ },
+ "rows": [
+  {
+   "aria": "Preview Tiger Shark (Epic) catch card",
+   "old": false
+  },
+  {
+   "aria": "Preview Ornated Jelly Fish (Christmas) catch card; 3 in this group",
+   "old": false
+  },
+  {
+   "aria": "Preview Horseshoe Crab (Epic) catch card",
+   "old": false
+  },
+  {
+   "aria": "Preview Pinecone Fish (Christmas) catch card; 3 in this group",
+   "old": false
+  },
+  {
+   "aria": "Preview Walrus (Christmas) catch card; 3 in this group",
+   "old": false
+  },
+  {
+   "aria": "Preview Blue Lobster (Epic) catch card",
+   "old": false
+  },
+  {
+   "aria": "Preview Octopus (Epic) catch card; 2 in this group; old capture",
+   "old": true
+  },
+  {
+   "aria": "Preview Sun Fish (Epic) catch card; old capture",
+   "old": true
+  },
+  {
+   "aria": "Preview Golden Goldfish (Legendary) catch card; 2 in this group; includes a kept card",
+   "old": false
+  },
+  {
+   "aria": "Preview Wels Catfish (Epic) catch card; 2 in this group",
+   "old": false
+  },
+  {
+   "aria": "Preview Narwhal (Christmas) catch card; 3 in this group",
+   "old": false
+  },
+  {
+   "aria": "Preview Fish-Deer (Christmas) catch card; 3 in this group",
+   "old": false
+  },
+  {
+   "aria": "Preview The Largest Mouth Bass (Epic) catch card",
+   "old": false
+  },
+  {
+   "aria": "Preview Betta (Epic) catch card; 3 in this group; includes a kept card",
+   "old": false
+  },
+  {
+   "aria": "Preview Garden Eel (Christmas) catch card; 2 in this group",
+   "old": false
+  },
+  {
+   "aria": "Preview Shiny Bull Frog (Rare) catch card",
+   "old": false
+  },
+  {
+   "aria": "Preview Shiny Leech (Common) catch card",
+   "old": false
+  },
+  {
+   "aria": "Preview Shiny Softshell Turtle (Rare) catch card",
+   "old": false
+  },
+  {
+   "aria": "Preview Shiny Mudfish (Uncommon) catch card",
+   "old": false
+  },
+  {
+   "aria": "Preview Shiny White Sucker (Common) catch card",
+   "old": false
+  },
+  {
+   "aria": "Preview Kelpie (Legendary) catch card",
+   "old": false
+  },
+  {
+   "aria": "Preview Mermaid? (Legendary) catch card",
+   "old": false
+  },
+  {
+   "aria": "Preview Shiny Puffer Fish (Uncommon) catch card",
+   "old": false
+  }
+ ],
+ "badges": [
+  {
+   "text": "Old capture",
+   "title": "Saved before the settle gate; a new catch of this fish replaces this card."
+  },
+  {
+   "text": "Old capture",
+   "title": "Saved before the settle gate; a new catch of this fish replaces this card."
+  },
+  {
+   "text": "Kept",
+   "title": "At least one card in this group is kept"
+  },
+  {
+   "text": "Kept",
+   "title": "At least one card in this group is kept"
+  },
+  {
+   "text": "Kept",
+   "title": null
+  },
+  {
+   "text": "Kept",
+   "title": null
+  },
+  {
+   "text": "Kept",
+   "title": null
+  },
+  {
+   "text": "Kept",
+   "title": null
+  },
+  {
+   "text": "Kept",
+   "title": null
+  },
+  {
+   "text": "Kept",
+   "title": null
+  },
+  {
+   "text": "Kept",
+   "title": null
+  },
+  {
+   "text": "Kept",
+   "title": null
+  }
+ ],
+ "axNames": [
+  {
+   "role": "dialog",
+   "name": "Trophy cards · 24h from catch · default"
+  },
+  {
+   "role": "button",
+   "name": "Close trophy viewer"
+  },
+  {
+   "role": "button",
+   "name": "Show All trophy cards (39)"
+  },
+  {
+   "role": "button",
+   "name": "Show EPI trophy cards (12)"
+  },
+  {
+   "role": "button",
+   "name": "Show LEG trophy cards (4)"
+  },
+  {
+   "role": "button",
+   "name": "Show SEC trophy cards (0)"
+  },
+  {
+   "role": "button",
+   "name": "Show HAL/CHR trophy cards (17)"
+  },
+  {
+   "role": "button",
+   "name": "Show Shiny/Gold trophy cards (6)"
+  },
+  {
+   "role": "searchbox",
+   "name": "Find trophy cards by species"
+  },
+  {
+   "role": "combobox",
+   "name": "Sort trophy cards"
+  },
+  {
+   "role": "button",
+   "name": "Clean saved trophy card images"
+  },
+  {
+   "role": "button",
+   "name": "Restore original saved trophy card images"
+  },
+  {
+   "role": "button",
+   "name": "Clear saved trophy cards for this profile"
+  },
+  {
+   "role": "StaticText",
+   "name": "Trophy cards · 24h from catch · default"
+  },
+  {
+   "role": "button",
+   "name": "Preview Tiger Shark (Epic) catch card"
+  },
+  {
+   "role": "button",
+   "name": "Preview Pinecone Fish (Christmas) catch card; 3 in this group"
+  },
+  {
+   "role": "button",
+   "name": "Preview Octopus (Epic) catch card; 2 in this group; old capture"
+  },
+  {
+   "role": "button",
+   "name": "Preview Sun Fish (Epic) catch card; old capture"
+  },
+  {
+   "role": "button",
+   "name": "Preview Golden Goldfish (Legendary) catch card; 2 in this group; includes a kept card"
+  },
+  {
+   "role": "button",
+   "name": "Preview Betta (Epic) catch card; 3 in this group; includes a kept card"
+  },
+  {
+   "role": "StaticText",
+   "name": "39/40 saved · 11 kept · 1 slot left · oldest expires in 4h 15m"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Trophy cards · 24h from catch · default"
+  },
+  {
+   "role": "StaticText",
+   "name": "Kept"
+  },
+  {
+   "role": "StaticText",
+   "name": "Kept"
+  },
+  {
+   "role": "StaticText",
+   "name": "Kept"
+  },
+  {
+   "role": "StaticText",
+   "name": "Kept"
+  },
+  {
+   "role": "StaticText",
+   "name": "Kept"
+  },
+  {
+   "role": "StaticText",
+   "name": "Kept"
+  },
+  {
+   "role": "StaticText",
+   "name": "Kept"
+  },
+  {
+   "role": "StaticText",
+   "name": "Kept"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "39/40 saved · 11 kept · 1 slot left · oldest expires in 4h 15m"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "39/40 saved · 11 kept · "
+  },
+  {
+   "role": "StaticText",
+   "name": "Tiger Shark"
+  },
+  {
+   "role": "StaticText",
+   "name": "Pinecone Fish"
+  },
+  {
+   "role": "StaticText",
+   "name": "Octopus"
+  },
+  {
+   "role": "StaticText",
+   "name": "Old capture"
+  },
+  {
+   "role": "StaticText",
+   "name": "Sun Fish"
+  },
+  {
+   "role": "StaticText",
+   "name": "Old capture"
+  },
+  {
+   "role": "StaticText",
+   "name": "Kept"
+  },
+  {
+   "role": "StaticText",
+   "name": "Kept"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Kept"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Kept"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Kept"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Kept"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Kept"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Kept"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Kept"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Kept"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Tiger Shark"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Pinecone Fish"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Octopus"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Old capture"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Sun Fish"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Old capture"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Kept"
+  },
+  {
+   "role": "InlineTextBox",
+   "name": "Kept"
+  }
+ ],
+ "buttons": [
+  {
+   "id": 594,
+   "aria": "View 24-hour trophy cards (39 saved)",
+   "title": "view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards (kept 24h)",
+   "cls": "trophy-bar has-cards",
+   "text": "Trophy cards39"
+  },
+  {
+   "id": 1144,
+   "aria": "Close trophy viewer",
+   "title": "close trophy viewer (Esc)",
+   "cls": "icon",
+   "text": ""
+  },
+  {
+   "id": 1149,
+   "aria": "Show All trophy cards (39)",
+   "title": "",
+   "cls": "trophy-tab active",
+   "text": "All 39"
+  },
+  {
+   "id": 1151,
+   "aria": "Show EPI trophy cards (12)",
+   "title": "",
+   "cls": "trophy-tab",
+   "text": "EPI 12"
+  },
+  {
+   "id": 1153,
+   "aria": "Show LEG trophy cards (4)",
+   "title": "",
+   "cls": "trophy-tab",
+   "text": "LEG 4"
+  },
+  {
+   "id": 1155,
+   "aria": "Show SEC trophy cards (0)",
+   "title": "",
+   "cls": "trophy-tab",
+   "text": "SEC 0"
+  },
+  {
+   "id": 1157,
+   "aria": "Show HAL/CHR trophy cards (17)",
+   "title": "",
+   "cls": "trophy-tab",
+   "text": "HAL/CHR 17"
+  },
+  {
+   "id": 1159,
+   "aria": "Show Shiny/Gold trophy cards (6)",
+   "title": "",
+   "cls": "trophy-tab",
+   "text": "Shiny/Gold 6"
+  },
+  {
+   "id": 1199,
+   "aria": "Preview Tiger Shark (Epic) catch card",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "Tiger SharkEpic539kg · $180 · 3:16 pm"
+  },
+  {
+   "id": 1210,
+   "aria": "Preview Ornated Jelly Fish (Christmas) catch card; 3 in this group",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "cls": "trophy-item enter",
+   "text": "Ornated Jelly FishChristmas×36.21kg · $125 · 3:08 pm"
+  },
+  {
+   "id": 1223,
+   "aria": "Preview Horseshoe Crab (Epic) catch card",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "Horseshoe CrabEpic6.37kg · $118 · 3:04 pm"
+  },
+  {
+   "id": 1234,
+   "aria": "Preview Pinecone Fish (Christmas) catch card; 3 in this group",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "cls": "trophy-item enter",
+   "text": "Pinecone FishChristmas×33.21kg · $89 · 3:01 pm"
+  },
+  {
+   "id": 1247,
+   "aria": "Preview Walrus (Christmas) catch card; 3 in this group",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "cls": "trophy-item enter",
+   "text": "WalrusChristmas×3583kg · $172 · 3:00 pm"
+  },
+  {
+   "id": 1260,
+   "aria": "Preview Blue Lobster (Epic) catch card",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "Blue LobsterEpic6.05kg · $149 · 2:46 pm"
+  },
+  {
+   "id": 1271,
+   "aria": "Preview Octopus (Epic) catch card; 2 in this group; old capture",
+   "title": "Click to view full card preview · 2 cards in this group",
+   "cls": "trophy-item enter",
+   "text": "OctopusEpicOld capture×26.35kg · $89 · 2:26 pm"
+  },
+  {
+   "id": 1286,
+   "aria": "Preview Sun Fish (Epic) catch card; old capture",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "Sun FishEpicOld capture1.25t · $174 · 2:16 pm"
+  },
+  {
+   "id": 1299,
+   "aria": "Preview Golden Goldfish (Legendary) catch card; 2 in this group; includes a kept card",
+   "title": "Click to view full card preview · 2 cards in this group",
+   "cls": "trophy-item enter",
+   "text": "Golden GoldfishLegendary×2Kept3.99kg · $516 · 7:49 am"
+  },
+  {
+   "id": 1314,
+   "aria": "Preview Wels Catfish (Epic) catch card; 2 in this group",
+   "title": "Click to view full card preview · 2 cards in this group",
+   "cls": "trophy-item enter",
+   "text": "Wels CatfishEpic×2255kg · $261 · 7:25 am"
+  },
+  {
+   "id": 1327,
+   "aria": "Preview Narwhal (Christmas) catch card; 3 in this group",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "cls": "trophy-item enter",
+   "text": "NarwhalChristmas×31.78t · $263 · 7:18 am"
+  },
+  {
+   "id": 1340,
+   "aria": "Preview Fish-Deer (Christmas) catch card; 3 in this group",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "cls": "trophy-item enter",
+   "text": "Fish-DeerChristmas×3190kg · $262 · 7:11 am"
+  },
+  {
+   "id": 1353,
+   "aria": "Preview The Largest Mouth Bass (Epic) catch card",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "The Largest Mouth BassEpic71.1kg · $223 · 7:07 am"
+  },
+  {
+   "id": 1364,
+   "aria": "Preview Betta (Epic) catch card; 3 in this group; includes a kept card",
+   "title": "Click to view full card preview · 3 cards in this group",
+   "cls": "trophy-item enter",
+   "text": "BettaEpic×3Kept0.04kg · $60 · 6:50 am"
+  },
+  {
+   "id": 1379,
+   "aria": "Preview Garden Eel (Christmas) catch card; 2 in this group",
+   "title": "Click to view full card preview · 2 cards in this group",
+   "cls": "trophy-item enter",
+   "text": "Garden EelChristmas×213.6kg · $142 · 10:48 pm"
+  },
+  {
+   "id": 1392,
+   "aria": "Preview Shiny Bull Frog (Rare) catch card",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "Shiny Bull FrogRareShinyKept0.55kg · $2900 · 8:28 pm"
+  },
+  {
+   "id": 1407,
+   "aria": "Preview Shiny Leech (Common) catch card",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "Shiny LeechCommonShinyKept0.02kg · $250 · 12:06 am"
+  },
+  {
+   "id": 1422,
+   "aria": "Preview Shiny Softshell Turtle (Rare) catch card",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "Shiny Softshell TurtleRareShinyKept6.97kg · $2550 · 12:02 am"
+  },
+  {
+   "id": 1437,
+   "aria": "Preview Shiny Mudfish (Uncommon) catch card",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "Shiny MudfishUncommonShinyKept4.4kg · $1150 · 11:51 pm"
+  },
+  {
+   "id": 1452,
+   "aria": "Preview Shiny White Sucker (Common) catch card",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "Shiny White SuckerCommonShinyKept0.51kg · $300 · 3:19 pm"
+  },
+  {
+   "id": 1467,
+   "aria": "Preview Kelpie (Legendary) catch card",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "KelpieLegendaryKept939kg · $1230 · 12:25 am"
+  },
+  {
+   "id": 1480,
+   "aria": "Preview Mermaid? (Legendary) catch card",
+   "title": "Click to view full card preview",
+   "cls": "trophy-item enter",
+   "text": "Mermaid?LegendaryKept119kg · $773 · 4:32 pm"
+  }
+ ]
+}
