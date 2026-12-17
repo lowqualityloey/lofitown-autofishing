@@ -534,6 +534,11 @@ interface Rect {
     pipActive?(): boolean;
     fishingVisible?(): boolean;
     realVisible?(): boolean;
+    /** Attach the PiP preview canvas; false means the PiP window should use the status-card fallback. */
+    setPipPreview?(canvas: HTMLCanvasElement, opts?: { mode?: 'focus' | 'full' }): boolean;
+    setPipPreviewMode?(mode: 'focus' | 'full'): 'focus' | 'full';
+    clearPipPreview?(): void;
+    pipPreviewStats?(): Record<string, any>;
     exportDiag?(): Record<string, unknown>;
     exportMissions?(): Record<string, unknown> | null;
     pressElement?(el: Element | null): boolean;
@@ -587,6 +592,15 @@ interface Rect {
     armOvernight?(on?: boolean): unknown;
     captureDiag?(note?: string): void;
     guard?(): unknown;
+    /** Read-only PiP preview state: open, mode, fallback, attached, canvas size and core stats. */
+    pipPreview?(): {
+      open: boolean;
+      mode: string;
+      fallback: boolean;
+      attached: boolean;
+      canvas: { w: number; h: number } | null;
+      stats: Record<string, any> | null;
+    };
     tickPerf?(): {
       calls: number;
       p50: number | null;

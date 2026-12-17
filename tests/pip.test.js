@@ -291,3 +291,332 @@ test('blind silence uses fishingVisible when present', () => {
   assert.equal(Session.blindSilence(Object.assign({}, base, { fishingVisible: undefined })), null,
     'an older fact shape falls back to real visibility');
 });
+
+function approx(actual, expected, eps = 1e-6) {
+  assert.ok(Math.abs(actual - expected) <= eps, actual + ' should be about ' + expected);
+}
+
+/** Values built inside a vm context have that context's prototypes; compare them as plain data. */
+function plain(x) {
+  return JSON.parse(JSON.stringify(x));
+}
+
+function previewSandbox(opts = {}) {
+  const start = CORE.indexOf('  /* ---- PiP live preview (mirror of the game canvas)');
+  const end = CORE.indexOf('  /* ---- PiP live preview end', start);
+  assert.ok(start >= 0 && end > start, 'PiP live preview block is present');
+  const noWorld = opts.world === null;
+  const world = noWorld ? null : (opts.world || {
+    name: 'world', width: 1600, height: 900, isConnected: true,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1600, height: 900 }),
+  });
+  const overlay = opts.overlay === null ? null : (opts.overlay || {
+    name: 'overlay', width: 1600, height: 900, isConnected: true,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 1600, height: 900 }),
+  });
+  const canvases = opts.canvases || (noWorld ? [] : [world, overlay].concat(opts.extras || []));
+  const draws = [];
+  const clears = [];
+  const ctx = {
+    clearRect: function (x, y, w, h) { clears.push([x, y, w, h]); },
+    drawImage: function () { draws.push(Array.prototype.slice.call(arguments)); },
+  };
+  const target = {
+    width: opts.targetW || 360, height: opts.targetH || 200,
+    getContext: function () { return ctx; },
+  };
+  const F = opts.F || {
+    running: false, paused: true,
+    geo: { cx: 800, cy: 450 }, lastBubble: null, hint: null,
+  };
+  const sandbox = {
+    F,
+    window: noWorld ? {} : { __PIXI_DEVTOOLS__: { app: { renderer: { canvas: world } } } },
+    document: { querySelectorAll: () => canvases },
+    uiCanvas: opts.uiCanvas !== undefined ? opts.uiCanvas : overlay,
+    now: () => sandbox.t,
+    t: opts.t || 1000,
+    surfaces: () => {},
+    installPostRender: function () {
+      sandbox.installs++;
+      if (opts.hook === false) return false;
+      F._postRender = true;
+      return true;
+    },
+    setInterval: () => 1,
+    clearInterval: () => { sandbox.clearedIntervals++; },
+    installs: 0,
+    clearedIntervals: 0,
+  };
+  vm.runInNewContext(
+    CORE.slice(start, end) + '\nthis.api = { pipFocusCrop, pipFitRect, pipLayerDraw, pipTick, pipSceneNow };',
+    sandbox
+  );
+  return { sandbox, F, target, ctx, draws, clears, world, overlay, canvases };
+}
+
+test('PiP crop helpers keep the dial/prompt readable and map split layers without stretching', () => {
+  const s = previewSandbox();
+  const api = s.sandbox.api;
+  const centered = api.pipFocusCrop(1000, 600, 360, 200, 0.5, 0.5);
+  approx(centered.w, 648);
+  approx(centered.h, 360);
+  approx(centered.x, 176);
+  approx(centered.y, 120);
+  approx(centered.w / centered.h, 360 / 200, 1e-9);
+
+  const topLeft = api.pipFocusCrop(1000, 600, 360, 200, 0, 0);
+  assert.equal(topLeft.x, 0);
+  assert.equal(topLeft.y, 0);
+  const bottomRight = api.pipFocusCrop(1000, 600, 360, 200, 1, 1);
+  approx(bottomRight.x, 352);
+  approx(bottomRight.y, 240);
+
+  const smallBoard = api.pipFocusCrop(400, 300, 360, 200, 0.5, 0.5);
+  approx(smallBoard.w, 400);
+  approx(smallBoard.h, 400 / 1.8);
+  assert.equal(smallBoard.x, 0);
+  approx(smallBoard.y, 150 - (400 / 1.8) / 2);
+  assert.ok(smallBoard.w <= 400 && smallBoard.h <= 300, 'the crop never exceeds the board');
+
+  const fourByThree = api.pipFocusCrop(1000, 800, 320, 240, 0.5, 0.5);
+  approx(fourByThree.w, 520);
+  approx(fourByThree.h, 390);
+  approx(fourByThree.x, 240);
+  approx(fourByThree.y, 205);
+  approx(fourByThree.w / fourByThree.h, 320 / 240, 1e-9);
+
+  const fit = api.pipFitRect(1600, 900, 360, 200);
+  approx(fit.w, 1600 * (200 / 900));
+  approx(fit.h, 200);
+  approx(fit.x, (360 - 1600 * (200 / 900)) / 2);
+  approx(fit.y, 0);
+  const square = api.pipFitRect(1600, 900, 300, 300);
+  approx(square.w, 300);
+  approx(square.h, 900 * (300 / 1600));
+  approx(square.x, 0);
+  approx(square.y, (300 - 900 * (300 / 1600)) / 2);
+  assert.deepEqual(plain(api.pipFitRect(0, 0, 300, 200)), { x: 0, y: 0, w: 300, h: 200 });
+
+  const worldLayer = { x: 0, y: 0, w: 1000, h: 600, width: 2000, height: 1200 };
+  const worldMap = api.pipLayerDraw({ x: 100, y: 50, w: 400, h: 300 }, { x: 0, y: 0, w: 360, h: 270 }, worldLayer);
+  assert.deepEqual(plain(worldMap), { sx: 200, sy: 100, sw: 800, sh: 600, dx: 0, dy: 0, dw: 360, dh: 270 });
+
+  const splitLayer = { x: 100, y: 200, w: 300, h: 200, width: 600, height: 400 };
+  const splitMap = api.pipLayerDraw({ x: 100, y: 50, w: 400, h: 300 }, { x: 0, y: 0, w: 360, h: 270 }, splitLayer);
+  assert.deepEqual(plain(splitMap), { sx: 0, sy: 0, sw: 600, sh: 300, dx: 0, dy: 135, dw: 270, dh: 135 });
+
+  assert.equal(api.pipLayerDraw({ x: 100, y: 50, w: 400, h: 300 }, { x: 0, y: 0, w: 360, h: 270 }, { x: 700, y: 0, w: 200, h: 200, width: 200, height: 200 }), null, 'a layer outside the crop is skipped');
+  assert.equal(api.pipLayerDraw({ x: 0, y: 0, w: 100, h: 100 }, { x: 0, y: 0, w: 10, h: 10 }, { x: 0, y: 0, w: 100, h: 100, width: 0, height: 0 }), null);
+});
+
+test('PiP preview mirrors composed canvases while idle or paused, throttles to 20 fps, and switches Focus/Full', () => {
+  const zero = { width: 0, height: 0, isConnected: true, getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }) };
+  const detached = { width: 800, height: 600, isConnected: false, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }) };
+  // Hidden and detached canvases are present in the DOM order; they must be skipped.
+  const s2 = previewSandbox({ extras: [zero, detached] });
+  assert.equal(s2.F.running, false);
+  assert.equal(s2.F.paused, true);
+  assert.equal(s2.F.setPipPreview(s2.target, { mode: 'focus' }), true, 'preview attaches from a readable canvas');
+  assert.equal(s2.sandbox.installs, 1, 'the render hook is installed lazily when PiP opens');
+  assert.equal(s2.F._postRender, true);
+  assert.equal(typeof s2.F._pipTick, 'function');
+  assert.equal(s2.F.pipPreviewStats().ready, false, 'no frame is claimed before the first tick');
+
+  s2.F._pipTick();
+  assert.equal(s2.draws.length, 2, 'world and separate overlay canvases are both composed');
+  assert.deepEqual(s2.clears[0], [0, 0, 360, 200], 'the previous frame is cleared first');
+  assert.equal(s2.draws[0][0], s2.world);
+  for (const [i, v] of [476, 270, 648, 360, 0, 0, 360, 200].entries()) approx(s2.draws[0][i + 1], v);
+  assert.equal(s2.draws[1][0], s2.overlay, 'the overlay is drawn after the world canvas');
+  let st = s2.F.pipPreviewStats();
+  assert.equal(st.active, true);
+  assert.equal(st.ready, true);
+  assert.equal(st.mode, 'focus');
+  assert.equal(st.frames, 1);
+  assert.equal(st.draws, 1);
+  assert.equal(st.skipped, 0);
+  assert.equal(st.layers, 2);
+  assert.equal(st.lastError, '');
+  assert.equal(st.target.w, 360);
+  assert.equal(st.target.h, 200);
+  assert.equal(st.fpsCap, 20);
+  assert.deepEqual(plain(st.crop), { x: 476, y: 270, w: 648, h: 360 });
+  assert.deepEqual(plain(st.dest), { x: 0, y: 0, w: 360, h: 200 });
+  assert.deepEqual(plain(st.board), { w: 1600, h: 900 });
+  assert.deepEqual(plain(st.focus), { fx: 0.5, fy: 0.5 });
+
+  s2.F._pipTick();
+  assert.equal(s2.F.pipPreviewStats().skipped, 1, 'a draw inside the 50 ms window is skipped');
+  assert.equal(s2.draws.length, 2);
+  s2.sandbox.t = 1049;
+  s2.F._pipTick();
+  assert.equal(s2.F.pipPreviewStats().skipped, 2);
+  s2.sandbox.t = 1050;
+  s2.F._pipTick();
+  st = s2.F.pipPreviewStats();
+  assert.equal(st.frames, 2);
+  assert.equal(st.draws, 2);
+  assert.equal(s2.draws.length, 4);
+  assert.equal(s2.F.running, false, 'mirroring does not require a running bot');
+
+  assert.equal(s2.F.setPipPreviewMode('full'), 'full');
+  s2.sandbox.t = 1100;
+  s2.F._pipTick();
+  st = s2.F.pipPreviewStats();
+  assert.equal(st.mode, 'full');
+  assert.deepEqual(plain(st.crop), { x: 0, y: 0, w: 1600, h: 900 });
+  // Stats round geometry to two decimals; the draw args below carry the unrounded values.
+  approx(st.dest.x, (360 - 1600 * (200 / 900)) / 2, 0.01);
+  approx(st.dest.y, 0, 0.01);
+  approx(st.dest.w, 1600 * (200 / 900), 0.01);
+  approx(st.dest.h, 200, 0.01);
+  const fullWorld = s2.draws[s2.draws.length - 2];
+  assert.equal(fullWorld[0], s2.world);
+  for (const [i, v] of [0, 0, 1600, 900].entries()) approx(fullWorld[i + 1], v);
+  approx(fullWorld[7], 1600 * (200 / 900));
+  approx(fullWorld[8], 200);
+
+  s2.F.setPipPreviewMode('focus');
+  s2.F.geo = null;
+  s2.F.lastBubble = { cx: 600, cy: 500 };
+  s2.sandbox.t = 1200;
+  s2.F._pipTick();
+  st = s2.F.pipPreviewStats();
+  assert.deepEqual(plain(st.crop), { x: 276, y: 369, w: 648, h: 360 }, 'the prompt bubble centers the action crop, with the dial 49 px below it');
+  approx(st.focus.fx, 0.375);
+  approx(st.focus.fy, 0.61);
+  s2.F.lastBubble = null;
+  s2.sandbox.t = 1300;
+  s2.F._pipTick();
+  assert.deepEqual(plain(s2.F.pipPreviewStats().crop), { x: 276, y: 369, w: 648, h: 360 }, 'the last action stays centered when no prompt is visible');
+
+  const drawsBeforeClear = s2.draws.length;
+  s2.F.clearPipPreview();
+  assert.equal(s2.F._pipTick, null, 'clearing removes the render-wrapper preview sink');
+  assert.equal(s2.F.pipPreviewStats().active, false);
+  assert.equal(s2.F.pipPreviewStats().ready, false);
+  assert.equal(s2.F.pipPreviewStats().frames, 0);
+  assert.equal(s2.draws.length, drawsBeforeClear, 'no preview draw runs after clear');
+});
+
+test('PiP focus crop frames the open catch card in full, scaled for device pixels, then returns to dial focus', () => {
+  const s = previewSandbox();
+  s.F.geo = { cx: 800, cy: 450 };
+  s.F.lastBubble = { cx: 600, cy: 500 };
+  assert.equal(s.F.setPipPreview(s.target, { mode: 'focus' }), true);
+  s.F.lastCardRect = { x: 600, y: 250, w: 300, h: 420 };
+  s.F._pipTick();
+  let st = s.F.pipPreviewStats();
+  // dest 360x200 -> aspect 1.8; card fit is 332x452, so the crop height is 452 and width 813.6.
+  approx(st.crop.h, 452, 0.01);
+  approx(st.crop.w, 452 * 1.8, 0.01);
+  approx(st.crop.x, 343.2, 0.01);
+  approx(st.crop.y, 234, 0.01);
+  approx(st.focus.fx, 750 / 1600, 0.0001);
+  approx(st.focus.fy, 460 / 900, 0.0001);
+  assert.ok(st.crop.x <= 600 && st.crop.x + st.crop.w >= 900, 'the card is inside the crop horizontally');
+  assert.ok(st.crop.y <= 250 && st.crop.y + st.crop.h >= 670, 'the card is inside the crop vertically');
+  assert.equal(s.draws.length, 2, 'both layers still compose at the card focus');
+
+  // A HiDPI UI canvas keeps lastCardRect in device pixels; the card still frames the same CSS box.
+  const hidpiOverlay = { width: 3200, height: 1800, isConnected: true, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1600, height: 900 }) };
+  const hd = previewSandbox({ uiCanvas: hidpiOverlay, F: { running: false, geo: null, lastBubble: null, hint: null } });
+  assert.equal(hd.F.setPipPreview(hd.target, { mode: 'focus' }), true);
+  hd.F.lastCardRect = { x: 1200, y: 500, w: 600, h: 840 };
+  hd.F._pipTick();
+  st = hd.F.pipPreviewStats();
+  assert.deepEqual(plain(st.crop), { x: 343.2, y: 234, w: 813.6, h: 452 }, 'device-space card coordinates scale to CSS before the crop');
+  approx(st.focus.fx, 750 / 1600, 0.0001);
+  approx(st.focus.fy, 460 / 900, 0.0001);
+
+  s.F.lastCardRect = null;
+  s.sandbox.t = 1100;
+  s.F._pipTick();
+  st = s.F.pipPreviewStats();
+  assert.deepEqual(plain(st.crop), { x: 476, y: 270, w: 648, h: 360 }, 'clearing the card restores the dial action crop');
+  assert.deepEqual(plain(st.focus), { fx: 0.5, fy: 0.5 });
+});
+
+test('PiP preview falls back to viewport center and reports no readable canvas cleanly', () => {
+  const center = previewSandbox({ F: { running: false, geo: null, lastBubble: null, hint: null } });
+  assert.equal(center.F.setPipPreview(center.target), true, 'a readable canvas attaches even with no focus geometry');
+  center.F._pipTick();
+  let st = center.F.pipPreviewStats();
+  assert.equal(st.ready, true);
+  assert.deepEqual(plain(st.focus), { fx: 0.5, fy: 0.5 });
+  assert.deepEqual(plain(st.crop), { x: 476, y: 270, w: 648, h: 360 });
+
+  const hint = previewSandbox({ F: { running: false, geo: null, lastBubble: null, hint: { x: 1200, y: 700 } } });
+  assert.equal(hint.F.setPipPreview(hint.target), true);
+  hint.F._pipTick();
+  st = hint.F.pipPreviewStats();
+  assert.deepEqual(plain(st.crop), { x: 876, y: 520, w: 648, h: 360 }, 'the hint location is the last focus fallback');
+
+  const none = previewSandbox({ world: null, uiCanvas: null, hook: false, F: {} });
+  assert.equal(none.F.setPipPreview(none.target), false, 'no canvas and no hook refuses preview');
+  assert.equal(none.F._pipTick, null);
+  assert.equal(none.F.pipPreviewStats().active, false);
+  assert.equal(none.F.pipPreviewStats().ready, false);
+  assert.ok(none.sandbox.clearedIntervals >= 1, 'the retry timer is cleared when attach fails');
+
+  const hookOnly = previewSandbox({ world: null, uiCanvas: null, F: {} });
+  assert.equal(hookOnly.F.setPipPreview(hookOnly.target), true, 'an installed render hook waits for the first canvas');
+  hookOnly.F._pipTick();
+  st = hookOnly.F.pipPreviewStats();
+  assert.equal(st.active, true);
+  assert.equal(st.ready, false, 'no canvas is not reported as a live frame');
+  assert.equal(st.empty, 1);
+  assert.equal(st.lastError, 'no-game-canvas');
+  hookOnly.F.clearPipPreview();
+  assert.equal(hookOnly.F._pipTick, null);
+
+  // Before surfaces()/Pixi metadata exist, the fallback DOM scan keeps only display-sized
+  // canvases: lofi.town's many 48x64 icon canvases must not be composed over the world.
+  const fullWorld = { name: 'scan-world', width: 1454, height: 944, isConnected: true, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1454, height: 944 }) };
+  const fullOverlay = { name: 'scan-overlay', width: 1454, height: 944, isConnected: true, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1454, height: 944 }) };
+  const icon = { name: 'icon', width: 48, height: 64, isConnected: true, getBoundingClientRect: () => ({ left: 10, top: 10, width: 48, height: 64 }) };
+  const scan = previewSandbox({ world: null, overlay: null, uiCanvas: null, canvases: [fullWorld, icon, fullOverlay], F: { running: false, geo: { cx: 727, cy: 472 }, lastBubble: null, hint: null } });
+  assert.equal(scan.F.setPipPreview(scan.target), true, 'the fallback scan attaches from full-size canvases');
+  scan.F._pipTick();
+  st = scan.F.pipPreviewStats();
+  assert.equal(st.layers, 2, 'only the full-size game layers are mirrored');
+  assert.equal(scan.draws.length, 2, 'the 48x64 icon canvas is never drawn');
+  assert.equal(scan.draws[0][0], fullWorld);
+  assert.equal(scan.draws[1][0], fullOverlay);
+  assert.deepEqual(plain(st.board), { w: 1454, h: 944 });
+});
+
+test('PiP preview ignores an icon canvas chosen as uiCanvas and never builds a scene from icons alone', () => {
+  const icon = {
+    name: 'icon', width: 48, height: 64, isConnected: true,
+    getBoundingClientRect: () => ({ left: 10, top: 10, width: 48, height: 64 }),
+  };
+  const withWorld = previewSandbox({ uiCanvas: icon });
+  assert.equal(withWorld.F.setPipPreview(withWorld.target), true);
+  withWorld.F._pipTick();
+  let st = withWorld.F.pipPreviewStats();
+  assert.equal(st.layers, 1, 'the icon is not composed over the world canvas');
+  assert.equal(withWorld.draws.length, 1);
+  assert.equal(withWorld.draws[0][0], withWorld.world);
+  assert.deepEqual(plain(st.board), { w: 1600, h: 900 });
+  withWorld.F.clearPipPreview();
+
+  const fullWorld = { name: 'scan-world', width: 1454, height: 944, isConnected: true, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1454, height: 944 }) };
+  const fullOverlay = { name: 'scan-overlay', width: 1454, height: 944, isConnected: true, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1454, height: 944 }) };
+  const scan = previewSandbox({ world: null, uiCanvas: icon, canvases: [fullWorld, icon, fullOverlay], F: { running: false, geo: { cx: 727, cy: 472 }, lastBubble: null, hint: null } });
+  assert.equal(scan.F.setPipPreview(scan.target), true, 'a tiny uiCanvas does not block the DOM scan');
+  scan.F._pipTick();
+  st = scan.F.pipPreviewStats();
+  assert.equal(st.layers, 2);
+  assert.equal(scan.draws.length, 2);
+  assert.equal(scan.draws[0][0], fullWorld);
+  assert.equal(scan.draws[1][0], fullOverlay);
+  assert.deepEqual(plain(st.board), { w: 1454, h: 944 });
+  scan.F.clearPipPreview();
+
+  const onlyIcons = previewSandbox({ world: null, uiCanvas: icon, canvases: [icon], hook: false, F: { running: false } });
+  assert.equal(onlyIcons.F.setPipPreview(onlyIcons.target), false, 'icon-only canvases are not a readable game scene');
+  assert.equal(onlyIcons.F.pipPreviewStats().active, false);
+  assert.equal(onlyIcons.F._pipTick, null);
+});

@@ -2217,6 +2217,9 @@ function installPip(window) {
     closed: false,
     document: pipDoc,
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    removeEventListener(type, fn) {
+      listeners[type] = (listeners[type] || []).filter((x) => x !== fn);
+    },
     close() {
       if (this.closed) return;
       this.closed = true;
@@ -2240,6 +2243,8 @@ function installPip(window) {
   return {
     pipWin,
     pipDoc,
+    listeners,
+    emit(type) { (listeners[type] || []).slice().forEach((fn) => fn()); },
     close() {
       try { pipWin.close(); } catch (e) {}
       try { pipDom.window.close(); } catch (e) {}
@@ -2291,14 +2296,16 @@ test('Keep running in PiP is off by default, opens a small window, and closing c
     await waitFor(() => button.textContent === 'on', 'the PiP window opens');
     assert.equal(button.textContent, 'on');
     assert.equal(button.getAttribute('aria-pressed'), 'true');
-    assert.match(status.textContent, /PiP open — keep the small window open/);
+    assert.match(status.textContent, /PiP open — stays on when you return to this tab/);
     const phase = pip.pipDoc.getElementById('af-pip-phase');
     const catches = pip.pipDoc.getElementById('af-pip-catches');
     const note = pip.pipDoc.getElementById('af-pip-note');
-    assert.ok(phase && catches && note, 'the PiP window has phase, catches and note');
+    const sub = pip.pipDoc.getElementById('af-pip-sub');
+    assert.ok(phase && catches && note && sub, 'the PiP window has phase, catches, note and sub-label');
     assert.match(phase.textContent, /^Phase: running$/);
     assert.match(catches.textContent, /^Catches: 0$/);
     assert.match(note.textContent, /Keep this window open/);
+    assert.match(sub.textContent, /Stays on when you return to the game tab/);
 
     setRunningStatus(h, { catchCount: 4 });
     h.panel.tick();
@@ -2310,6 +2317,10 @@ test('Keep running in PiP is off by default, opens a small window, and closing c
     assert.equal(button.getAttribute('aria-pressed'), 'false');
     assert.ok(status.classList.contains('hide'), 'the status line clears');
     assert.equal(h.panel.state().phase, 'running', 'closing while visible does not pause');
+    await tick(80);
+    const banner = h.root.querySelector('.banner');
+    assert.match(banner.textContent, /PiP closed — live view off/, 'a manual close does not claim the tab just returned');
+    assert.doesNotMatch(banner.textContent, /back on the lofi\.town tab/);
   } finally {
     pip.close();
     closePanel(h);
@@ -2426,6 +2437,156 @@ test('hidden+PiP keeps fishing and closing PiP while hidden restores the hidden 
   }
 });
 
+test('returning to the lofi.town tab keeps PiP open and the switch on', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  const clock = installClock(h);
+  const pv = installPipPreview(h.window);
+  Object.defineProperty(h.window.navigator, 'wakeLock', {
+    configurable: true,
+    value: { request: async () => ({ addEventListener() {}, release: async () => {} }) },
+  });
+  try {
+    openSection(h, 'Session & guards');
+    const { button, status } = pipRow(h);
+    assert.match(button.title, /stays on when you return to this tab/);
+    assert.doesNotMatch(button.title, /closes automatically/);
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    h.panel.tick();
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    assert.match(pip.pipDoc.getElementById('af-pip-toast').textContent, /Stays on when you return to the game tab/);
+
+    setVisibility(h.window, 'hidden');
+    clock.advance(6000);
+    h.panel.tick();
+    assert.equal(pip.pipWin.closed, false, 'hiding the tab keeps PiP open');
+    assert.equal(h.panel.pipActive(), true);
+    assert.equal(h.panel.state().phase, 'running', 'hidden+PiP keeps running');
+
+    const clearsBefore = pv.calls.clear;
+    setVisibility(h.window, 'visible');
+    h.panel.tick();
+    assert.equal(pip.pipWin.closed, false, 'returning to the tab keeps PiP open');
+    assert.equal(h.panel.pipActive(), true);
+    assert.equal(button.textContent, 'on', 'the switch stays on after returning');
+    assert.equal(button.getAttribute('aria-pressed'), 'true');
+    assert.match(status.textContent, /PiP open — stays on when you return to this tab/);
+    const openState = h.panel.pipPreview();
+    assert.equal(openState.open, true);
+    assert.equal(openState.attached, true, 'the preview stays attached after returning');
+    assert.equal(pv.calls.clear, clearsBefore, 'returning does not release the preview sink');
+    assert.equal((pip.listeners.resize || []).length, 1, 'returning keeps the resize handler');
+    assert.equal(h.panel.state().phase, 'running', 'returning to the tab does not pause the run');
+    assert.equal(h.panel.state().pauseReason, null);
+    assert.equal(h.panel.state().blindPauseMs || 0, 0, 'hidden+PiP time is not credited as a hidden pause on return');
+    assert.equal(h.window.document.visibilityState, 'visible');
+    await tick(80);
+    const banner = h.root.querySelector('.banner');
+    assert.doesNotMatch(banner.textContent, /PiP closed/);
+    assert.doesNotMatch(banner.textContent, /back on the lofi\.town tab/);
+
+    button.click();
+    assert.equal(pip.pipWin.closed, true, 'turning the switch off closes PiP');
+    assert.equal(h.panel.pipActive(), false);
+    assert.equal(button.textContent, 'off');
+    assert.equal(button.getAttribute('aria-pressed'), 'false');
+    assert.ok(status.classList.contains('hide'), 'the PiP status line clears');
+    const closedState = h.panel.pipPreview();
+    assert.equal(closedState.open, false);
+    assert.equal(closedState.attached, false);
+    assert.ok(pv.calls.clear > clearsBefore, 'switch-off releases the core preview sink');
+    assert.equal((pip.listeners.resize || []).length, 0, 'switch-off removes the resize handler');
+    assert.equal(h.panel.state().phase, 'running', 'turning the switch off does not pause the run');
+    await tick(80);
+    assert.match(h.root.querySelector('.banner').textContent, /PiP closed — live view off/);
+  } finally {
+    clock.restore();
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('returning to the lofi.town tab keeps PiP open while paused and keeps the pause', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  const pv = installPipPreview(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    h.panel.tick();
+    h.panel.dispatch({ type: 'pause', at: Date.now() });
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'paused');
+    assert.equal(h.panel.state().pauseReason, 'user');
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens while paused');
+    setVisibility(h.window, 'hidden');
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'paused');
+    setVisibility(h.window, 'visible');
+    h.panel.tick();
+    assert.equal(pip.pipWin.closed, false, 'returning keeps PiP open while paused');
+    assert.equal(h.panel.pipActive(), true);
+    assert.equal(h.panel.pipPreview().open, true);
+    assert.equal(h.panel.pipPreview().attached, true);
+    assert.equal(pv.calls.clear, 0, 'returning does not release the preview sink');
+    assert.equal(button.textContent, 'on');
+    assert.equal(button.getAttribute('aria-pressed'), 'true');
+    assert.equal(h.panel.state().phase, 'paused', 'returning does not resume a paused run');
+    assert.equal(h.panel.state().pauseReason, 'user');
+
+    button.click();
+    assert.equal(pip.pipWin.closed, true, 'switch-off closes PiP while paused');
+    assert.equal(h.panel.pipActive(), false);
+    assert.equal(h.panel.pipPreview().open, false);
+    assert.ok(pv.calls.clear > 0, 'switch-off releases the preview sink');
+    assert.equal(button.textContent, 'off');
+    assert.equal(h.panel.state().phase, 'paused', 'switch-off does not resume a paused run');
+    assert.equal(h.panel.state().pauseReason, 'user');
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('opening PiP leaves the real game canvases untouched', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  const pv = installPipPreview(h.window);
+  try {
+    const doc = h.window.document;
+    const gameCanvas = doc.createElement('canvas');
+    gameCanvas.width = 1280;
+    gameCanvas.height = 720;
+    gameCanvas.style.cssText = 'width:1280px;height:720px';
+    doc.body.appendChild(gameCanvas);
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    assert.equal(pv.calls.attach.length, 0);
+
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    assert.equal(gameCanvas.width, 1280, 'the game canvas width is unchanged');
+    assert.equal(gameCanvas.height, 720, 'the game canvas height is unchanged');
+    assert.equal(gameCanvas.style.width, '1280px');
+    assert.equal(gameCanvas.style.height, '720px');
+    assert.equal(gameCanvas.style.display, '');
+    assert.equal(gameCanvas.style.visibility, '');
+    assert.equal(pv.calls.attach.length, 1, 'PiP only attaches the preview sink');
+
+    pip.pipWin.close();
+    assert.equal(gameCanvas.width, 1280);
+    assert.equal(gameCanvas.style.display, '');
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
 test('a hidden tab without PiP still pauses as before', async () => {
   const h = await mountPanel();
   const clock = installClock(h);
@@ -2443,6 +2604,285 @@ test('a hidden tab without PiP still pauses as before', async () => {
     assert.equal(h.panel.state().pauseReason, 'hidden');
   } finally {
     clock.restore();
+    closePanel(h);
+  }
+});
+
+function installPipPreview(window, opts = {}) {
+  const calls = { attach: [], mode: [], clear: 0 };
+  const preview = Object.assign({
+    active: true, mode: 'focus', ready: true, attached: true,
+    frames: 20, draws: 20, skipped: 4, empty: 0, layers: 2,
+    lastAt: Date.now(), lastError: '', crop: null, dest: null,
+    board: { w: 1600, h: 900 }, focus: null, target: { w: 360, h: 230 }, fpsCap: 20,
+  }, opts.stats || {});
+  window.__fish.setPipPreview = function (canvas, o) {
+    calls.attach.push({ canvas, opts: o });
+    const ok = opts.attachResult !== false;
+    preview.active = ok;
+    preview.mode = (o && o.mode) || 'focus';
+    preview.ready = ok && opts.ready !== false;
+    return ok;
+  };
+  window.__fish.setPipPreviewMode = function (mode) {
+    calls.mode.push(mode);
+    preview.mode = mode;
+    return mode;
+  };
+  window.__fish.clearPipPreview = function () {
+    calls.clear++;
+    preview.active = false;
+    preview.ready = false;
+  };
+  window.__fish.pipPreviewStats = function () {
+    return Object.assign({}, preview);
+  };
+  return { calls, preview };
+}
+
+test('PiP preview attaches while idle with the live layout and disabled run controls', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  const pv = installPipPreview(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    assert.equal(h.panel.state().phase, 'idle');
+    assert.equal(pv.calls.attach.length, 1, 'the preview sink attaches even while the bot is idle');
+    assert.equal(pv.calls.attach[0].opts.mode, 'focus');
+    const doc = pip.pipDoc;
+    const root = doc.getElementById('af-pip');
+    assert.ok(root.classList.contains('preview'), 'the live view layout is used');
+    assert.ok(!root.classList.contains('fallback'));
+    assert.ok(root.classList.contains('has-frame'), 'a ready frame hides the waiting overlay');
+    assert.ok(doc.getElementById('af-pip-canvas'), 'the mirrored canvas exists');
+    assert.equal(doc.getElementById('af-pip-chip-phase').textContent, 'Phase: idle');
+    assert.equal(doc.getElementById('af-pip-chip-catches').textContent, 'Catches: 0');
+    assert.equal(doc.getElementById('af-pip-pause').disabled, true, 'Pause is disabled while idle');
+    assert.equal(doc.getElementById('af-pip-stop').disabled, true, 'Stop is disabled while idle');
+    assert.equal(doc.getElementById('af-pip-view-toggle').disabled, false, 'the view toggle is always usable');
+    assert.equal(doc.getElementById('af-pip-view-toggle').textContent, 'Full view');
+    assert.match(doc.getElementById('af-pip-toast').textContent, /Keep this window open/);
+    const state = h.panel.pipPreview();
+    assert.equal(state.open, true);
+    assert.equal(state.mode, 'focus');
+    assert.equal(state.fallback, false);
+    assert.equal(state.attached, true);
+    assert.ok(state.stats && state.stats.ready === true, 'panel diagnostics expose the live preview stats');
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP live view controls focus/full, pause/resume, stop, resize, toast fade and close cleanup', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  const clock = installClock(h);
+  const pv = installPipPreview(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button, status } = pipRow(h);
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'running');
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    assert.match(status.textContent, /PiP open — stays on when you return to this tab/);
+    const doc = pip.pipDoc;
+    const root = doc.getElementById('af-pip');
+    const chipPhase = doc.getElementById('af-pip-chip-phase');
+    const chipCatches = doc.getElementById('af-pip-chip-catches');
+    const canvas = doc.getElementById('af-pip-canvas');
+    assert.ok(root.classList.contains('preview'));
+    assert.equal(pv.calls.attach.length, 1);
+    assert.equal(pv.calls.attach[0].canvas, canvas, 'the core receives the PiP canvas, never the game canvas');
+    assert.equal(chipPhase.textContent, 'Phase: running');
+    assert.equal(chipCatches.textContent, 'Catches: 0');
+    assert.ok(!root.classList.contains('toast-hide'), 'the keep-open toast starts visible');
+    const beforeFade = pv.calls.clear;
+    assert.equal(beforeFade, 0);
+
+    clock.advance(6001);
+    h.panel.tick();
+    assert.ok(root.classList.contains('toast-hide'), 'the keep-open toast fades after a few seconds');
+
+    setRunningStatus(h, { catchCount: 7 });
+    h.panel.tick();
+    assert.equal(chipCatches.textContent, 'Catches: 7', 'the chip follows the catch count');
+    assert.equal(doc.getElementById('af-pip-catches').textContent, 'Catches: 7', 'the fallback card stays in sync');
+
+    const viewToggle = doc.getElementById('af-pip-view-toggle');
+    assert.equal(viewToggle.textContent, 'Full view');
+    viewToggle.click();
+    assert.equal(viewToggle.textContent, 'Focus view');
+    assert.deepEqual(pv.calls.mode, ['full']);
+    assert.equal(h.panel.pipPreview().mode, 'full');
+    viewToggle.click();
+    assert.equal(viewToggle.textContent, 'Full view');
+    assert.deepEqual(pv.calls.mode, ['full', 'focus']);
+    assert.equal(h.panel.pipPreview().mode, 'focus');
+
+    const pauseBtn = doc.getElementById('af-pip-pause');
+    const stopBtn = doc.getElementById('af-pip-stop');
+    const shade = doc.getElementById('af-pip-shade');
+    assert.equal(pauseBtn.textContent, 'Pause');
+    assert.equal(pauseBtn.disabled, false);
+    assert.equal(stopBtn.disabled, false);
+    pauseBtn.click();
+    assert.equal(h.panel.state().phase, 'paused', 'Pause in PiP uses the panel action');
+    assert.equal(h.panel.state().pauseReason, 'user');
+    assert.equal(pauseBtn.textContent, 'Resume');
+    assert.equal(pauseBtn.disabled, false);
+    assert.ok(shade.classList.contains('show'), 'the paused overlay appears');
+    assert.match(shade.textContent, /Paused/);
+    assert.match(chipPhase.textContent, /Phase: paused · user/);
+    assert.ok(root.classList.contains('is-paused'));
+
+    pauseBtn.click();
+    assert.equal(h.panel.state().phase, 'running', 'Resume in PiP uses the panel action');
+    assert.equal(h.panel.state().pauseReason, null);
+    assert.equal(pauseBtn.textContent, 'Pause');
+    assert.ok(!shade.classList.contains('show'));
+    assert.ok(!root.classList.contains('is-paused'));
+
+    pip.pipWin.innerWidth = 800;
+    pip.pipWin.innerHeight = 300;
+    pip.pipWin.devicePixelRatio = 2;
+    pip.emit('resize');
+    assert.equal(canvas.width, 720, 'resize caps the preview at 480 CSS px with DPR capped at 1.5');
+    assert.equal(canvas.height, 270);
+    assert.deepEqual(Object.assign({}, h.panel.pipPreview().canvas), { w: 720, h: 270 });
+    assert.ok((pip.listeners.resize || []).length === 1, 'one resize handler is attached');
+
+    stopBtn.click();
+    assert.notEqual(h.panel.state().phase, 'running');
+    assert.equal(h.panel.state().stopReason, 'user');
+    assert.equal(stopBtn.disabled, true, 'Stop disables once the run is no longer active');
+
+    const clearsBeforeClose = pv.calls.clear;
+    pip.pipWin.close();
+    assert.equal(h.panel.pipActive(), false);
+    assert.ok(pv.calls.clear > clearsBeforeClose, 'closing the PiP window clears the core preview sink');
+    const after = h.panel.pipPreview();
+    assert.equal(after.open, false);
+    assert.equal(after.attached, false);
+    assert.equal(after.fallback, false);
+    assert.equal((pip.listeners.resize || []).length, 0, 'the resize handler is removed on close');
+  } finally {
+    clock.restore();
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP live view reports slow PiP and the paused reason in the chip and overlay', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  const pv = installPipPreview(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h, { pipSlow: true });
+    h.panel.tick();
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    const doc = pip.pipDoc;
+    const root = doc.getElementById('af-pip');
+    const chip = doc.getElementById('af-pip-chip-phase');
+    const shade = doc.getElementById('af-pip-shade');
+    assert.equal(pv.calls.attach.length, 1);
+    assert.equal(chip.textContent, 'Phase: running · slow PiP');
+    assert.ok(shade.classList.contains('show'));
+    assert.equal(doc.getElementById('af-pip-shade').textContent, 'Slow PiP streamFishing holds until the game renders 15 fps or more');
+    assert.ok(root.classList.contains('is-slow'));
+    assert.match(doc.querySelector('.pip-dot').className, /warn/);
+
+    setRunningStatus(h, { pipSlow: false });
+    h.panel.tick();
+    assert.equal(chip.textContent, 'Phase: running');
+    assert.ok(!shade.classList.contains('show'));
+    assert.ok(!root.classList.contains('is-slow'));
+    assert.match(doc.querySelector('.pip-dot').className, /on/);
+
+    h.panel.dispatch({ type: 'pause', at: Date.now() });
+    h.panel.tick();
+    assert.equal(chip.textContent, 'Phase: paused · user');
+    assert.ok(shade.classList.contains('show'));
+    assert.match(shade.textContent, /Paused/);
+    assert.match(shade.textContent, /Paused: user/);
+    assert.equal(doc.getElementById('af-pip-pause').textContent, 'Resume');
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP falls back to the status card when setPipPreview refuses a preview', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  const pv = installPipPreview(h.window, { attachResult: false });
+  try {
+    openSection(h, 'Session & guards');
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    h.panel.tick();
+    const { button } = pipRow(h);
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    const doc = pip.pipDoc;
+    const root = doc.getElementById('af-pip');
+    assert.ok(root.classList.contains('fallback'), 'the old status-card layout is used');
+    assert.ok(!root.classList.contains('preview'));
+    assert.equal(doc.getElementById('af-pip-phase').textContent, 'Phase: running');
+    assert.equal(doc.getElementById('af-pip-catches').textContent, 'Catches: 0');
+    assert.match(doc.getElementById('af-pip-note').textContent, /Keep this window open/);
+    assert.match(doc.getElementById('af-pip-sub').textContent, /Stays on when you return to the game tab/);
+    assert.ok(pv.calls.clear >= 1, 'the refused preview is cleared');
+    const state = h.panel.pipPreview();
+    assert.equal(state.fallback, true);
+    assert.equal(state.attached, false);
+    assert.equal(state.open, true);
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP falls back after the grace period when no preview frame becomes ready', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  const clock = installClock(h);
+  const pv = installPipPreview(h.window, { ready: false });
+  try {
+    openSection(h, 'Session & guards');
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    h.panel.tick();
+    const { button } = pipRow(h);
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    const doc = pip.pipDoc;
+    const root = doc.getElementById('af-pip');
+    assert.ok(root.classList.contains('preview'), 'the preview waits briefly for a first frame');
+    clock.advance(2400);
+    h.panel.tick();
+    assert.ok(root.classList.contains('preview'), 'no fallback before the grace window');
+    clock.advance(200);
+    h.panel.tick();
+    assert.ok(root.classList.contains('fallback'), 'the status card takes over once the grace window expires');
+    assert.equal(doc.getElementById('af-pip-phase').textContent, 'Phase: running');
+    assert.ok(pv.calls.clear >= 1, 'the unused preview is cleared');
+    const state = h.panel.pipPreview();
+    assert.equal(state.fallback, true);
+    assert.equal(state.attached, false);
+  } finally {
+    clock.restore();
+    pip.close();
     closePanel(h);
   }
 });

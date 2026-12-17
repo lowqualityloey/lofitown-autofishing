@@ -42,11 +42,12 @@ function makePixi() {
   return { app, Renderer, log, win: { __PIXI_DEVTOOLS__: { app } } };
 }
 
-function mkHook(win, F) {
+function mkHook(win, F, postTick) {
   let ticks = 0;
+  const step = postTick || (() => { ticks++; });
   const api = new Function('window', 'F', 'L', 'now', 'uiCanvas', 'postRenderTick',
     HOOK_SRC + '\nreturn { renderProto: renderProto, installPostRender: installPostRender };'
-  )(win, F, () => {}, () => 5000, { width: 100 }, () => { ticks++; });
+  )(win, F, () => {}, () => 5000, { width: 100 }, step);
   return { api, ticks: () => ticks };
 }
 
@@ -166,4 +167,31 @@ test('the hook is aimed at the prototype, verified, and filtered by canvas', () 
   assert.match(HOOK_SRC, /__autofishPostRender/);
   assert.match(HOOK_SRC, /proto\.render !== wrapped/);
   assert.match(HOOK_SRC, /this\.canvas === app\.renderer\.canvas/);
+});
+
+test('the hook mirrors PiP frames before detection, even while idle, and a preview throw does not block detection', () => {
+  const p = makePixi();
+  const order = [];
+  let pipTicks = 0;
+  const F = {
+    running: false,
+    _pipTick: function () { pipTicks++; order.push('pip'); },
+  };
+  const h = mkHook(p.win, F, function () { order.push('post'); });
+  assert.equal(h.api.installPostRender(), true);
+  const out = p.app.renderer.render('idle-frame');
+  assert.equal(out, 'drawn idle-frame', 'the wrapper still returns the game result');
+  assert.deepEqual(order, ['pip', 'post'], 'preview copies after the draw and before detection');
+  assert.equal(F.running, false, 'the preview tick is not gated on running');
+
+  const overlay = new p.Renderer({ id: 'overlay' });
+  overlay.render('not-the-app-renderer');
+  assert.equal(pipTicks, 1, 'a different renderer canvas never triggers the preview tick');
+
+  F._pipTick = function () { pipTicks++; order.push('pip'); throw new Error('preview failed'); };
+  const second = p.app.renderer.render('second-frame');
+  assert.equal(second, 'drawn second-frame', 'a throwing preview does not break the game draw');
+  assert.equal(pipTicks, 2);
+  assert.equal(order[order.length - 1], 'post', 'detection still runs after a preview throw');
+  assert.equal(order.filter((x) => x === 'post').length, 2, 'both frames reached detection');
 });

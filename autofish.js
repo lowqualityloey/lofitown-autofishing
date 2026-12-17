@@ -4414,6 +4414,379 @@
     try { F._shot = uiCanvas.toDataURL('image/png'); } catch (e) { F._shot = 'ERR ' + ((e && e.message) || e); }
   }
 
+  /* ---- PiP live preview (mirror of the game canvas) ----------------------- */
+  /*
+   * The Document PiP window shows live game frames when the core can mirror them. The copy runs
+   * from the same post-render wrapper as detection, so the WebGL buffer still holds the frame the
+   * game just drew. It runs while the bot is running, paused or idle (the wrapper calls _pipTick
+   * before _postTick and postRenderTick has its own running guard). The real game canvas is never
+   * moved or resized: one small 2D canvas in the PiP document receives a downscaled copy at up to
+   * 20 fps, which keeps hidden+PiP overhead low. All layout and draw helpers are pure enough to
+   * test without a browser; pipTick is the only side-effecting part.
+   */
+  const PIP_PREVIEW_FPS = 20;
+  const PIP_PREVIEW_FRAME_MS = 1000 / PIP_PREVIEW_FPS;
+  const PIP_FOCUS_MIN_W = 520;
+  const PIP_FOCUS_MIN_H = 360;
+  const PIP_CARD_PAD = 16;
+  const PIP_SCENE_CACHE_MS = 500;
+  const PIP_CANVAS_MIN_AREA = 160 * 120;
+
+  /** @type {any} */
+  let pipPreview = null;
+  /** @type {any} */
+  let pipPreviewTimer = null;
+  /** @type {'focus' | 'full'} */
+  let pipPreviewMode = 'focus';
+  /** @type {{ fx: number, fy: number } | null} */
+  let pipFocus = null;
+
+  /** @param {any} mode @returns {'focus' | 'full'} */
+  function pipNormalMode(mode) { return mode === 'full' ? 'full' : 'focus'; }
+
+  /** Fit the whole board inside the preview canvas without stretching it. */
+  function pipFitRect(boardW, boardH, destW, destH) {
+    if (!(boardW > 0 && boardH > 0 && destW > 0 && destH > 0)) {
+      return { x: 0, y: 0, w: Math.max(0, Number(destW) || 0), h: Math.max(0, Number(destH) || 0) };
+    }
+    const s = Math.min(destW / boardW, destH / boardH);
+    return { x: (destW - boardW * s) / 2, y: (destH - boardH * s) / 2, w: boardW * s, h: boardH * s };
+  }
+
+  /** Focus crop: match the preview aspect, cover the dial/prompt or catch-card area, clamp to the board. */
+  function pipFocusCrop(boardW, boardH, destW, destH, fx, fy, fitW, fitH) {
+    const bw = Number(boardW) || 0, bh = Number(boardH) || 0;
+    const aspect = destW > 0 && destH > 0 ? destW / destH : 1;
+    if (!(bw > 0) || !(bh > 0)) return { x: 0, y: 0, w: Math.max(1, bw), h: Math.max(1, bh) };
+    let w = Math.max(PIP_FOCUS_MIN_W, PIP_FOCUS_MIN_H * aspect, Number(fitW) || 0, (Number(fitH) || 0) * aspect);
+    let h = w / aspect;
+    if (w > bw) { w = bw; h = w / aspect; }
+    if (h > bh) { h = bh; w = h * aspect; }
+    if (w > bw) w = bw;
+    if (h > bh) h = bh;
+    const px = isFinite(fx) ? Math.max(0, Math.min(1, fx)) : 0.5;
+    const py = isFinite(fy) ? Math.max(0, Math.min(1, fy)) : 0.5;
+    let x = px * bw - w / 2;
+    let y = py * bh - h / 2;
+    x = Math.max(0, Math.min(bw - w, x));
+    y = Math.max(0, Math.min(bh - h, y));
+    return { x: x, y: y, w: w, h: h };
+  }
+
+  /** Map the part of one game canvas visible in `crop` onto the preview `dest` rectangle. */
+  function pipLayerDraw(crop, dest, layer) {
+    if (!crop || !dest || !layer || !(crop.w > 0) || !(crop.h > 0) || !(dest.w > 0) || !(dest.h > 0)) return null;
+    const lx = Number(layer.x) || 0, ly = Number(layer.y) || 0;
+    const lw = Number(layer.w) || 0, lh = Number(layer.h) || 0;
+    const sw = Number(layer.width) || 0, sh = Number(layer.height) || 0;
+    if (!(lw > 0) || !(lh > 0) || !(sw > 0) || !(sh > 0)) return null;
+    const x0 = Math.max(crop.x, lx), y0 = Math.max(crop.y, ly);
+    const x1 = Math.min(crop.x + crop.w, lx + lw), y1 = Math.min(crop.y + crop.h, ly + lh);
+    const cw = x1 - x0, ch = y1 - y0;
+    if (!(cw > 0) || !(ch > 0)) return null;
+    return {
+      sx: (x0 - lx) / lw * sw, sy: (y0 - ly) / lh * sh,
+      sw: cw / lw * sw, sh: ch / lh * sh,
+      dx: dest.x + (x0 - crop.x) / crop.w * dest.w, dy: dest.y + (y0 - crop.y) / crop.h * dest.h,
+      dw: cw / crop.w * dest.w, dh: ch / crop.h * dest.h,
+    };
+  }
+
+  /** Horizontal/vertical CSS box of one readable game canvas, or null. */
+  function pipCanvasBox(c) {
+    if (!c || c.isConnected === false) return null;
+    const width = Number(c.width) || 0, height = Number(c.height) || 0;
+    if (width < 2 || height < 2) return null;
+    /** @type {any} */
+    let r = null;
+    try { r = c.getBoundingClientRect ? c.getBoundingClientRect() : null; } catch (e) { r = null; }
+    if (!r || !(Number(r.width) > 0) || !(Number(r.height) > 0)) return null;
+    return {
+      canvas: c, width: width, height: height,
+      left: Number(r.left) || 0, top: Number(r.top) || 0,
+      cssW: Number(r.width), cssH: Number(r.height),
+    };
+  }
+
+  /**
+   * Resolve the visible game canvases in paint order, relative to the world board's CSS box.
+   * Normally these are the Pixi renderer and the separate prompt/UI overlay `surfaces()` found.
+   * Other page canvases (lofi.town has many 48x64 icon canvases) are never scanned on the hot
+   * path and are filtered out by size if the fallback DOM scan is needed before surfaces exist.
+   */
+  function pipSceneNow() {
+    const doc = typeof document !== 'undefined' ? document : null;
+    const app = window && window.__PIXI_DEVTOOLS__ && window.__PIXI_DEVTOOLS__.app;
+    const renderer = app && app.renderer && app.renderer.canvas ? app.renderer.canvas : null;
+    const renderBox = renderer ? pipCanvasBox(renderer) : null;
+    const uiBox = uiCanvas && uiCanvas !== renderer ? pipCanvasBox(uiCanvas) : null;
+    /** @type {any[]} */
+    const candidates = [];
+    /** @param {any} x */
+    function addCandidate(x) {
+      if (!x) return;
+      for (let i = 0; i < candidates.length; i++) if (candidates[i].canvas === x.canvas) return;
+      candidates.push(x);
+    }
+    if (renderBox) addCandidate(renderBox);
+    if (!renderBox && doc && typeof doc.querySelectorAll === 'function') {
+      const cans = doc.querySelectorAll('canvas');
+      for (let i = 0; i < cans.length; i++) addCandidate(pipCanvasBox(cans[i]));
+    }
+    addCandidate(uiBox);
+    let maxArea = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const a = candidates[i].cssW * candidates[i].cssH;
+      if (a > maxArea) maxArea = a;
+    }
+    // Keep only display-sized game layers: lofi.town has many 48x64 icon canvases, and an icon
+    // chosen as surfaces().uiCanvas before the world canvases exist must not become the board.
+    const minArea = Math.max(PIP_CANVAS_MIN_AREA, maxArea * 0.25);
+    /** @type {any[]} */
+    const found = [];
+    for (let i = 0; i < candidates.length; i++) {
+      const b = candidates[i];
+      if (b.cssW * b.cssH >= minArea) found.push(b);
+    }
+    if (!found.length) return null;
+    let base = found[0];
+    let area = base.cssW * base.cssH;
+    for (let i = 1; i < found.length; i++) {
+      const a = found[i].cssW * found[i].cssH;
+      if (a > area) { base = found[i]; area = a; }
+    }
+    if (renderer) {
+      for (let i = 0; i < found.length; i++) {
+        if (found[i].canvas === renderer) { base = found[i]; break; }
+      }
+    }
+    let uiLayer = base;
+    if (uiBox) {
+      for (let i = 0; i < found.length; i++) {
+        if (found[i].canvas === uiBox.canvas) { uiLayer = found[i]; break; }
+      }
+    }
+    const board = { left: base.left, top: base.top, w: base.cssW, h: base.cssH };
+    const layers = found.map(function (x) {
+      return {
+        canvas: x.canvas, width: x.width, height: x.height,
+        x: x.left - board.left, y: x.top - board.top, w: x.cssW, h: x.cssH,
+      };
+    });
+    return {
+      board: board,
+      ui: { left: uiLayer.left, top: uiLayer.top, w: uiLayer.cssW, h: uiLayer.cssH },
+      layers: layers,
+    };
+  }
+
+  /**
+   * Catch-card box in world-board CSS pixels, or null when no card is up. `F.lastCardRect` is in
+   * UI-canvas device pixels, so scale it by the UI layer's CSS box before centering the crop.
+   */
+  function pipCardBox(scene) {
+    const c = F.lastCardRect;
+    if (!c || !(c.w > 0) || !(c.h > 0) || !scene || !scene.board || !scene.ui) return null;
+    let sx = 1, sy = 1;
+    if (uiCanvas && uiCanvas.width > 0 && uiCanvas.height > 0 && scene.ui.w > 0 && scene.ui.h > 0) {
+      sx = scene.ui.w / uiCanvas.width;
+      sy = scene.ui.h / uiCanvas.height;
+    }
+    const w = c.w * sx, h = c.h * sy;
+    if (!(w > 0) || !(h > 0)) return null;
+    const x = (scene.ui.left - scene.board.left) + c.x * sx;
+    const y = (scene.ui.top - scene.board.top) + c.y * sy;
+    return { x: x, y: y, w: w, h: h, cx: x + w / 2, cy: y + h / 2 };
+  }
+
+  /**
+   * Where the focus crop looks: an open catch card, the locked dial, the prompt (dial sits ~49 px
+   * below it), then hint. The catch card also asks the crop to fit its full box with a small pad.
+   */
+  function pipFocusTarget(scene) {
+    const uiW = scene && scene.ui ? scene.ui.w : 0;
+    const uiH = scene && scene.ui ? scene.ui.h : 0;
+    const offX = scene && scene.ui && scene.board ? scene.ui.left - scene.board.left : 0;
+    const offY = scene && scene.ui && scene.board ? scene.ui.top - scene.board.top : 0;
+    /** @type {{ w: number, h: number } | null} */
+    let fit = null;
+    if (!(uiW > 0 && uiH > 0)) return { focus: pipFocus || { fx: 0.5, fy: 0.5 }, fit: fit };
+    const card = pipCardBox(scene);
+    if (card) {
+      pipFocus = { fx: (card.cx - offX) / uiW, fy: (card.cy - offY) / uiH };
+      fit = { w: card.w + PIP_CARD_PAD * 2, h: card.h + PIP_CARD_PAD * 2 };
+    } else {
+      const g = F.geo;
+      if (g && isFinite(g.cx) && isFinite(g.cy)) {
+        pipFocus = { fx: g.cx / uiW, fy: g.cy / uiH };
+      } else {
+        const b = F.lastBubble;
+        if (b && isFinite(b.cx) && isFinite(b.cy)) {
+          pipFocus = { fx: b.cx / uiW, fy: (b.cy + 49) / uiH };
+        } else if (!pipFocus) {
+          const h = F.hint;
+          if (h && isFinite(h.x) && isFinite(h.y)) pipFocus = { fx: h.x / uiW, fy: h.y / uiH };
+        }
+      }
+    }
+    return { focus: pipFocus || { fx: 0.5, fy: 0.5 }, fit: fit };
+  }
+
+  /** Called from the render wrapper for every app-renderer frame; throttled to 20 fps. */
+  function pipTick() {
+    const pv = pipPreview;
+    if (!pv || !pv.canvas || !pv.ctx) return;
+    const t = now();
+    if (pv.lastAt != null && t - pv.lastAt < PIP_PREVIEW_FRAME_MS) { pv.skipped++; return; }
+    pv.frames++;
+    pv.lastAt = t;
+    const dw = Number(pv.canvas.width) || 0;
+    const dh = Number(pv.canvas.height) || 0;
+    if (dw < 2 || dh < 2) { pv.skipped++; return; }
+    if (!pv.scene || t - pv.sceneAt >= PIP_SCENE_CACHE_MS) {
+      pv.scene = pipSceneNow();
+      pv.sceneAt = t;
+    }
+    const scene = pv.scene;
+    if (!scene || !scene.layers || !scene.layers.length || !(scene.board.w > 0) || !(scene.board.h > 0)) {
+      pv.lastError = 'no-game-canvas';
+      pv.empty++;
+      return;
+    }
+    const target = pipFocusTarget(scene);
+    const focus = target.focus;
+    const focusX = (scene.ui.left - scene.board.left + focus.fx * scene.ui.w) / scene.board.w;
+    const focusY = (scene.ui.top - scene.board.top + focus.fy * scene.ui.h) / scene.board.h;
+    /** @type {{ x: number, y: number, w: number, h: number }} */
+    let crop;
+    /** @type {{ x: number, y: number, w: number, h: number }} */
+    let dest;
+    if (pv.mode === 'full') {
+      crop = { x: 0, y: 0, w: scene.board.w, h: scene.board.h };
+      dest = pipFitRect(scene.board.w, scene.board.h, dw, dh);
+    } else {
+      crop = pipFocusCrop(scene.board.w, scene.board.h, dw, dh, focusX, focusY, target.fit ? target.fit.w : 0, target.fit ? target.fit.h : 0);
+      dest = { x: 0, y: 0, w: dw, h: dh };
+    }
+    let drew = 0;
+    let err = '';
+    try { pv.ctx.clearRect(0, 0, dw, dh); } catch (e) { err = String((e && e.message) || e); }
+    if (!err) {
+      try {
+        pv.ctx.imageSmoothingEnabled = true;
+        pv.ctx.imageSmoothingQuality = 'medium';
+      } catch (e) {}
+      for (let i = 0; i < scene.layers.length; i++) {
+        const layer = scene.layers[i];
+        if (!layer.canvas || layer.canvas.isConnected === false) continue;
+        const m = pipLayerDraw(crop, dest, layer);
+        if (!m) continue;
+        try {
+          pv.ctx.drawImage(layer.canvas, m.sx, m.sy, m.sw, m.sh, m.dx, m.dy, m.dw, m.dh);
+          drew++;
+        } catch (e) { err = String((e && e.message) || e); }
+      }
+    }
+    pv.lastCrop = { x: +crop.x.toFixed(2), y: +crop.y.toFixed(2), w: +crop.w.toFixed(2), h: +crop.h.toFixed(2) };
+    pv.lastDest = { x: +dest.x.toFixed(2), y: +dest.y.toFixed(2), w: +dest.w.toFixed(2), h: +dest.h.toFixed(2) };
+    pv.lastBoard = { w: scene.board.w, h: scene.board.h };
+    pv.lastFocus = { fx: +focusX.toFixed(4), fy: +focusY.toFixed(4) };
+    pv.lastLayers = drew;
+    pv.lastError = drew ? '' : (err || 'no-layer-drawn');
+    if (drew) {
+      pv.draws++;
+      pv.ready = true;
+    } else {
+      pv.empty++;
+    }
+  }
+
+  /** Retry attaching the render hook once a second while the preview is open and the renderer is late. */
+  function pipStartPreviewRetry() {
+    if (pipPreviewTimer || typeof setInterval !== 'function') return;
+    pipPreviewTimer = setInterval(function () {
+      if (!pipPreview) {
+        if (pipPreviewTimer) { clearInterval(pipPreviewTimer); pipPreviewTimer = null; }
+        return;
+      }
+      if (!uiCanvas || uiCanvas.isConnected === false || !uiCanvas.width) { try { surfaces(); } catch (e) {} }
+      if (!F._postRender) { try { installPostRender(); } catch (e) {} }
+      if (F._postRender && pipPreviewTimer) {
+        clearInterval(pipPreviewTimer);
+        pipPreviewTimer = null;
+      }
+    }, 1000);
+  }
+
+  /**
+   * Attach the PiP preview canvas. Returns true when there is a game canvas or a live render hook;
+   * false lets the panel show its status-card fallback. No game pixels are read back here.
+   */
+  F.setPipPreview = function (canvas, opts) {
+    try {
+      if (!canvas || typeof canvas.getContext !== 'function') return false;
+      const ctx = canvas.getContext('2d');
+      if (!ctx || typeof ctx.drawImage !== 'function') return false;
+      const mode = pipNormalMode(opts && opts.mode != null ? opts.mode : pipPreviewMode);
+      pipPreview = {
+        canvas: canvas, ctx: ctx, mode: mode,
+        frames: 0, draws: 0, skipped: 0, empty: 0, ready: false,
+        lastAt: null, lastError: '', lastCrop: null, lastDest: null, lastBoard: null,
+        lastLayers: 0, lastFocus: null, scene: null, sceneAt: 0,
+      };
+      pipPreviewMode = mode;
+      F._pipTick = pipTick;
+      if (!uiCanvas || uiCanvas.isConnected === false || !uiCanvas.width) { try { surfaces(); } catch (e) {} }
+      let hooked = !!F._postRender;
+      if (!hooked) { try { hooked = installPostRender(); } catch (e) { hooked = false; } }
+      if (!hooked) pipStartPreviewRetry();
+      const scene = pipSceneNow();
+      const ok = !!(scene && scene.layers.length) || !!hooked;
+      if (!ok) {
+        pipPreview = null;
+        if (pipPreviewTimer) { try { clearInterval(pipPreviewTimer); } catch (e) {} pipPreviewTimer = null; }
+        F._pipTick = null;
+      }
+      return ok;
+    } catch (e) {
+      pipPreview = null;
+      F._pipTick = null;
+      return false;
+    }
+  };
+
+  F.setPipPreviewMode = function (mode) {
+    pipPreviewMode = pipNormalMode(mode);
+    if (pipPreview) pipPreview.mode = pipPreviewMode;
+    return pipPreviewMode;
+  };
+
+  F.clearPipPreview = function () {
+    pipPreview = null;
+    if (pipPreviewTimer) { try { clearInterval(pipPreviewTimer); } catch (e) {} pipPreviewTimer = null; }
+    F._pipTick = null;
+  };
+
+  /** Small read-only preview stats for diagnostics and live checks. */
+  F.pipPreviewStats = function () {
+    const pv = pipPreview;
+    if (!pv) {
+      return { active: false, mode: pipPreviewMode, ready: false, attached: !!F._postRender, frames: 0, draws: 0, skipped: 0, empty: 0, layers: 0, lastAt: null, lastError: '', crop: null, dest: null, board: null, focus: null };
+    }
+    return {
+      active: true, mode: pv.mode, ready: !!pv.ready, attached: !!F._postRender,
+      frames: pv.frames, draws: pv.draws, skipped: pv.skipped, empty: pv.empty,
+      layers: pv.lastLayers, lastAt: pv.lastAt, lastError: pv.lastError || '',
+      crop: pv.lastCrop ? Object.assign({}, pv.lastCrop) : null,
+      dest: pv.lastDest ? Object.assign({}, pv.lastDest) : null,
+      board: pv.lastBoard ? Object.assign({}, pv.lastBoard) : null,
+      focus: pv.lastFocus ? Object.assign({}, pv.lastFocus) : null,
+      target: { w: Number(pv.canvas.width) || 0, h: Number(pv.canvas.height) || 0 },
+      fpsCap: PIP_PREVIEW_FPS,
+    };
+  };
+  /* ---- PiP live preview end ----------------------------------------------- */
+
   /** The prototype that owns render(), not a renderer instance: Pixi recreates instances on resize. */
   function renderProto() {
     const app = window.__PIXI_DEVTOOLS__ && window.__PIXI_DEVTOOLS__.app;
@@ -4455,6 +4828,8 @@
       if (owner && this && this.canvas && typeof owner._maskTick === 'function') owner._maskTick(this.canvas);
       const app = window.__PIXI_DEVTOOLS__ && window.__PIXI_DEVTOOLS__.app;
       if (this && app && (this.canvas === app.renderer.canvas || this === app.renderer)) {
+        // Preview copies the frame the game just drew, even while the bot is paused or idle.
+        if (owner && typeof owner._pipTick === 'function') { try { owner._pipTick(); } catch (e) {} }
         if (owner && typeof owner._postTick === 'function') owner._postTick();
       }
       return out;

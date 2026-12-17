@@ -204,9 +204,19 @@
   var pipOpening = false;     // one Document PiP request is in flight
   /** @type {any} */
   var pipWin = null;          // the Document PiP window, when open
-  /** @type {{ phase: HTMLElement, catches: HTMLElement } | null} */
-  var pipEls = null;          // { phase, catches } inside the PiP window
+  /** @type {any} */
+  var pipEls = null;          // DOM refs inside the PiP window
   var pipNotice = '';         // fallback/error text for the PiP row
+  var pipMode = 'focus';      // 'focus' action crop or 'full' view; reset on each open
+  var pipFallback = false;    // no readable game canvas: show the status-card layout
+  var pipPreviewAttached = false;
+  var pipGraceDone = false;   // a live preview frame arrived within the grace window
+  var pipToastHidden = false; // the keep-open toast faded after its brief display
+  var pipAttachedAt = 0;
+  /** @type {any} */
+  var pipStats = null;
+  var pipCanvasW = 0;
+  var pipCanvasH = 0;
   var inTick = false;         // true while tick() is running, so PiP close cleanup does not recurse
   var tickErrors = 0;
   var lastTickError = '';
@@ -869,7 +879,11 @@
   /* ------------------------------------------------------------- PiP ----- */
   /* Document PiP keeps a hidden tab rendering while its small always-on-top window stays open.
    * The core owns the single fishingVisible() rule; these wrappers only ask it and keep the
-   * panel's own UI/cleanup in sync. document.visibilityState is never spoofed. */
+   * panel's own UI/cleanup in sync. document.visibilityState is never spoofed.
+   *
+   * The window shows a live mirror of the game canvases when the core can supply one. A small
+   * status chip, hover toolbar (Focus/Full view, Pause/Resume, Stop) and a brief keep-open toast
+   * sit over the view; if no game canvas is readable, the old centered status card is the fallback. */
   function pipActiveNow() {
     try {
       var f = window.__fish;
@@ -897,6 +911,129 @@
     } catch (e) { return false; }
   }
 
+  function pipReasonLabel(reason) {
+    if (reason === 'result-missing') return 'waiting for game result';
+    if (reason === 'cast-stall') return 'cast stalled';
+    if (!reason) return '';
+    return String(reason);
+  }
+
+  function pipPauseReasonText(reason) {
+    if (reason === 'hidden') return 'The game tab is hidden — keep this window open';
+    if (reason === 'focus') return 'Focus session — use Resume to continue';
+    if (reason === 'result-missing') return 'Reload the game tab to clear the stuck catch';
+    if (reason === 'cast-stall') return 'Cast stalled — use Resume or reload the game tab';
+    return reason ? ('Paused: ' + reason + ' — use Resume to continue') : 'Use Resume to continue';
+  }
+
+  function pipContentSize() {
+    var w = 0, h = 0;
+    try {
+      if (pipWin && !pipWin.closed) {
+        w = Number(pipWin.innerWidth) || 0;
+        h = Number(pipWin.innerHeight) || 0;
+        if (!(w > 0) && pipEls && pipEls.stage && pipEls.stage.getBoundingClientRect) {
+          var r = pipEls.stage.getBoundingClientRect();
+          w = Number(r.width) || 0;
+          h = Number(r.height) || 0;
+        }
+      }
+    } catch (e) {}
+    return { w: w > 0 ? w : 360, h: h > 0 ? h : 230 };
+  }
+
+  /** Size the preview backing store to the window, capped so a large PiP window stays cheap. */
+  function resizePipCanvas() {
+    if (!pipWin || pipWin.closed || !pipEls || !pipEls.canvas) return;
+    var size = pipContentSize();
+    var w = size.w, h = size.h;
+    var dpr = 1;
+    try { dpr = Math.min(1.5, Math.max(1, Number(pipWin.devicePixelRatio) || 1)); } catch (e) {}
+    var cw = Math.min(480, Math.max(120, w));
+    var ch = Math.max(80, h * (cw / w));
+    var bw = Math.max(2, Math.round(cw * dpr));
+    var bh = Math.max(2, Math.round(ch * dpr));
+    if (pipEls.canvas.width !== bw) pipEls.canvas.width = bw;
+    if (pipEls.canvas.height !== bh) pipEls.canvas.height = bh;
+    pipCanvasW = bw;
+    pipCanvasH = bh;
+  }
+
+  function unhookPipResize(win) {
+    if (!pipEls) return;
+    if (pipEls.resizeHandler && win && typeof win.removeEventListener === 'function') {
+      try { win.removeEventListener('resize', pipEls.resizeHandler); } catch (e) {}
+    }
+    pipEls.resizeHandler = null;
+    if (pipEls.resizeObserver) { try { pipEls.resizeObserver.disconnect(); } catch (e) {} }
+    pipEls.resizeObserver = null;
+  }
+
+  function hookPipResize(win) {
+    if (!pipEls || !win) return;
+    try {
+      pipEls.resizeHandler = function () { resizePipCanvas(); };
+      win.addEventListener('resize', pipEls.resizeHandler);
+    } catch (e) {}
+    try {
+      var RO = win.ResizeObserver || window.ResizeObserver;
+      if (RO && pipEls.stage) {
+        pipEls.resizeObserver = new RO(function () { resizePipCanvas(); });
+        pipEls.resizeObserver.observe(pipEls.stage);
+      }
+    } catch (e) {}
+  }
+
+  function clearPipPreviewInCore() {
+    try {
+      var f = window.__fish;
+      if (f && typeof f.clearPipPreview === 'function') f.clearPipPreview();
+    } catch (e) {}
+  }
+
+  /** Drop the preview and show the centered status card (no readable game canvas). */
+  function usePipFallback(win) {
+    unhookPipResize(win);
+    pipFallback = true;
+    pipPreviewAttached = false;
+    pipGraceDone = true;
+    pipStats = null;
+    clearPipPreviewInCore();
+  }
+
+  function releasePipPreview(win) {
+    unhookPipResize(win);
+    pipPreviewAttached = false;
+    pipFallback = false;
+    pipGraceDone = false;
+    pipToastHidden = false;
+    pipAttachedAt = 0;
+    pipStats = null;
+    pipCanvasW = 0;
+    pipCanvasH = 0;
+    clearPipPreviewInCore();
+  }
+
+  function attachPipPreview(win) {
+    pipMode = 'focus';
+    pipFallback = false;
+    pipPreviewAttached = false;
+    pipGraceDone = false;
+    pipToastHidden = false;
+    pipAttachedAt = Date.now();
+    pipStats = null;
+    resizePipCanvas();
+    /** @type {any} */
+    var f = null;
+    try { f = window.__fish; } catch (e) { f = null; }
+    if (!f || typeof f.setPipPreview !== 'function') { usePipFallback(win); return; }
+    var ok = false;
+    try { ok = !!f.setPipPreview(pipEls.canvas, { mode: pipMode }); } catch (e) { ok = false; }
+    if (!ok) { usePipFallback(win); return; }
+    pipPreviewAttached = true;
+    hookPipResize(win);
+  }
+
   function renderPip() {
     if (!pipWin || pipWin.closed || !pipEls) return;
     var phase = state ? state.phase : 'idle';
@@ -905,6 +1042,86 @@
     var catchText = 'Catches: ' + catches;
     if (pipEls.phase.textContent !== phaseText) pipEls.phase.textContent = phaseText;
     if (pipEls.catches.textContent !== catchText) pipEls.catches.textContent = catchText;
+
+    /** @type {any} */
+    var status = null;
+    try {
+      /** @type {any} */
+      var sf = window.__fish;
+      status = sf && typeof sf.status === 'function' ? sf.status() : null;
+    } catch (e) { status = null; }
+    var slow = !!(status && status.pipSlow);
+    var missing = phase === 'paused' && resultMissingNow();
+    var reason = (state && state.pauseReason) || (status && status.pauseReason) || '';
+
+    if (pipPreviewAttached && !pipFallback) {
+      /** @type {any} */
+      var st = null;
+      try {
+        /** @type {any} */
+        var pf = window.__fish;
+        st = pf && typeof pf.pipPreviewStats === 'function' ? pf.pipPreviewStats() : null;
+      } catch (e) { st = null; }
+      pipStats = st || null;
+      if (st && st.active === false) usePipFallback(pipWin);
+      else if (st && st.ready === true) pipGraceDone = true;
+      else if (!pipGraceDone && Date.now() - pipAttachedAt >= 2500) usePipFallback(pipWin);
+    }
+
+    if (!pipFallback && !pipToastHidden && pipAttachedAt && Date.now() - pipAttachedAt >= 6000) {
+      pipToastHidden = true;
+    }
+
+    var chipPhaseText = phaseText;
+    if (slow) chipPhaseText += ' · slow PiP';
+    else if (phase === 'paused' && reason) chipPhaseText += ' · ' + pipReasonLabel(reason);
+    if (pipEls.chipPhase.textContent !== chipPhaseText) pipEls.chipPhase.textContent = chipPhaseText;
+    if (pipEls.chipCatches.textContent !== catchText) pipEls.chipCatches.textContent = catchText;
+
+    var viewLabel = pipMode === 'full' ? 'Focus view' : 'Full view';
+    if (pipEls.viewToggle.textContent !== viewLabel) pipEls.viewToggle.textContent = viewLabel;
+    var viewTitle = pipMode === 'full' ? 'Switch to the action crop around the dial and prompt' : 'Switch to the full lofi.town view';
+    if (pipEls.viewToggle.title !== viewTitle) pipEls.viewToggle.title = viewTitle;
+
+    var pauseLabel = phase === 'paused' ? 'Resume' : 'Pause';
+    if (pipEls.pauseBtn.textContent !== pauseLabel) pipEls.pauseBtn.textContent = pauseLabel;
+    var canPause = phase === 'running' || (phase === 'paused' && !missing);
+    if (pipEls.pauseBtn.disabled !== !canPause) pipEls.pauseBtn.disabled = !canPause;
+    var pauseTitle = missing ? 'Reload the game tab to clear the stuck catch'
+      : phase === 'running' ? 'Pause AutoFish'
+      : phase === 'paused' ? 'Resume AutoFish'
+      : 'Start AutoFish from the main panel first';
+    if (pipEls.pauseBtn.title !== pauseTitle) pipEls.pauseBtn.title = pauseTitle;
+
+    var canStop = phase === 'running' || phase === 'paused' || phase === 'waiting';
+    if (pipEls.stopBtn.disabled !== !canStop) pipEls.stopBtn.disabled = !canStop;
+    var stopTitle = canStop ? 'Stop AutoFish now' : 'Nothing is running';
+    if (pipEls.stopBtn.title !== stopTitle) pipEls.stopBtn.title = stopTitle;
+
+    var shadeTitle = '', shadeSub = '';
+    if (slow) {
+      shadeTitle = 'Slow PiP stream';
+      shadeSub = 'Fishing holds until the game renders 15 fps or more';
+    } else if (phase === 'paused') {
+      shadeTitle = missing ? 'Waiting for game result' : 'Paused';
+      shadeSub = missing ? 'Reload the game tab to clear the stuck catch' : pipPauseReasonText(reason);
+    }
+    if (pipEls.shadeTitle.textContent !== shadeTitle) pipEls.shadeTitle.textContent = shadeTitle;
+    if (pipEls.shadeSub.textContent !== shadeSub) pipEls.shadeSub.textContent = shadeSub;
+    var shadeClass = 'af-pip-shade' + (shadeTitle ? ' show' : '');
+    if (pipEls.shade.className !== shadeClass) pipEls.shade.className = shadeClass;
+
+    var dotClass = 'pip-dot' + (slow || phase === 'paused' ? ' warn' : phase === 'running' ? ' on' : '');
+    if (pipEls.dot.className !== dotClass) pipEls.dot.className = dotClass;
+
+    var cls = 'pip-root ' + (pipFallback ? 'fallback' : 'preview');
+    if (!pipFallback) {
+      if (pipStats && pipStats.ready === true) cls += ' has-frame';
+      if (pipToastHidden) cls += ' toast-hide';
+      if (slow) cls += ' is-slow';
+      if (phase === 'paused') cls += ' is-paused';
+    }
+    if (pipEls.wrap.className !== cls) pipEls.wrap.className = cls;
   }
 
   function renderPipToggle() {
@@ -917,7 +1134,7 @@
     var pressed = on ? 'true' : 'false';
     if (ui.pipToggle.getAttribute('aria-pressed') !== pressed) ui.pipToggle.setAttribute('aria-pressed', pressed);
     if (!ui.pipStatus) return;
-    var line = pipNotice || (on ? 'PiP open — keep the small window open' : '');
+    var line = pipNotice || (on ? 'PiP open — stays on when you return to this tab' : '');
     var tone = pipNotice ? 'warn' : (on ? 'on' : '');
     var nextClass = 'pip-status' + (line ? '' : ' hide') + (tone ? ' ' + tone : '');
     if (ui.pipStatus.textContent !== line) ui.pipStatus.textContent = line;
@@ -930,29 +1147,144 @@
     try { d.title = 'AutoFish PiP'; } catch (e) {}
     var style = d.createElement('style');
     style.textContent = [
-      'html,body{margin:0;height:100%;background:#0f1419;color:#e8ecef;font:600 13px/1.35 ui-sans-serif,system-ui,-apple-system,sans-serif}',
-      '#af-pip{box-sizing:border-box;height:100%;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:14px 16px}',
+      'html,body{margin:0;height:100%;overflow:hidden;background:#0b0f14;color:#e8ecef;font:600 12px/1.35 ui-sans-serif,system-ui,-apple-system,sans-serif}',
+      '#af-pip{box-sizing:border-box;position:relative;height:100%;overflow:hidden;background:#0b0f14}',
+      '#af-pip.fallback{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:14px 16px;background:#0f1419;font-size:13px}',
+      '#af-pip-card{display:flex;flex-direction:column;gap:6px}',
+      '#af-pip.preview #af-pip-stage{position:absolute;inset:0;overflow:hidden;border-radius:0;background:#0f1419}',
+      '#af-pip.fallback #af-pip-stage,#af-pip.preview #af-pip-card{display:none}',
       '#af-pip-title{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8b95a0}',
       '#af-pip-phase{font-size:18px;color:#f2f6f9}',
       '#af-pip-catches{font-size:13px;color:#aab4bf}',
       '#af-pip-note{margin-top:4px;font-size:12px;color:#5ad18b}',
-      '#af-pip-sub{font-size:11px;font-weight:500;color:#8b95a0}'
+      '#af-pip-sub{font-size:11px;font-weight:500;color:#8b95a0}',
+      '#af-pip-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;background:#0f1419;cursor:default}',
+      '#af-pip.preview:not(.has-frame) #af-pip-canvas{opacity:0}',
+      '#af-pip-waiting{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;color:#aab4bf;font-size:11px;font-weight:500;pointer-events:none}',
+      '#af-pip.has-frame #af-pip-waiting{display:none}',
+      '#af-pip-chip{position:absolute;top:10px;left:10px;z-index:4;display:flex;align-items:center;gap:6px;max-width:calc(100% - 20px);box-sizing:border-box;padding:5px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.1);background:rgba(10,14,19,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 10px rgba(0,0,0,.28);font-size:11px;line-height:1.2;color:#f2f6f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}',
+      '.pip-dot{flex:none;width:7px;height:7px;border-radius:50%;background:#7c8794}',
+      '.pip-dot.on{background:#5ad18b;box-shadow:0 0 0 3px rgba(90,209,139,.16)}',
+      '.pip-dot.warn{background:#f2b84b;box-shadow:0 0 0 3px rgba(242,184,75,.16)}',
+      '#af-pip-chip-phase{overflow:hidden;text-overflow:ellipsis}',
+      '#af-pip-chip-catches{color:#aab4bf;font-weight:500;overflow:hidden;text-overflow:ellipsis}',
+      '#af-pip-chip-catches::before{content:"·";margin-right:6px;color:#7c8794}',
+      '#af-pip-shade{position:absolute;inset:0;z-index:3;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(8,12,16,.38);pointer-events:none;text-align:center}',
+      '#af-pip-shade.show{display:flex}',
+      '.af-pip-shade-box{padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(10,14,19,.8);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.3)}',
+      '.af-pip-shade-title{font-size:17px;font-weight:700;color:#f2f6f9}',
+      '.af-pip-shade-sub{margin-top:2px;font-size:11px;font-weight:500;color:#c2ccd6}',
+      '#af-pip-controls{position:absolute;right:10px;bottom:10px;z-index:6;display:flex;align-items:center;gap:6px;opacity:0;transform:translateY(4px);transition:opacity .15s ease,transform .15s ease;pointer-events:none}',
+      '#af-pip:hover #af-pip-controls,#af-pip:focus-within #af-pip-controls,#af-pip.controls-open #af-pip-controls{opacity:1;transform:none;pointer-events:auto}',
+      '#af-pip-controls button{appearance:none;-webkit-appearance:none;border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:6px 10px;background:rgba(10,14,19,.82);color:#eef3f7;font:600 11px/1.2 ui-sans-serif,system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 10px rgba(0,0,0,.25)}',
+      '#af-pip-controls button:hover:not(:disabled){background:rgba(26,34,43,.92);border-color:rgba(255,255,255,.28)}',
+      '#af-pip-controls button:focus-visible{outline:2px solid #5ad18b;outline-offset:1px}',
+      '#af-pip-controls button:disabled{opacity:.45;cursor:default}',
+      '#af-pip-toast{position:absolute;left:50%;bottom:12px;z-index:5;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:5px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.08);background:rgba(10,14,19,.78);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);text-align:center;pointer-events:none;opacity:1;transition:opacity .5s ease}',
+      '#af-pip.toast-hide #af-pip-toast{opacity:0;visibility:hidden;transition:opacity .5s ease,visibility 0s linear .5s}',
+      '#af-pip:hover #af-pip-toast{opacity:0}',
+      '.af-pip-toast-note{font-size:11px;font-weight:600;color:#5ad18b}',
+      '.af-pip-toast-sub{font-size:11px;font-weight:500;color:#aab4bf}',
+      '@media (prefers-reduced-motion:reduce){#af-pip-controls,#af-pip-toast{transition:none}}'
     ].join('');
     (d.head || d.documentElement).appendChild(style);
-    var wrap = d.createElement('div'); wrap.id = 'af-pip';
-    var title = d.createElement('div'); title.id = 'af-pip-title'; title.textContent = 'AutoFish';
-    var phase = d.createElement('div'); phase.id = 'af-pip-phase'; phase.textContent = 'Phase: idle';
-    var catches = d.createElement('div'); catches.id = 'af-pip-catches'; catches.textContent = 'Catches: 0';
-    var note = d.createElement('div'); note.id = 'af-pip-note'; note.textContent = 'Keep this window open';
-    var sub = d.createElement('div'); sub.id = 'af-pip-sub'; sub.textContent = 'Closing it restores normal hidden pause';
-    wrap.append(title, phase, catches, note, sub);
+    function mk(tag, id, cls, text) {
+      var node = d.createElement(tag);
+      if (id) node.id = id;
+      if (cls) node.className = cls;
+      if (text != null) node.textContent = text;
+      return node;
+    }
+    var wrap = mk('div', 'af-pip', 'preview');
+    var stage = mk('div', 'af-pip-stage');
+    var canvas = mk('canvas', 'af-pip-canvas');
+    canvas.width = 360; canvas.height = 200;
+    canvas.title = 'Live lofi.town game view — view only. Clicks here do not play the game.';
+    canvas.setAttribute('aria-label', 'Live lofi.town game view (view only)');
+    var waiting = mk('div', 'af-pip-waiting', null, 'Waiting for the game view…');
+    var shade = mk('div', 'af-pip-shade');
+    shade.setAttribute('role', 'status');
+    shade.setAttribute('aria-live', 'polite');
+    var shadeBox = mk('div', null, 'af-pip-shade-box');
+    var shadeTitle = mk('div', null, 'af-pip-shade-title');
+    var shadeSub = mk('div', null, 'af-pip-shade-sub');
+    shadeBox.append(shadeTitle, shadeSub);
+    shade.appendChild(shadeBox);
+    var chip = mk('div', 'af-pip-chip');
+    var dot = mk('span', null, 'pip-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    var chipPhase = mk('span', 'af-pip-chip-phase', null, 'Phase: idle');
+    var chipCatches = mk('span', 'af-pip-chip-catches', null, 'Catches: 0');
+    chip.append(dot, chipPhase, chipCatches);
+    var controls = mk('div', 'af-pip-controls');
+    var viewToggle = mk('button', 'af-pip-view-toggle', null, 'Full view');
+    viewToggle.type = 'button';
+    viewToggle.title = 'Switch to the full lofi.town view';
+    var pauseBtn = mk('button', 'af-pip-pause', null, 'Pause');
+    pauseBtn.type = 'button';
+    pauseBtn.title = 'Pause AutoFish';
+    var stopBtn = mk('button', 'af-pip-stop', null, 'Stop');
+    stopBtn.type = 'button';
+    stopBtn.title = 'Stop AutoFish now';
+    controls.append(viewToggle, pauseBtn, stopBtn);
+    var toast = mk('div', 'af-pip-toast');
+    var toastNote = mk('div', null, 'af-pip-toast-note', 'Keep this window open');
+    var toastSub = mk('div', null, 'af-pip-toast-sub', 'Stays on when you return to the game tab');
+    toast.append(toastNote, toastSub);
+    stage.append(canvas, waiting, shade, chip, controls, toast);
+    var card = mk('div', 'af-pip-card');
+    var title = mk('div', 'af-pip-title', null, 'AutoFish');
+    var phase = mk('div', 'af-pip-phase', null, 'Phase: idle');
+    var catches = mk('div', 'af-pip-catches', null, 'Catches: 0');
+    var note = mk('div', 'af-pip-note', null, 'Keep this window open');
+    var sub = mk('div', 'af-pip-sub', null, 'Stays on when you return to the game tab');
+    card.append(title, phase, catches, note, sub);
+    wrap.append(stage, card);
     (d.body || d.documentElement).appendChild(wrap);
-    pipEls = { phase: phase, catches: catches };
+    pipEls = {
+      wrap: wrap, stage: stage, canvas: canvas, waiting: waiting,
+      shade: shade, shadeTitle: shadeTitle, shadeSub: shadeSub,
+      dot: dot, chipPhase: chipPhase, chipCatches: chipCatches,
+      viewToggle: viewToggle, pauseBtn: pauseBtn, stopBtn: stopBtn,
+      toast: toast, phase: phase, catches: catches, note: note, sub: sub,
+      resizeHandler: null, resizeObserver: null,
+    };
+
+    viewToggle.addEventListener('click', function () {
+      if (pipFallback || !pipPreviewAttached) return;
+      pipMode = pipMode === 'full' ? 'focus' : 'full';
+      try {
+        var f = window.__fish;
+        if (f && typeof f.setPipPreviewMode === 'function') f.setPipPreviewMode(pipMode);
+      } catch (e) {}
+      renderPip();
+    });
+    pauseBtn.addEventListener('click', function () {
+      if (!state) return;
+      var at = Date.now();
+      if (state.phase === 'running') dispatch({ type: 'pause', at: at });
+      else if (state.phase === 'paused') {
+        if (resultMissingNow()) return;
+        dispatch({ type: 'resume', at: at });
+      }
+      renderPip();
+      markPanelDirty();
+    });
+    stopBtn.addEventListener('click', function () {
+      if (!state) return;
+      if (state.phase !== 'running' && state.phase !== 'paused' && state.phase !== 'waiting') return;
+      dispatch({ type: 'stop', at: Date.now(), reason: 'user' });
+      renderPip();
+      markPanelDirty();
+    });
+
+    attachPipPreview(win);
     renderPip();
   }
 
   function onPipClosed(win) {
     if (!pipWin || (win && win !== pipWin)) return;
+    releasePipPreview(win);
     pipWin = null;
     pipEls = null;
     pipNotice = '';
@@ -967,7 +1299,7 @@
       bannerTone = '';
       markPanelDirty();
     } else {
-      showTempBanner('PiP closed — normal hidden pause is back', '', 8000);
+      showTempBanner('PiP closed — live view off', '', 8000);
     }
   }
 
@@ -977,6 +1309,7 @@
 
   function disposePip() {
     var w = pipWin;
+    if (w) releasePipPreview(w);
     pipWin = null;
     pipEls = null;
     pipNotice = '';
@@ -985,6 +1318,7 @@
 
   function pipFail(message) {
     pipOpening = false;
+    if (pipWin || pipEls) releasePipPreview(pipWin);
     pipWin = null;
     pipEls = null;
     pipNotice = message;
@@ -1005,7 +1339,7 @@
     var pending;
     pipOpening = true;
     try {
-      pending = dp.requestWindow({ width: 280, height: 150 });
+      pending = dp.requestWindow({ width: 360, height: 230 });
     } catch (e) {
       pipFail('PiP could not open — keep this tab visible');
       return;
@@ -1021,7 +1355,7 @@
       pipNotice = '';
       renderPip();
       renderPipToggle();
-      showTempBanner('PiP open — keep the small window open; switching tabs is safe', 'success', 8000);
+      showTempBanner('PiP open — live game view on; it stays on when you return to this tab', 'success', 8000);
     }).catch(function () {
       pipOpening = false;
       if (!pipWin) pipFail('PiP could not open — keep this tab visible');
@@ -5583,12 +5917,13 @@
     setSec.body.appendChild(stepperRow('Stop when hidden', 'hidden'));
 
     // Document PiP keeps this tab rendering while another tab is active; it needs a click and
-    // the small always-on-top window must stay open. Off by default.
+    // stays on when you return to this tab until the switch is turned off. Closing the PiP window
+    // itself turns the switch off because reopening needs a fresh click. Off by default.
     var pipRow = el('div', 'row');
     var pipLabel = el('div', 'label', 'Keep running in PiP');
     var pipToggle = el('button', 'icon', 'off');
     pipToggle.type = 'button';
-    pipToggle.title = 'open a small always-on-top window that keeps this tab rendering while you switch tabs; keep the PiP window open';
+    pipToggle.title = 'open a small always-on-top live game view that keeps this tab rendering while you switch tabs; pause, resume and stop from that window; stays on when you return to this tab and closes when you turn the switch off; closing the PiP window turns the switch off; closing while hidden restores normal hidden pause';
     pipRow.append(pipLabel, pipToggle);
     setSec.body.appendChild(pipRow);
     var pipStatus = el('div', 'pip-status hide', '');
@@ -9977,6 +10312,23 @@
     window.__panel.dispatch = dispatch;
     window.__panel.tick = tick;
     window.__panel.pipActive = pipActiveNow;
+    window.__panel.pipPreview = function () {
+      /** @type {any} */
+      var st = null;
+      try {
+        /** @type {any} */
+        var f = window.__fish;
+        st = f && typeof f.pipPreviewStats === 'function' ? f.pipPreviewStats() : null;
+      } catch (e) { st = null; }
+      return {
+        open: !!(pipWin && !pipWin.closed),
+        mode: pipMode,
+        fallback: pipFallback,
+        attached: pipPreviewAttached,
+        canvas: pipCanvasW ? { w: pipCanvasW, h: pipCanvasH } : null,
+        stats: st,
+      };
+    };
     window.__panel.unmount = unmount;
     window.__panel.captureDiag = captureDiag;
     window.__panel.focus = inFocusSession;
@@ -10056,6 +10408,8 @@
 
   function onVisible() {
     if (document.visibilityState === 'visible') {
+      // PiP stays on when returning to the game tab until the switch is turned off. Closing while
+      // hidden still goes through onPipClosed's hidden branch and restores the normal hidden pause.
       var hiddenMs = hiddenAt != null ? Math.max(0, Date.now() - hiddenAt) : 0;
       hiddenAt = null;
       // A throttled background tab can miss every hidden tick. This visibility event still knows the

@@ -1166,6 +1166,12 @@ test('viewer, surfaces and tier controls share the new motion and accessibility 
   assert.match(src, /\.inline-prompt-in\{[^}]*min-height:28px/, 'the inline prompt input meets the 28px target floor');
   assert.match(src, /\.val\{[^}]*min-height:28px/, 'the numeric input meets the 28px target floor');
   assert.ok(!/font-size:(?:9|10|10\.5)px|min-height:24px|width:24px;height:24px/.test(src), 'there is no sub-11px label or 24px target left behind');
+  assert.match(src, /#af-pip\.preview #af-pip-stage\{[^}]*border-radius:0/, 'the PiP game stage has square corners inside the browser window frame');
+  assert.match(src, /\.af-pip-toast-sub\{font-size:11px/, 'the PiP toast sub-label uses the 11px floor');
+  assert.ok(!src.includes('Closes when you return to the game tab'), 'the PiP copy no longer promises auto-close on return');
+  assert.ok(!src.includes('back on the lofi.town tab'), 'the auto-close banner is gone');
+  assert.ok(src.includes('Stays on when you return to the game tab'), 'the PiP copy states that it stays on');
+  assert.ok(src.includes('stays on when you return to this tab'), 'the toggle tooltip and status say it stays on');
   assert.match(src, /\.trophy-actions \.icon\{font-size:11px/, 'trophy action labels use the 11px floor');
   assert.ok(!src.includes('opacity .18s ease') && !src.includes('transform .18s ease'), 'lightbox chrome uses motion tokens rather than hard-coded times');
   assert.match(src, /if \(e\.key === 'ArrowLeft'\)[\s\S]{0,220}trophyLightboxSlide = 'prev'/, 'keyboard previous gets the directional slide');
