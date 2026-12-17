@@ -1,0 +1,56 @@
+{
+  "schema_version": "2",
+  "repository": "lowqualityloey/lofitown-autofishing",
+  "version": "3.9.121",
+  "tag": "v3.9.121",
+  "commit_sha": "8c012af28f149d58c0f3ebd148c2ae7e59c55a77",
+  "status": "approved",
+  "created_at": "2026-12-17T04:51:30Z",
+  "approved_at": "2026-12-17T04:52:00Z",
+  "tagged_at": "",
+  "published_at": "",
+  "approval_ref": "docs/releases/3.9.121-publication-plan.md",
+  "ci_run_url": "",
+  "asset_path": "",
+  "asset_size_bytes": 0,
+  "asset_sha256": "",
+  "source_url": "",
+  "mirror_url": "",
+  "status_owners": [
+    "README.md",
+    "docs/STATE.md",
+    "docs/releases/3.9.121.md"
+  ],
+  "approval_recorded_at": "2026-12-17T04:52:00Z",
+  "source_published_at": "",
+  "mirror_published_at": "",
+  "waivers": [
+    {
+      "gate": "speed-calibration-matrix",
+      "status": "waived",
+      "reason": "3.9.120 owner live checks: C1 live calibration passed; A1 true device-pixel cost is unmeasured/HOLD; A2 tick p95 10.5/11.5/11.5 ms misses the 4 ms gate; A3 ms/call 2.67 vs 0.58 misses the 40% gate and the 60 s profile is exploratory. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-17T04:52:00Z",
+      "defer_to": "3.9.122",
+      "evidence_ref": "docs/releases/3.9.121-publication-plan.md"
+    },
+    {
+      "gate": "firefox-live-session",
+      "status": "waived",
+      "reason": "3.9.120 real signed-in Firefox Developer Edition session ran with the dev-only BiDi harness and measured fail as written: running 128.2 fps median (1 high detector-blind), 1459x954 100.5 fps = 72.1% of paused with a 2360.5 ms worst frame, and frame-gap/health gate fails; README/PRODUCT keep the Chrome/Edge-only claim. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-17T04:52:00Z",
+      "defer_to": "3.9.122",
+      "evidence_ref": "docs/releases/3.9.121-publication-plan.md"
+    },
+    {
+      "gate": "field-watch-runbook",
+      "status": "waived",
+      "reason": "3.9.120 owner live checks partially observed: L-01, L-03 Ask reload, L-04 Auto reload and L-08 viewer passed; L-02 re-held and the remaining field-watch items were not rerun; carried open, not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-17T04:52:00Z",
+      "defer_to": "3.9.122",
+      "evidence_ref": "docs/releases/3.9.121-publication-plan.md"
+    }
+  ]
+}
