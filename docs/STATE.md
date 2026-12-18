@@ -41,7 +41,7 @@ asset_sha256: 771a11edc71f33682cbef9ad365055a4d3e7cb04f29dcf51f9b62611c3b0ed3b
 - **Specification**: `docs/specs/2026-12-18-3.9.125-live-gates-closeout.md`
 - **Execution Scope**: docs first (3.9.125 spec/task, preflight note, `docs/README.md`, `docs/STATE.md`); later live evidence under `docs/perf/`, `docs/images/live/<date>/` and `docs/reviews/`; release docs only if approved. No source, test, dist or manifest change without an approved finding.
 - **Execution State**: D1 Option B (Firefox retired) and D2 keep all recorded 2026-12-18; W1–W2 not run; no gate passed; two gates stay waived, not passed
-- **Next Action**: Run W1 speed matrix (A2 three windows, A3 compare + clean 60 s profile) on a focused live build; run W2 Session A/B with raw evidence; keep firefox-live-session retired. Do not move tags v3.9.120–v3.9.124.
+- **Next Action**: Run the 3.9.125 capture runbook (`docs/reviews/2026-12-18-3.9.125-w1-w2-capture-runbook.md`) with `scripts/live-evidence.js` for W1 (idle, A2, A3 + clean 60 s profile) and W2 Session A/B raw evidence; keep firefox-live-session retired; do not move tags v3.9.120–v3.9.124.
 - **Mapped `pk:tasks` Status**: in progress; D1 Option B and D2 keep all recorded; W1–W2 not run; firefox-live-session retired; two gates waived, not passed
 - **Active Task Pointer**: `TASK-2026-12-18-3.9.125-live-gates-closeout` (open)
 - **Owner / Current Actor**: `Buffy`
@@ -98,7 +98,7 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 
 ## 7. Next Immediate Actions (Queued)
 1. 3.9.124 published 2026-12-18: tag `v3.9.124` → `5991a3e`, CI `50227503709`, source/mirror 1,172,280 / `771a11ed…`, fresh-profile PASS 14.2 s, publication record committed. Tags `v3.9.120` → `6a20275`, `v3.9.121` → `74de212`, `v3.9.122` → `d2b021d`, `v3.9.123` → `b531cd0` and `v3.9.124` → `5991a3e` must not move.
-2. 3.9.125 closeout started 2026-12-18 (spec/task + preflight); D1 Option B (Firefox gate retired as not supported, never passed), D2 keep all; W1–W2 not run, no gate passed. speed-calibration-matrix and field-watch-runbook stay waived, **not passed**: A1 narrowed to CSS-space cost; L-01/L-03/L-04/L-08 keep 3.9.120 pass, L-02 partial, others re-held. Field watches remain open: anywhere-prompt sizes, fullscreen smoke test, field-only catches, budget edges, 3.9.110 L-01..L-11/R-05/R-08, 3.9.109 friend viewport, 3.9.112 Town Key, 3.9.111 shiny star, Missions claim.
+2. 3.9.125 closeout started 2026-12-18 (spec/task + preflight; `scripts/live-evidence.js` and runbook prepared, not run); D1 Option B (Firefox gate retired as not supported, never passed), D2 keep all; W1–W2 not run, no gate passed. speed-calibration-matrix and field-watch-runbook stay waived, **not passed**: A1 narrowed to CSS-space cost; L-01/L-03/L-04/L-08 keep 3.9.120 pass, L-02 partial, others re-held. Field watches remain open: anywhere-prompt sizes, fullscreen smoke test, field-only catches, budget edges, 3.9.110 L-01..L-11/R-05/R-08, 3.9.109 friend viewport, 3.9.112 Town Key, 3.9.111 shiny star, Missions claim.
 3. Published release tags, mirrors and frozen dist artifacts must not move; release history and accepted residuals are in `docs/releases/CHECKLIST.md` and §5.
 
 ---
