@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.125 · approved release candidate 2026-12-18 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.125 · published 2026-12-18 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.125
 tag: v3.9.125
-commit: 5ba6af9dfb340452e41e0ca3f43dca69d51a52df
-status: approved
-asset_size_bytes: 0
-asset_sha256:
+commit: b3cbafddd1bf6871f1225a46280afec54e2585fc
+status: published
+asset_size_bytes: 1178327
+asset_sha256: 04579da50687aaa267be800b7980816f2034b1321b69c93cb02650c76c3a2028
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not supported and is not claimed; browser support is Chrome/Edge only. The Firefox live gate was retired as not supported on 2026-12-18 (D1 Option B; never called passed); the [3.9.120 measured fail](docs/reviews/2026-12-17-firefox-live-3.9.120.md) stays historical.
@@ -87,7 +87,7 @@ __fish.version
 
 ## Status
 
-**Approved release candidate: 3.9.125, 2026-12-18.** Kept trophy cards move to their own unlimited collection with a lazy `Kept` tab, the rolling 24h trophy cap rises from 40 to 100, Firefox is retired as not supported (Chrome/Edge only), and the live-evidence harness plus W1/W2 runbook are added (stub-tested only; no live run). Build **1,178,327 bytes / `04579da5…`**; two consecutive builds byte-identical; full 1105/1105; typecheck 0; docs 4/4. Two owner live gates (speed/calibration matrix, field-watch runbook) are waived in the **3.9.125** manifest, deferred to **3.9.126**, and **not passed**; `firefox-live-session` is retired under D1 Option B and never called passed. No live checks ran for 3.9.125. Details: [docs/releases/3.9.125.md](docs/releases/3.9.125.md).
+**Published: 3.9.125, 2026-12-18.** Tag `v3.9.125` → `b3cbafd`; source and mirror both **1,178,327 bytes / `04579da5…`**, source `17:58:33Z`, mirror `17:59:10Z`; CI `50354987329` green; `release.js --check` 0; fresh-profile install/panel **PASS in 13.0 s** (version 3.9.125, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.125. Ships the unlimited kept trophy collection (`kept` store, `Kept` tab, scoped clear), the 100-card rolling cap, the Firefox unsupported scope (Chrome/Edge only) and the live-evidence harness with stub tests and W1/W2 runbook (stub-tested only; no live run). Build **1,178,327 bytes / `04579da5…`**; two consecutive builds byte-identical; full 1105/1105; typecheck 0; docs 4/4; doctor 0. Two owner live gates (speed/calibration matrix, field-watch runbook) are waived in the **3.9.125** manifest, deferred to **3.9.126**, and **not passed**; `firefox-live-session` is retired under D1 Option B and never called passed; no live checks ran for 3.9.125. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.125). Details: [docs/releases/3.9.125.md](docs/releases/3.9.125.md).
 
 **Prior release: 3.9.124, published 2026-12-18.** Tag `v3.9.124` → `5991a3e`; source and mirror both **1,172,280 bytes / `771a11ed…`**, source `04:50:28Z`, mirror `04:51:27Z`; CI `50227503709` green; `release.js --check` 0; fresh-profile install/panel **PASS in 14.2 s** (version 3.9.124, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.124. Ships two follow-ups: art-trimmed trophy captures keep the largest visible crop up to the game-view edge (PNG saved, `captureArtClipped: true`, `captureClipped: false`; a frame within 4 px of the edge still saves no PNG; `Art trimmed` badge stays; viewer note says part of the art at the game-view edge was cut while the card frame is complete; Download returns the stored PNG), and the PiP unsupported message names desktop Chrome, Edge, or Brave and reports whether the Document Picture-in-Picture API is missing. Build **1,172,280 bytes / `771a11ed…`**; two consecutive builds byte-identical; focused trophy 26/26, PiP panel 13/13, PiP core 12/12; full 1093/1093; typecheck 0; docs 4/4; doctor 0. Three owner live gates (speed/calibration matrix, Firefox live session, field-watch runbook) are waived in the **3.9.124** manifest, deferred to **3.9.125**, and **not passed**; no live checks ran for 3.9.124. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.124). Details: [docs/releases/3.9.124.md](docs/releases/3.9.124.md).
 

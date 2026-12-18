@@ -1,6 +1,6 @@
 # SPEC-2026-12-18 — raise the 24h trophy store cap to 100 for more headroom (L2)
 
-- **Status**: **IMPLEMENTED (commit `5ba6af9`, 2026-12-18) — INCLUDED IN 3.9.125 RELEASE CANDIDATE.** Owner chose option 1 ("need more headroom") after reviewing the kept-collection work (option 2); the change is committed locally as `5ba6af9` and ships in 3.9.125 (release task `TASK-2026-12-18-3.9.125-release`).
+- **Status**: **IMPLEMENTED (commit `5ba6af9`, 2026-12-18) — PUBLISHED IN 3.9.125 (tag `v3.9.125` → `b3cbafd`, 2026-12-18).** Owner chose option 1 ("need more headroom") after reviewing the kept-collection work (option 2); the change is committed as `5ba6af9` and shipped in 3.9.125 (release task `TASK-2026-12-18-3.9.125-release`).
 - **Ceremony**: L2 (Controlled) for the storage limit, viewer UI and docs; a release is L3 and needs separate owner approval.
 - **Task record**: `docs/tasks/TASK-2026-12-18-trophy-cap-headroom.md`
 - **Base**: published 3.9.124 (`v3.9.124` → `5991a3e`), on top of the uncommitted kept-trophy-collection scope (`docs/specs/2026-12-18-kept-trophy-collection.md`). Branch `freebuff/chat` also carries the 3.9.125 live-evidence harness commit `d01d41a`.

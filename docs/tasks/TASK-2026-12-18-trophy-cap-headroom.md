@@ -4,13 +4,13 @@
 - **Ceremony Level**: 2 (Controlled) for the storage limit, viewer UI and docs; a release is L3 and needs separate owner approval.
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Status**: **IMPLEMENTED (commit `5ba6af9`, 2026-12-18) — INCLUDED IN 3.9.125 RELEASE CANDIDATE** — owner asked for option 1 ("need more headroom"); code, tests, dist and docs are committed as `5ba6af9` and ship in 3.9.125 (release task `TASK-2026-12-18-3.9.125-release`).
+- **Status**: **IMPLEMENTED (commit `5ba6af9`, 2026-12-18) — PUBLISHED IN 3.9.125 (tag `v3.9.125` → `b3cbafd`, 2026-12-18)** — owner asked for option 1 ("need more headroom"); code, tests, dist and docs are committed as `5ba6af9` and shipped in 3.9.125 (release task `TASK-2026-12-18-3.9.125-release`).
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-18-trophy-cap-headroom.md`
 - **Active Task Pointer**: `TASK-2026-12-18-trophy-cap-headroom` (scoped work; the 3.9.125 closeout pointer in `docs/STATE.md` is unchanged because this scope does not release)
 - **Execution Scope**: `panel.js`, rebuilt `dist/autofish.user.js`, `tests/trophy-ui.test.js`, `tests/trophy-render.test.js`, `tests/panel-render.test.js`, `tests/trophy-retention.test.js`, `tests/fixtures/trophy-retention-probe.js`, `docs/specs`, `docs/tasks`, `docs/README.md`, `README.md`.
-- **Execution State**: implemented in commit `5ba6af9`; included in the 3.9.125 release candidate
-- **Next Action**: included in the 3.9.125 release under `TASK-2026-12-18-3.9.125-release`; do not move published tags.
+- **Execution State**: implemented in commit `5ba6af9`; published in 3.9.125 (tag `v3.9.125` → `b3cbafd`)
+- **Next Action**: none; published in 3.9.125 under `TASK-2026-12-18-3.9.125-release`; do not move published tags.
 - **Base**: published 3.9.124 (`v3.9.124` → `5991a3e`); the kept-collection scope stays in the same uncommitted working tree.
 
 ## What changed
