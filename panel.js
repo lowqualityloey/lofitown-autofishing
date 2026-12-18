@@ -904,11 +904,16 @@
     return document.visibilityState === 'visible';
   }
 
-  function pipSupported() {
+  /** Empty when Document PiP can open; otherwise the unsupported-browser message. */
+  function pipUnsupportedMessage() {
+    /** @type {any} */
+    var dp = null;
     try {
-      var dp = /** @type {any} */ (window).documentPictureInPicture;
-      return !!(dp && typeof dp.requestWindow === 'function');
-    } catch (e) { return false; }
+      dp = /** @type {any} */ (window).documentPictureInPicture;
+      if (dp && typeof dp.requestWindow === 'function') return '';
+    } catch (e) {}
+    return 'PiP needs desktop Chrome, Edge, or Brave — the Document Picture-in-Picture API is ' +
+      (dp ? 'present, but requestWindow is missing' : 'missing') + '. Keep this tab visible.';
   }
 
   function pipReasonLabel(reason) {
@@ -1330,8 +1335,9 @@
 
   function openPip() {
     if (pipActiveNow() || pipOpening) return;
-    if (!pipSupported()) {
-      pipFail('PiP is not supported in this browser — keep this tab visible');
+    var unsupported = pipUnsupportedMessage();
+    if (unsupported) {
+      pipFail(unsupported);
       return;
     }
     pipNotice = '';

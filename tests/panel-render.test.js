@@ -2327,18 +2327,25 @@ test('Keep running in PiP is off by default, opens a small window, and closing c
   }
 });
 
-test('Keep running in PiP shows a clear fallback when the browser has no Document PiP', async () => {
+test('Keep running in PiP explains unsupported browsers and whether the Document PiP API is missing', async () => {
   const h = await mountPanel();
   try {
     openSection(h, 'Session & guards');
     const { button, status } = pipRow(h);
     assert.equal(h.window.documentPictureInPicture, undefined, 'jsdom has no Document PiP');
-    button.click();
-    assert.equal(button.textContent, 'off');
-    assert.match(status.textContent, /PiP is not supported in this browser — keep this tab visible/);
-    await tick(80);
-    const banner = h.root.querySelector('.banner');
-    assert.match(banner.textContent, /PiP is not supported in this browser — keep this tab visible/);
+    const cases = [
+      { api: undefined, detail: 'missing.' },
+      { api: { window: null }, detail: 'present, but requestWindow is missing.' },
+    ];
+    for (const c of cases) {
+      h.window.documentPictureInPicture = c.api;
+      button.click();
+      assert.equal(button.textContent, 'off');
+      const message = 'PiP needs desktop Chrome, Edge, or Brave — the Document Picture-in-Picture API is ' + c.detail + ' Keep this tab visible.';
+      assert.equal(status.textContent, message);
+      await tick(80);
+      assert.equal(h.root.querySelector('.banner').textContent, message);
+    }
   } finally {
     closePanel(h);
   }
