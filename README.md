@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.124 · approved release candidate 2026-12-18 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.124 · published 2026-12-18 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.124
 tag: v3.9.124
-commit: 94c040a22e050b5c92457563e0a5b3c8bbb0ee92
-status: approved
-asset_size_bytes: 0
-asset_sha256:
+commit: 5991a3e4d71edf38db8b9c2ef5c2b8393ec31357
+status: published
+asset_size_bytes: 1172280
+asset_sha256: 771a11edc71f33682cbef9ad365055a4d3e7cb04f29dcf51f9b62611c3b0ed3b
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not verified yet and is not claimed as supported; the browser claim stays Chrome/Edge only until a signed-in live session passes (see the [owner runbook](docs/reviews/2026-12-16-owner-live-runbook.md)).
@@ -87,7 +87,7 @@ __fish.version
 
 ## Status
 
-**Approved release candidate: 3.9.124, 2026-12-18.** Two follow-ups: art-trimmed trophy captures keep the largest visible crop up to the game-view edge (PNG saved, `captureArtClipped: true`, `captureClipped: false`; a frame within 4 px of the edge still saves no PNG; `Art trimmed` badge stays; viewer note says part of the art at the game-view edge was cut while the card frame is complete; Download returns the stored PNG), and the PiP unsupported message names desktop Chrome, Edge, or Brave and reports whether the Document Picture-in-Picture API is missing. Build **1,172,280 bytes / `771a11ed…`**; two consecutive builds byte-identical; focused trophy 26/26, PiP panel 13/13, PiP core 12/12; full 1093/1093; typecheck 0; docs 4/4; three owner live gates (speed/calibration matrix, Firefox live session, field-watch runbook) are waived in the **3.9.124** manifest, deferred to **3.9.125**, and **not passed**; no live checks ran for 3.9.124. Details: [docs/releases/3.9.124.md](docs/releases/3.9.124.md).
+**Published: 3.9.124, 2026-12-18.** Tag `v3.9.124` → `5991a3e`; source and mirror both **1,172,280 bytes / `771a11ed…`**, source `04:50:28Z`, mirror `04:51:27Z`; CI `50227503709` green; `release.js --check` 0; fresh-profile install/panel **PASS in 14.2 s** (version 3.9.124, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.124. Ships two follow-ups: art-trimmed trophy captures keep the largest visible crop up to the game-view edge (PNG saved, `captureArtClipped: true`, `captureClipped: false`; a frame within 4 px of the edge still saves no PNG; `Art trimmed` badge stays; viewer note says part of the art at the game-view edge was cut while the card frame is complete; Download returns the stored PNG), and the PiP unsupported message names desktop Chrome, Edge, or Brave and reports whether the Document Picture-in-Picture API is missing. Build **1,172,280 bytes / `771a11ed…`**; two consecutive builds byte-identical; focused trophy 26/26, PiP panel 13/13, PiP core 12/12; full 1093/1093; typecheck 0; docs 4/4; doctor 0. Three owner live gates (speed/calibration matrix, Firefox live session, field-watch runbook) are waived in the **3.9.124** manifest, deferred to **3.9.125**, and **not passed**; no live checks ran for 3.9.124. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.124). Details: [docs/releases/3.9.124.md](docs/releases/3.9.124.md).
 
 **Prior release: 3.9.123, published 2026-12-18.** Tag `v3.9.123` → `b531cd0`; source and mirror both **1,171,859 bytes / `e4bcabdd…`**, source `00:04:04Z`, mirror `00:04:45Z`; CI `50188683114` green; `release.js --check` 0; fresh-profile install/panel **PASS in 15.3 s** (version 3.9.123, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.123. Ships off-by-default **Keep running in PiP**: one click opens a small always-on-top Document PiP window that mirrors the live game view so a hidden tab keeps fishing; returning to the lofi.town tab leaves PiP open, the preview attached, the switch on and the run in its current state until the switch is turned off or the PiP window's own X is clicked (both show `PiP closed — live view off` and leave the run running; closing while hidden restores `PiP closed — normal hidden pause is back`). The candidate black `Playing in PiP` cover was measured A/B/A and removed because it saved no CPU or RAM (visible cover-on CPU +9.0%, hidden +7.8%, RAM effectively unchanged). Build **1,171,859 bytes / `e4bcabdd…`**; three owner live gates (speed/calibration matrix, Firefox live session, field-watch runbook) are waived in the **3.9.123** manifest, deferred to **3.9.124**, and **not passed**; the PiP live check passed in Ego Lite (Chromium 158) ([PiP live check note](docs/reviews/2026-12-17-3.9.123-pip-live-check.md)). [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.123). Details: [docs/releases/3.9.123.md](docs/releases/3.9.123.md).
 
