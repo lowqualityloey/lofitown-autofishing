@@ -674,17 +674,37 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
     retry.meta.box.x + retry.meta.box.w <= 300 && retry.meta.box.y + retry.meta.box.h <= 200,
     'the retried box stays clamped to the canvas');
 
+  const oversized = runCaptureFixture({
+    W: 800,
+    H: 500,
+    base: { x: 250, y: 150, w: 100, h: 100 },
+    fishRight: 650,
+  });
+  assert.equal(oversized.meta.clipped, false, 'the card frame is inside the canvas');
+  assert.equal(oversized.meta.artClipped, false, 'visible art inside the canvas is not trimmed');
+  assert.ok(oversized.blob && oversized.blob.size > 0, 'the oversized capture saves as a PNG');
+  assert.equal(oversized.reads.length, 6, 'one settle probe, four ladder reads and the canvas-edge growth read');
+  assert.deepEqual(oversized.edgeChecks.map((check) => check.clipped), [true, true, true, true, false],
+    'the final canvas-edge read finds transparent margin around the visible fish');
+  assert.equal(oversized.meta.extra, 4.22, 'the bounded additional step grows to the canvas edge');
+  assert.deepEqual(oversized.meta.box, { x: 0, y: 0, w: 800, h: 500 }, 'the final read covers the full canvas');
+  assert.deepEqual(oversized.meta.crop, { x: 242, y: 142, w: 416, h: 116 },
+    'the cleaned crop keeps the complete visible fish through x=649');
+
   const trimmed = runCaptureFixture({
     W: 250,
     H: 200,
     base: { x: 75, y: 50, w: 100, h: 100 },
     fishRight: 250,
   });
-  assert.equal(trimmed.meta.clipped, false, 'the card frame is complete even when the art is not');
-  assert.equal(trimmed.meta.artClipped, true, 'only art outside the frame was cut');
-  assert.ok(trimmed.blob && trimmed.blob.size > 0, 'the complete card frame is saved as a PNG');
-  assert.equal(trimmed.reads.length, 6, 'the ladder plus the frame-only retry');
-  assert.equal(trimmed.edgeChecks.length, 4, 'the frame retry is accepted by its on-screen frame rect, not another edge test');
+  assert.equal(trimmed.meta.clipped, false, 'the card frame is complete even when the art reaches the canvas edge');
+  assert.equal(trimmed.meta.artClipped, true, 'art touching the canvas edge is flagged');
+  assert.ok(trimmed.blob && trimmed.blob.size > 0, 'the largest visible crop is saved as a PNG, not a frame-only crop');
+  assert.equal(trimmed.reads.length, 5, 'one settle probe plus the four ladder reads; no frame-only read');
+  assert.equal(trimmed.edgeChecks.length, 4);
+  assert.ok(trimmed.edgeChecks.every((check) => check.clipped), 'every ladder crop still touches the edge');
+  assert.deepEqual(trimmed.meta.box, { x: 0, y: 0, w: 250, h: 200 }, 'the largest visible crop is the full canvas');
+  assert.deepEqual(trimmed.meta.crop, { x: 67, y: 42, w: 183, h: 116 }, 'the visible fish is kept up to the canvas edge');
 
   const clipped = runCaptureFixture({
     W: 250,
@@ -693,11 +713,12 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
     fishRight: 250,
   });
   assert.equal(clipped.meta.clipped, true, 'a card frame at the canvas edge cannot be accepted');
-  assert.equal(clipped.meta.extra, 0.65, 'the bounded ladder ends at its final growth step');
+  assert.equal(clipped.meta.artClipped, false, 'a frame at the canvas edge is clipped, not art-trimmed');
+  assert.equal(clipped.meta.extra, 1.22, 'the final bounded growth step reaches the canvas edge');
   assert.equal(clipped.meta.scrubbed, true, 'even a clipped capture reports the scrub it ran');
-  assert.deepEqual(clipped.meta.box, { x: 0, y: 0, w: 195, h: 200 }, 'the final retry is the widest box that growth can reach');
-  assert.equal(clipped.reads.length, 5, 'one settle probe plus the four bounded capture reads');
-  assert.equal(clipped.edgeChecks.length, 4);
+  assert.deepEqual(clipped.meta.box, { x: 0, y: 0, w: 250, h: 200 }, 'the final read covers the full canvas');
+  assert.equal(clipped.reads.length, 6, 'one settle probe plus the four ladder reads and the canvas-edge growth read');
+  assert.equal(clipped.edgeChecks.length, 5);
   assert.ok(clipped.edgeChecks.every((check) => check.clipped), 'every scrim-stripped crop still touches the edge');
 
   const saved = [];
@@ -732,6 +753,7 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
   const rec = saved[0];
   assert.equal(rec.blob, null, 'the cut PNG from the canvas-edge capture is not stored');
   assert.equal(rec.captureClipped, true);
+  assert.equal(rec.captureArtClipped, false, 'a no-PNG edge-clipped capture is not art-trimmed');
   assert.equal(rec.captureError, 'edge-clipped');
   assert.equal(rec.captureMeta.clipped, true);
   assert.deepEqual(rec.captureMeta.box, clipped.meta.box, 'the capture box survives into the record');
@@ -743,11 +765,12 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
     trimmed.meta
   );
   const trimRec = saved[1];
-  assert.equal(trimRec.blob, trimmed.blob, 'the complete card frame keeps its PNG');
+  assert.equal(trimRec.blob, trimmed.blob, 'the largest visible crop keeps its PNG');
   assert.equal(trimRec.captureClipped, false, 'a complete frame is not a clipped record');
-  assert.equal(trimRec.captureArtClipped, true, 'the art-only loss has its own state');
-  assert.equal(trimRec.captureError, null, 'art beyond the frame is a note, not an error');
+  assert.equal(trimRec.captureArtClipped, true, 'the art-at-edge loss has its own state');
+  assert.equal(trimRec.captureError, null, 'art at the game-view edge is a note, not an error');
   assert.equal(trimRec.captureMeta.artClipped, true);
+  assert.equal(trimRec.captureMeta.clipped, false, 'the saved metadata keeps the art-trimmed state distinct');
 
   const thumb = fakeElement('div');
   const item = fakeElement('button');
@@ -1032,6 +1055,22 @@ test('a saved card paints its saved PNG, and an art-trimmed card shows a note', 
   assert.match(src, /\.trophy-lb-stage\{[^}]*aspect-ratio:4\/5/, 'the stage is still 4:5');
   assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the placeholder keeps the 465px reference height');
 
+  const badgeBox = fakeElement('div');
+  const badgeSandbox = { el, TIER_COLORS: { Legendary: '#ffb020' }, TROPHY_SMALL_CAPTURE_W: 320 };
+  vm.runInNewContext(
+    section('function trophyCaptureWidth(', 'function trophyPrunePlan(') +
+      section('function trophyBadgeNode(', 'function paintTrophyLightboxArt(') +
+      '\nthis.api = { buildTrophyBadges };',
+    badgeSandbox
+  );
+  badgeSandbox.api.buildTrophyBadges({
+    rarity: 'Legendary', blob: { size: 100 }, captureClipped: false,
+    captureArtClipped: true, captureMeta: { encoded: { w: 416, h: 520 } },
+  }, badgeBox);
+  const trimmedBadge = badgeBox.children.find((child) => child.textContent === 'Art trimmed');
+  assert.ok(trimmedBadge, 'the art-trimmed badge stays visible');
+  assert.equal(trimmedBadge.title, 'Part of the art at the game-view edge was cut; the card frame is complete.');
+
   const rec = Object.assign(clippedRecord(), {
     blob: { size: 100, type: 'image/png' },
     captureClipped: false,
@@ -1062,7 +1101,7 @@ test('a saved card paints its saved PNG, and an art-trimmed card shows a note', 
   const fig = shot.children[0];
   assert.equal(fig.className, 'trophy-lb-figure');
   assert.equal(fig.children[0].src, 'blob:trimmed', 'the real card frame is shown');
-  assert.match(shot.children[1].textContent, /Art beyond the card frame was cropped; the card frame is complete\./);
+  assert.equal(shot.children[1].textContent, 'Part of the art at the game-view edge was cut; the card frame is complete.');
 });
 
 test('the stage and meta dock are one centred shell block with a clear card', () => {

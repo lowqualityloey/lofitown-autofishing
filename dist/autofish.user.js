@@ -8987,9 +8987,19 @@ const SPECIES = [
     if (!settled && !(allowFallback && isCardFramePlausible(innerMetrics))) return cb(null, 'inner-not-settled');
     const fallback = !settled;
     // Large legendary/secret art can reach beyond the default 30% side / 36% top headroom.
-    // Grow the read once or twice until no opaque content reaches its source edge; transparent
-    // scrim padding must not count. If the canvas itself is the limit, report the last frame clipped.
-    const growth = [0, 0.20, 0.40, 0.65];
+    // Grow the read in bounded steps until no opaque content reaches its source edge; transparent
+    // scrim padding must not count. If the four standard steps still touch an edge, one final
+    // bounded step grows to the canvas edge so visible overflow art is not lost to a fixed cap.
+    const spread = base.w > 0 && base.h > 0 ? Math.max(
+      base.x / base.w - 0.30,
+      (c.width - base.x - base.w) / base.w - 0.30,
+      base.y / base.h - 0.36,
+      (c.height - base.y - base.h) / base.h - 0.26
+    ) : 0;
+    const canvasExtra = isFinite(spread) && spread > 0.65
+      ? (Math.round(spread * 100) + 2) / 100
+      : 0;
+    const growth = canvasExtra > 0.65 ? [0, 0.20, 0.40, 0.65, canvasExtra] : [0, 0.20, 0.40, 0.65];
     /** @type {{ clean: any, r: any, box: any, extra: number, clipped: boolean } | null} */
     let chosen = null;
     let lastBox = '';
@@ -9008,10 +9018,12 @@ const SPECIES = [
       if (box.x <= 0 && box.y <= 0 && box.x + box.w >= c.width && box.y + box.h >= c.height) break;
     }
     if (!chosen) return cb(null, 'scrim-strip');
-    // The full-art crop is clipped. Retry with the card frame alone: art outside the frame may
-    // be off screen, but the card itself can still be complete. Keep a distinct artClipped state
-    // so the viewer can show the real card and say what was lost.
+    // Keep the largest visible crop. If opaque art still reaches the crop edge after growing to
+    // the canvas edge, art at the game-view boundary was cut. When the card frame itself fits at
+    // least 4 px inside the canvas, store the crop with a distinct artClipped flag. Only a frame
+    // at the canvas edge keeps the no-PNG clipped state.
     let artClipped = false;
+    let clipped = false;
     if (chosen.clipped) {
       const margin = 4;
       const fx = Math.round(base.x);
@@ -9020,17 +9032,8 @@ const SPECIES = [
       const fh = Math.round(base.h);
       const frameFits = fw > 0 && fh > 0 && fx >= margin && fy >= margin &&
         fx + fw <= c.width - margin && fy + fh <= c.height - margin;
-      if (frameFits) {
-        const fb = { x: fx - margin, y: fy - margin, w: fw + margin * 2, h: fh + margin * 2 };
-        const fr = readCanvasPixels(c, fb.x, fb.y, fb.w, fb.h);
-        const fclean = fr ? stripCardScrim(fr, { pad: 8 }) : null;
-        // The frame itself is fully inside the canvas. Art that crosses the frame crop is
-        // outside the card, so this is the honest complete-card image even when the fish is cut.
-        if (fclean && fclean.d) {
-          chosen = { clean: fclean, r: fr, box: fb, extra: 0, clipped: false };
-          artClipped = true;
-        }
-      }
+      if (frameFits) artClipped = true;
+      else clipped = true;
     }
     const cleaned = stripCardSpecks(chosen.clean, { pad: 8, minFrac: 0.01 });
     if (!cleaned || !cleaned.d || !cleaned.w || !cleaned.h) return cb(null, 'speck-strip');
@@ -9068,7 +9071,7 @@ const SPECIES = [
           blob && blob.size ? null : 'empty-png',
           {
             source: base, box: chosen.box, crop: chosen.clean.crop,
-            output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: chosen.clipped,
+            output: { w: cleaned.w, h: cleaned.h }, extra: chosen.extra, clipped: clipped,
             artClipped: artClipped,
             encoded: { w: frame.w, h: frame.h, x: frame.x, y: frame.y },
             fallback: fallback ? 'inner-not-settled' : null,
@@ -16531,8 +16534,8 @@ const SPECIES = [
       var at = typeof row.t === 'number' ? row.t : Date.now();
       var prof = String(row.profile || profileName() || 'default');
       var clipped = !!(meta && meta.clipped);
-      // artClipped means only art outside the card frame was cut; the stored PNG is a complete
-      // card and must not be treated as a clipped record.
+      // artClipped means part of the art at the game-view edge was cut; the stored PNG keeps the
+      // largest visible crop and complete card frame, so it is not a clipped record.
       var artClipped = !clipped && !!(meta && meta.artClipped);
       // A late capture that passed the plausibility gate keeps its PNG and is flagged so the UI
       // can say the card may be mid-animation. It is not an error: captureError stays null.
@@ -17569,7 +17572,7 @@ const SPECIES = [
     if (rec.golden) addBadge('Golden', '#ffd970');
     if (rec.keep) addBadge('Kept', '#5ad18b');
     if (rec.captureClipped) addBadge('Art cropped', '#f2c14e');
-    if (rec.captureArtClipped) addBadge('Art trimmed', '#f2c14e', 'Art beyond the card frame was cropped; the card frame is complete.');
+    if (rec.captureArtClipped) addBadge('Art trimmed', '#f2c14e', 'Part of the art at the game-view edge was cut; the card frame is complete.');
     // A stored card whose settle gate missed but which is still a real frame. The PNG is shown as
     // normal; the badge explains why the card may look mid-animation.
     if (rec.captureFallback) addBadge('Late capture', '#f2c14e', 'Saved after the settle gate timed out; the card may be mid-animation.');
@@ -17604,7 +17607,7 @@ const SPECIES = [
     fig.appendChild(img);
     shot.appendChild(fig);
     if (rec.captureArtClipped) {
-      shot.appendChild(el('div', 'trophy-lb-clipped-note', 'Art beyond the card frame was cropped; the card frame is complete.'));
+      shot.appendChild(el('div', 'trophy-lb-clipped-note', 'Part of the art at the game-view edge was cut; the card frame is complete.'));
     }
     stage.appendChild(shot);
     if (typeof sizeTrophyShot === 'function') sizeTrophyShot(fig, img, stage, rec);

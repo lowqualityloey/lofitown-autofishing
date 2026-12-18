@@ -2544,8 +2544,8 @@
       var at = typeof row.t === 'number' ? row.t : Date.now();
       var prof = String(row.profile || profileName() || 'default');
       var clipped = !!(meta && meta.clipped);
-      // artClipped means only art outside the card frame was cut; the stored PNG is a complete
-      // card and must not be treated as a clipped record.
+      // artClipped means part of the art at the game-view edge was cut; the stored PNG keeps the
+      // largest visible crop and complete card frame, so it is not a clipped record.
       var artClipped = !clipped && !!(meta && meta.artClipped);
       // A late capture that passed the plausibility gate keeps its PNG and is flagged so the UI
       // can say the card may be mid-animation. It is not an error: captureError stays null.
@@ -3582,7 +3582,7 @@
     if (rec.golden) addBadge('Golden', '#ffd970');
     if (rec.keep) addBadge('Kept', '#5ad18b');
     if (rec.captureClipped) addBadge('Art cropped', '#f2c14e');
-    if (rec.captureArtClipped) addBadge('Art trimmed', '#f2c14e', 'Art beyond the card frame was cropped; the card frame is complete.');
+    if (rec.captureArtClipped) addBadge('Art trimmed', '#f2c14e', 'Part of the art at the game-view edge was cut; the card frame is complete.');
     // A stored card whose settle gate missed but which is still a real frame. The PNG is shown as
     // normal; the badge explains why the card may look mid-animation.
     if (rec.captureFallback) addBadge('Late capture', '#f2c14e', 'Saved after the settle gate timed out; the card may be mid-animation.');
@@ -3617,7 +3617,7 @@
     fig.appendChild(img);
     shot.appendChild(fig);
     if (rec.captureArtClipped) {
-      shot.appendChild(el('div', 'trophy-lb-clipped-note', 'Art beyond the card frame was cropped; the card frame is complete.'));
+      shot.appendChild(el('div', 'trophy-lb-clipped-note', 'Part of the art at the game-view edge was cut; the card frame is complete.'));
     }
     stage.appendChild(shot);
     if (typeof sizeTrophyShot === 'function') sizeTrophyShot(fig, img, stage, rec);
