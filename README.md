@@ -34,7 +34,7 @@ asset_size_bytes: 1172280
 asset_sha256: 771a11edc71f33682cbef9ad365055a4d3e7cb04f29dcf51f9b62611c3b0ed3b
 <!-- RELEASE-STATUS:END -->
 
-Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not verified yet and is not claimed as supported; the browser claim stays Chrome/Edge only until a signed-in live session passes (see the [owner runbook](docs/reviews/2026-12-16-owner-live-runbook.md)).
+Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not supported and is not claimed; browser support is Chrome/Edge only. The Firefox live gate was retired as not supported on 2026-12-18 (D1 Option B; never called passed); the [3.9.120 measured fail](docs/reviews/2026-12-17-firefox-live-3.9.120.md) stays historical.
 
 ## Why AutoFish
 
@@ -150,7 +150,7 @@ The local ledger tracks per-species counts and best weights, rarity totals, 60 d
   - Minimizing the window in Ego Lite already keeps the page `visible` and fishing without PiP; this may differ in Chrome or Edge.
   - A covered window may still need browser launch flags; PiP does not replace them for covered windows. **Chrome / Edge:** launch with `--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows`, or set the `WindowOcclusionEnabled` policy to `0`.
   - PiP needs a click and `documentPictureInPicture`; browsers without it show a fallback message. `document.visibilityState` is never spoofed; status and diagnostics report real visibility plus `pipActive` and `pipSlow`; while hidden with PiP open, the doctor warns `pip-slow` if the stream falls below 15 fps.
-- **Browser support is Chrome/Edge only for now.** Firefox is under verification and not a supported claim until its signed-in live audit passes.
+- **Browser support is Chrome/Edge only.** Firefox is not supported and not claimed. The Firefox live gate is retired as not supported (D1 Option B, 2026-12-18; never called passed); the [3.9.120 measured fail](docs/reviews/2026-12-17-firefox-live-3.9.120.md) stays historical.
 - **You seat the character.** The bot cannot click a world object to sit for you.
 - **The game can still win.** Legendary and secret fish need several presses inside a tight timer; a missed click costs the previous gain and zeroes the streak bonus.
 - **One tab, one copy.** Loading the script twice mounts two panels.

@@ -2,9 +2,9 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.124 published 2026-12-18 (tag `v3.9.124` → `5991a3e`; CI `50227503709`; source 04:50:28Z, mirror 04:51:27Z, both 1,172,280 / `771a11ed…`; fresh-profile PASS 14.2 s; art-trim trophy captures keep visible art; PiP unsupported message; three waivers deferred to 3.9.125, not passed). 3.9.123 published 2026-12-18 (tag `v3.9.123` → `b531cd0`; CI `50188683114`; both 1,171,859 / `e4bcabdd…`). 3.9.122 and earlier summaries are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.124 published 2026-12-18 (tag `v3.9.124` → `5991a3e`; CI `50227503709`; source 04:50:28Z, mirror 04:51:27Z, both 1,172,280 / `771a11ed…`; fresh-profile PASS 14.2 s; three waivers deferred to 3.9.125, not passed). 3.9.125 live-gates closeout started 2026-12-18 (D1 Option B: Firefox gate retired as not supported; D2 keep all; W1–W2 not run). 3.9.123 published 2026-12-18 (tag `v3.9.123` → `b531cd0`; CI `50188683114`; both 1,171,859 / `e4bcabdd…`). 3.9.122 and earlier summaries are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.124 PUBLISHED 2026-12-18 — tag `v3.9.124` → `5991a3e`; CI `50227503709` green; source `04:50:28Z`, mirror `04:51:27Z`, both 1,172,280 / `771a11ed…`; `release.js --check` 0; fresh-profile PASS 14.2 s; `releases/latest` serves 3.9.124.** Art-trim trophy captures keep the largest visible crop up to the game-view edge (PNG kept, `clip:false`/`artClipped:true`; frame within 4 px still no PNG) with note `Part of the art at the game-view edge was cut; the card frame is complete.` PiP unsupported message names desktop Chrome, Edge, or Brave and reports whether the Document PiP API is missing or present without `requestWindow`. Build 1,172,280 / `771a11ed…` twice; focused trophy-render 26/26; PiP panel 13/13; pip 12/12; full 1093/1093; typecheck 0; docs 4/4; doctor 0; manifest published with three waivers deferred to the next release, not passed.
+- **Status**: **3.9.124 PUBLISHED 2026-12-18 — tag `v3.9.124` → `5991a3e`; CI `50227503709` green; source `04:50:28Z`, mirror `04:51:27Z`, both 1,172,280 / `771a11ed…`; `release.js --check` 0; fresh-profile PASS 14.2 s; `releases/latest` serves 3.9.124.** Build 1,172,280 / `771a11ed…` twice; focused trophy-render 26/26; PiP panel 13/13; pip 12/12; full 1093/1093; typecheck 0; docs 4/4; doctor 0; manifest published with three waivers deferred to the next release, not passed.
 - **Branch**: `main`; **Updated**: 2026-12-18.
 - **Engine Version**: v2.12.2 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
@@ -27,27 +27,27 @@ asset_sha256: 771a11edc71f33682cbef9ad365055a4d3e7cb04f29dcf51f9b62611c3b0ed3b
 
 ## 3. Active Working Set
 - **Target Workspace / Package**: standalone repo, plain CommonJS + browser globals
-- **Active RFC / Spec**: 3.9.124 published 2026-12-18 (`docs/releases/3.9.124-publication-plan.md`, `docs/releases/3.9.124.md`, `docs/specs/2026-12-18-3.9.124-trophy-art-trim-visible-crop.md`); closeout D1/D2 pending; 3.9.123 docs frozen.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-18-3.9.124-release.md` (published 2026-12-18; three waivers deferred to 3.9.125, not passed); earlier tasks in `docs/STATE-ARCHIVE.md`.
+- **Active RFC / Spec**: 3.9.125 live-gates closeout started 2026-12-18 (`docs/specs/2026-12-18-3.9.125-live-gates-closeout.md`; D1 Option B, D2 keep all; W1–W2 not run); 3.9.124 published 2026-12-18 (`docs/releases/3.9.124-publication-plan.md`, `docs/releases/3.9.124.md`, `docs/specs/2026-12-18-3.9.124-trophy-art-trim-visible-crop.md`); 3.9.123 docs frozen.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-18-3.9.125-live-gates-closeout.md` (open; D1 Option B, D2 keep all; W1–W2 not run; firefox-live-session retired; two gates waived, not passed); earlier tasks in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files**: `autofish.js`, `panel.js`, `session.js`, `src/detector-health.js`, `src/diagnostics.js`, `types.d.ts`, `tests/pip.test.js`, `tests/panel-render.test.js`, `tests/docs.test.js`, `dist/autofish.user.js`, `docs/*`.
 - **Verification Commands (Scoped)**: `npm run typecheck`; `node --test`; `bash .promptkit/scripts/check-doctor.sh`; release: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js --mirror`, `bash .promptkit/scripts/check-doctor.sh --release`, `node scripts/release.js --check`.
 
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-12-18-3.9.124-release`
-- **Task Record**: `docs/tasks/TASK-2026-12-18-3.9.124-release.md`
-- **Ceremony Level**: 2 (Controlled) for release prep; the 3.9.124 release is L3 and authorized by owner instruction "prepare release and publish".
-- **Specification**: `docs/releases/3.9.124-publication-plan.md`
-- **Execution Scope**: `package.json`, `package-lock.json`, `dist/autofish.user.js` (3.9.124 build), `docs/releases/3.9.124*`, archived `docs/releases/archive/3.9.123.json`, `README.md`, `AUTOFISH.md`, `docs/STATE.md`, `docs/README.md`, `docs/releases/CHECKLIST.md`, and status notes in the trophy and live-gates 3.9.124 specs/tasks. No runtime code change beyond included commits `40d55e3`, `e3cd8b0` and `94c040a`.
-- **Execution State**: published 2026-12-18; tag v3.9.124 → 5991a3e; CI 50227503709 green; source/mirror 1,172,280 / 771a11ed…; fresh-profile PASS 14.2 s; three waivers deferred to 3.9.125, not passed
-- **Next Action**: Published 2026-12-18 (tag v3.9.124 → 5991a3e; CI 50227503709; source/mirror 1,172,280 / 771a11ed…; fresh-profile PASS 14.2 s). Do not move tags v3.9.120, v3.9.121, v3.9.122, v3.9.123 or v3.9.124. Carry the three waived live gates to 3.9.125 as not passed.
-- **Mapped `pk:tasks` Status**: published 2026-12-18; three waivers recorded (not passed), deferred to 3.9.125
-- **Active Task Pointer**: `TASK-2026-12-18-3.9.124-release` (published)
+- **Task ID**: `TASK-2026-12-18-3.9.125-live-gates-closeout`
+- **Task Record**: `docs/tasks/TASK-2026-12-18-3.9.125-live-gates-closeout.md`
+- **Ceremony Level**: 2 (Controlled) for evidence and docs; a 3.9.125 release is L3 and needs explicit owner approval.
+- **Specification**: `docs/specs/2026-12-18-3.9.125-live-gates-closeout.md`
+- **Execution Scope**: docs first (3.9.125 spec/task, preflight note, `docs/README.md`, `docs/STATE.md`); later live evidence under `docs/perf/`, `docs/images/live/<date>/` and `docs/reviews/`; release docs only if approved. No source, test, dist or manifest change without an approved finding.
+- **Execution State**: D1 Option B (Firefox retired) and D2 keep all recorded 2026-12-18; W1–W2 not run; no gate passed; two gates stay waived, not passed
+- **Next Action**: Run W1 speed matrix (A2 three windows, A3 compare + clean 60 s profile) on a focused live build; run W2 Session A/B with raw evidence; keep firefox-live-session retired. Do not move tags v3.9.120–v3.9.124.
+- **Mapped `pk:tasks` Status**: in progress; D1 Option B and D2 keep all recorded; W1–W2 not run; firefox-live-session retired; two gates waived, not passed
+- **Active Task Pointer**: `TASK-2026-12-18-3.9.125-live-gates-closeout` (open)
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Start Time**: 2026-12-18 (owner approved release)
-- **Current Revision**: 3.9.124 published 2026-12-18 (tag v3.9.124 → 5991a3e).
+- **Start Time**: 2026-12-18 (owner instructed closeout start)
+- **Current Revision**: 3.9.125 closeout started 2026-12-18; D1 Option B, D2 keep all; base 3.9.124 (tag v3.9.124 → 5991a3e).
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
@@ -98,7 +98,7 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 
 ## 7. Next Immediate Actions (Queued)
 1. 3.9.124 published 2026-12-18: tag `v3.9.124` → `5991a3e`, CI `50227503709`, source/mirror 1,172,280 / `771a11ed…`, fresh-profile PASS 14.2 s, publication record committed. Tags `v3.9.120` → `6a20275`, `v3.9.121` → `74de212`, `v3.9.122` → `d2b021d`, `v3.9.123` → `b531cd0` and `v3.9.124` → `5991a3e` must not move.
-2. Owner live gates stay waived in the 3.9.124 manifest (deferred to 3.9.125, **not passed**): speed/calibration matrix (A1 narrowed to CSS-space cost), Firefox live session (Chrome/Edge only; 3.9.120 measured fail stands) and field-watch runbook (L-01/L-03/L-04/L-08 keep 3.9.120 pass, L-02 partial, others re-held). D1/D2 of the closeout spec stay pending; no live checks ran for 3.9.124. Field watches remain open: anywhere-prompt sizes, fullscreen smoke test, field-only catches, budget edges, 3.9.110 L-01..L-11/R-05/R-08, 3.9.109 friend viewport, 3.9.112 Town Key, 3.9.111 shiny star, Missions claim.
+2. 3.9.125 closeout started 2026-12-18 (spec/task + preflight); D1 Option B (Firefox gate retired as not supported, never passed), D2 keep all; W1–W2 not run, no gate passed. speed-calibration-matrix and field-watch-runbook stay waived, **not passed**: A1 narrowed to CSS-space cost; L-01/L-03/L-04/L-08 keep 3.9.120 pass, L-02 partial, others re-held. Field watches remain open: anywhere-prompt sizes, fullscreen smoke test, field-only catches, budget edges, 3.9.110 L-01..L-11/R-05/R-08, 3.9.109 friend viewport, 3.9.112 Town Key, 3.9.111 shiny star, Missions claim.
 3. Published release tags, mirrors and frozen dist artifacts must not move; release history and accepted residuals are in `docs/releases/CHECKLIST.md` and §5.
 
 ---
@@ -110,6 +110,7 @@ Compact record of pairing sessions (rows 2026-11-29..2026-12-06 archived in `doc
 
 | Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
 | :--- | :--- | :--- | :--- |
+| 2026-12-18 | Buffy | 3.9.125 live-gates closeout start | Started 3.9.125 closeout for the three waivers (`speed-calibration-matrix`, `firefox-live-session`, `field-watch-runbook`); created spec/task and preflight note, indexed them, updated STATE; D1 Option B (Firefox gate retired as not supported, never passed) and D2 keep all recorded; README/PRODUCT Chrome/Edge only; W1–W2 not run; no gate passed; Ego Lite on 3.9.124 idle `result-missing`, CDP 9110 and BiDi 9229 closed. | `docs/specs/2026-12-18-3.9.125-live-gates-closeout.md`; `docs/tasks/TASK-2026-12-18-3.9.125-live-gates-closeout.md`; `docs/reviews/2026-12-18-3.9.125-live-gates-preflight.md`; `docs/README.md`; `docs/STATE.md` |
 | 2026-12-18 | Buffy | 3.9.124 release (trophy art-trim, PiP message) | Published 3.9.124: art-trim trophy captures keep the largest visible crop to the canvas edge (PNG kept, `artClipped:true`; frame within 4 px still no PNG; note/badge updated; old cards unchanged); PiP unsupported message names desktop Chrome, Edge, or Brave and reports whether the Document PiP API is missing; focused trophy 26/26, PiP panel 13/13, pip 12/12, full 1093/1093, typecheck 0, docs 4/4, build 1,172,280 / `771a11ed…` twice; tag `v3.9.124` → `5991a3e`; CI `50227503709` green; source 04:50:28Z, mirror 04:51:27Z; fresh-profile PASS 14.2 s; three waivers deferred to 3.9.125, not passed. | `autofish.js`; `panel.js`; `tests/trophy-render.test.js`; `tests/panel-render.test.js`; `tests/timing.test.js`; `dist/autofish.user.js`; `package.json`; `package-lock.json`; `docs/releases/3.9.124*`; `docs/tasks/TASK-2026-12-18-3.9.124-release.md`; `README.md`; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md` |
 | 2026-12-18 | Buffy | 3.9.123 release (PiP persistent switch, cover gate) | Approved plan completed on `647fb4f` and `b0d83e5`: Keep running in PiP; persistent switch; switch-off and X-close clear PiP; hidden close restores normal hidden pause; stay-on copy; black cover A/B measured (+9.0% visible, +7.8% hidden, RAM unchanged) and removed. Focused 213/213; full 1093 (1092 pass, 1 skipped); typecheck 0; docs 4/4; doctor 0; two builds 1,171,859 / `e4bcabdd…`; PiP live check passed in Ego Lite; three waivers deferred to 3.9.124, not passed; published 2026-12-18 as tag `v3.9.123` → `b531cd0`; CI `50188683114` green; source `00:04:04Z`, mirror `00:04:45Z`; `release.js --check` 0; fresh-profile PASS 15.3 s; `releases/latest` 3.9.123. | `panel.js`; `autofish.js`; `session.js`; `src/detector-health.js`; `src/diagnostics.js`; `types.d.ts`; `tests/*`; `dist/autofish.user.js`; `package.json`; `package-lock.json`; `docs/releases/3.9.123*`; `docs/specs/2026-12-17-3.9.123-persistent-pip.md`; `docs/tasks/TASK-2026-12-17-3.9.123-persistent-pip.md`; `docs/reviews/2026-12-17-3.9.123-pip-live-check.md`; `README.md`; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md` |
 | 2026-12-17 | Buffy | 3.9.122 release (deferred live gates, A2/A3) | Recorded D1–D4; A2 fixes (`renderLog` memo, one `healthKey`/paint, cached display CSS size, guarded writes); A3 negative pixel-miss reuse (200 ms default, exact cast/reel bypass, hits never cached); focused 239/239; full 1066 (1065 pass, 1 skipped); typecheck 0; two builds 1,125,206 / `70d66c88…`; docs 4/4; doctor 0; manifest published with three waivers deferred to 3.9.123; live gates not run, not passed; published 2026-12-17 as tag `v3.9.122` → `d2b021d`; CI `49998781286`; source `07:14:48Z`, mirror `07:15:05Z`; `release.js --check` 0; fresh-profile PASS 15.2 s; `releases/latest` 3.9.122. | `panel.js`; `autofish.js`; `tests/perf.test.js`; `tests/panel-render.test.js`; `dist/autofish.user.js`; `package.json`; `package-lock.json`; `docs/releases/3.9.122*`; `docs/specs/2026-12-17-3.9.122-deferred-live-gates.md`; `docs/tasks/TASK-2026-12-17-3.9.122-deferred-live-gates.md`; `docs/reviews/2026-12-17-3.9.122-live-gates-not-run.md`; `README.md`; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md` |

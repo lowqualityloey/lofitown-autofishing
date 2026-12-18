@@ -8,7 +8,7 @@ web
 
 ## Users
 
-Solo desktop `lofi.town` (`app.lofi.town`) players using Chrome or Edge with Tampermonkey (or Violentmonkey), running either casual daytime sessions or unattended overnight sessions. Firefox is not verified yet and is not claimed as supported until its signed-in live audit passes.
+Solo desktop `lofi.town` (`app.lofi.town`) players using Chrome or Edge with Tampermonkey (or Violentmonkey), running either casual daytime sessions or unattended overnight sessions. Firefox is not supported or claimed; browser support is Chrome/Edge only.
 
 - **Balanced surface priority**: Keep zero-server Tampermonkey simplicity on the primary HUD surface (`Start / Pause`, `Stop`, timer, counters, Catch history), while housing power-user session guards, profile switches, and overnight telemetry (`fishserve.js` + `/dashboard`) cleanly inside foldable sections and the local companion dashboard.
 
