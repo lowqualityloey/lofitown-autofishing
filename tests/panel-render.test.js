@@ -34,6 +34,8 @@ const THUMB_W = 46;
 const THUMB_H = 52;
 const LIGHTBOX_W = 400;
 const LIGHTBOX_H = 700;
+const TROPHY_CAP = Number((PANEL.match(/var TROPHY_CAP = (\d+);/) || [])[1]);
+assert.ok(Number.isFinite(TROPHY_CAP) && TROPHY_CAP > 0, 'panel.js declares TROPHY_CAP');
 
 function tick(ms = 0) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -120,6 +122,32 @@ async function seedTrophies(window, records) {
     tx.onabort = () => reject(tx.error);
   });
   db.close();
+}
+
+async function readTrophyStores(window) {
+  const db = await new Promise((resolve, reject) => {
+    const req = window.indexedDB.open(TROPHY_DB);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const names = Array.from(db.objectStoreNames);
+  const stores = {};
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(names, 'readonly');
+    names.forEach((name) => {
+      const req = tx.objectStore(name).getAll();
+      req.onsuccess = () => { stores[name] = req.result; };
+    });
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+  db.close();
+  return stores;
+}
+
+function trophyTab(h, prefix) {
+  return Array.from(h.root.querySelectorAll('.trophy-tab')).find((b) => b.textContent.indexOf(prefix) === 0);
 }
 
 async function mountPanel(options = {}) {
@@ -511,48 +539,225 @@ test('normal and wide captures keep the whole image in the thumbnail and the vie
   }
 });
 
-test('Keep updates the open lightbox in place instead of rebuilding its card image', async () => {
+test('Keep moves the card into the kept collection and release returns it to the 24h list', async () => {
   const h = await mountPanel({ trophies: [freshTrophy({ id: 'keep-card', species: 'Tiger Shark', rarity: 'Epic' })] });
   try {
     const row = h.root.querySelector('.trophy-bar');
     await waitFor(() => row.querySelector('.trophy-bar-count').textContent === '1', 'the seeded trophy count');
+    assert.equal(row.getAttribute('aria-label'), 'View trophy cards (1 saved)');
+    assert.match(row.title, /1 in 24h · 0 kept/);
     row.click();
     const pop = h.root.querySelector('.trophy-pop');
-    await waitFor(() => pop.querySelectorAll('.trophy-item').length === 1, 'the trophy viewer');
-    pop.querySelector('.trophy-item').click();
+    const list = pop.querySelector('.trophy-list');
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 1, 'the trophy viewer');
+    assert.match(pop.querySelector('.trophy-hint').textContent, new RegExp('1/' + TROPHY_CAP + ' saved'));
+    list.querySelector('.trophy-item').click();
 
     const lightbox = h.root.querySelector('.trophy-lightbox');
-    const img = await waitFor(() => lightbox.querySelector('.trophy-lb-stage img'), 'the open card image');
-    const src = img.getAttribute('src');
+    await waitFor(() => lightbox.querySelector('.trophy-lb-keep'), 'the open lightbox');
     const keep = lightbox.querySelector('.trophy-lb-keep');
     assert.equal(keep.textContent, 'Keep', 'the card starts unkept');
 
     keep.click();
-    await waitFor(() => keep.textContent === 'Kept', 'the Keep state to save');
-    assert.equal(lightbox.querySelector('.trophy-lb-stage img'), img, 'Keep leaves the mounted image alone');
-    assert.equal(img.getAttribute('src'), src, 'Keep does not recreate or revoke the card URL');
-    assert.ok(lightbox.querySelector('.trophy-badges').textContent.indexOf('Kept') >= 0,
-      'the lightbox badge reflects the saved state');
+    await waitFor(() => pop.querySelector('.trophy-status').textContent.indexOf('moved to the kept collection') >= 0,
+      'the Keep status message');
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 0, 'the 24h list to empty');
+    assert.match(list.querySelector('.trophy-empty').textContent, /No saved trophy cards in the last 24h/);
+    await waitFor(() => trophyTab(h, 'Kept') && trophyTab(h, 'Kept').textContent === 'Kept 1', 'the kept tab count');
+    await waitFor(() => lightbox.classList.contains('hide'), 'the 24h lightbox to close');
+    let stores = await readTrophyStores(h.window);
+    assert.deepEqual(Object.keys(stores).sort(), ['cards', 'kept']);
+    assert.equal(stores.cards.length, 0, 'the kept card left the 24h store');
+    assert.equal(stores.kept.length, 1, 'the kept card moved to the kept store');
+    assert.equal(stores.kept[0].id, 'keep-card');
+    assert.equal(stores.kept[0].keep, true);
+    assert.match(pop.querySelector('.trophy-hint').textContent, new RegExp('0/' + TROPHY_CAP + ' saved · cards expire 24h after catch · 1 kept'));
+
+    trophyTab(h, 'Kept').click();
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 1, 'the kept card row');
+    assert.match(pop.querySelector('.trophy-title').textContent, /^Kept trophy cards · /);
+    assert.equal(pop.querySelector('.trophy-hint').textContent, '1 kept · no 24h expiry · no card cap');
+    const keptItem = list.querySelector('.trophy-item');
+    assert.ok(Array.from(keptItem.querySelectorAll('.trophy-badge')).some((b) => b.textContent === 'Kept'));
+    keptItem.click();
+    await waitFor(() => !lightbox.classList.contains('hide') && lightbox.querySelector('.trophy-lb-keep') &&
+      lightbox.querySelector('.trophy-lb-keep').textContent === 'Kept', 'the kept card lightbox');
+    assert.match(lightbox.querySelector('.trophy-lb-meta').textContent, /kept · no expiry/);
+
+    lightbox.querySelector('.trophy-lb-keep').click();
+    await waitFor(() => pop.querySelector('.trophy-status').textContent.indexOf('back in the 24h list') >= 0,
+      'the release status message');
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 0, 'the kept list to empty after release');
+    await waitFor(() => trophyTab(h, 'All') && trophyTab(h, 'All').textContent === 'All 1', 'the 24h tab to get the card back');
+    stores = await readTrophyStores(h.window);
+    assert.equal(stores.cards.length, 1, 'release returned the fresh card to the 24h store');
+    assert.equal(stores.cards[0].id, 'keep-card');
+    assert.equal(stores.cards[0].keep, false);
+    assert.equal(stores.kept.length, 0, 'release removed the card from the kept store');
+
+    trophyTab(h, 'All').click();
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 1, 'the released card in the 24h list');
+    assert.ok(!Array.from(list.querySelector('.trophy-item').querySelectorAll('.trophy-badge')).some((b) => b.textContent === 'Kept'),
+      'a released card is not badged kept');
   } finally {
     closePanel(h);
   }
 });
 
-test('a grouped trophy row shows a Kept badge for a kept older copy', async () => {
-  const kept = freshTrophy({ id: 'kept-copy', species: 'Tiger Shark', rarity: 'Epic', at: Date.now() - 5000, keep: true });
+test('kept cards migrate out of a v1 store into the kept collection and group there', async () => {
+  const keptOld = freshTrophy({ id: 'kept-old', species: 'Tiger Shark', rarity: 'Epic', at: Date.now() - 5000, keep: true });
+  const keptNew = freshTrophy({ id: 'kept-new', species: 'Tiger Shark', rarity: 'Epic', at: Date.now() - 3000, keep: true });
   const freshCopy = freshTrophy({ id: 'fresh-copy', species: 'Tiger Shark', rarity: 'Epic', at: Date.now() - 1000 });
-  const h = await mountPanel({ trophies: [kept, freshCopy] });
+  const h = await mountPanel({ trophies: [keptOld, keptNew, freshCopy] });
   try {
     const row = h.root.querySelector('.trophy-bar');
-    await waitFor(() => row.querySelector('.trophy-bar-count').textContent === '2', 'both seeded trophies');
+    await waitFor(() => row.querySelector('.trophy-bar-count').textContent === '3', 'all three cards counted');
+    const stores = await readTrophyStores(h.window);
+    assert.deepEqual(stores.cards.map((r) => r.id), ['fresh-copy'], 'only the unkept card stays in the 24h store');
+    assert.deepEqual(stores.kept.map((r) => r.id).sort(), ['kept-new', 'kept-old']);
     row.click();
     const pop = h.root.querySelector('.trophy-pop');
-    const item = await waitFor(() => pop.querySelector('.trophy-item'), 'the grouped row');
-    assert.equal(pop.querySelectorAll('.trophy-item').length, 1, 'grouping itself is unchanged');
+    const list = pop.querySelector('.trophy-list');
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 1, 'the 24h list row');
+    const rolling = list.querySelector('.trophy-item');
+    assert.ok(!Array.from(rolling.querySelectorAll('.trophy-badge')).some((b) => b.textContent === 'Kept'),
+      'the 24h row does not claim a kept copy');
+    assert.ok(!Array.from(rolling.querySelectorAll('.trophy-badge')).some((b) => b.textContent === '×2'),
+      'kept copies no longer group with rolling cards');
+    assert.match(pop.querySelector('.trophy-hint').textContent, new RegExp('1/' + TROPHY_CAP + ' saved'));
+    assert.match(pop.querySelector('.trophy-hint').textContent, /· 2 kept$/);
+    await waitFor(() => trophyTab(h, 'Kept') && trophyTab(h, 'Kept').textContent === 'Kept 2', 'kept tab total');
+    trophyTab(h, 'Kept').click();
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 1, 'one grouped kept row');
+    const item = list.querySelector('.trophy-item');
     const badges = Array.from(item.querySelectorAll('.trophy-badge')).map((b) => b.textContent);
-    assert.ok(badges.includes('×2'), 'the group size still renders');
-    assert.ok(badges.includes('Kept'), 'the kept copy is visible on the collapsed group');
-    assert.match(item.getAttribute('aria-label'), /includes a kept card/, 'the accessible name says the group holds a kept card');
+    assert.ok(badges.includes('×2'), 'kept copies group like any other cards');
+    assert.ok(badges.includes('Kept'), 'the kept row carries the Kept badge');
+    assert.equal(pop.querySelector('.trophy-hint').textContent, '2 kept · no 24h expiry · no card cap');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a full v1 store with kept cards migrates and a new capture does not evict kept cards', async () => {
+  const now = Date.now();
+  const records = [];
+  for (let i = 0; i < TROPHY_CAP - 1; i++) {
+    records.push(freshTrophy({ id: 'kept-' + i, species: 'Kept Fish ' + i, rarity: 'Epic', at: now - 10_000 - i * 1000, keep: true }));
+  }
+  const sun = freshTrophy({ id: 'sun-fish', species: 'Sun Fish', rarity: 'Epic', at: now - 1000 });
+  const h = await mountPanel({ trophies: records.concat([sun]) });
+  try {
+    const row = h.root.querySelector('.trophy-bar');
+    await waitFor(() => row.querySelector('.trophy-bar-count').textContent === String(TROPHY_CAP), 'the migrated total');
+    row.click();
+    const pop = h.root.querySelector('.trophy-pop');
+    const list = pop.querySelector('.trophy-list');
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 1, 'the one rolling card');
+    assert.equal(list.querySelector('.trophy-name').textContent, 'Sun Fish');
+    const hint = pop.querySelector('.trophy-hint').textContent;
+    assert.match(hint, new RegExp('^1/' + TROPHY_CAP + ' saved'));
+    assert.match(hint, new RegExp('· ' + (TROPHY_CAP - 1) + ' kept$'));
+    await waitFor(() => trophyTab(h, 'Kept') && trophyTab(h, 'Kept').textContent === 'Kept ' + (TROPHY_CAP - 1), 'kept tab total');
+
+    const blob = new h.window.Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });
+    h.window.__fish.onTrophy(
+      { t: Date.now(), profile: 'default', species: 'Betta', rarity: 'Epic', weight: '1 lb', value: '10' },
+      blob,
+      'ok',
+      { source: { x: 0, y: 0, w: 300, h: 400 }, box: { x: 0, y: 0, w: 320, h: 440 }, crop: { x: 0, y: 0, w: 320, h: 440 },
+        output: { w: 320, h: 440 }, encoded: { w: 320, h: 440 }, extra: 0, scrubbed: true }
+    );
+    await waitFor(() => row.querySelector('.trophy-bar-count').textContent === String(TROPHY_CAP + 1), 'the new capture counted');
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 2, 'both rolling cards listed');
+    const stores = await readTrophyStores(h.window);
+    assert.equal(stores.cards.length, 2, 'the new capture lands beside the Sun Fish');
+    assert.equal(stores.kept.length, TROPHY_CAP - 1, 'no kept card was evicted or touched');
+    assert.ok(stores.kept.every((r) => r.keep === true));
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('the kept tab is uncapped and pages a large kept collection lazily with Show more', async () => {
+  const KEPT_TOTAL = TROPHY_CAP + 10;
+  const records = Array.from({ length: KEPT_TOTAL }, (_, i) => freshTrophy({
+    id: 'kept-page-' + i, species: 'Kept Page Fish ' + i, rarity: 'Epic', at: Date.now() - 1000 - i * 1000, keep: true,
+  }));
+  const h = await mountPanel({ trophies: records });
+  try {
+    const row = h.root.querySelector('.trophy-bar');
+    await waitFor(() => row.querySelector('.trophy-bar-count').textContent === String(KEPT_TOTAL), 'all kept cards counted');
+    row.click();
+    const pop = h.root.querySelector('.trophy-pop');
+    const list = pop.querySelector('.trophy-list');
+    await waitFor(() => list.querySelector('.trophy-empty') &&
+      /No saved trophy cards in the last 24h/.test(list.querySelector('.trophy-empty').textContent), 'the empty 24h list');
+    await waitFor(() => trophyTab(h, 'Kept') && trophyTab(h, 'Kept').textContent === 'Kept ' + KEPT_TOTAL, 'kept tab total');
+    trophyTab(h, 'Kept').click();
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 24, 'the first page of kept rows');
+    const more = list.querySelector('.trophy-more');
+    assert.ok(more, 'the Show more button appears');
+    assert.equal(more.textContent, 'Show more (' + (KEPT_TOTAL - 24) + ' hidden)');
+    assert.match(pop.querySelector('.trophy-hint').textContent,
+      new RegExp(KEPT_TOTAL + ' kept · no 24h expiry · no card cap · showing 24 of ' + KEPT_TOTAL + '$'));
+    for (let i = 0; i < 20 && list.querySelector('.trophy-more'); i++) {
+      const before = list.querySelectorAll('.trophy-item').length;
+      list.querySelector('.trophy-more').click();
+      await waitFor(() => list.querySelectorAll('.trophy-item').length > before, 'the next kept page');
+    }
+    assert.equal(list.querySelector('.trophy-more'), null, 'Show more disappears when everything is shown');
+    assert.equal(list.querySelectorAll('.trophy-item').length, KEPT_TOTAL, 'every kept card renders past the 24h cap');
+    assert.equal(pop.querySelector('.trophy-hint').textContent, KEPT_TOTAL + ' kept · no 24h expiry · no card cap');
+    const stores = await readTrophyStores(h.window);
+    assert.equal(stores.kept.length, KEPT_TOTAL, 'the kept store is not capped at TROPHY_CAP');
+    assert.equal(stores.cards.length, 0, 'kept cards never enter the 24h store');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('Clear is scoped to the open collection: kept clears only kept cards, 24h clears only rolling cards', async () => {
+  const kept = freshTrophy({ id: 'clear-kept', species: 'Kept Clear Fish', rarity: 'Epic', at: Date.now() - 2000, keep: true });
+  const rolling = freshTrophy({ id: 'clear-rolling', species: 'Rolling Clear Fish', rarity: 'Epic', at: Date.now() - 1000 });
+  const h = await mountPanel({ trophies: [kept, rolling] });
+  try {
+    const row = h.root.querySelector('.trophy-bar');
+    await waitFor(() => row.querySelector('.trophy-bar-count').textContent === '2', 'both cards counted');
+    row.click();
+    const pop = h.root.querySelector('.trophy-pop');
+    const list = pop.querySelector('.trophy-list');
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 1, 'the rolling card only');
+    await waitFor(() => trophyTab(h, 'Kept') && trophyTab(h, 'Kept').textContent === 'Kept 1', 'kept tab count');
+    trophyTab(h, 'Kept').click();
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 1 &&
+      list.querySelector('.trophy-name').textContent === 'Kept Clear Fish', 'the kept card row');
+    const clear = pop.querySelector('.trophy-actions .danger');
+    assert.equal(clear.getAttribute('aria-label'), 'Clear kept trophy cards for this profile');
+    clear.click();
+    assert.equal(clear.textContent, 'confirm?');
+    clear.click();
+    await waitFor(() => pop.querySelector('.trophy-status').textContent === 'Cleared kept trophy cards.', 'the kept clear status');
+    await waitFor(() => list.querySelector('.trophy-empty') &&
+      /No kept trophy cards yet/.test(list.querySelector('.trophy-empty').textContent), 'the kept empty state');
+    let stores = await readTrophyStores(h.window);
+    assert.equal(stores.kept.length, 0, 'kept cards cleared');
+    assert.equal(stores.cards.length, 1, 'the 24h card was not touched');
+    assert.equal(stores.cards[0].id, 'clear-rolling');
+    await waitFor(() => trophyTab(h, 'Kept').textContent === 'Kept 0', 'kept tab count zero');
+    assert.equal(trophyTab(h, 'All').textContent, 'All 1');
+
+    trophyTab(h, 'All').click();
+    await waitFor(() => list.querySelectorAll('.trophy-item').length === 1, 'the rolling card still listed');
+    const clearRolling = pop.querySelector('.trophy-actions .danger');
+    clearRolling.click();
+    clearRolling.click();
+    await waitFor(() => pop.querySelector('.trophy-status').textContent === 'Cleared 24h trophy cards.', 'the 24h clear status');
+    await waitFor(() => list.querySelector('.trophy-empty') &&
+      /No saved trophy cards in the last 24h/.test(list.querySelector('.trophy-empty').textContent), 'the 24h empty state');
+    stores = await readTrophyStores(h.window);
+    assert.equal(stores.cards.length, 0);
+    assert.equal(stores.kept.length, 0);
   } finally {
     closePanel(h);
   }
@@ -2115,7 +2320,7 @@ test('diagnostics names the player position when the game exposes it and hides t
 });
 
 test('many catches stay bounded and trophy open/close/rebuild does not retain nodes', async () => {
-  const many = Array.from({ length: 60 }, (_, i) => freshTrophy({
+  const many = Array.from({ length: TROPHY_CAP + 20 }, (_, i) => freshTrophy({
     id: 'cap-' + i,
     species: 'Cap Fish ' + i,
     at: Date.now() - i * 1000,
@@ -2126,15 +2331,15 @@ test('many catches stay bounded and trophy open/close/rebuild does not retain no
     row.click();
     const pop = h.root.querySelector('.trophy-pop');
     const list = h.root.querySelector('.trophy-list');
-    await waitFor(() => pop.querySelectorAll('.trophy-item').length === 40, 'the capped catch row list');
-    assert.equal(pop.querySelectorAll('.trophy-item').length, 40, '60 catches render as 40 rows, not 60');
+    await waitFor(() => pop.querySelectorAll('.trophy-item').length === TROPHY_CAP, 'the capped catch row list');
+    assert.equal(pop.querySelectorAll('.trophy-item').length, TROPHY_CAP, (TROPHY_CAP + 20) + ' catches render as ' + TROPHY_CAP + ' rows');
     const nodes = () => list.querySelectorAll('*').length;
     const first = nodes();
     for (let i = 0; i < 3; i++) {
       pop.querySelector('[aria-label="Close trophy viewer"]').click();
       await waitFor(() => pop.classList.contains('hide'), 'close ' + i);
       row.click();
-      await waitFor(() => !pop.classList.contains('hide') && pop.querySelectorAll('.trophy-item').length === 40, 'rebuild ' + i);
+      await waitFor(() => !pop.classList.contains('hide') && pop.querySelectorAll('.trophy-item').length === TROPHY_CAP, 'rebuild ' + i);
       assert.equal(nodes(), first, 'open/close/rebuild ' + i + ' does not retain nodes');
     }
   } finally {

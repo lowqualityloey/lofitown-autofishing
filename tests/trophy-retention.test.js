@@ -14,6 +14,12 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
+const fs = require('node:fs');
+
+const PANEL = fs.readFileSync(path.join(__dirname, '..', 'panel.js'), 'utf8');
+const TROPHY_CAP = Number((PANEL.match(/var TROPHY_CAP = (\d+);/) || [])[1]);
+assert.ok(Number.isFinite(TROPHY_CAP) && TROPHY_CAP > 0, 'panel.js declares TROPHY_CAP');
+const SEEDED = TROPHY_CAP + 20;
 
 test('trophy drawer close/rebuild and log text replacement release every probed removed node to GC', { timeout: 120000 }, () => {
   const probe = path.join(__dirname, 'fixtures', 'trophy-retention-probe.js');
@@ -33,8 +39,8 @@ test('trophy drawer close/rebuild and log text replacement release every probed 
   assert.equal(result.controlCollected, true, 'the forced GC must collect the control object before target nodes are judged');
   assert.equal(result.retainedControlAlive, true, 'a deliberately retained node must survive, proving the probe detects retention');
   assert.match(result.log.summary, /^all 60\b/, 'the log display renders the full 60-catch aggregate while the row list is capped');
-  assert.equal(result.trophy.seeded, 60, 'the store held 60 cards before the panel pruned it');
-  assert.equal(result.trophy.rendered, 40, '60 seeded cards render exactly the 40-row cap');
+  assert.equal(result.trophy.seeded, SEEDED, 'the store held ' + SEEDED + ' cards before the panel pruned it');
+  assert.equal(result.trophy.rendered, TROPHY_CAP, SEEDED + ' seeded cards render exactly the ' + TROPHY_CAP + '-row cap');
   assert.equal(result.trophy.seeded - result.trophy.rendered, 20, '20 over-cap cards are truncated before they become rows');
   assert.equal(result.trophy.cycles, 3);
   assert.equal(result.trophy.rowsProbed, result.trophy.cycles * result.trophy.rendered, 'every close/rebuild cycle holds each removed row root');

@@ -71,9 +71,15 @@
   var receiptStoreError = '';
   var RESULT_MISSING_RELOAD_GRACE_MS = 60000;   // long enough for a held run to recover on its own
   var TROPHY_DB = 'autofish:trophies:v1';
+  var TROPHY_DB_VERSION = 2;
   var TROPHY_STORE = 'cards';
+  var TROPHY_KEPT_STORE = 'kept';
   var TROPHY_TTL_MS = 24 * 60 * 60 * 1000;
-  var TROPHY_CAP = 40;
+  // Rolling 24h store cap: the single source of truth for pruning, retention text and the render
+  // slice. Kept cards live in their own unlimited store, so they never count against this cap.
+  var TROPHY_CAP = 100;
+  // The kept collection is unbounded; its list renders in lazy pages of this many rows.
+  var TROPHY_KEPT_PAGE = 24;
   // The list groups identical species+variant cards as xN, so a handful of copies is enough
   // history. Without this bound one common event fish could fill every slot.
   var TROPHY_GROUP_CAP = 3;
@@ -147,8 +153,9 @@
   var updateInfo = null;
   var updateChecking = false;
   var reloadBlocked = false;   // the 2/hour gate refused the auto-reload for the current hold
-  var trophyCounts = { total: 0, missing: 0, Legendary: 0, Secret: 0, variant: 0, kept: 0, cap: TROPHY_CAP, slots: TROPHY_CAP, oldestAt: null, nextExpiryAt: null, evictAt: null };
+  var trophyCounts = { total: 0, missing: 0, Legendary: 0, Secret: 0, variant: 0, kept: 0, recent: 0, cap: TROPHY_CAP, slots: TROPHY_CAP, oldestAt: null, nextExpiryAt: null, evictAt: null };
   var trophyPopOpen = false;
+  var trophyKeptLimit = TROPHY_KEPT_PAGE;
   /** @type {{ card: HTMLElement, target: number, finish: () => void } | null} */
   var cardViewAnim = null;
   /** @type {ReturnType<typeof setTimeout> | null} */
@@ -2284,14 +2291,35 @@
     return new Promise(function (resolve, reject) {
       if (typeof indexedDB === 'undefined') return reject(new Error('no indexedDB'));
       try {
-        var req = indexedDB.open(TROPHY_DB, 1);
+        var req = indexedDB.open(TROPHY_DB, TROPHY_DB_VERSION);
         req.onupgradeneeded = function () {
           var db = req.result;
-          if (!db.objectStoreNames.contains(TROPHY_STORE)) {
-            var store = db.createObjectStore(TROPHY_STORE, { keyPath: 'id' });
+          var tx = req.transaction;
+          if (!tx) return;
+          /**
+           * @param {string} name
+           * @param {IDBTransaction} upgradeTx
+           */
+          function ensureStore(name, upgradeTx) {
+            if (db.objectStoreNames.contains(name)) return upgradeTx.objectStore(name);
+            var store = db.createObjectStore(name, { keyPath: 'id' });
             store.createIndex('at', 'at', { unique: false });
             store.createIndex('profile', 'profile', { unique: false });
+            return store;
           }
+          var cards = ensureStore(TROPHY_STORE, tx);
+          var keptStore = ensureStore(TROPHY_KEPT_STORE, tx);
+          // Version 2 moves kept cards out of the 24h store into their own unlimited collection,
+          // so they no longer use the rolling-card cap or the 24h TTL.
+          var all = cards.getAll();
+          all.onsuccess = function () {
+            var rows = Array.isArray(all.result) ? all.result : [];
+            rows.forEach(function (rec) {
+              if (!rec || !rec.keep) return;
+              cards.delete(rec.id);
+              keptStore.put(rec);
+            });
+          };
         };
         req.onsuccess = function () { resolve(req.result); };
         req.onerror = function () { reject(req.error || new Error('idb open error')); };
@@ -2299,9 +2327,8 @@
     });
   }
 
-  /** kept cards leave the 24h TTL alone; the hard cap still applies. */
+  /** Kept cards live in their own store; ordinary rolling cards evict before protected ones. */
   function trophyEvictionRank(rec) {
-    if (rec && rec.keep) return 2;
     return rec && isProtectedTrophyRow(rec) ? 1 : 0;
   }
 
@@ -2338,11 +2365,12 @@
   /**
    * Decide which records one trophy write removes, without touching IndexedDB.
    *
-   * `keepId` is the card this write just captured. It must survive even when every other slot
-   * is protection-ranked: with 40 event cards saved, the newcomer (an ordinary Epic) sorted
-   * first and was deleted in the same transaction, which is why the EPI tab stayed empty.
-   * Duplicates are thinned only when the store is actually over the cap, so simply opening the
-   * viewer never deletes anything.
+   * The rows are the 24h rolling store only; kept cards are in their own store and never pass
+   * through this plan. `keepId` is the card this write just captured. It must survive even when
+   * every other slot is protection-ranked: with a full store of event cards saved, the newcomer
+   * (an ordinary Epic) sorted first and was deleted in the same transaction, which is why the EPI tab stayed
+   * empty. Duplicates are thinned only when the store is actually over the cap, so simply
+   * opening the viewer never deletes anything.
    * @param {any[]} rows
    * @param {string} prof
    * @param {number} now
@@ -2362,12 +2390,12 @@
       if ((rec.profile || 'default') !== target) return;
       if (rec.id === keepId) { kept.push(rec); return; }
       var expired = typeof rec.at !== 'number' || rec.at < cutoff;
-      if (!rec.keep && expired) { remove.push(rec.id); return; }
+      if (expired) { remove.push(rec.id); return; }
       kept.push(rec);
     });
-    // A complete, non-fallback capture refreshes an older small unkept copy of the same
-    // species/rarity/variant even when the store is below the 40-card cap. Kept cards are never
-    // auto-removed, and a fallback/clipped/small newcomer does not replace anything.
+    // A complete, non-fallback capture refreshes an older small copy of the same
+    // species/rarity/variant even when the store is below the card cap. A fallback, clipped
+    // or small newcomer does not replace anything.
     if (keepId) {
       /** @type {any} */
       var incoming = null;
@@ -2381,7 +2409,7 @@
         var incomingGroup = trophyGroupKey(incoming);
         var dropped = {};
         kept.forEach(function (rec) {
-          if (!rec || rec.id === keepId || rec.keep) return;
+          if (!rec || rec.id === keepId) return;
           if ((rec.profile || 'default') !== target) return;
           if (trophyGroupKey(rec) !== incomingGroup) return;
           if (!isSmallOldTrophy(rec)) return;
@@ -2405,11 +2433,9 @@
         var over = cards.length - TROPHY_GROUP_CAP;
         if (over <= 0) return;
         cards.sort(function (a, b) { return (Number(a.at) || 0) - (Number(b.at) || 0); });
-        // A kept copy outranks duplicate thinning, so a protected victim is skipped and the
-        // next-oldest ordinary copy goes instead. The group still lands on the cap, and only
-        // the hard cap below may still evict a kept card.
+        // Thin the oldest copies first; the card being saved is never a thinning victim.
         for (var i = 0; i < cards.length && over > 0; i++) {
-          if (cards[i].id === keepId || cards[i].keep) continue;
+          if (cards[i].id === keepId) continue;
           remove.push(cards[i].id);
           over--;
         }
@@ -2432,21 +2458,18 @@
     return { remove: remove, kept: kept };
   }
 
-  /** Count, retention boundary and likely next eviction for one profile. */
+  /** Count, retention boundary and likely next eviction for the 24h rolling store. */
   function trophyRetention(rows, now) {
     var list = Array.isArray(rows) ? rows.filter(Boolean) : [];
-    var kept = 0, missing = 0, oldestAt = null, nextExpiryAt = null;
+    var missing = 0, oldestAt = null, nextExpiryAt = null;
     list.forEach(function (rec) {
-      if (rec.keep) kept++;
       // A clipped card deliberately has no PNG and renders species art; it is not a
       // missing screenshot that the owner needs to repair.
       if (!rec.blob && !rec.captureClipped) missing++;
       if (typeof rec.at === 'number' && isFinite(rec.at)) {
         if (oldestAt == null || rec.at < oldestAt) oldestAt = rec.at;
-        if (!rec.keep) {
-          var expiry = rec.at + TROPHY_TTL_MS;
-          if (nextExpiryAt == null || expiry < nextExpiryAt) nextExpiryAt = expiry;
-        }
+        var expiry = rec.at + TROPHY_TTL_MS;
+        if (nextExpiryAt == null || expiry < nextExpiryAt) nextExpiryAt = expiry;
       }
     });
     // Predict with the pruner's own plan, not a rank-only sort: a full store of one event fish is
@@ -2468,7 +2491,6 @@
       total: list.length,
       cap: TROPHY_CAP,
       slots: Math.max(0, TROPHY_CAP - list.length),
-      kept: kept,
       missing: missing,
       oldestAt: oldestAt,
       nextExpiryAt: nextExpiryAt,
@@ -2487,7 +2509,6 @@
   function trophyRetentionText(info, now) {
     if (!info || !info.total) return '0/' + TROPHY_CAP + ' saved · cards expire 24h after catch';
     var parts = [info.total + '/' + info.cap + ' saved'];
-    if (info.kept) parts.push(info.kept + ' kept');
     if (info.evictAt) parts.push('next capture evicts ' + (info.evictAt.species || 'the oldest'));
     else if (info.slots === 1) parts.push('1 slot left');
     else parts.push(info.slots + ' slots left');
@@ -2497,9 +2518,11 @@
   }
 
   /**
-   * Run one IndexedDB readwrite operation against the trophy store and always close the DB handle.
+   * Run one IndexedDB readwrite operation across both trophy stores and always close the handle.
+   * The facade routes put() by rec.keep and delete() to both stores, so callers need not know
+   * which store holds a record. getAll() returns the 24h rolling rows; getAllKept() the kept ones.
    * @template T
-   * @param {(store: IDBObjectStore, tx: IDBTransaction) => Promise<T>} work
+   * @param {(store: { getAll: () => IDBRequest, getAllKept: () => IDBRequest, put: (rec: any) => IDBRequest, delete: (id: any) => void }, tx: IDBTransaction) => Promise<T>} work
    * @param {T} fallback
    * @returns {Promise<T>}
    */
@@ -2508,8 +2531,16 @@
     var db = null;
     try {
       db = await openTrophyDb();
-      var tx = db.transaction(TROPHY_STORE, 'readwrite');
-      return await work(tx.objectStore(TROPHY_STORE), tx);
+      var tx = db.transaction([TROPHY_STORE, TROPHY_KEPT_STORE], 'readwrite');
+      var cards = tx.objectStore(TROPHY_STORE);
+      var kept = tx.objectStore(TROPHY_KEPT_STORE);
+      var store = {
+        getAll: function () { return cards.getAll(); },
+        getAllKept: function () { return kept.getAll(); },
+        put: function (rec) { return rec && rec.keep ? kept.put(rec) : cards.put(rec); },
+        delete: function (id) { cards.delete(id); kept.delete(id); },
+      };
+      return await work(store, tx);
     } catch (e) {
       return fallback;
     } finally {
@@ -2528,15 +2559,15 @@
         var r = store.getAll();
         r.onsuccess = function () {
           var all = Array.isArray(r.result) ? r.result : [];
-          // Ordinary cards evict first, then rare/variant cards, then kept cards. A kept card
-          // survives the 24h TTL, but the hard cap still has the final say.
+          // This runs on the 24h rolling store only; kept cards live in their own store and
+          // never pass through this plan. Ordinary cards evict before protected ones.
           var plan = trophyPrunePlan(all, prof, now, keepId);
           plan.remove.forEach(function (id) {
             if (id == null) return;
             try { store.delete(id); } catch (e) {}
           });
-          var keptForProf = plan.kept.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
-          resolve(keptForProf);
+          var rowsForProf = plan.kept.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
+          resolve(rowsForProf);
         };
         r.onerror = function () { resolve([]); };
       } catch (e) { resolve([]); }
@@ -2568,6 +2599,7 @@
         value: String(row.value || ''),
         shiny: !!row.shiny,
         golden: !!row.golden,
+        keep: false,
         // A clipped capture keeps its metadata but never stores the cut PNG. The list and
         // lightbox use the species-art fallback, and the cleanup pass has no cut image to keep.
         blob: clipped ? null : (blob || null),
@@ -2612,17 +2644,39 @@
     return rows;
   }
 
-  async function clearTrophyCards(prof) {
+  /** All kept cards for one profile. The kept collection has no 24h TTL and no card cap. */
+  async function listKeptTrophyCards(prof) {
     var target = String(prof || profileName() || 'default');
+    var rows = await withTrophyStore(async function (store, tx) {
+      var txDone = new Promise(function (res) { tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
+      var all = await new Promise(function (resolve) {
+        try {
+          var r = store.getAllKept();
+          r.onsuccess = function () { resolve(Array.isArray(r.result) ? r.result : []); };
+          r.onerror = function () { resolve([]); };
+        } catch (e) { resolve([]); }
+      });
+      await txDone;
+      return all.filter(function (rec) { return rec && (rec.profile || 'default') === target; });
+    }, []);
+    rows.sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); });
+    await markAlreadyScrubbed(rows);
+    return rows;
+  }
+
+  /** Clear one profile's cards from one collection; 'kept' clears the kept store only. */
+  async function clearTrophyCards(prof, scope) {
+    var target = String(prof || profileName() || 'default');
+    var keptOnly = scope === 'kept';
     await withTrophyStore(async function (store, tx) {
       var txDone = new Promise(function (res) { tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
       await new Promise(function (resolve) {
         try {
-          var r = store.getAll();
+          var r = keptOnly ? store.getAllKept() : store.getAll();
           r.onsuccess = function () {
             var rows = Array.isArray(r.result) ? r.result : [];
             rows.forEach(function (rec) {
-              if ((rec.profile || 'default') === target) {
+              if (rec && (rec.profile || 'default') === target) {
                 try { store.delete(rec.id); } catch (e) {}
               }
             });
@@ -2764,7 +2818,7 @@
     trophyCleanBusy = true;
     if (ui.trophyClean) ui.trophyClean.disabled = true;
     try {
-      var rows = await listTrophyCards(prof);
+      var rows = (await listTrophyCards(prof)).concat(await listKeptTrophyCards(prof));
       // Cards cleaned before the attached-edge pass have stats without edgeSpecks. Include
       // them so the fix can reach the existing store; new-version cleans skip normally.
       var targets = rows.filter(needsTrophyClean);
@@ -2816,7 +2870,7 @@
     trophyCleanBusy = true;
     if (ui.trophyRestore) ui.trophyRestore.disabled = true;
     try {
-      var rows = await listTrophyCards(prof);
+      var rows = (await listTrophyCards(prof)).concat(await listKeptTrophyCards(prof));
       var targets = rows.filter(function (r) { return r.backupBlob; });
       if (!targets.length) {
         showTrophyStatus('No original card images to restore.', 4000);
@@ -2844,12 +2898,16 @@
   }
 
   async function refreshTrophyCounts() {
-    var rows = await listTrophyCards(profileName());
-    var info = trophyRetention(rows, Date.now());
-    var next = { total: rows.length, missing: info.missing, Legendary: 0, Secret: 0, variant: 0,
-      kept: info.kept, cap: info.cap, slots: info.slots, oldestAt: info.oldestAt,
-      nextExpiryAt: info.nextExpiryAt, evictAt: info.evictAt, backups: 0 };
-    rows.forEach(function (r) {
+    var prof = profileName();
+    var recent = await listTrophyCards(prof);
+    var kept = await listKeptTrophyCards(prof);
+    var info = trophyRetention(recent, Date.now());
+    var all = recent.concat(kept);
+    var next = { total: all.length, missing: 0, Legendary: 0, Secret: 0, variant: 0,
+      kept: kept.length, recent: recent.length, cap: info.cap, slots: info.slots,
+      oldestAt: info.oldestAt, nextExpiryAt: info.nextExpiryAt, evictAt: info.evictAt, backups: 0 };
+    all.forEach(function (r) {
+      if (!r.blob && !r.captureClipped) next.missing++;
       if (r.rarity === 'Legendary') next.Legendary++;
       if (r.rarity === 'Secret') next.Secret++;
       if (r.shiny || r.golden) next.variant++;
@@ -2875,6 +2933,8 @@
   async function setTrophyKeep(rec, keep) {
     if (!rec || !rec.id) return;
     var next = !!keep;
+    var now = Date.now();
+    var expired = typeof rec.at !== 'number' || rec.at < now - TROPHY_TTL_MS;
     // Keep is also available inside a grouped lightbox. The list re-render below resets
     // trophyCurrentRows to the whole filtered set, so hold the open sequence and its index.
     var lightboxRows = trophyLightboxOpen ? trophyCurrentRows.slice() : null;
@@ -2886,7 +2946,15 @@
         tx.oncomplete = function () { res(true); };
         tx.onerror = tx.onabort = function () { res(false); };
       });
-      store.put(Object.assign({}, rec, { keep: next }));
+      // A kept card moves to the unlimited kept store; releasing returns it to the 24h store
+      // only while it is still inside the 24h window. Remove it from its old store first.
+      store.delete(rec.id);
+      if (next) {
+        store.put(Object.assign({}, rec, { keep: true }));
+      } else if (!expired) {
+        store.put(Object.assign({}, rec, { keep: false }));
+        await pruneTrophiesInStore(store, String(rec.profile || profileName() || 'default'), now, rec.id);
+      }
       return await txDone;
     }, false);
     if (!saved) {
@@ -2897,9 +2965,9 @@
     await refreshTrophyCounts();
     if (trophyPopOpen) await renderTrophyPop();
     if (trophyLightboxOpen && lightboxRows) {
-      // The re-render read the store, which prunes an expired card that was just released.
-      // Drop held records the fresh list no longer has, so the lightbox cannot show — or
-      // re-keep — a card that is already gone.
+      // Keeping or releasing always moves the card out of the open collection, so the fresh
+      // list no longer has it. Drop held records that are gone, keep the last valid index and
+      // paint the surviving neighbour; close the lightbox when the group is empty.
       var live = {};
       trophyCurrentRows.forEach(function (r) { if (r && r.id != null) live[r.id] = true; });
       var held = lightboxRows.filter(function (r) { return r && live[r.id]; });
@@ -2907,20 +2975,13 @@
         closeTrophyLightbox();
       } else {
         trophyCurrentRows = held;
-        var at = -1;
-        for (var i = 0; i < held.length; i++) {
-          if (held[i].id === rec.id) { at = i; break; }
-        }
-        trophyLightboxIdx = at >= 0 ? at : Math.max(0, Math.min(lightboxIdx, held.length - 1));
-        // The saved PNG did not change; only its chrome did. Recreating the object URL here
-        // could make an already-painted card flash back through its decode error, so update the
-        // Keep button, badge and expiry line in place. A pruned or different current card repaints.
-        var keepRec = trophyCurrentRows[trophyLightboxIdx];
-        if (keepRec && keepRec.id === rec.id) renderTrophyLightboxChrome(keepRec, trophyCurrentRows);
-        else renderTrophyLightbox();
+        trophyLightboxIdx = Math.max(0, Math.min(lightboxIdx, held.length - 1));
+        renderTrophyLightbox();
       }
     }
-    showTrophyStatus(next ? 'Kept — survives 24h expiry; the 40-card cap still applies.' : 'Kept card released to 24h expiry.', 5000);
+    showTrophyStatus(next
+      ? 'Kept — moved to the kept collection; no 24h expiry and no card cap.'
+      : (expired ? 'Kept card released to 24h expiry.' : 'Released — back in the 24h list.'), 5000);
   }
 
   function revokeTrophyUrls() {
@@ -3639,8 +3700,8 @@
       ui.trophyLbKeep.textContent = rec.keep ? 'Kept' : 'Keep';
       ui.trophyLbKeep.setAttribute('aria-pressed', rec.keep ? 'true' : 'false');
       ui.trophyLbKeep.title = rec.keep
-        ? 'Kept cards survive 24h expiry; the 40-card cap still applies. Click to release.'
-        : 'Keep this card past 24h; the 40-card cap still applies';
+        ? 'In the kept collection; no 24h expiry and no card cap. Click to release.'
+        : 'Move this card to the kept collection; no 24h expiry and no card cap';
     }
     if (ui.trophyLbDownload) {
       var canDownload = !!(rec.blob && !rec.captureClipped);
@@ -3655,7 +3716,7 @@
       var lbBadges = el('div', 'trophy-badges');
       buildTrophyBadges(rec, lbBadges);
       if (lbBadges.childNodes.length) ui.trophyLbMeta.appendChild(lbBadges);
-      var expiry = rec.keep ? 'kept' : (rec.at ? 'expires in ' + trophySpan(rec.at + TROPHY_TTL_MS - Date.now()) : '');
+      var expiry = rec.keep ? 'kept · no expiry' : (rec.at ? 'expires in ' + trophySpan(rec.at + TROPHY_TTL_MS - Date.now()) : '');
       var details = [rec.weight, rec.value, rec.at ? clockTime(rec.at) : '', expiry, (trophyLightboxIdx + 1) + ' of ' + rows.length].filter(Boolean);
       details.forEach(function (txt) {
         ui.trophyLbMeta.appendChild(el('span', 'trophy-lb-sep', '·'));
@@ -3875,6 +3936,7 @@
       }
       return msg;
     }
+    if (filter === 'kept') return 'No kept trophy cards yet. Open a 24h card and press Keep to store it here with no expiry and no card cap.';
     if (filter === 'variant') return 'No Shiny or Golden trophy cards saved in the last 24h.';
     if (filter !== 'all') return 'No ' + trophyFilterName(filter) + ' cards saved in the last 24h.';
     return 'No saved trophy cards in the last 24h. Only Epic, Legendary, Secret, event, Shiny and Golden catches are saved.';
@@ -4009,13 +4071,19 @@
     var freshRows = trophyListFresh;
     trophyListFresh = false;
     revokeTrophyUrls();
-    var trophyHeading = 'Trophy cards · 24h from catch · ' + profileName();
+    var viewingKept = trophyFilter === 'kept';
+    var trophyHeading = viewingKept
+      ? 'Kept trophy cards · ' + profileName()
+      : 'Trophy cards · 24h from catch · ' + profileName();
     if (ui.trophyTitle) ui.trophyTitle.textContent = trophyHeading;
     if (ui.trophyPop) ui.trophyPop.setAttribute('aria-label', trophyHeading);
     ui.trophyList.textContent = '';
     ui.trophyList.appendChild(el('div', 'trophy-empty', 'Loading trophy cards…'));
     var allForProf = await listTrophyCards(profileName());
+    var keptForProf = await listKeptTrophyCards(profileName());
+    var everyRow = allForProf.concat(keptForProf);
     var counts = trophyFilterCounts(allForProf);
+    counts.kept = keptForProf.length;
     if (ui.trophyTabs) {
       ui.trophyTabs.forEach(function (btn) {
         var on = btn.dataset.filter === trophyFilter;
@@ -4027,16 +4095,48 @@
         btn.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
     }
-    if (ui.trophyClear) ui.trophyClear.disabled = !allForProf.length;
     var info = trophyRetention(allForProf, Date.now());
-    var cleanable = allForProf.filter(needsTrophyClean).length;
+    var cleanable = everyRow.filter(needsTrophyClean).length;
+    var backups = everyRow.filter(function (r) { return r.backupBlob; }).length;
+    var missingAll = everyRow.filter(function (r) { return r && !r.blob && !r.captureClipped; }).length;
+    var rows = viewingKept ? keptForProf.slice() : allForProf.filter(function (r) {
+      return matchesTrophyFilter(r, trophyFilter);
+    });
+    var query = String(trophyQuery || '').trim().toLowerCase();
+    if (query) rows = rows.filter(function (r) { return String(r.species || '').toLowerCase().indexOf(query) >= 0; });
+    rows = sortTrophyRows(rows, trophySort);
+    // Apply the stored cap again at render time: a legacy/failed-prune store must not grow the
+    // 24h row list past it. The kept collection has no cap, so its list pages lazily instead.
+    if (!viewingKept) rows = rows.slice(0, TROPHY_CAP);
+    var groups = groupTrophyRows(rows, trophySort);
+    var keptLimit = Math.max(TROPHY_KEPT_PAGE, trophyKeptLimit || TROPHY_KEPT_PAGE);
+    var visibleGroups = viewingKept ? groups.slice(0, keptLimit) : groups;
+    var hiddenCards = 0;
+    if (viewingKept && groups.length > visibleGroups.length) {
+      hiddenCards = groups.slice(visibleGroups.length).reduce(function (n, g) { return n + g.count; }, 0);
+    }
+    var shownCards = viewingKept ? rows.length - hiddenCards : rows.length;
+    if (ui.trophyClear) {
+      ui.trophyClear.disabled = viewingKept ? !keptForProf.length : !allForProf.length;
+      ui.trophyClear.setAttribute('aria-label', viewingKept ? 'Clear kept trophy cards for this profile' : 'Clear 24-hour trophy cards for this profile');
+      ui.trophyClear.title = viewingKept
+        ? 'click twice to clear kept cards for this profile'
+        : 'click twice to clear 24-hour cards for this profile';
+    }
     if (ui.trophyHint) {
-      var hintText = trophyRetentionText(info, Date.now());
+      var hintText;
+      if (viewingKept) {
+        hintText = keptForProf.length + ' kept · no 24h expiry · no card cap' +
+          (hiddenCards ? ' · showing ' + shownCards + ' of ' + rows.length : '');
+      } else {
+        hintText = trophyRetentionText(info, Date.now());
+        if (keptForProf.length) hintText += ' · ' + keptForProf.length + ' kept';
+      }
       if (cleanable) hintText += ' · ' + cleanable + ' to clean';
       ui.trophyHint.textContent = hintText;
-      ui.trophyHint.title = 'Each card expires 24h after its catch time. Kept cards survive expiry; the 40-card cap still applies.' +
+      ui.trophyHint.title = '24h cards expire 24h after their catch time and share a ' + TROPHY_CAP + '-card cap. Kept cards live in their own collection with no expiry and no cap.' +
         (cleanable ? ' · ' + cleanable + ' old card image' + (cleanable === 1 ? '' : 's') + ' can be cleaned; originals are kept.' : '') +
-        (info.missing ? ' · ' + info.missing + ' missing screenshot' + (info.missing === 1 ? '' : 's') : '');
+        (missingAll ? ' · ' + missingAll + ' missing screenshot' + (missingAll === 1 ? '' : 's') : '');
     }
     if (ui.trophyClean) {
       ui.trophyClean.disabled = trophyCleanBusy || !cleanable;
@@ -4045,21 +4145,11 @@
         : 'all saved card images are already clean';
     }
     if (ui.trophyRestore) {
-      var backups = allForProf.filter(function (r) { return r.backupBlob; }).length;
       ui.trophyRestore.disabled = trophyCleanBusy || !backups;
       ui.trophyRestore.title = backups
         ? 'restore ' + backups + ' original card image' + (backups === 1 ? '' : 's')
         : 'no original card images to restore';
     }
-    var rows = allForProf.filter(function (r) {
-      return matchesTrophyFilter(r, trophyFilter);
-    });
-    var query = String(trophyQuery || '').trim().toLowerCase();
-    if (query) rows = rows.filter(function (r) { return String(r.species || '').toLowerCase().indexOf(query) >= 0; });
-    // Apply the stored cap again at render time: a legacy/failed-prune store must not grow the
-    // catch row list past it.
-    rows = sortTrophyRows(rows, trophySort).slice(0, TROPHY_CAP);
-    var groups = groupTrophyRows(rows, trophySort);
     if (!trophyPopOpen || !ui.trophyList) return;
     trophyCurrentRows = rows;
     ui.trophyList.textContent = '';
@@ -4072,7 +4162,7 @@
       place();
       return;
     }
-    groups.forEach(function (group, groupIndex) {
+    visibleGroups.forEach(function (group, groupIndex) {
       var rec = group.rec;
       var item = /** @type {HTMLButtonElement} */ (el('button', 'trophy-item'));
       item.type = 'button';
@@ -4081,8 +4171,7 @@
         var rowDelay = Math.min(groupIndex, 6) * 12;
         if (rowDelay) item.style.animationDelay = rowDelay + 'ms';
       }
-      var groupKept = group.count > 1 && group.records.some(function (r) { return !!(r && r.keep); });
-      item.setAttribute('aria-label', 'Preview ' + rec.species + (rec.rarity ? ' (' + rec.rarity + ')' : '') + ' catch card' + (group.count > 1 ? '; ' + group.count + ' in this group' : '') + (groupKept && !rec.keep ? '; includes a kept card' : '') + (isSmallOldTrophy(rec) ? '; old capture' : ''));
+      item.setAttribute('aria-label', 'Preview ' + rec.species + (rec.rarity ? ' (' + rec.rarity + ')' : '') + ' catch card' + (group.count > 1 ? '; ' + group.count + ' in this group' : '') + (isSmallOldTrophy(rec) ? '; old capture' : ''));
       item.title = 'Click to view full card preview' + (group.count > 1 ? ' · ' + group.count + ' cards in this group' : '');
       var thumb = el('div', rec.golden ? 'trophy-thumb golden' : 'trophy-thumb');
       paintTrophyThumb(thumb, item, rec);
@@ -4092,8 +4181,6 @@
       var badges = el('div', 'trophy-badges');
       buildTrophyBadges(rec, badges);
       if (group.count > 1) badges.appendChild(el('span', 'trophy-badge trophy-count', '×' + group.count));
-      // The row draws the newest record only, so a kept older copy would otherwise be invisible.
-      if (groupKept && !rec.keep) badges.appendChild(trophyBadgeNode('Kept', '#5ad18b', 'At least one card in this group is kept'));
       if (badges.childNodes.length) info.appendChild(badges);
       var sub = [rec.weight, rec.value, rec.at ? clockTime(rec.at) : ''].filter(Boolean).join(' · ');
       info.appendChild(el('div', 'trophy-sub', sub || 'captured trophy'));
@@ -4104,6 +4191,16 @@
       });
       ui.trophyList.appendChild(item);
     });
+    if (viewingKept && hiddenCards) {
+      var more = /** @type {HTMLButtonElement} */ (el('button', 'trophy-more', 'Show more (' + hiddenCards + ' hidden)'));
+      more.type = 'button';
+      more.setAttribute('aria-label', 'Show more kept trophy cards (' + hiddenCards + ' hidden)');
+      more.addEventListener('click', function () {
+        trophyKeptLimit = keptLimit + TROPHY_KEPT_PAGE;
+        renderTrophyPop();
+      });
+      ui.trophyList.appendChild(more);
+    }
     retargetCardView();
     layoutDirty = true;
     place();
@@ -4113,6 +4210,7 @@
     trophyFilter = filter || 'all';
     trophyPopOpen = true;
     trophyListFresh = true;
+    trophyKeptLimit = TROPHY_KEPT_PAGE;
     resetClearConfirm();
     if (ui.trophyStatus) ui.trophyStatus.classList.add('hide');
     swapCardView(function () {
@@ -5732,6 +5830,9 @@
     '@keyframes trophy-row-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}',
     '.trophy-item.enter{animation:trophy-row-in var(--af-fast) var(--af-ease) backwards}',
     '.trophy-item:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18)}',
+    '.trophy-more{width:100%;font:inherit;font-size:11px;padding:6px 8px;border-radius:8px;border:1px dashed rgba(255,255,255,.18);background:rgba(255,255,255,.03);color:#aab4bf;cursor:pointer;transition:var(--af-ctl)}',
+    '.trophy-more:hover{background:rgba(255,255,255,.08);color:#e8ecef}',
+    '.trophy-more:active{transform:scale(.995)}',
     '.trophy-thumb{width:46px;height:52px;flex:none;border-radius:6px;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;overflow:hidden}',
     '.trophy-thumb.golden{border-color:rgba(255,217,112,.55);background:radial-gradient(circle,rgba(255,217,112,.16),rgba(0,0,0,.36));box-shadow:inset 0 0 10px rgba(255,217,112,.22)}',
     '.trophy-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}',
@@ -6217,8 +6318,8 @@
     var trophyRowCount = el('span', 'trophy-bar-count', '0');
     trophyRowBtn.appendChild(trophyRowCount);
     trophyRowBtn.appendChild(uiIcon('chevron_right', 'sm'));
-    trophyRowBtn.title = 'view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards (kept 24h)';
-    trophyRowBtn.setAttribute('aria-label', 'View 24-hour trophy cards (0 saved)');
+    trophyRowBtn.title = 'view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards · 24h cards expire after 24h; kept cards have no cap';
+    trophyRowBtn.setAttribute('aria-label', 'View trophy cards (0 saved)');
     body.appendChild(trophyRowBtn);
 
     // Species completion is a projection of the local ledger, not another collection: one row,
@@ -6461,7 +6562,8 @@
       { id: 'Legendary', label: 'LEG' },
       { id: 'Secret', label: 'SEC' },
       { id: 'event', label: 'HAL/CHR' },
-      { id: 'variant', label: 'Shiny/Gold' }
+      { id: 'variant', label: 'Shiny/Gold' },
+      { id: 'kept', label: 'Kept' }
     ].map(function (spec) {
       var btn = /** @type {HTMLButtonElement} */ (el('button', 'trophy-tab', spec.label));
       btn.type = 'button';
@@ -6470,6 +6572,8 @@
       btn.setAttribute('aria-label', 'Show ' + spec.label + ' trophy cards');
       btn.addEventListener('click', function () {
         trophyFilter = spec.id;
+        trophyKeptLimit = TROPHY_KEPT_PAGE;
+        resetClearConfirm();
         renderTrophyPop();
       });
       trophyTabsWrap.appendChild(btn);
@@ -6580,7 +6684,7 @@
     var trophyLbMeta = el('div', 'trophy-lb-meta');
     var trophyLbKeep = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-keep', 'Keep'));
     trophyLbKeep.type = 'button';
-    trophyLbKeep.setAttribute('aria-label', 'Keep this trophy card past 24h expiry');
+    trophyLbKeep.setAttribute('aria-label', 'Keep this trophy card in the kept collection');
     trophyLbKeep.setAttribute('aria-pressed', 'false');
     var trophyLbDownload = /** @type {HTMLButtonElement} */ (el('button', 'trophy-lb-download', 'Download art'));
     trophyLbDownload.type = 'button';
@@ -6946,10 +7050,12 @@
     trophyClose.addEventListener('click', closePopWithFocus);
     trophySearch.addEventListener('input', function () {
       trophyQuery = trophySearch.value;
+      trophyKeptLimit = TROPHY_KEPT_PAGE;
       renderTrophyPop();
     });
     trophySortSel.addEventListener('change', function () {
       trophySort = trophySortSel.value || 'newest';
+      trophyKeptLimit = TROPHY_KEPT_PAGE;
       renderTrophyPop();
     });
     trophyLbMeta.addEventListener('click', function (e) { e.stopPropagation(); });
@@ -7108,8 +7214,9 @@
         return;
       }
       resetClearConfirm();
-      clearTrophyCards(profileName());
-      trophyStatus.textContent = 'Cleared saved trophy cards.';
+      var clearingKept = trophyFilter === 'kept';
+      clearTrophyCards(profileName(), clearingKept ? 'kept' : 'cards');
+      trophyStatus.textContent = clearingKept ? 'Cleared kept trophy cards.' : 'Cleared 24h trophy cards.';
       trophyStatus.classList.remove('hide');
       if (trophyStatusTimer) clearTimeout(trophyStatusTimer);
       trophyStatusTimer = setTimeout(function () {
@@ -7659,6 +7766,7 @@
     var logViewKey = profileName() + '|' + logScope + '|' +
       (trophyCounts.total || 0) + '|' + (trophyCounts.missing || 0) + '|' +
       (trophyCounts.Legendary || 0) + '|' + (trophyCounts.Secret || 0) + '|' +
+      (trophyCounts.kept || 0) + '|' + (trophyCounts.recent || 0) + '|' +
       ((book && book.speciesSource) || '') + '|' + ((book && book.speciesKey) || '') + '|' +
       ((book && book.speciesSyncedAt) || '') + '|' + ((book && book.total) || 0) + '|' +
       ((book && book.today && book.today.n) || 0) + '|' + ((book && book.last && book.last.at) || 0);
@@ -7684,7 +7792,7 @@
       if (cell.cell) cell.cell.style.display = n ? '' : 'none';
       if ((cell.name === 'Legendary' || cell.name === 'Secret') && cell.num.parentElement) {
         var saved = cell.name === 'Legendary' ? trophyCounts.Legendary : trophyCounts.Secret;
-        cell.num.parentElement.title = cell.name + ' caught · click to view saved cards (24h: ' + saved + ')';
+        cell.num.parentElement.title = cell.name + ' caught · click to view saved cards' + (saved ? ' (' + saved + ' saved)' : '');
       } else if ((cell.name === 'Halloween' || cell.name === 'Christmas') && cell.num.parentElement) {
         cell.num.parentElement.title = cell.name + ' caught · click to view saved Halloween and Christmas cards (24h)';
       }
@@ -7695,8 +7803,9 @@
       var savedTotal = trophyCounts.total || 0;
       if (ui.trophyRowCount) ui.trophyRowCount.textContent = String(savedTotal);
       ui.trophyRowBtn.classList.toggle('has-cards', !!savedTotal);
-      ui.trophyRowBtn.setAttribute('aria-label', 'View 24-hour trophy cards (' + savedTotal + ' saved)');
-      ui.trophyRowBtn.title = 'view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards (kept 24h)' +
+      ui.trophyRowBtn.setAttribute('aria-label', 'View trophy cards (' + savedTotal + ' saved)');
+      ui.trophyRowBtn.title = 'view saved Legendary, Secret, Epic, event, Shiny, and Golden catch cards · ' +
+        (trophyCounts.recent || 0) + ' in 24h · ' + (trophyCounts.kept || 0) + ' kept' +
         (missingCards ? ' · ' + missingCards + ' missing screenshot' + (missingCards === 1 ? '' : 's') : '');
     }
     if (ui.logToggle) {
@@ -7718,7 +7827,7 @@
       ui.logMeta.textContent = 'today ' + (today.shiny || 0) + ' shiny · ' + (today.golden || 0) + ' golden' +
         (trophyCounts.total ? ' · ' + savedCards + (savedCards === 1 ? ' card' : ' cards') : '') +
         (trophyCounts.missing ? ' · ' + trophyCounts.missing + ' missing' : '');
-      ui.logMeta.title = 'profile ' + profileName() + ' · history is stored in this browser · click to view saved trophy cards (24h)';
+      ui.logMeta.title = 'profile ' + profileName() + ' · history is stored in this browser · click to view saved trophy cards';
     }
     var last = book && book.last;
     if (!last) {

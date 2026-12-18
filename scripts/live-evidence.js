@@ -527,11 +527,20 @@ const SNAP_BODY = `
       req.onsuccess = () => {
         const db = req.result;
         if (aborted) { try { db.close(); } catch (e) {} resolve({ available: true, exists: false, count: 0, records: [] }); return; }
+        // v2 keeps cards in two stores: 'cards' (24h rolling) and 'kept' (unlimited). Read both.
+        const storeNames = ['cards'];
+        try { if (db.objectStoreNames && db.objectStoreNames.contains('kept')) storeNames.push('kept'); } catch (e) {}
         let tx;
-        try { tx = db.transaction('cards', 'readonly'); } catch (e) { try { db.close(); } catch (x) {} resolve({ available: true, error: String(e && e.message || e), count: 0, records: [] }); return; }
-        const all = tx.objectStore('cards').getAll();
-        all.onsuccess = async () => {
-          const rows = Array.isArray(all.result) ? all.result.slice() : [];
+        try { tx = db.transaction(storeNames, 'readonly'); } catch (e) { try { db.close(); } catch (x) {} resolve({ available: true, error: String(e && e.message || e), count: 0, records: [] }); return; }
+        Promise.all(storeNames.map((name) => new Promise((done) => {
+          try {
+            const req = tx.objectStore(name).getAll();
+            req.onsuccess = () => done(Array.isArray(req.result) ? req.result.slice() : []);
+            req.onerror = () => done([]);
+          } catch (e) { done([]); }
+        }))).then(async (sets) => {
+          const rows = [];
+          for (const set of sets) for (const row of set) rows.push(row);
           rows.sort((a, b) => (b && b.at || 0) - (a && a.at || 0));
           const records = [];
           for (const r of rows) {
@@ -551,8 +560,10 @@ const SNAP_BODY = `
           }
           try { db.close(); } catch (e) {}
           resolve({ available: true, exists: true, count: records.length, records });
-        };
-        all.onerror = () => { try { db.close(); } catch (e) {} resolve({ available: true, error: String(all.error && all.error.message || 'getAll failed'), count: 0, records: [] }); };
+        }).catch((e) => {
+          try { db.close(); } catch (x) {}
+          resolve({ available: true, error: String(e && e.message || 'getAll failed'), count: 0, records: [] });
+        });
       };
     });
   }

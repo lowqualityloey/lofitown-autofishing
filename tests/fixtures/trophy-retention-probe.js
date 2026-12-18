@@ -4,14 +4,14 @@
  * Child-process retention probe for the trophy drawer and catch-log display.
  *
  * Run with `node --expose-gc` by tests/trophy-retention.test.js. It mounts the real panel in
- * jsdom, seeds 60 trophy cards (> TROPHY_CAP), opens/closes/rebuilds the drawer three times, and
+ * jsdom, seeds TROPHY_CAP + 20 trophy cards (> TROPHY_CAP), opens/closes/rebuilds the drawer three times, and
  * re-renders the catch log three times while holding WeakRefs to every node in each removed row
  * subtree (row root, elements and text) and every replaced log text node. A control object proves
  * the forced GC actually collects. The result line is JSON.
  *
- * Scope: this probe exercises the real store path, where the trophy store is pruned to 40 before
- * the drawer renders. tests/trophy-render.test.js separately proves the renderer's own
- * `slice(0, TROPHY_CAP)` with 60 records handed straight to `renderTrophyPop()`.
+ * Scope: this probe exercises the real store path, where the trophy store is pruned to TROPHY_CAP
+ * before the drawer renders. tests/trophy-render.test.js separately proves the renderer's own
+ * `slice(0, TROPHY_CAP)` with TROPHY_CAP + 20 records handed straight to `renderTrophyPop()`.
  */
 
 const fs = require('node:fs');
@@ -30,7 +30,8 @@ const Receipt = require(path.join(ROOT, 'src', 'receipt.js'));
 
 const TROPHY_DB = 'autofish:trophies:v1';
 const TROPHY_STORE = 'cards';
-const TROPHY_CAP = 40;
+const TROPHY_CAP = Number((PANEL.match(/var TROPHY_CAP = (\d+);/) || [])[1]);
+const TROPHY_SEEDED = TROPHY_CAP + 20;
 const cycles = 3;
 
 const refs = [];
@@ -185,7 +186,7 @@ async function seedTrophies(window, count) {
 
 async function countTrophies(window) {
   const db = await new Promise((resolve, reject) => {
-    const req = window.indexedDB.open(TROPHY_DB, 1);
+    const req = window.indexedDB.open(TROPHY_DB);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
@@ -232,9 +233,9 @@ async function mount() {
     return attachShadow.call(this, Object.assign({}, init, { mode: 'open' }));
   };
 
-  await seedTrophies(window, 60);
+  await seedTrophies(window, TROPHY_SEEDED);
   const seeded = await countTrophies(window);
-  if (seeded !== 60) throw new Error('seeded ' + seeded + ' trophy cards, expected 60');
+  if (seeded !== TROPHY_SEEDED) throw new Error('seeded ' + seeded + ' trophy cards, expected ' + TROPHY_SEEDED);
   window.eval(PANEL);
   const panel = await waitFor(() => window.__panel, 'panel API');
   if (panel.mountError) throw new Error('panel mount failed: ' + panel.mountError);

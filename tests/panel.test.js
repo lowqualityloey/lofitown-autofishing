@@ -659,7 +659,7 @@ test('panel UI polish: semantic pill, global focus-visible, Escape dialog, Troph
 test('panel critique final polish: toggle aria-labelledby, modal focus trap, inline trophy clear status, syntax hints, and deduped log', () => {
   assert.ok(src.includes("af-lbl-") && src.includes("'aria-labelledby'"), 'all settings toggles link to row labels via aria-labelledby');
   assert.ok(src.includes("pop-open") && src.includes("card.append(head, bannerEl, reloadBarEl, giftBarEl, body, trophyPop)"), 'banner, its reload action and its skip action sit under head and hide cleanly while pop-open modal expands');
-  assert.ok(src.includes("trophyStatus") && src.includes("'Cleared saved trophy cards.'"), 'trophy clear reports inline status inside the dialog');
+  assert.ok(src.includes("trophyStatus") && src.includes("'Cleared kept trophy cards.'") && src.includes("'Cleared 24h trophy cards.'"), 'trophy clear reports inline status inside the dialog');
   assert.ok(src.includes("e.key === 'Tab'") && src.includes("button:not(:disabled)"), 'modal traps Tab/Shift+Tab inside enabled trophy dialog controls');
   assert.ok(src.includes('invalid duration') && src.includes('invalid time') && src.includes("removeAttribute('aria-invalid')"), 'stepper and clock inputs revert invalid text, clear aria-invalid, and show syntax hint');
   assert.ok(src.includes("var name = String(rawName || '').trim()"), 'profile prompt trims leading/trailing whitespace');

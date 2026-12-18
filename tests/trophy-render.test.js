@@ -7,6 +7,8 @@ const vm = require('node:vm');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'panel.js'), 'utf8');
 const autofishSrc = fs.readFileSync(path.join(__dirname, '..', 'autofish.js'), 'utf8');
+const CAP = Number((src.match(/var TROPHY_CAP = (\d+);/) || [])[1]);
+assert.ok(Number.isFinite(CAP) && CAP > 0, 'panel.js declares TROPHY_CAP');
 const T = require('../src/timing.js');
 
 function section(startMarker, endMarker) {
@@ -587,13 +589,16 @@ test('the trophy list wiring keeps a blob-less clipped row usable and disables i
     trophyCleanBusy: false,
     profileName: () => 'default',
     listTrophyCards: async () => [rec],
+    listKeptTrophyCards: async () => [],
+    TROPHY_KEPT_PAGE: 24,
+    trophyKeptLimit: 24,
     trophyFilterCounts: () => ({ all: 1, Epic: 0, Legendary: 0, Secret: 1, event: 0, variant: 0 }),
-    trophyRetention: () => ({ total: 1, missing: 0, kept: 0, cap: 40, slots: 39, oldestAt: rec.at, nextExpiryAt: null, evictAt: null }),
-    trophyRetentionText: () => '1/40 saved',
+    trophyRetention: () => ({ total: 1, missing: 0, kept: 0, cap: CAP, slots: CAP - 1, oldestAt: rec.at, nextExpiryAt: null, evictAt: null }),
+    trophyRetentionText: () => '1/' + CAP + ' saved',
     needsTrophyClean: () => false,
     matchesTrophyFilter: () => true,
     sortTrophyRows: (rows) => rows.slice(),
-    TROPHY_CAP: 40,
+    TROPHY_CAP: CAP,
     groupTrophyRows: (rows) => [{ key: 'megalodon', records: rows.slice(), count: 1, rec }],
     trophyEmptyText: () => '',
     eventLedgerCounts: () => ({}),
@@ -1125,8 +1130,8 @@ test('the stage and meta dock are one centred shell block with a clear card', ()
   assert.ok(!src.includes('--trophy-card-h'), 'the old card-height variable is gone');
 });
 
-test('the renderer caps the catch list at 40 rows even when handed 60', async () => {
-  const records = Array.from({ length: 60 }, (_, i) => Object.assign(clippedRecord(), {
+test('the renderer caps the catch list at ' + CAP + ' rows even when handed ' + (CAP + 20), async () => {
+  const records = Array.from({ length: CAP + 20 }, (_, i) => Object.assign(clippedRecord(), {
     id: 'cap-' + i,
     species: 'Cap Fish ' + i,
     at: 1800000000000 - i * 1000,
@@ -1154,11 +1159,14 @@ test('the renderer caps the catch list at 40 rows even when handed 60', async ()
     trophyCurrentRows: [],
     trophyCleanBusy: false,
     profileName: () => 'default',
-    TROPHY_CAP: 40,
+    TROPHY_CAP: CAP,
+    TROPHY_KEPT_PAGE: 24,
+    trophyKeptLimit: 24,
     listTrophyCards: async () => records,
-    trophyFilterCounts: () => ({ all: 60, Epic: 0, Legendary: 0, Secret: 60, event: 0, variant: 0 }),
-    trophyRetention: () => ({ total: 60, missing: 0, kept: 0, cap: 40, slots: 0, oldestAt: null, nextExpiryAt: null, evictAt: null }),
-    trophyRetentionText: () => '60/40 saved',
+    listKeptTrophyCards: async () => [],
+    trophyFilterCounts: () => ({ all: CAP + 20, Epic: 0, Legendary: 0, Secret: CAP + 20, event: 0, variant: 0 }),
+    trophyRetention: () => ({ total: CAP + 20, missing: 0, kept: 0, cap: CAP, slots: 0, oldestAt: null, nextExpiryAt: null, evictAt: null }),
+    trophyRetentionText: () => (CAP + 20) + '/' + CAP + ' saved',
     needsTrophyClean: () => false,
     matchesTrophyFilter: () => true,
     sortTrophyRows: (rows) => rows.slice(),
@@ -1185,7 +1193,96 @@ test('the renderer caps the catch list at 40 rows even when handed 60', async ()
   );
   await sandbox.api.renderTrophyPop();
   await flush();
-  assert.equal(list.children.length, 40, '60 input rows render as 40, independent of the store pruner');
+  assert.equal(list.children.length, CAP, (CAP + 20) + ' input rows render as ' + CAP + ', independent of the store pruner');
+});
+
+test('the kept collection renders lazily with its own total and a Show more button', async () => {
+  const kept = Array.from({ length: 30 }, (_, i) => ({
+    id: 'keep-' + i,
+    species: 'Kept Fish ' + i,
+    rarity: 'Epic',
+    at: 1800000000000 - i * 1000,
+    blob: {},
+    keep: true,
+  }));
+  const list = fakeElement('div');
+  const tabAll = Object.assign(fakeElement('button'), { dataset: { filter: 'all', label: 'All' } });
+  const tabKept = Object.assign(fakeElement('button'), { dataset: { filter: 'kept', label: 'Kept' } });
+  const hint = fakeElement('div');
+  const clear = fakeElement('button');
+  const ui = {
+    trophyPop: fakeElement('div'),
+    trophyList: list,
+    trophyTitle: fakeElement('div'),
+    trophyTabs: [tabAll, tabKept],
+    trophyClear: clear,
+    trophyHint: hint,
+    trophyClean: fakeElement('button'),
+    trophyRestore: fakeElement('button'),
+  };
+  const sandbox = {
+    document: fakeDocument(),
+    URL: { createObjectURL() { return 'blob:keep'; }, revokeObjectURL() {} },
+    trophyUrls: [],
+    el,
+    ui,
+    trophyPopOpen: true,
+    trophyFilter: 'kept',
+    trophyQuery: '',
+    trophySort: 'newest',
+    trophyCurrentRows: [],
+    trophyCleanBusy: false,
+    profileName: () => 'default',
+    TROPHY_CAP: CAP,
+    TROPHY_KEPT_PAGE: 24,
+    trophyKeptLimit: 24,
+    listTrophyCards: async () => [],
+    listKeptTrophyCards: async () => kept,
+    trophyFilterCounts: () => ({ all: 0, Epic: 0, Legendary: 0, Secret: 0, event: 0, variant: 0 }),
+    trophyRetention: () => ({ total: 0, missing: 0, cap: CAP, slots: CAP, oldestAt: null, nextExpiryAt: null, evictAt: null }),
+    trophyRetentionText: () => '0/' + CAP + ' saved · cards expire 24h after catch',
+    needsTrophyClean: () => false,
+    matchesTrophyFilter: () => false,
+    sortTrophyRows: (rows) => rows.slice(),
+    groupTrophyRows: (rows) => rows.map((rec, i) => ({ key: 'g' + i, records: [rec], count: 1, rec })),
+    trophyEmptyText: () => '',
+    eventLedgerCounts: () => ({}),
+    revokeTrophyUrls: () => {},
+    trophyListFresh: false,
+    retargetCardView: () => {},
+    resolveTrophySprite: async () => 'data:image/png;base64,c3BlY2llcw==',
+    trophyMissingThumb: () => {},
+    buildTrophyBadges: () => {},
+    clockTime: () => '12:00',
+    place: () => {},
+    openTrophyLightbox: () => {},
+    TROPHY_SMALL_CAPTURE_W: 320,
+  };
+  vm.runInNewContext(
+    section('function trophyCaptureWidth(', 'function trophyPrunePlan(') +
+      section('function paintTrophyThumb(', 'async function renderTrophyPop(') +
+      section('async function renderTrophyPop(', 'function openTrophyPop(') +
+      '\nthis.api = { renderTrophyPop };',
+    sandbox
+  );
+  await sandbox.api.renderTrophyPop();
+  await flush();
+  assert.equal(list.children.length, 25, '24 kept rows plus the Show more button render first');
+  assert.equal(list.children.filter((c) => c.className === 'trophy-item').length, 24);
+  const more = list.children[24];
+  assert.equal(more.className, 'trophy-more');
+  assert.equal(more.textContent, 'Show more (6 hidden)');
+  assert.equal(hint.textContent, '30 kept · no 24h expiry · no card cap · showing 24 of 30');
+  assert.equal(tabKept.textContent, 'Kept 30');
+  assert.equal(tabAll.textContent, 'All 0');
+  assert.equal(clear.disabled, false);
+  assert.equal(sandbox.trophyCurrentRows.length, 30, 'the lightbox sequence still holds all kept rows');
+
+  more.listeners.click();
+  await flush();
+  assert.equal(list.children.length, 30, 'Show more renders the rest of the kept list');
+  assert.equal(list.children.filter((c) => c.className === 'trophy-more').length, 0, 'no Show more button remains when all rows are visible');
+  assert.equal(hint.textContent, '30 kept · no 24h expiry · no card cap');
 });
 
 test('a missing capture keeps species art in the list and shows a plain viewer card', async () => {
