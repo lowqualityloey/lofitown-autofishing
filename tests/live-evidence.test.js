@@ -11,6 +11,8 @@ const evidence = require('../scripts/live-evidence.js');
 
 const ROOT = path.join(__dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'live-evidence.js');
+// The stub page reports the version of the build under test, so a version bump cannot break it.
+const PKG_VERSION = require('../package.json').version;
 const PNG_1X1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const NOTE = 'Part of the art at the game-view edge was cut; the card frame is complete.';
 const STUB_SERVER_MODE = process.argv.includes('--stub-server');
@@ -73,7 +75,7 @@ function readWsFrame(buf) {
 
 function newStubState() {
   return {
-    version: '3.9.124',
+    version: PKG_VERSION,
     panelMounted: true,
     panelPhase: 'running',
     running: true,
@@ -630,7 +632,7 @@ runTest('live-evidence profile summary reports detector self-share and clean foc
     ]
   };
   const meta = {
-    capturedAt: '2026-12-18T00:00:00.000Z', version: '3.9.124', build: null, url: 'https://app.lofi.town/', userAgent: 'test',
+    capturedAt: '2026-12-18T00:00:00.000Z', version: PKG_VERSION, build: null, url: 'https://app.lofi.town/', userAgent: 'test',
     viewport: { w: 1170, h: 874, dpr: 1 }, requestedSeconds: 60, elapsedWallMs: 60000,
     pre: { ok: true }, post: { ok: true }, rawProfileFile: 'raw.json', rawProfileBytes: 100,
     focusCheck: {
@@ -692,7 +694,7 @@ runTest('live-evidence probe, snapshot, screenshot and watch run end to end agai
     const probe = await runCli(['probe', '--cdp', stub.url]);
     assert.equal(probe.code, 0, probe.stderr);
     const probeOut = JSON.parse(probe.stdout);
-    assert.equal(probeOut.version, '3.9.124');
+    assert.equal(probeOut.version, PKG_VERSION);
     assert.equal(probeOut.panelMounted, true);
     assert.equal(probeOut.guardTickErrors, 0);
 
@@ -824,7 +826,7 @@ runTest('live-evidence w1-a3 runs compare, restore and profile end to end agains
     for (const key of ['version', 'build', 'control', 'source', 'url', 'userAgent', 'windowSecsRequested', 'seconds', 'wall', 'capturedAt', 'preFocus', 'focus', 'visibility', 'table', 'raf', 'perfBefore', 'perfAfter', 'snapshot', 'snapshotPhases', 'readback', 'bubbleScan', 'snapshotDelta', 'bubbleScanDelta', 'perfRates', 'status', 'panelState', 'guard', 'exportDiag', 'live', 'overlay', 'canvases', 'focusMonitor', 'candidateLivePreserved', 'injected', 'file']) {
       assert.ok(key in ctrl, 'control window missing ' + key);
     }
-    assert.equal(cand.version, '3.9.124');
+    assert.equal(cand.version, PKG_VERSION);
     assert.equal(ctrl.version, '3.9.93');
     assert.equal(ctrl.control.bytes, 400134);
     assert.equal(ctrl.control.sha256, '65ac6987a03dc25628e741b58b855d30da3c804262b54a39fc19387bc5eb3d79');
@@ -842,7 +844,7 @@ runTest('live-evidence w1-a3 runs compare, restore and profile end to end agains
     for (const key of ['version', 'build', 'mountMs', 'continued', 'running', 'paused', 'startedAtBefore', 'startedAtAfter', 'liveStartPreserved', 'status', 'panelState', 'guard', 'exportDiag', 'live', 'lastExternalReload', 'healthState', 'panelMounted', 'focus', 'visibility', 'file']) {
       assert.ok(key in restore, 'restore missing ' + key);
     }
-    assert.equal(restore.version, '3.9.124');
+    assert.equal(restore.version, PKG_VERSION);
     assert.equal(restore.running, true);
     assert.equal(restore.liveStartPreserved, true);
     for (const key of ['version', 'build', 'url', 'viewport', 'samplingIntervalUs', 'samples', 'totalSelfMs', 'detectorReSelfMs', 'detectorReShareOfSamples', 'detectorBudgetShare', 'withinDetectorBudget15', 'detectorFunctions', 'userscriptFunctions', 'urls', 'topFunctions', 'pre', 'post', 'focusCheck', 'focusGapsZero', 'clean', 'rawProfileFile', 'rawProfileBytes', 'file']) {

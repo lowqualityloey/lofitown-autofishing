@@ -1,6 +1,6 @@
 # SPEC-2026-12-18 — raise the 24h trophy store cap to 100 for more headroom (L2)
 
-- **Status**: **IMPLEMENTED (uncommitted, 2026-12-18)** — owner chose option 1 ("need more headroom") after reviewing the kept-collection work (option 2). Working tree only: no commit, push, tag, release or live check. `package.json` stays at 3.9.124; `dist/autofish.user.js` is rebuilt from the 3.9.124 source stamp.
+- **Status**: **IMPLEMENTED (commit `5ba6af9`, 2026-12-18) — INCLUDED IN 3.9.125 RELEASE CANDIDATE.** Owner chose option 1 ("need more headroom") after reviewing the kept-collection work (option 2); the change is committed locally as `5ba6af9` and ships in 3.9.125 (release task `TASK-2026-12-18-3.9.125-release`).
 - **Ceremony**: L2 (Controlled) for the storage limit, viewer UI and docs; a release is L3 and needs separate owner approval.
 - **Task record**: `docs/tasks/TASK-2026-12-18-trophy-cap-headroom.md`
 - **Base**: published 3.9.124 (`v3.9.124` → `5991a3e`), on top of the uncommitted kept-trophy-collection scope (`docs/specs/2026-12-18-kept-trophy-collection.md`). Branch `freebuff/chat` also carries the 3.9.125 live-evidence harness commit `d01d41a`.

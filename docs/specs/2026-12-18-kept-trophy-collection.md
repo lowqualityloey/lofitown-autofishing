@@ -1,6 +1,6 @@
 # SPEC-2026-12-18 — kept trophy cards move to their own unlimited collection (L2)
 
-- **Status**: **IMPLEMENTED (uncommitted, 2026-12-18)** — owner chose option 2 in the trophy retention discussion. Working tree only: no commit, push, tag, release or live check. `package.json` stays at 3.9.124; `dist/autofish.user.js` is rebuilt from the 3.9.124 source stamp. **Follow-up in the same working tree:** `docs/specs/2026-12-18-trophy-cap-headroom.md` raises `TROPHY_CAP` to 100 (option 1); the `kept` store stays unlimited and unchanged.
+- **Status**: **IMPLEMENTED (commit `5ba6af9`, 2026-12-18) — INCLUDED IN 3.9.125 RELEASE CANDIDATE.** Owner chose option 2 in the trophy retention discussion; the work is committed locally as `5ba6af9` and ships in 3.9.125 (release task `TASK-2026-12-18-3.9.125-release`). **Follow-up in the same commit:** `docs/specs/2026-12-18-trophy-cap-headroom.md` raises `TROPHY_CAP` to 100 (option 1); the `kept` store stays unlimited and unchanged.
 - **Ceremony**: L2 (Controlled) for storage, viewer UI and docs; a release is L3 and needs separate owner approval.
 - **Task record**: `docs/tasks/TASK-2026-12-18-kept-trophy-collection.md`
 - **Base**: published 3.9.124 (`v3.9.124` → `5991a3e`). Branch `freebuff/chat` also carries the uncommitted-relative-to-base 3.9.125 live-evidence harness commit `d01d41a`.

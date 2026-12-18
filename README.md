@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.124 · published 2026-12-18 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.125 · approved release candidate 2026-12-18 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.124
-tag: v3.9.124
-commit: 5991a3e4d71edf38db8b9c2ef5c2b8393ec31357
-status: published
-asset_size_bytes: 1172280
-asset_sha256: 771a11edc71f33682cbef9ad365055a4d3e7cb04f29dcf51f9b62611c3b0ed3b
+version: 3.9.125
+tag: v3.9.125
+commit: 5ba6af9dfb340452e41e0ca3f43dca69d51a52df
+status: approved
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not supported and is not claimed; browser support is Chrome/Edge only. The Firefox live gate was retired as not supported on 2026-12-18 (D1 Option B; never called passed); the [3.9.120 measured fail](docs/reviews/2026-12-17-firefox-live-3.9.120.md) stays historical.
@@ -64,11 +64,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.124`) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.125`) or this browser-console command:
 
 ```js
 __fish.version
-// "3.9.124"
+// "3.9.125"
 ```
 
 ### Nothing happened?
@@ -87,7 +87,9 @@ __fish.version
 
 ## Status
 
-**Published: 3.9.124, 2026-12-18.** Tag `v3.9.124` → `5991a3e`; source and mirror both **1,172,280 bytes / `771a11ed…`**, source `04:50:28Z`, mirror `04:51:27Z`; CI `50227503709` green; `release.js --check` 0; fresh-profile install/panel **PASS in 14.2 s** (version 3.9.124, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.124. Ships two follow-ups: art-trimmed trophy captures keep the largest visible crop up to the game-view edge (PNG saved, `captureArtClipped: true`, `captureClipped: false`; a frame within 4 px of the edge still saves no PNG; `Art trimmed` badge stays; viewer note says part of the art at the game-view edge was cut while the card frame is complete; Download returns the stored PNG), and the PiP unsupported message names desktop Chrome, Edge, or Brave and reports whether the Document Picture-in-Picture API is missing. Build **1,172,280 bytes / `771a11ed…`**; two consecutive builds byte-identical; focused trophy 26/26, PiP panel 13/13, PiP core 12/12; full 1093/1093; typecheck 0; docs 4/4; doctor 0. Three owner live gates (speed/calibration matrix, Firefox live session, field-watch runbook) are waived in the **3.9.124** manifest, deferred to **3.9.125**, and **not passed**; no live checks ran for 3.9.124. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.124). Details: [docs/releases/3.9.124.md](docs/releases/3.9.124.md).
+**Approved release candidate: 3.9.125, 2026-12-18.** Kept trophy cards move to their own unlimited collection with a lazy `Kept` tab, the rolling 24h trophy cap rises from 40 to 100, Firefox is retired as not supported (Chrome/Edge only), and the live-evidence harness plus W1/W2 runbook are added (stub-tested only; no live run). Build **1,178,327 bytes / `04579da5…`**; two consecutive builds byte-identical; full 1105/1105; typecheck 0; docs 4/4. Two owner live gates (speed/calibration matrix, field-watch runbook) are waived in the **3.9.125** manifest, deferred to **3.9.126**, and **not passed**; `firefox-live-session` is retired under D1 Option B and never called passed. No live checks ran for 3.9.125. Details: [docs/releases/3.9.125.md](docs/releases/3.9.125.md).
+
+**Prior release: 3.9.124, published 2026-12-18.** Tag `v3.9.124` → `5991a3e`; source and mirror both **1,172,280 bytes / `771a11ed…`**, source `04:50:28Z`, mirror `04:51:27Z`; CI `50227503709` green; `release.js --check` 0; fresh-profile install/panel **PASS in 14.2 s** (version 3.9.124, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.124. Ships two follow-ups: art-trimmed trophy captures keep the largest visible crop up to the game-view edge (PNG saved, `captureArtClipped: true`, `captureClipped: false`; a frame within 4 px of the edge still saves no PNG; `Art trimmed` badge stays; viewer note says part of the art at the game-view edge was cut while the card frame is complete; Download returns the stored PNG), and the PiP unsupported message names desktop Chrome, Edge, or Brave and reports whether the Document Picture-in-Picture API is missing. Build **1,172,280 bytes / `771a11ed…`**; two consecutive builds byte-identical; focused trophy 26/26, PiP panel 13/13, PiP core 12/12; full 1093/1093; typecheck 0; docs 4/4; doctor 0. Three owner live gates (speed/calibration matrix, Firefox live session, field-watch runbook) are waived in the **3.9.124** manifest, deferred to **3.9.125**, and **not passed**; no live checks ran for 3.9.124. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.124). Details: [docs/releases/3.9.124.md](docs/releases/3.9.124.md).
 
 **Prior release: 3.9.123, published 2026-12-18.** Tag `v3.9.123` → `b531cd0`; source and mirror both **1,171,859 bytes / `e4bcabdd…`**, source `00:04:04Z`, mirror `00:04:45Z`; CI `50188683114` green; `release.js --check` 0; fresh-profile install/panel **PASS in 15.3 s** (version 3.9.123, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.123. Ships off-by-default **Keep running in PiP**: one click opens a small always-on-top Document PiP window that mirrors the live game view so a hidden tab keeps fishing; returning to the lofi.town tab leaves PiP open, the preview attached, the switch on and the run in its current state until the switch is turned off or the PiP window's own X is clicked (both show `PiP closed — live view off` and leave the run running; closing while hidden restores `PiP closed — normal hidden pause is back`). The candidate black `Playing in PiP` cover was measured A/B/A and removed because it saved no CPU or RAM (visible cover-on CPU +9.0%, hidden +7.8%, RAM effectively unchanged). Build **1,171,859 bytes / `e4bcabdd…`**; three owner live gates (speed/calibration matrix, Firefox live session, field-watch runbook) are waived in the **3.9.123** manifest, deferred to **3.9.124**, and **not passed**; the PiP live check passed in Ego Lite (Chromium 158) ([PiP live check note](docs/reviews/2026-12-17-3.9.123-pip-live-check.md)). [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.123). Details: [docs/releases/3.9.123.md](docs/releases/3.9.123.md).
 
@@ -99,7 +101,7 @@ __fish.version
 
 **Prior release: 3.9.119, published 2026-12-16.** Combined the Batch A follow-ups and Batch B held-gate code: bounded cached game collection with cached Species hint/labels, `Old capture` trophy badge and safe same-group replacement, shared repair reload helper, Chrome/Edge-only claim, C1 structured calibration verdicts, A2 render caches and no neutral-tick layout reads, A3 bubble-scan fallback gating and manager cache, and A1 measurement prep. Build **1,118,930 bytes / `0adcd40b…`**; source and mirror match, CI `49785928433` green, fresh-profile install/panel **PASS in 11.7 s**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.119). Details: [docs/releases/3.9.119.md](docs/releases/3.9.119.md).
 
-**Owner live gates:** the fresh synced-Species README capture passed 2026-12-16, the cached Species reload check (D1) passed on the hardened 3.9.120 candidate on 2026-12-17 with Town Almanac closed ([live check note](docs/reviews/2026-12-17-cached-species-reload-3.9.120.md)), and the old trophy cards live check passed on 3.9.120. The PiP live check for 3.9.123 passed in Ego Lite (Chromium 158) ([PiP live check note](docs/reviews/2026-12-17-3.9.123-pip-live-check.md)). The speed/calibration matrix, the Firefox live session and the remaining field-watch checks are waived in the **3.9.124** manifest, deferred to **3.9.125**, and **not passed**. No live checks ran for 3.9.124. Details and raw evidence: [owner live check note](docs/reviews/2026-12-17-owner-live-checks-3.9.120.md).
+**Owner live gates:** the fresh synced-Species README capture passed 2026-12-16, the cached Species reload check (D1) passed on the hardened 3.9.120 candidate on 2026-12-17 with Town Almanac closed ([live check note](docs/reviews/2026-12-17-cached-species-reload-3.9.120.md)), and the old trophy cards live check passed on 3.9.120. The PiP live check for 3.9.123 passed in Ego Lite (Chromium 158) ([PiP live check note](docs/reviews/2026-12-17-3.9.123-pip-live-check.md)). The speed/calibration matrix and the remaining field-watch checks are waived in the **3.9.125** manifest, deferred to **3.9.126**, and **not passed**; the Firefox live gate is retired as not supported under D1 Option B (never called passed). No live checks ran for 3.9.125. Details and raw evidence: [owner live check note](docs/reviews/2026-12-17-owner-live-checks-3.9.120.md).
 
 **Prior release: 3.9.117, published 2026-12-16.** The Species tab now reads the game's `fishingJournal` collection (read-only, no extra fetch), shows four location rows only, colors missing fish names by rarity, and labels the local-ledger fallback. Build **1,065,135 bytes / `f7d0aa63…`**; source and mirror match, CI `49715600290` green, fresh-profile install/panel **PASS in 15.0 s**. Installed 3.9.117 in BrowserOS Tampermonkey and checked live in lofi.town: `225/232`, four locations, 7 colored missing names, Flow run continued; after a reload the panel shows the labelled local-ledger fallback until Town Almanac → Fishing overview loads the game cache. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.117). Details: [docs/releases/3.9.117.md](docs/releases/3.9.117.md).
 

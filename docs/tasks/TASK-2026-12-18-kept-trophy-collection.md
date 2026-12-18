@@ -4,13 +4,13 @@
 - **Ceremony Level**: 2 (Controlled) for storage, viewer UI and docs; a release is L3 and needs separate owner approval.
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Status**: **IMPLEMENTED (uncommitted, 2026-12-18)** — owner chose option 2; code, tests, dist and docs updated in the working tree; no commit, push, tag, release or live check. **Follow-up:** `TASK-2026-12-18-trophy-cap-headroom` raises `TROPHY_CAP` to 100; everything else in this record stays as written.
+- **Status**: **IMPLEMENTED (commit `5ba6af9`, 2026-12-18) — INCLUDED IN 3.9.125 RELEASE CANDIDATE** — owner chose option 2; code, tests, dist and docs are committed as `5ba6af9` and ship in 3.9.125 (release task `TASK-2026-12-18-3.9.125-release`). **Follow-up:** `TASK-2026-12-18-trophy-cap-headroom` raises `TROPHY_CAP` to 100; everything else in this record stays as written.
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-18-kept-trophy-collection.md`
 - **Active Task Pointer**: `TASK-2026-12-18-kept-trophy-collection` (scoped work; the 3.9.125 closeout pointer in `docs/STATE.md` is unchanged because this scope does not release)
 - **Execution Scope**: `panel.js`, rebuilt `dist/autofish.user.js`, `scripts/live-evidence.js`, `tests/trophy-ui.test.js`, `tests/trophy-render.test.js`, `tests/panel-render.test.js`, `tests/panel.test.js`, `tests/fixtures/trophy-retention-probe.js`, `docs/specs`, `docs/tasks`, `docs/README.md`, `README.md`.
-- **Execution State**: implemented uncommitted; version stays 3.9.124
-- **Next Action**: owner review of the working tree; commit and any release need a separate instruction.
+- **Execution State**: implemented in commit `5ba6af9`; included in the 3.9.125 release candidate
+- **Next Action**: included in the 3.9.125 release under `TASK-2026-12-18-3.9.125-release`; do not move published tags.
 - **Base**: published 3.9.124 (`v3.9.124` → `5991a3e`); 3.9.125 harness commit `d01d41a` stays as is.
 
 ## What changed
