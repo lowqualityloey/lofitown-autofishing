@@ -850,12 +850,15 @@ test('capture edge detection and cleanup keep an oversized card and a detached f
   assert.equal(T.captureCropTouchesEdge(nearClean, W, H), false,
     'transparent padding does not flag a fully visible fish as clipped');
 
-  const captureLoop = SRC.slice(SRC.indexOf('const growth = [0, 0.20, 0.40, 0.65];'), SRC.indexOf('if (!chosen)'));
-  assert.match(captureLoop, /^const growth = \[0, 0\.20, 0\.40, 0\.65\];/, 'the retry ladder has a fixed four-step bound');
+  const captureLoop = SRC.slice(SRC.indexOf('const spread = base.w > 0 && base.h > 0 ? Math.max('), SRC.indexOf('if (!chosen)'));
+  assert.match(captureLoop, /const canvasExtra = isFinite\(spread\) && spread > 0\.65\s+\? \(Math\.round\(spread \* 100\) \+ 2\) \/ 100\s+: 0;/, 'the optional final growth step is computed from the canvas edge');
+  assert.match(captureLoop, /const growth = canvasExtra > 0\.65 \? \[0, 0\.20, 0\.40, 0\.65, canvasExtra\] : \[0, 0\.20, 0\.40, 0\.65\];/, 'the retry ladder keeps four fixed steps and at most one canvas-edge step');
   assert.match(captureLoop, /padCardBox\(base, c\.width, c\.height, growth\[i\]\)/, 'retries use bounded extra headroom');
   assert.match(captureLoop, /captureCropTouchesEdge\(clean, r\.w, r\.h\)/, 'each retry checks the cleaned crop content edge');
   assert.match(captureLoop, /box\.x <= 0 && box\.y <= 0 && box\.x \+ box\.w >= c\.width && box\.y \+ box\.h >= c\.height/, 'retries stop when the canvas itself clamps the read');
-  assert.match(SRC, /clipped: chosen\.clipped/, 'the clipped verdict reaches the saved capture metadata');
+  assert.match(SRC, /const frameFits = fw > 0 && fh > 0 && fx >= margin && fy >= margin &&\s*fx \+ fw <= c\.width - margin && fy \+ fh <= c\.height - margin;/, 'only a frame at least 4 px inside the canvas keeps the visible crop');
+  assert.match(SRC, /clipped: clipped,/, 'the clipped verdict reaches the saved capture metadata');
+  assert.match(SRC, /artClipped: artClipped,/, 'the art-clipped verdict reaches the saved capture metadata');
 
   // A detached fin larger than 1% of the main card must survive stripCardSpecks. A 1px speck
   // must not, so cleanup cannot turn this into a no-op.
