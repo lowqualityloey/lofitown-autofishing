@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.123 · approved release candidate 2026-12-17 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.123 · published 2026-12-18 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.123
 tag: v3.9.123
-commit: b0d83e5402070b8f5baf3294c1721d8c9a725904
-status: approved
-asset_size_bytes: 0
-asset_sha256:
+commit: b531cd0d7b902d51619107466c20301b2e4cfdab
+status: published
+asset_size_bytes: 1171859
+asset_sha256: e4bcabdd534fced610552282181fa823cc2ef9055245e62972e124b3d7adced9
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not verified yet and is not claimed as supported; the browser claim stays Chrome/Edge only until a signed-in live session passes (see the [owner runbook](docs/reviews/2026-12-16-owner-live-runbook.md)).
@@ -87,7 +87,7 @@ __fish.version
 
 ## Status
 
-**Approved release candidate: 3.9.123, 2026-12-17.** Ships off-by-default **Keep running in PiP**: one click opens a small always-on-top Document PiP window that mirrors the live game view so a hidden tab keeps fishing; returning to the lofi.town tab leaves PiP open, the preview attached, the switch on and the run in its current state until the switch is turned off or the PiP window's own X is clicked (both show `PiP closed — live view off` and leave the run running; closing while hidden restores `PiP closed — normal hidden pause is back`). The candidate black `Playing in PiP` cover was measured A/B/A and removed because it saved no CPU or RAM (visible cover-on CPU +9.0%, hidden +7.8%, RAM effectively unchanged). Build **1,171,859 bytes / `e4bcabdd…`**; three owner live gates (speed/calibration matrix, Firefox live session, field-watch runbook) are waived in the **3.9.123** manifest, deferred to **3.9.124**, and **not passed**; the PiP live check passed in Ego Lite (Chromium 158) ([PiP live check note](docs/reviews/2026-12-17-3.9.123-pip-live-check.md)). Details: [docs/releases/3.9.123.md](docs/releases/3.9.123.md).
+**Published: 3.9.123, 2026-12-18.** Tag `v3.9.123` → `b531cd0`; source and mirror both **1,171,859 bytes / `e4bcabdd…`**, source `00:04:04Z`, mirror `00:04:45Z`; CI `50188683114` green; `release.js --check` 0; fresh-profile install/panel **PASS in 15.3 s** (version 3.9.123, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.123. Ships off-by-default **Keep running in PiP**: one click opens a small always-on-top Document PiP window that mirrors the live game view so a hidden tab keeps fishing; returning to the lofi.town tab leaves PiP open, the preview attached, the switch on and the run in its current state until the switch is turned off or the PiP window's own X is clicked (both show `PiP closed — live view off` and leave the run running; closing while hidden restores `PiP closed — normal hidden pause is back`). The candidate black `Playing in PiP` cover was measured A/B/A and removed because it saved no CPU or RAM (visible cover-on CPU +9.0%, hidden +7.8%, RAM effectively unchanged). Build **1,171,859 bytes / `e4bcabdd…`**; three owner live gates (speed/calibration matrix, Firefox live session, field-watch runbook) are waived in the **3.9.123** manifest, deferred to **3.9.124**, and **not passed**; the PiP live check passed in Ego Lite (Chromium 158) ([PiP live check note](docs/reviews/2026-12-17-3.9.123-pip-live-check.md)). [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.123). Details: [docs/releases/3.9.123.md](docs/releases/3.9.123.md).
 
 **Prior release: 3.9.122, published 2026-12-17.** Tag `v3.9.122` → `d2b021d`; source and mirror both **1,125,206 bytes / `70d66c88…`**, source `07:14:48Z`, mirror `07:15:05Z`; CI `49998781286` green; `release.js --check` 0; fresh-profile install/panel **PASS in 15.2 s**. Fixes the named panel render costs (A2: ledger paint memo, one health key per paint, cached display CSS size, guarded writes) and bubble-scan idle cost (A3: negative pixel-miss reuse with exact prompt bypass; hits never cached). The published manifest records three waived live gates deferred to 3.9.123, all **not passed** (no live game/browser session for the candidate). [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.122). Details: [docs/releases/3.9.122.md](docs/releases/3.9.122.md).
 
