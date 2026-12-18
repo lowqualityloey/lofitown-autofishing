@@ -2,21 +2,21 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.122 published 2026-12-17 (tag `v3.9.122` → `d2b021d`; CI `49998781286`; source `07:14:48Z`, mirror `07:15:05Z`, both 1,125,206 / `70d66c88…`; fresh-profile PASS 15.2 s; manifest published with three waivers deferred to 3.9.123, not passed; A2 panel render fixes: `renderLog` memo, one `healthKey` per paint, cached display CSS size, guarded writes; A3 negative pixel-miss reuse with exact cast/reel bypass; build 1,125,206 / `70d66c88…` twice; focused 239/239; full 1066 tests (1065 pass, 1 skipped); typecheck 0; docs 4/4; doctor 0; three owner live gates waived to 3.9.123, not passed). 3.9.121 published 2026-12-17 (receipt counts from compact `exportRun()` rows: `v`/`sp`/`r`/`t` normalized to one attempt shape in `src/receipt.js`; compact-row regression test; build 1,120,563 / `db6e2bcf…` twice; full 1063 tests, 1062 pass, 1 skipped; focused receipt 16/16; tag `v3.9.121` → `74de212`; CI `49979820750`; source `04:59:23Z`, mirror `04:59:35Z`; fresh-profile PASS 11.8 s; three owner live gates waived to 3.9.122, not passed). 3.9.120 published 2026-12-17 (cached Species reload hardening: unified query-cache scan, strict single-account scope, conflict rejection, loose fallback removed; build 1,119,826 / `344847e8…`; full 1062 tests, 1061 pass, 1 skipped; focused game-journal 18/18; tag `v3.9.120` → `6a20275`; CI `49945985715`; source `00:57:59Z`, mirror `00:58:17Z`; fresh-profile PASS 13.5 s; summaries in `docs/STATE-ARCHIVE.md`).
+- **Project**: lofitown-autofishing; autofish 3.9.123 approved release candidate 2026-12-17 (Keep running in PiP with persistent switch across tab returns; switch-off and X-close clear it; black cover removed after A/B showed no CPU/RAM saving; build 1,171,859 / `e4bcabdd…` twice; focused 213/213; full 1093 tests (1092 pass, 1 skipped); typecheck 0; docs 4/4; doctor 0; three waivers deferred to 3.9.124, not passed). 3.9.122 published 2026-12-17 (tag `v3.9.122` → `d2b021d`; CI `49998781286`; both 1,125,206 / `70d66c88…`; three waivers deferred to 3.9.123, not passed). 3.9.121 and earlier summaries are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.122 PUBLISHED 2026-12-17 — tag `v3.9.122` → `d2b021d`; CI `49998781286`; source/mirror 1,125,206 / `70d66c88…`; fresh-profile PASS 15.2 s; three waivers deferred, not passed.** A2 render fixes (`panel.js` `renderLog` memo, one `healthKey` read shared with `renderDetectorHealth`, guarded status/controls/banner/mode writes; `autofish.js` `uiCssSize` cache + `uiCssSizeForReport()` ≤1500 ms reuse used by `F.healthKey`/`F.perf`) and A3 idle bubble-scan reuse (`F.findBubble` reuses a full pixel miss for `bubbleDeepIdleMs`, default 200 ms, after exact cast/reel checks; hits never cached). Build 1,125,206 / `70d66c88…` twice; focused 239/239; full 1066 (1065 pass, 1 skipped); typecheck 0; docs 4/4; doctor 0; validator/manifest published (`OWNERS=3`, `WAIVERS=3`; three waivers deferred, not passed); `doctor --release` MATCH; `release.js --check` 0; `git diff --check` clean. Three owner live gates remain waived and **not passed** (speed/calibration matrix — A2/A3 live windows/compare/profile not run; Firefox — D2 Option B Chrome/Edge only; field-watch — no live session, re-held); see the 3.9.122 live-gate note.
+- **Status**: **3.9.123 APPROVED RELEASE CANDIDATE 2026-12-17 — three waivers recorded; not committed, tagged or published.** Keep running in PiP: persistent switch, Document PiP preview, `fishingVisible()`, `pipSlow` below 15 step fps, doctor/detector-health `pip-slow`; switch-off and X-close clear PiP, hidden close restores normal hidden pause; candidate black cover measured A/B/A and removed (visible +9.0%, hidden +7.8%, RAM unchanged). Build 1,171,859 / `e4bcabdd…` twice; focused 213/213; full 1093 (1092 pass, 1 skipped); typecheck 0; docs 4/4; doctor 0; validator/manifest approved (`OWNERS=3`, `WAIVERS=3`; deferred to 3.9.124, not passed); live check passed in Ego Lite (Chromium 158).
 - **Branch**: `main`; **Updated**: 2026-12-17.
 - **Engine Version**: v2.12.2 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.122
-tag: v3.9.122
-commit: d2b021dc51bdd675cb8dd7e6ba33f6e9fcbb5250
-status: published
-asset_size_bytes: 1125206
-asset_sha256: 70d66c882e8c95b5fabac17a729693e3260434d731fd37e3afb4a6ea46082f87
+version: 3.9.123
+tag: v3.9.123
+commit: b0d83e5402070b8f5baf3294c1721d8c9a725904
+status: approved
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
-- **Owner live gates**: `readme-synced-species-capture` passed 2026-12-16; `species-reload-live-check` (D1) passed on the hardened 3.9.120 candidate on 2026-12-17; old trophy cards live check passed on 3.9.120; three gates are recorded as waived in the published 3.9.122 manifest (deferred to 3.9.123) and **not passed** (speed/calibration matrix, Firefox live session, field-watch runbook); details in `docs/reviews/2026-12-17-3.9.122-live-gates-not-run.md`.
+- **Owner live gates**: `readme-synced-species-capture` passed 2026-12-16; `species-reload-live-check` (D1) passed on 3.9.120; old trophy cards passed on 3.9.120; 3.9.123 PiP live check passed in Ego Lite (Chromium 158); three gates are waived in the 3.9.123 manifest (deferred to 3.9.124) and **not passed**.
 ---
 
 ## 2. Milestone & Task Progress
@@ -27,27 +27,27 @@ asset_sha256: 70d66c882e8c95b5fabac17a729693e3260434d731fd37e3afb4a6ea46082f87
 
 ## 3. Active Working Set
 - **Target Workspace / Package**: standalone repo, plain CommonJS + browser globals
-- **Active RFC / Spec**: 3.9.122 published 2026-12-17 (tag `v3.9.122` → `d2b021d`; `docs/releases/3.9.122.md`, `docs/releases/3.9.122-publication-plan.md` EXECUTED); spec `docs/specs/2026-12-17-3.9.122-deferred-live-gates.md`; prior 3.9.121 and 3.9.120 docs remain frozen; owner runbook `docs/reviews/2026-12-16-owner-live-runbook.md`; 3.9.122 live gates not run (`docs/reviews/2026-12-17-3.9.122-live-gates-not-run.md`).
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-17-3.9.122-deferred-live-gates.md` (published 2026-12-17; three waivers deferred to 3.9.123, not passed); 3.9.121 task remains published; earlier tasks in `docs/STATE-ARCHIVE.md`.
-- **Key Source Files**: `autofish.js`, `panel.js`, `src/receipt.js`, `src/game-journal.js`, `src/ledger.js`, `build-userscript.js`, `types.d.ts`, `scripts/state-archive.js`, `tests/perf.test.js`, `tests/panel-render.test.js`, `tests/receipt.test.js`, `tests/game-journal.test.js`, `tests/state-archive.test.js`, `dist/autofish.user.js`, `docs/*`.
-- **Verification Commands (Scoped)**: WSL `node node_modules/typescript/bin/tsc --noEmit`; `node --test`; `bash .promptkit/scripts/check-doctor.sh`; release: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js --mirror`, `bash .promptkit/scripts/check-doctor.sh --release`. `npm` fails on the UNC path (use WSL `node`); `release.js --check` requires a tagged release.
+- **Active RFC / Spec**: 3.9.123 approved release candidate 2026-12-17 (`docs/specs/2026-12-17-3.9.123-persistent-pip.md`, `docs/releases/3.9.123.md`, `docs/releases/3.9.123-publication-plan.md`); PiP live check `docs/reviews/2026-12-17-3.9.123-pip-live-check.md`; 3.9.122 docs frozen.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-17-3.9.123-persistent-pip.md` (approved candidate 2026-12-17; three waivers deferred to 3.9.124, not passed); earlier tasks in `docs/STATE-ARCHIVE.md`.
+- **Key Source Files**: `autofish.js`, `panel.js`, `session.js`, `src/detector-health.js`, `src/diagnostics.js`, `types.d.ts`, `tests/pip.test.js`, `tests/panel-render.test.js`, `tests/docs.test.js`, `dist/autofish.user.js`, `docs/*`.
+- **Verification Commands (Scoped)**: `npm run typecheck`; `node --test`; `bash .promptkit/scripts/check-doctor.sh`; release: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js --mirror`, `bash .promptkit/scripts/check-doctor.sh --release`, `node scripts/release.js --check`.
 
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-12-17-3.9.122-deferred-live-gates`
-- **Task Record**: `docs/tasks/TASK-2026-12-17-3.9.122-deferred-live-gates.md`
-- **Ceremony Level**: 2 (Controlled) for the code and evidence work; the 3.9.122 release is L3 and needs `pk:ship` plus explicit owner approval.
-- **Specification**: `docs/specs/2026-12-17-3.9.122-deferred-live-gates.md`
-- **Execution Scope**: `panel.js`, `autofish.js` performance paths, focused tests, `dist/autofish.user.js` (3.9.122 build after checks), `package.json`, `package-lock.json`, docs. No Firefox code (`D2 Option B`).
-- **Execution State**: published 2026-12-17; W1 A2 and W2 A3 code + focused tests done, W3 A1 wording done, W4 Firefox closed by D2 Option B, W5 field-watch re-held/waived (no live session), W6 candidate checks and release done; manifest published with three waivers deferred to 3.9.123; tag v3.9.122 published
-- **Next Action**: Published 2026-12-17 (tag v3.9.122 → d2b021d; CI 49998781286; source/mirror 1,125,206 / 70d66c88…; fresh-profile PASS 15.2 s). Do not move tags v3.9.120, v3.9.121 or v3.9.122. Carry the three waived live gates to 3.9.123 as not passed.
-- **Mapped `pk:tasks` Status**: published 2026-12-17; three waivers recorded (not passed), deferred to 3.9.123
-- **Active Task Pointer**: `TASK-2026-12-17-3.9.122-deferred-live-gates` (published)
+- **Task ID**: `TASK-2026-12-17-3.9.123-persistent-pip`
+- **Task Record**: `docs/tasks/TASK-2026-12-17-3.9.123-persistent-pip.md`
+- **Ceremony Level**: 2 (Controlled) for code, tests and live evidence; the 3.9.123 release is L3 and needs explicit owner approval.
+- **Specification**: `docs/specs/2026-12-17-3.9.123-persistent-pip.md`
+- **Execution Scope**: `autofish.js`, `panel.js`, `session.js`, `src/detector-health.js`, `src/diagnostics.js`, `types.d.ts`, focused tests, `dist/autofish.user.js` (3.9.123 build), `package.json`, `package-lock.json`, docs. No game-canvas, detection or input-logic change.
+- **Execution State**: approved release candidate 2026-12-17; PiP feature (647fb4f) and persistent switch + cover removal (b0d83e5) done; checks green; manifest approved with three waivers deferred to 3.9.124; tag v3.9.123 not yet created
+- **Next Action**: Release commit with `HeyLoey-Milestone:` trailer, annotated tag `v3.9.123`, push `main` and the tag, CI green at the tag SHA, source release, mirror `release.js`, fresh-profile check, anonymous stable URL check, publication closeout. Tags `v3.9.120`, `v3.9.121` and `v3.9.122` must not move.
+- **Mapped `pk:tasks` Status**: approved candidate 2026-12-17; three waivers recorded (not passed), deferred to 3.9.124
+- **Active Task Pointer**: `TASK-2026-12-17-3.9.123-persistent-pip` (approved candidate)
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Start Time**: 2026-12-17 (plan approval)
-- **Current Revision**: 3.9.122 published 2026-12-17; tag v3.9.122 → d2b021d; CI 49998781286; build 1,125,206 / `70d66c88…` twice; focused 239/239; full 1066 (1065 pass, 1 skipped); typecheck 0; docs 4/4; doctor 0; validator/manifest published (`OWNERS=3`, `WAIVERS=3`, deferred to 3.9.123); `release.js --check` 0; fresh-profile PASS 15.2 s; three waivers recorded, not passed. Prior 3.9.121 published 2026-12-17. Evidence in task record, release note and plan.
+- **Start Time**: 2026-12-17 (approved plan)
+- **Current Revision**: 3.9.123 approved release candidate 2026-12-17.
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
@@ -97,8 +97,8 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 ---
 
 ## 7. Next Immediate Actions (Queued)
-1. 3.9.122 published 2026-12-17 as tag `v3.9.122` → `d2b021d`; CI `49998781286` green; source `07:14:48Z`, mirror `07:15:05Z`, both 1,125,206 / `70d66c88…`; `release.js --check` 0; fresh-profile PASS 15.2 s. Tags `v3.9.122`, `v3.9.121` → `74de212` and `v3.9.120` → `6a20275` must not move.
-2. Owner live checks remain waived in the published 3.9.122 manifest (deferred to 3.9.123) and **not passed**: speed/calibration matrix (C1 pass; A1 narrowed to CSS-space read cost, not a true device-pixel pass; A2/A3 live windows and gate-grade profile not run on candidate), Firefox live session (D2 Option B Chrome/Edge only; 3.9.120 measured fail stands) and field-watch runbook (no live session; L-01/L-03/L-04/L-08 keep 3.9.120 pass, L-02 partial, all others re-held); old trophy cards live check passed on 3.9.120.
+1. 3.9.123 approved release candidate 2026-12-17; release commit/tag `v3.9.123`, push, CI, source/mirror releases, fresh-profile check and closeout pending. Tags `v3.9.120` → `6a20275`, `v3.9.121` → `74de212` and `v3.9.122` → `d2b021d` must not move.
+2. Owner live gates remain waived in the 3.9.123 manifest (deferred to 3.9.124) and **not passed**: speed/calibration matrix (not rerun; A1 narrowed to CSS-space cost), Firefox live session (Chrome/Edge only; 3.9.120 measured fail stands) and field-watch runbook (no new run; L-01/L-03/L-04/L-08 keep 3.9.120 pass, L-02 partial, others re-held). The 3.9.123 PiP live check passed in Ego Lite (Chromium 158).
 3. Field watches remain open: anywhere-prompt false positives at untested sizes, the v3.9.74 fullscreen smoke test, field-only live catches and long-run budget edges, 3.9.110 L-01..L-11 and R-05/R-08, the 3.9.109 exact friend viewport / real catch on the fixed build, the 3.9.112 Town Key dismissal, the 3.9.111 shiny-star scrub check, and the Missions live claim.
 4. Published release tags, mirrors and frozen dist artifacts must not move; release history and accepted residuals are in `docs/releases/CHECKLIST.md` and `docs/STATE.md` §5.
 
@@ -111,6 +111,7 @@ Compact record of pairing sessions (rows 2026-11-29..2026-12-06 archived in `doc
 
 | Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
 | :--- | :--- | :--- | :--- |
+| 2026-12-18 | Buffy | 3.9.123 release (PiP persistent switch, cover gate) | Approved plan completed on `647fb4f` and `b0d83e5`: Keep running in PiP; persistent switch; switch-off and X-close clear PiP; hidden close restores normal hidden pause; stay-on copy; black cover A/B measured (+9.0% visible, +7.8% hidden, RAM unchanged) and removed. Focused 213/213; full 1093 (1092 pass, 1 skipped); typecheck 0; docs 4/4; doctor 0; two builds 1,171,859 / `e4bcabdd…`; PiP live check passed in Ego Lite; three waivers deferred to 3.9.124, not passed. | `panel.js`; `autofish.js`; `session.js`; `src/detector-health.js`; `src/diagnostics.js`; `types.d.ts`; `tests/*`; `dist/autofish.user.js`; `package.json`; `package-lock.json`; `docs/releases/3.9.123*`; `docs/specs/2026-12-17-3.9.123-persistent-pip.md`; `docs/tasks/TASK-2026-12-17-3.9.123-persistent-pip.md`; `docs/reviews/2026-12-17-3.9.123-pip-live-check.md`; `README.md`; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md` |
 | 2026-12-17 | Buffy | 3.9.122 release (deferred live gates, A2/A3) | Recorded D1–D4; A2 fixes (`renderLog` memo, one `healthKey`/paint, cached display CSS size, guarded writes); A3 negative pixel-miss reuse (200 ms default, exact cast/reel bypass, hits never cached); focused 239/239; full 1066 (1065 pass, 1 skipped); typecheck 0; two builds 1,125,206 / `70d66c88…`; docs 4/4; doctor 0; manifest published with three waivers deferred to 3.9.123; live gates not run, not passed; published 2026-12-17 as tag `v3.9.122` → `d2b021d`; CI `49998781286`; source `07:14:48Z`, mirror `07:15:05Z`; `release.js --check` 0; fresh-profile PASS 15.2 s; `releases/latest` 3.9.122. | `panel.js`; `autofish.js`; `tests/perf.test.js`; `tests/panel-render.test.js`; `dist/autofish.user.js`; `package.json`; `package-lock.json`; `docs/releases/3.9.122*`; `docs/specs/2026-12-17-3.9.122-deferred-live-gates.md`; `docs/tasks/TASK-2026-12-17-3.9.122-deferred-live-gates.md`; `docs/reviews/2026-12-17-3.9.122-live-gates-not-run.md`; `README.md`; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md` |
 | 2026-12-17 | Buffy | 3.9.120 release | Cached Species reload hardening: unified `cacheFacts()` scan, strict single live account scope for `read()`/`readCached()`, old/new account conflict rejection, loose fallback removed; `tests/game-journal.test.js` 18/18; build 1,119,826 / `344847e8…` twice; full 1062 (1061 pass, 1 skipped); typecheck 0; docs 4/4; D1 cached reload live check passed on the hardened candidate; four owner live gates waived to 3.9.121, not passed; published 2026-12-17 (tag v3.9.120 → 6a20275; CI 49945985715; source 00:57:59Z, mirror 00:58:17Z; fresh-profile PASS 13.5 s); state archive flushed 2 §8 and 2 §9 rows (post 134 lines / 4,955 tokens). | `src/game-journal.js`; `tests/game-journal.test.js`; `dist/autofish.user.js`; `package.json`; `package-lock.json`; `docs/releases/3.9.120*`; `docs/tasks/TASK-2026-12-17-3.9.120-species-reload-hardening.md`; `docs/reviews/2026-12-17-cached-species-reload-3.9.120.md` |
 
@@ -122,6 +123,7 @@ Rows 2026-11-29..2026-12-02 and the 2026-12-05/06 3.9.91–3.9.94 rows archived 
 
 | Session | Turns | Measured in/out | Estimated context payload | Note |
 | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-18 (3.9.123 release) | not tracked | host telemetry unavailable | not measured | verification=1093 tests (1092 pass, 1 skipped), focused 213/213, typecheck 0, build 1,171,859 / `e4bcabdd…` twice, docs 4/4, doctor 0; PiP live check passed in Ego Lite; black cover A/B negative and removed; three live gates waived to 3.9.124, not passed; outcome=approved-candidate |
 | 2026-12-11 (3.9.111 release prep) | not tracked | host telemetry unavailable | not measured | verification=963/963, focused trophy/viewer 216/216, typecheck 0, build 1,029,205 / `6bc2c678…` twice, docs 4/4 and validator/manifest green, doctor 0, state 5,770 <= 6,000; shiny-star guard restored with red→green real-DOM test; A1 live evidence skipped at the user's instruction because the game was paused with player-block; current build not installed for A1; outcome=release-authorized-a1-skipped |
 | 2026-12-07 (release-gate CI) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=1 (a `sed -i` deleted docs/STATE.md and it was restored from HEAD; two compaction scripts aborted before writing); interventions=not tracked; verification=CI `47925103619` green on both attempts (3 jobs), doctor 0 at 5,477 tok, manifest `VALID`, typecheck 0, 878/878; outcome=accepted |
 | 2026-12-16 (3.9.119 release) | not tracked | host telemetry unavailable | not measured | verification=1059 tests (1058 pass, 1 skipped), focused 149/149, typecheck 0, build 1,118,930 / `0adcd40b…` twice, docs 4/4, validator/manifest published, doctor `--release` MATCH, CI `49785928433` green, fresh-profile PASS 11.7 s; six live gates waived to 3.9.120, not passed; outcome=published |
