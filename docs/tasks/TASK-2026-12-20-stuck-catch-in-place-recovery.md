@@ -18,7 +18,7 @@
 
 ## State
 
-- **Status**: AWAITING REVIEW (2026-12-20). Plan approved 2026-12-20 01:34 UTC; spec digest verified (`PLAN-HANDOFF|VALID`, exit code 0). M1 was signed off at 2026-12-20 01:56 UTC, M2 at 02:19 UTC and M3 at 03:08 UTC. M4 was signed off at 03:30 UTC. M5, the live gate, passed on 2026-12-20 in run 3 with the fixed build (05:07 UTC) and was signed off by the owner (reply `go`). Acceptance of AC-01 to AC-10 passed; the task waits for owner review.
+- **Status**: AWAITING REVIEW (2026-12-20); committed in `caaf2c9`, shipped in the 3.9.126 approved release candidate. Plan approved 2026-12-20 01:34 UTC; spec digest verified (`PLAN-HANDOFF|VALID`, exit code 0). M1 was signed off at 2026-12-20 01:56 UTC, M2 at 02:19 UTC and M3 at 03:08 UTC. M4 was signed off at 03:30 UTC. M5, the live gate, passed on 2026-12-20 in run 3 with the fixed build (05:07 UTC) and was signed off by the owner (reply `go`). Acceptance of AC-01 to AC-10 passed; the task waits for owner review.
 - **Execution State**: `awaiting_review`
 - **Mapped `pk:tasks` Status**: `Awaiting Review`
 - **Active Task Pointer**: `TASK-2026-12-20-stuck-catch-in-place-recovery` (scoped work). The projection in `docs/STATE.md` Section 3A keeps naming the published 3.9.125 release, as the kept-collection task did for its own scoped work.
@@ -261,7 +261,7 @@ Verified 2026-12-20 01:34 UTC, before any code: `PLAN-HANDOFF|VALID`, exit code 
 - **Verification Evidence**: M1 to M5 are under "Milestone evidence" above. Planning round (2026-12-20, this checkout): `node --test tests/docs.test.js` 4 passed, 0 failed, exit code 0. `bash .promptkit/scripts/check-doctor.sh` exit code 0, with `docs-drift` OK 10/10 and `state-freshness` OK at 135 lines / 5,353 tokens. `git diff --check` exit code 0. The spec and this record are LF-only: 0 carriage-return bytes by `tr -cd '\r' | wc -c`. The full suite and typecheck were not run in this round because no source file changed.
 - **CI Evidence**: `N/A - nothing committed`
 - **Review Evidence**: `N/A - not reviewed`
-- **Commit Evidence**: `N/A - nothing committed`
+- **Commit Evidence**: feature commit `caaf2c940330027f5a2cd2986bf030177e533ccf` ("Recover a stuck catch in place without reloading", 2026-12-20, 27 files); released in 3.9.126 (`docs/releases/3.9.126-publication-plan.md`).
 - **Pull Request Evidence**: `N/A`
 - **Release Evidence**: `N/A - out of scope; a release is L3`
 - **Blocker and Resume Condition**: `None`. Waiting for plan approval is the next action, not a blocker.

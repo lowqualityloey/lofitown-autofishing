@@ -1,6 +1,6 @@
 # SPEC-2026-12-20 — recover a stuck catch in place instead of reloading (L2)
 
-- **Status**: PLANNED (2026-12-20). This spec and its task record are written; no code has changed. Work starts after the owner approves this plan.
+- **Status**: ACCEPTED 2026-12-20 (AC-01 to AC-10 pass); feature commit `caaf2c9`; shipped in the 3.9.126 approved release candidate. This spec and its task record are unchanged from the approved plan.
 - **Ceremony**: L2 (Controlled). The feature makes one opt-in call into the game's own code and touches the core diagnostics, the loop, the panel preference, types, tests and docs. A release is L3 and needs separate owner approval.
 - **Task record**: `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.md`
 - **Base**: published 3.9.125 (`v3.9.125` → `b3cbafd`); `main` at `b7a3eb1` when this was written.
