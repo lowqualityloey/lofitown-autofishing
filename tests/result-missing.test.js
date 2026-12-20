@@ -104,6 +104,9 @@ test('the latch records why it could not see the result', () => {
     n: 4, presses: 2, dials: 1, dialHits: 1,
     sinceDialCloseMs: 8002, parseWhy: 'noprice', shapeWhy: 'no-ink', cardFrac: 0.12,
     sinceCardMs: 7002, sincePromptMs: 4002,
+    // Read from the game and the loop at the latch (spec 2026-12-20, G5). This fixture read neither.
+    lock: null, isFishing: null, canCatch: null, fish: null, rarity: null, challenge: null,
+    dialCause: null, sinceReelMs: null,
   }, 'the evidence names what each detector last saw');
   assert.deepEqual(logs[0], ['result missing', Object.assign(
     { why: 'no catch card or cast prompt', attempt: 4 }, F.resultMissingAttempt)],
@@ -213,4 +216,26 @@ test('a stuck catch is recoverable by itself, within bounds', () => {
   assert.match(PANEL, /todayMs: \(state\.todayMs \|\| 0\) \+ todaySessionMs\(\)/, 'the heartbeat carries the day total');
   assert.match(PANEL, /renderDiagHold\(status\)/);
   assert.match(PANEL, /function holdEvidenceText/);
+});
+
+test('the in-place call exists once, behind the switch and the guards', () => {
+  const shipped = [CORE, LOOP_SRC, DIAG, SESSION, PANEL].join('\n');
+  assert.equal((shipped.match(/onFishingResult\(/g) || []).length, 1, 'one call site in the whole userscript');
+  assert.match(CORE, /fm\.onFishingResult\(null\)/, 'and it is the game\'s own no-result path');
+  assert.match(CORE, /inPlaceRecover: false,/, 'the switch is off by default');
+  assert.match(CORE, /if \(patch\.inPlaceRecover != null\) F\.opts\.inPlaceRecover = patch\.inPlaceRecover === true;/, 'only true turns it on');
+  assert.match(LOOP_SRC, /if \(F\.resultMissing && F\.opts\.inPlaceRecover === true && o\.inPlaceUnlock && F\.attempt\)/,
+    'nothing runs while it is off');
+  assert.match(LOOP_SRC, /inPlaceUnlockDue\(F, stuck, t\)/, 'the pure decision gates the call');
+  assert.match(LOOP_SRC, /if \(o\.gameStuckState\) F\.gameStuck = o\.gameStuckState\(\);/, 'the latch reads the game for its evidence');
+  assert.match(LOOP_SRC, /if \(b\.kind === 'reel'\) F\.lastReelAt = t;/, 'and stamps the REEL sighting');
+  assert.match(LOOP_SRC, /F\.lastDialCause\.kind = dcCause;/, 'and what started the dial');
+  assert.match(CORE, /var IN_PLACE_UNLOCK_VERIFY_MS = 2000/, 'the verification is bounded');
+  assert.match(CORE, /inPlaceUnlockVerified\(lock, prompt\)/, 'and needs the lock gone and the prompt back');
+  assert.match(CORE, /the game is never written to\./, 'the rule comment names the rule');
+  assert.doesNotMatch(CORE, /The game itself is never touched\./, 'the old blanket sentence is gone');
+  const status = slice(CORE, 'F.status = function () {', 'accuracy: {');
+  assert.match(status, /inPlaceRecover: !!\(F\.opts && F\.opts\.inPlaceRecover === true\)/);
+  assert.match(status, /inPlaceUnlockAttempt: F\.inPlaceUnlockAttempt \|\| null/);
+  assert.match(status, /lastInPlaceUnlock: F\.lastInPlaceUnlock \|\| null/);
 });

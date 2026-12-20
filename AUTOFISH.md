@@ -1,5 +1,50 @@
 # AUTOFISH — lofi.town fishing bot
 
+## 2026-12-20 Recover a stuck catch without reloading (local build on 3.9.125, not released)
+
+**Not published.** A local build on top of 3.9.125; the version is unchanged. Spec and task record:
+`docs/specs/2026-12-20-stuck-catch-in-place-recovery.md`, `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.md`.
+
+- **Why.** On 2026-12-20 one winning catch left the game frozen for 23.1 minutes. After a win the game
+  asks the server for the result and locks all input with the reason `waiting-for-result`. Only its own
+  `onFishingResult` removes that lock, and nothing in the game times the wait out. The bot held its
+  casts, stopped after 10 minutes, and the only way out was a page reload.
+- **New switch: `Recover a stuck catch without reloading` (default off).** It sits under
+  **Auto-recover a stuck game** and is saved with the other settings. One click passes it to the
+  running core (`tune({ inPlaceRecover })`); the panel passes it again at start and on every tick, so
+  a watchdog restart keeps it. Off, the core never calls game code and nothing else changes.
+- **What it does.** When a catch has had no result for 8 s (the existing latch) and the game's input
+  lock measures `waiting-for-result`, the core calls the game's no-result handler once:
+  `fishingMgr.onFishingResult(null)`. The game shows its cast prompt again and fishing continues with
+  no reload. The call counts as a recovery only if, within 2 s, the lock is gone and the cast prompt
+  is visible.
+- **The rule.** The bot never writes to the game. Reading it (its prompts, its `FishingManager`, its
+  input lock) has always been allowed and is not a write. The one exception is this switch: one
+  opt-in call per stuck catch, made only when nine guards hold in the same tick (switch on; a latched
+  catch; no dial or prompt on screen; a live `FishingManager`; the lock readable and holding
+  `waiting-for-result`; the game not fishing; the handler present; not already tried for this catch;
+  under the cap).
+- **Bounded.** At most one call per catch and 3 calls in any rolling 60 minutes. The count is kept in
+  memory, so a reload resets it; the 2-per-hour reload cap still bounds that case.
+- **Fallback unchanged.** A refused call or a failed check changes nothing else: the clock is held,
+  the page reloads after 60 s when **Auto-recover a stuck game** is on, and a latch that survives
+  10 minutes still stops the session with `result-missing`.
+- **Log lines.** `in-place unlock call` (with `heldMs` and the lock reasons), then `in-place unlock`
+  or `in-place unlock failed` (with `heldMs`, `verifyMs` and the reason). A refused call logs
+  `in-place unlock refused` with its reason, once per catch; the cap logs `in-place unlock cap`.
+  Recoveries and failures are counted in `stats.inPlaceUnlocks` and `stats.inPlaceUnlockFails`.
+- **Evidence, not a guess.** The latch now also records what the game reported: `lock`, `isFishing`,
+  `canCatch`, `fish`, `rarity`, `challenge`, `dialCause` (what started the dial: `tap`, `space`,
+  `tap+space`, `unknown` or `none`) and `sinceReelMs`. The Diagnostics hold line prints each one it
+  has (`game lock …`, `fish …`, `dial by …`, `N s since REEL`, `fishing …`, `can catch …`,
+  `challenge …`, `recovered in place (N ms)` or `in-place call failed: <reason> (N ms)`), and the run
+  receipt carries them in `lastResultMissing`.
+- **State.** Not published. Verified on the real game on 2026-12-20, with the game's answer held back for
+  one catch: the latch fired, the bot made its one call, the lock went and the cast prompt came back
+  within 0.3 s of the call, there was no reload, and the next fish was caught about 43 s later. A
+  natural stuck catch has not been seen since. One thing that run corrected: after a recovery the same
+  catch no longer raises the hold again.
+
 ## 2026-12-18 Kept trophy collection, 100-card rolling cap, Firefox retired and live-evidence harness (3.9.125, published)
 
 **3.9.125 published 2026-12-18.** Tag `v3.9.125` → `b3cbafd`; CI `50354987329` green; source `17:58:33Z`, mirror `17:59:10Z`, both 1,178,327 / `04579da5…`; `release.js --check` 0; fresh-profile PASS 13.0 s; `releases/latest` serves 3.9.125. Build 1,178,327 / `04579da5…` twice; full 1105/1105; typecheck 0; docs 4/4. Ships the approved kept-trophy collection (IndexedDB v2 `kept` store with no 24h TTL and no card cap; `keep: true` rows migrate out of `cards`; `Kept` tab with lazy 24-page list and Show more; view-scoped clear; dual-store clean/restore/counts; keep/release routing and copy; snapshot reads both stores) and raises `TROPHY_CAP` 40 → 100 for the 24h `cards` store with the pruner, retention text (`N/100 saved`), render slice, empty copy, hint tooltip (`100-card cap`), tests and probe all reading the constant. D1 Option B records Firefox as not supported (`firefox-live-session` retired, never called passed); README/PRODUCT stay Chrome/Edge only. Adds `scripts/live-evidence.js` (probe, snapshot, screenshot, watch, w1-idle, w1-a2, w1-a3, `--stub-server`), stub end-to-end tests and the W1/W2 runbook; stub-tested only, W1–W2 not run. Two owner live gates (`speed-calibration-matrix`, `field-watch-runbook`) stay waived to 3.9.126 and not passed. Specs/tasks: `docs/specs/2026-12-18-kept-trophy-collection.md`, `docs/specs/2026-12-18-trophy-cap-headroom.md`, `docs/specs/2026-12-18-3.9.125-live-gates-closeout.md`; release note `docs/releases/3.9.125.md`.

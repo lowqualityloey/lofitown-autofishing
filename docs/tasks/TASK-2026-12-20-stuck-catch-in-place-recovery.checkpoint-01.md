@@ -1,0 +1,28 @@
+# Checkpoint Record: M1 (pure core) of in-place stuck-catch recovery is verified
+
+- **Record Type**: `Checkpoint Record`
+- **Record Form**: `Lite`
+- **Checkpoint ID**: CHECKPOINT-2026-12-20-TASK-2026-12-20-stuck-catch-in-place-recovery-01
+- **Task ID**: TASK-2026-12-20-stuck-catch-in-place-recovery
+- **Ceremony Level**: `Level 2 (Controlled)`
+- **Created**: 2026-12-20 01:45 UTC
+- **Execution State**: in_progress
+- **Objective**: With the new switch on, a catch whose result never arrives is recovered by one guarded call to the game's no-result handler, and fishing resumes without a reload. With the switch off, nothing changes.
+- **Completed Work**: M1. The pure half of the feature in `src/diagnostics.js` (lock reader, stuck-state reader, rolling cap, nine-guard decision, verification) and the richer latch evidence, with types and `tests/in-place-recovery.test.js`. Full suite 1113/1113, typecheck exit 0, doctor exit 0. The evidence is in the Task Record.
+- **Remaining Work**: M2 loop step 3c and core wiring, M3 panel switch, M4 docs and full gate, M5 owner-approved live gate. AC-01 to AC-10 are all `Pending`.
+- **Changed Files**:
+  - `src/diagnostics.js`
+  - `types.d.ts`
+  - `tests/in-place-recovery.test.js` (new)
+  - `tests/result-missing.test.js`
+  - `dist/autofish.user.js` (rebuilt)
+  - `docs/README.md`
+  - `docs/STATE.md`
+  - `docs/specs/2026-12-20-stuck-catch-in-place-recovery.md` (new)
+  - `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.md` (new)
+- **Branch / Revision**: `main` @ `b7a3eb1`. Nothing is committed.
+- **Locked Decisions and Invariants**: The switch is off by default. The game is never written to except the one opt-in call under the spec's nine guards. No network capture and no new session state. The 8 s latch, the 60 s reload grace, the 2-per-hour reload cap and the 10-minute stop stay as the fallback. No commit, push or release without the owner's explicit request.
+- **Blockers**: None
+- **Next Action**: The owner signs off M1, or declares a run boundary for M2 to M4.
+- **Resume Condition**: The owner's sign-off reply. M2 then starts from this record and the Task Record.
+- **Recorded By**: ZCode session

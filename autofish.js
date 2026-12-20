@@ -66,7 +66,7 @@
   function fishingVisible() {
     return realVisible() || (pipActive() && !F.pipSlow && !F.stalled);
   }
-  const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
+  const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, gameResultLock, gameStuckState, inPlaceUnlockVerified, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const detectorHealthApi = /** @type {any} */ (window.AutoFishDetectorHealth) || {};
   const {
     SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, tidyName, normTier, parseWeightKg, splitVariant,
@@ -3397,8 +3397,14 @@
    * The game can accept a winning attempt and then never deliver its `$fishing-result`: win()
    * disables input with the `waiting-for-result` reason and only onFishingResult clears it. No
    * amount of casting can recover that client-side lock, and the seat-hold probe would otherwise
-   * keep pressing Space forever. Latch the missing result instead; only a fresh Start (after the
-   * tab is reloaded) or a late card/prompt clears it. The game itself is never touched.
+   * keep pressing Space forever. Latch the missing result instead; a late card/prompt clears it,
+   * and so does a reload of the tab.
+   *
+   * The rule for the game (spec 2026-12-20): the game is never written to. The one exception is
+   * `inPlaceUnlock` below. It is off by default, and it calls the game's own no-result handler a
+   * single time per catch, only after `inPlaceUnlockDue` measured the `waiting-for-result` lock
+   * and every other guard held. Reading the game (its prompts, its FishingManager, its input
+   * lock) has always been allowed and is not a write.
    */
 
   function clearPendingWin() {
@@ -3406,6 +3412,82 @@
     F.cardWait = null;
     resetTrophyWait();
     F.textCardAt = 0;
+  }
+
+  /* ------------------------- in-place recovery of a latched catch --------- */
+  // The one place the core calls into the game, and only while the switch `opts.inPlaceRecover`
+  // is on. It offers the game its no-result path for the latched catch the loop just cleared
+  // through `inPlaceUnlockDue`, then watches for a moment: the result lock gone and the cast
+  // prompt back. The next loop tick sees that prompt, clears the latch through the normal path and
+  // taps it. Anything else is a logged failure that leaves the latch, the hold and the reload as
+  // they were. The watch lives on `F`, not in a closure, so a sliced-out `F.start`/`F.stop` sees it.
+  var IN_PLACE_UNLOCK_VERIFY_MS = 2000;   // how long the lock and the cast prompt get to come back
+  var IN_PLACE_UNLOCK_POLL_MS = 250;
+
+  /** The live FishingManager, or null when the game cannot be read right now. Never throws. */
+  function stuckManager() {
+    try {
+      return fishingManager(castGame());
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * @param {number} t the loop time at which the loop made its decision
+   */
+  function inPlaceUnlock(t) {
+    const rec = F.inPlaceUnlockAttempt;
+    if (!rec || F.inPlaceUnlockBusy) return;
+    F.inPlaceUnlockBusy = true;
+    if (!F.stats) F.stats = {};
+    const heldAt = function () {
+      return F.pendingWin && F.pendingWin.closedAt != null ? F.pendingWin.closedAt : rec.at;
+    };
+    const done = function (ok, why) {
+      if (F.inPlaceWatch) { clearTimeout(F.inPlaceWatch.timer); F.inPlaceWatch = null; }
+      F.inPlaceUnlockBusy = false;
+      const key = ok ? 'inPlaceUnlocks' : 'inPlaceUnlockFails';
+      F.stats[key] = (F.stats[key] || 0) + 1;
+      F.lastInPlaceUnlock = {
+        n: rec.n, at: rec.at,
+        heldMs: Math.max(0, Math.round(rec.at - heldAt())),   // how long the game had been locked
+        verifyMs: Math.max(0, Math.round(now() - rec.at)),
+        ok: !!ok, why: why || null,
+      };
+      L(ok ? 'in-place unlock' : 'in-place unlock failed', F.lastInPlaceUnlock);
+      // The outcome rides on the latch evidence, so the Diagnostics hold line and the receipt can
+      // show how the catch ended. Only while that evidence is still this catch's.
+      const ev = F.lastResultMissing;
+      if (ev && ev.n === rec.n) {
+        ev.recovered = ok ? 'in-place' : null;
+        ev.recoverMs = F.lastInPlaceUnlock.verifyMs;
+        ev.recoverWhy = ok ? null : F.lastInPlaceUnlock.why;
+      }
+    };
+    const watch = function () {
+      const fm = stuckManager();
+      const lock = fm ? gameResultLock(fm) : null;
+      const prompt = !!castPromptBubble();
+      if (inPlaceUnlockVerified(lock, prompt)) { done(true, null); return; }
+      if (now() - t < IN_PLACE_UNLOCK_VERIFY_MS) {
+        F.inPlaceWatch = { timer: setTimeout(watch, IN_PLACE_UNLOCK_POLL_MS) };
+        return;
+      }
+      done(false, lock && lock.held ? 'lock-held' : 'no-prompt');
+    };
+    const fm = stuckManager();
+    const lock = fm ? gameResultLock(fm) : null;
+    // The loop decided a moment ago; the game may have moved on since.
+    if (!fm || !lock || !lock.held || typeof fm.onFishingResult !== 'function') { done(false, 'changed-before-call'); return; }
+    L('in-place unlock call', { attempt: rec.n, heldMs: Math.round(rec.at - heldAt()), reasons: rec.reasons });
+    try {
+      fm.onFishingResult(null);
+    } catch (e) {
+      done(false, 'threw: ' + String(e && e.message ? e.message : e).slice(0, 80));
+      return;
+    }
+    watch();
   }
 
   /**
@@ -4175,6 +4257,7 @@
       skipMs: 300,                  // an unpressed dial that lived this long lost a fish (fades are ~100 ms)
       attemptIdleMs: 25000,         // an attempt with no dial and no press this long is over
       resultMissingMs: 8000,        // a win-like attempt with no card or prompt this long -> the game is waiting for a result
+      inPlaceRecover: false,        // opt-in: offer such a catch the game's own no-result path instead of a reload
       sweep: null,                  // e.g. { min: -60, max: 60, step: 15 } - one probe per press
       ab: null,                     // { arms: [{name:'contain',trigger:'contain'},{name:'angle',trigger:'angle',midDeg:6}] } - one arm per FISH
       bubbleDebounceMs: 900,
@@ -4250,6 +4333,8 @@
     F.typing = false; F.typingAt = 0; F.seatGraceAt = 0; F.lastChatClose = 0; F.lossCardAt = 0;
     F.seatProbeAt = 0; F.seatProofLogged = false;
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
+    F.inPlaceUnlockAttempt = null; F.inPlaceUnlockRefusal = null; F.gameStuck = null; F.lastReelAt = null;   // a fresh run starts untried
+    F.inPlaceUnlockBusy = false;
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
     F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false; F.giftResultPendingAt = 0;
@@ -4281,6 +4366,8 @@
     F.castHold = false;      // a stopped core must not inherit a hold from the session that held it
     perf.stoppedAt = now();   // freeze the measurement window; a later perf() must not be diluted
     cancelPend();
+    if (F.inPlaceWatch) { clearTimeout(F.inPlaceWatch.timer); F.inPlaceWatch = null; }   // no verdict from a stopped core
+    F.inPlaceUnlockBusy = false;
 
     clearPendingWin();
     F.pressWait = null;
@@ -5255,6 +5342,8 @@
     bubbleConfirmed,
     clearResultMissing,
     markResultMissing,
+    gameStuckState: () => gameStuckState(fishingManager(castGame())),
+    inPlaceUnlock,
     markShapeHit,
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
@@ -5383,6 +5472,9 @@
       resultMissingWallAt: F.resultMissingWallAt || null,
       resultMissingAttempt: F.resultMissingAttempt || null,
       lastResultMissing: F.lastResultMissing || null,
+      inPlaceRecover: !!(F.opts && F.opts.inPlaceRecover === true),
+      inPlaceUnlockAttempt: F.inPlaceUnlockAttempt || null,
+      lastInPlaceUnlock: F.lastInPlaceUnlock || null,
       // inlined (not a helper): status.test.js compiles F.status out of the core
       // with only F/now in scope, so a closure call would not resolve there.
       playerBlocked: !!(F.bubblePrev && F.bubblePrev.blockedUntil && now() < F.bubblePrev.blockedUntil),
@@ -5732,6 +5824,7 @@
     if (!patch || typeof patch !== 'object') return F.calibration();
     if (!F.opts) F.opts = {};
     if (patch.fastFirstPress != null) F.opts.fastFirstPress = !!patch.fastFirstPress;
+    if (patch.inPlaceRecover != null) F.opts.inPlaceRecover = patch.inPlaceRecover === true;   // only true is on
     if (patch.logUrl !== undefined) F.logUrl = patch.logUrl ? String(patch.logUrl) : null;
     ['leadMs', 'marginDeg', 'midDeg', 'biasMs', 'pressGapMs', 'schedHorizonMs', 'maxMinutes',
       'firstPressMinN', 'firstPressMinSpanMs', 'firstPressMaxRms', 'firstPressMaxWaitMs',

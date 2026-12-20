@@ -255,8 +255,128 @@
     if (!f || f.resultMissing || f.geo || !p || !a) return false;
     if (p.verdict !== 'hit' || p.shapeSeen || p.landed || p.closedAt == null) return false;
     if (!(a.presses > 0 && a.dialHits > 0)) return false;
+    // A catch that was offered the in-place call is never latched again (live 2026-12-20): once the
+    // game shows its cast prompt, the same win must not re-raise the hold through the wait for the
+    // next bite. A failed call keeps its latch, because nothing clears it.
+    if (f.inPlaceUnlockAttempt && f.inPlaceUnlockAttempt.n === a.n) return false;
     const threshold = (f.opts && f.opts.resultMissingMs) || 8000;
     return t - p.closedAt > threshold;
+  }
+
+  /** The reason the game freezes input with after a winning dial, until its fishing result arrives. */
+  const RESULT_LOCK_REASON = 'waiting-for-result';
+  const IN_PLACE_UNLOCK_WINDOW_MS = 60 * 60 * 1000;   // rolling window for in-place unlocks
+  const IN_PLACE_UNLOCK_CAP = 3;                      // calls allowed inside it; then the hold continues
+
+  /**
+   * Read the game's input lock without touching it: a copy of its reasons, and whether the result
+   * lock is among them. Null when the lock cannot be read.
+   * @param {any} fm
+   * @returns {{ reasons: string[], held: boolean } | null}
+   */
+  function gameResultLock(fm) {
+    try {
+      const set = fm && fm.input && fm.input.disableInputEvents;
+      if (!set || typeof set.has !== 'function' || typeof set[Symbol.iterator] !== 'function') return null;
+      const reasons = Array.from(set, (r) => String(r));
+      return { reasons: reasons, held: reasons.indexOf(RESULT_LOCK_REASON) >= 0 };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * What the game reports about a latched catch, as plain data for the guards and the latch
+   * evidence. Reads only. A missing or destroyed manager reports `manager: false`; a flag the game
+   * does not expose stays null, which no guard treats as a pass.
+   * @param {any} fm
+   * @param {boolean} [prompt] whether a cast or reel prompt is on screen this tick
+   */
+  function gameStuckState(fm, prompt) {
+    const dead = { manager: false, prompt: !!prompt, lock: null, held: false, hasHandler: false, isFishing: null, canCatch: null, fish: null, rarity: null, challenge: null };
+    try {
+      if (!fm || fm.destroyed) return dead;
+      const lock = gameResultLock(fm);
+      const fish = fm.currentFish && typeof fm.currentFish.name === 'string' ? fm.currentFish.name : null;
+      const challenge = typeof fm.currentChallenge === 'string' ? fm.currentChallenge : '';
+      return {
+        manager: true,
+        prompt: !!prompt,
+        lock: lock ? lock.reasons : null,
+        held: lock ? lock.held : false,
+        hasHandler: typeof fm.onFishingResult === 'function',
+        isFishing: typeof fm.isFishing === 'boolean' ? fm.isFishing : null,
+        canCatch: typeof fm.canCatchFish === 'boolean' ? fm.canCatchFish : null,
+        fish: fish,
+        rarity: fish && typeof fm.currentFish.rarityTier === 'string' ? fm.currentFish.rarityTier : null,
+        challenge: challenge ? challenge.slice(0, 8) : null,
+      };
+    } catch (e) {
+      return dead;
+    }
+  }
+
+  /**
+   * Rolling cap for in-place unlocks: at most `IN_PLACE_UNLOCK_CAP` calls in
+   * `IN_PLACE_UNLOCK_WINDOW_MS`. Same shape as the session's reload gate. Pure, so the boundary
+   * has a unit test.
+   * @param {number[] | null | undefined} times
+   * @param {number} now
+   */
+  function inPlaceUnlockGate(times, now) {
+    const kept = (Array.isArray(times) ? times : []).filter((x) => typeof x === 'number' && now - x < IN_PLACE_UNLOCK_WINDOW_MS);
+    if (kept.length >= IN_PLACE_UNLOCK_CAP) return { allow: false, times: kept };
+    kept.push(now);
+    return { allow: true, times: kept };
+  }
+
+  /**
+   * May the core offer the game its no-result path for this latched catch? Pure: it reads the
+   * latch and the plain state `gameStuckState` returned. The first guard that fails is the reason.
+   * @param {Record<string, any> | null | undefined} f
+   * @param {ReturnType<typeof gameStuckState> | null | undefined} state
+   * @param {number} t
+   */
+  function inPlaceUnlockDue(f, state, t) {
+    const refuse = (why) => ({ ok: false, why: why });
+    if (!f || !f.opts || f.opts.inPlaceRecover !== true) return refuse('off');
+    const p = f.pendingWin, a = f.attempt;
+    if (!f.resultMissing || !p || !a) return refuse('not-latched');
+    if (p.verdict !== 'hit' || p.shapeSeen || p.landed || p.closedAt == null) return refuse('not-latched');
+    if (!(a.presses > 0 && a.dialHits > 0)) return refuse('not-latched');
+    if (f.geo || (state && state.prompt)) return refuse('busy');
+    if (!state || !state.manager) return refuse('no-manager');
+    if (!state.lock) return refuse('lock-unreadable');
+    if (!state.held) return refuse('lock-absent');
+    if (state.isFishing !== false || state.canCatch !== false) return refuse('game-fishing');
+    if (!state.hasHandler) return refuse('no-handler');
+    if (f.inPlaceUnlockAttempt && f.inPlaceUnlockAttempt.n === a.n) return refuse('already-tried');
+    const gate = inPlaceUnlockGate(f.inPlaceUnlockTimes, t);
+    if (!gate.allow) return refuse('cap');
+    return { ok: true, why: null, times: gate.times };
+  }
+
+  /**
+   * Did the call recover the game? Only when the result lock is gone and the cast prompt is back.
+   * @param {{ held: boolean } | null | undefined} lock
+   * @param {boolean} promptVisible
+   */
+  function inPlaceUnlockVerified(lock, promptVisible) {
+    return !!(lock && !lock.held && promptVisible === true);
+  }
+
+  /**
+   * What started this attempt's dial, when the loop recorded it: `tap`, `space`, `tap+space`,
+   * `unknown` (no core press in the 10 s before the dial) or `none`. A cause that belongs to an
+   * earlier dial is not this catch's.
+   * @param {Record<string, any>} F
+   * @param {{ startedAt?: number } | null | undefined} a
+   */
+  function dialCauseOf(F, a) {
+    const dc = F.lastDialCause;
+    if (!dc || typeof dc.kind !== 'string' || typeof dc.dialAt !== 'number') return null;
+    const startedAt = a && typeof a.startedAt === 'number' ? a.startedAt : null;
+    return startedAt != null && Math.abs(dc.dialAt - startedAt) < 50 ? dc.kind : null;
   }
 
   /**
@@ -292,6 +412,7 @@
         // species/weight/value text, so `parseWhy: 'empty'` means the game drew no card at all - a
         // real client lock - while `noprice`/`nowords` means a card was there and unreadable. The
         // pixel scans report their own last verdict alongside it.
+        const g = F.gameStuck || null;
         const evidence = {
           n: a ? a.n : null,
           presses: a ? a.presses : 0,
@@ -303,6 +424,16 @@
           cardFrac: F.cardFrac == null || !isFinite(F.cardFrac) ? null : +Number(F.cardFrac).toFixed(2),
           sinceCardMs: F.cardLookAt ? Math.round(t - F.cardLookAt) : null,
           sincePromptMs: F.lastBubbleAt ? Math.round(t - F.lastBubbleAt) : null,
+          // What the game itself reported, read by the loop just before latching (spec 2026-12-20,
+          // G5). Null means not read. The lock is copied so the evidence never changes with the game.
+          lock: g && g.lock ? g.lock.slice() : null,
+          isFishing: g && typeof g.isFishing === 'boolean' ? g.isFishing : null,
+          canCatch: g && typeof g.canCatch === 'boolean' ? g.canCatch : null,
+          fish: g && g.fish ? g.fish : null,
+          rarity: g && g.rarity ? g.rarity : null,
+          challenge: g && g.challenge ? g.challenge : null,
+          dialCause: dialCauseOf(F, a),
+          sinceReelMs: typeof F.lastReelAt === 'number' ? Math.round(t - F.lastReelAt) : null,
         };
         F.resultMissingAttempt = a ? evidence : null;
         // Kept after the latch clears: a hold that recovered on its own is the case worth reading.
@@ -323,5 +454,10 @@
     pressVerdictReport,
     resultMissingDue,
     createResultMissing,
+    gameResultLock,
+    gameStuckState,
+    inPlaceUnlockGate,
+    inPlaceUnlockDue,
+    inPlaceUnlockVerified,
   };
 });

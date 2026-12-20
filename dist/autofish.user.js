@@ -926,8 +926,128 @@ const detectorHealthThresholds = Object.freeze({
     if (!f || f.resultMissing || f.geo || !p || !a) return false;
     if (p.verdict !== 'hit' || p.shapeSeen || p.landed || p.closedAt == null) return false;
     if (!(a.presses > 0 && a.dialHits > 0)) return false;
+    // A catch that was offered the in-place call is never latched again (live 2026-12-20): once the
+    // game shows its cast prompt, the same win must not re-raise the hold through the wait for the
+    // next bite. A failed call keeps its latch, because nothing clears it.
+    if (f.inPlaceUnlockAttempt && f.inPlaceUnlockAttempt.n === a.n) return false;
     const threshold = (f.opts && f.opts.resultMissingMs) || 8000;
     return t - p.closedAt > threshold;
+  }
+
+  /** The reason the game freezes input with after a winning dial, until its fishing result arrives. */
+  const RESULT_LOCK_REASON = 'waiting-for-result';
+  const IN_PLACE_UNLOCK_WINDOW_MS = 60 * 60 * 1000;   // rolling window for in-place unlocks
+  const IN_PLACE_UNLOCK_CAP = 3;                      // calls allowed inside it; then the hold continues
+
+  /**
+   * Read the game's input lock without touching it: a copy of its reasons, and whether the result
+   * lock is among them. Null when the lock cannot be read.
+   * @param {any} fm
+   * @returns {{ reasons: string[], held: boolean } | null}
+   */
+  function gameResultLock(fm) {
+    try {
+      const set = fm && fm.input && fm.input.disableInputEvents;
+      if (!set || typeof set.has !== 'function' || typeof set[Symbol.iterator] !== 'function') return null;
+      const reasons = Array.from(set, (r) => String(r));
+      return { reasons: reasons, held: reasons.indexOf(RESULT_LOCK_REASON) >= 0 };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * What the game reports about a latched catch, as plain data for the guards and the latch
+   * evidence. Reads only. A missing or destroyed manager reports `manager: false`; a flag the game
+   * does not expose stays null, which no guard treats as a pass.
+   * @param {any} fm
+   * @param {boolean} [prompt] whether a cast or reel prompt is on screen this tick
+   */
+  function gameStuckState(fm, prompt) {
+    const dead = { manager: false, prompt: !!prompt, lock: null, held: false, hasHandler: false, isFishing: null, canCatch: null, fish: null, rarity: null, challenge: null };
+    try {
+      if (!fm || fm.destroyed) return dead;
+      const lock = gameResultLock(fm);
+      const fish = fm.currentFish && typeof fm.currentFish.name === 'string' ? fm.currentFish.name : null;
+      const challenge = typeof fm.currentChallenge === 'string' ? fm.currentChallenge : '';
+      return {
+        manager: true,
+        prompt: !!prompt,
+        lock: lock ? lock.reasons : null,
+        held: lock ? lock.held : false,
+        hasHandler: typeof fm.onFishingResult === 'function',
+        isFishing: typeof fm.isFishing === 'boolean' ? fm.isFishing : null,
+        canCatch: typeof fm.canCatchFish === 'boolean' ? fm.canCatchFish : null,
+        fish: fish,
+        rarity: fish && typeof fm.currentFish.rarityTier === 'string' ? fm.currentFish.rarityTier : null,
+        challenge: challenge ? challenge.slice(0, 8) : null,
+      };
+    } catch (e) {
+      return dead;
+    }
+  }
+
+  /**
+   * Rolling cap for in-place unlocks: at most `IN_PLACE_UNLOCK_CAP` calls in
+   * `IN_PLACE_UNLOCK_WINDOW_MS`. Same shape as the session's reload gate. Pure, so the boundary
+   * has a unit test.
+   * @param {number[] | null | undefined} times
+   * @param {number} now
+   */
+  function inPlaceUnlockGate(times, now) {
+    const kept = (Array.isArray(times) ? times : []).filter((x) => typeof x === 'number' && now - x < IN_PLACE_UNLOCK_WINDOW_MS);
+    if (kept.length >= IN_PLACE_UNLOCK_CAP) return { allow: false, times: kept };
+    kept.push(now);
+    return { allow: true, times: kept };
+  }
+
+  /**
+   * May the core offer the game its no-result path for this latched catch? Pure: it reads the
+   * latch and the plain state `gameStuckState` returned. The first guard that fails is the reason.
+   * @param {Record<string, any> | null | undefined} f
+   * @param {ReturnType<typeof gameStuckState> | null | undefined} state
+   * @param {number} t
+   */
+  function inPlaceUnlockDue(f, state, t) {
+    const refuse = (why) => ({ ok: false, why: why });
+    if (!f || !f.opts || f.opts.inPlaceRecover !== true) return refuse('off');
+    const p = f.pendingWin, a = f.attempt;
+    if (!f.resultMissing || !p || !a) return refuse('not-latched');
+    if (p.verdict !== 'hit' || p.shapeSeen || p.landed || p.closedAt == null) return refuse('not-latched');
+    if (!(a.presses > 0 && a.dialHits > 0)) return refuse('not-latched');
+    if (f.geo || (state && state.prompt)) return refuse('busy');
+    if (!state || !state.manager) return refuse('no-manager');
+    if (!state.lock) return refuse('lock-unreadable');
+    if (!state.held) return refuse('lock-absent');
+    if (state.isFishing !== false || state.canCatch !== false) return refuse('game-fishing');
+    if (!state.hasHandler) return refuse('no-handler');
+    if (f.inPlaceUnlockAttempt && f.inPlaceUnlockAttempt.n === a.n) return refuse('already-tried');
+    const gate = inPlaceUnlockGate(f.inPlaceUnlockTimes, t);
+    if (!gate.allow) return refuse('cap');
+    return { ok: true, why: null, times: gate.times };
+  }
+
+  /**
+   * Did the call recover the game? Only when the result lock is gone and the cast prompt is back.
+   * @param {{ held: boolean } | null | undefined} lock
+   * @param {boolean} promptVisible
+   */
+  function inPlaceUnlockVerified(lock, promptVisible) {
+    return !!(lock && !lock.held && promptVisible === true);
+  }
+
+  /**
+   * What started this attempt's dial, when the loop recorded it: `tap`, `space`, `tap+space`,
+   * `unknown` (no core press in the 10 s before the dial) or `none`. A cause that belongs to an
+   * earlier dial is not this catch's.
+   * @param {Record<string, any>} F
+   * @param {{ startedAt?: number } | null | undefined} a
+   */
+  function dialCauseOf(F, a) {
+    const dc = F.lastDialCause;
+    if (!dc || typeof dc.kind !== 'string' || typeof dc.dialAt !== 'number') return null;
+    const startedAt = a && typeof a.startedAt === 'number' ? a.startedAt : null;
+    return startedAt != null && Math.abs(dc.dialAt - startedAt) < 50 ? dc.kind : null;
   }
 
   /**
@@ -963,6 +1083,7 @@ const detectorHealthThresholds = Object.freeze({
         // species/weight/value text, so `parseWhy: 'empty'` means the game drew no card at all - a
         // real client lock - while `noprice`/`nowords` means a card was there and unreadable. The
         // pixel scans report their own last verdict alongside it.
+        const g = F.gameStuck || null;
         const evidence = {
           n: a ? a.n : null,
           presses: a ? a.presses : 0,
@@ -974,6 +1095,16 @@ const detectorHealthThresholds = Object.freeze({
           cardFrac: F.cardFrac == null || !isFinite(F.cardFrac) ? null : +Number(F.cardFrac).toFixed(2),
           sinceCardMs: F.cardLookAt ? Math.round(t - F.cardLookAt) : null,
           sincePromptMs: F.lastBubbleAt ? Math.round(t - F.lastBubbleAt) : null,
+          // What the game itself reported, read by the loop just before latching (spec 2026-12-20,
+          // G5). Null means not read. The lock is copied so the evidence never changes with the game.
+          lock: g && g.lock ? g.lock.slice() : null,
+          isFishing: g && typeof g.isFishing === 'boolean' ? g.isFishing : null,
+          canCatch: g && typeof g.canCatch === 'boolean' ? g.canCatch : null,
+          fish: g && g.fish ? g.fish : null,
+          rarity: g && g.rarity ? g.rarity : null,
+          challenge: g && g.challenge ? g.challenge : null,
+          dialCause: dialCauseOf(F, a),
+          sinceReelMs: typeof F.lastReelAt === 'number' ? Math.round(t - F.lastReelAt) : null,
         };
         F.resultMissingAttempt = a ? evidence : null;
         // Kept after the latch clears: a hold that recovered on its own is the case worth reading.
@@ -994,6 +1125,11 @@ const detectorHealthThresholds = Object.freeze({
     pressVerdictReport,
     resultMissingDue,
     createResultMissing,
+    gameResultLock,
+    gameStuckState,
+    inPlaceUnlockGate,
+    inPlaceUnlockDue,
+    inPlaceUnlockVerified,
   };
 });
 
@@ -4024,7 +4160,7 @@ const SPECIES = [
     fitStable, firstPressGate, firstPressBudget, firstPressCanMature, markFirstPressForced,
     dialGhost, dialStalled, spinAlive, lossDiagnostics,
   } = Timing;
-  const { resultMissingDue } = Diag;
+  const { resultMissingDue, inPlaceUnlockDue } = Diag;
 
   /* One list, not a five-deep ternary: a new verdict has to name its counter here. */
   /** @satisfies {Record<DialVerdict, string>} */
@@ -4530,6 +4666,7 @@ const SPECIES = [
       clearResultMissing('cast prompt');
       if (F.lastBubbleAt && t - F.lastBubbleAt > (F.opts.castRungResetMs || 10000)) F.bubbleMiss = 0;
       F.lastBubble = b; F.lastBubbleAt = t;
+      if (b.kind === 'reel') F.lastReelAt = t;                 // the latch evidence reports its age
       if (F.attempt) {
         const diag = refreshLossDiagnostic(F.attempt, b, t, F.bubblePrev, awaitingCard);
         if (!awaitingCard) {
@@ -4701,6 +4838,7 @@ const SPECIES = [
         var bc = F.lastBubbleCause, freshBc = bc && (t - bc.at) < (F.opts.castRungResetMs || 10000);
         F.lastDialCause = { tap: !!(freshBc && bc.tap), space: !!(freshBc && bc.space), unknown: !freshBc, at: freshBc ? bc.at : 0, dialAt: t };
         var dcCause = F.lastDialCause.unknown ? 'unknown' : (F.lastDialCause.tap && F.lastDialCause.space ? 'tap+space' : (F.lastDialCause.tap ? 'tap' : (F.lastDialCause.space ? 'space' : 'none')));
+        F.lastDialCause.kind = dcCause;                       // the latch evidence reports what started the dial
         F.bubbleMiss = 0; F.stallRetry = 0;                     // the ladder worked: back to the first rung
         F.bubblePrev = null;                                    // a dial proves the prompt was real: forget tap suspicion
         F.dialAnyFail = 0;                                      // the hint is good: recovery starts prompt
@@ -4734,7 +4872,27 @@ const SPECIES = [
     // `waiting-for-result` state, not a missed cast. Latch it before the retry block below so the
     // normal retry and the once-a-minute seat probe both stop; a late card/prompt clears it above.
     if (resultMissingDue(F, t)) {
+      // What the game reports right now rides on the latch evidence (spec 2026-12-20, G5).
+      if (o.gameStuckState) F.gameStuck = o.gameStuckState();
       markResultMissing(t, 'no catch card or cast prompt');
+    }
+
+    // 3c. With the switch on, a latched catch whose game lock measures `waiting-for-result` is
+    // offered the game's own no-result path, once. `inPlaceUnlockDue` is the pure decision and
+    // `o.inPlaceUnlock` is the only entry that calls into the game. Every refusal is logged once
+    // per catch and reason, the cap on its own line (spec AC-05), and leaves the latch, the hold
+    // and the reload exactly as they were.
+    if (F.resultMissing && F.opts.inPlaceRecover === true && o.inPlaceUnlock && F.attempt) {
+      const stuck = o.gameStuckState ? o.gameStuckState() : null;
+      const unlock = inPlaceUnlockDue(F, stuck, t);
+      if (unlock.ok) {
+        F.inPlaceUnlockAttempt = { n: F.attempt.n, at: t, reasons: stuck && stuck.lock ? stuck.lock.slice() : [] };
+        F.inPlaceUnlockTimes = unlock.times;
+        o.inPlaceUnlock(t);
+      } else if (!F.inPlaceUnlockRefusal || F.inPlaceUnlockRefusal.n !== F.attempt.n || F.inPlaceUnlockRefusal.why !== unlock.why) {
+        F.inPlaceUnlockRefusal = { n: F.attempt.n, why: unlock.why };
+        L(unlock.why === 'cap' ? 'in-place unlock cap' : 'in-place unlock refused', { attempt: F.attempt.n, why: unlock.why });
+      }
     }
 
     const seatProbe = !!(F.castHold && F.opts.seatHoldRetryMs &&
@@ -6511,7 +6669,7 @@ const SPECIES = [
   function fishingVisible() {
     return realVisible() || (pipActive() && !F.pipSlow && !F.stalled);
   }
-  const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
+  const { doctor, wilson, runSummary, pressAcceptSummary, predictionSummary, pressVerdictReport, resultMissingDue, gameResultLock, gameStuckState, inPlaceUnlockVerified, createResultMissing } = /** @type {any} */ (window.AutoFishDiagnostics);
   const detectorHealthApi = /** @type {any} */ (window.AutoFishDetectorHealth) || {};
   const {
     SPECIES, TIER_ORDER, LOG_KEY, LOG_PREFIX, tidyName, normTier, parseWeightKg, splitVariant,
@@ -9842,8 +10000,14 @@ const SPECIES = [
    * The game can accept a winning attempt and then never deliver its `$fishing-result`: win()
    * disables input with the `waiting-for-result` reason and only onFishingResult clears it. No
    * amount of casting can recover that client-side lock, and the seat-hold probe would otherwise
-   * keep pressing Space forever. Latch the missing result instead; only a fresh Start (after the
-   * tab is reloaded) or a late card/prompt clears it. The game itself is never touched.
+   * keep pressing Space forever. Latch the missing result instead; a late card/prompt clears it,
+   * and so does a reload of the tab.
+   *
+   * The rule for the game (spec 2026-12-20): the game is never written to. The one exception is
+   * `inPlaceUnlock` below. It is off by default, and it calls the game's own no-result handler a
+   * single time per catch, only after `inPlaceUnlockDue` measured the `waiting-for-result` lock
+   * and every other guard held. Reading the game (its prompts, its FishingManager, its input
+   * lock) has always been allowed and is not a write.
    */
 
   function clearPendingWin() {
@@ -9851,6 +10015,82 @@ const SPECIES = [
     F.cardWait = null;
     resetTrophyWait();
     F.textCardAt = 0;
+  }
+
+  /* ------------------------- in-place recovery of a latched catch --------- */
+  // The one place the core calls into the game, and only while the switch `opts.inPlaceRecover`
+  // is on. It offers the game its no-result path for the latched catch the loop just cleared
+  // through `inPlaceUnlockDue`, then watches for a moment: the result lock gone and the cast
+  // prompt back. The next loop tick sees that prompt, clears the latch through the normal path and
+  // taps it. Anything else is a logged failure that leaves the latch, the hold and the reload as
+  // they were. The watch lives on `F`, not in a closure, so a sliced-out `F.start`/`F.stop` sees it.
+  var IN_PLACE_UNLOCK_VERIFY_MS = 2000;   // how long the lock and the cast prompt get to come back
+  var IN_PLACE_UNLOCK_POLL_MS = 250;
+
+  /** The live FishingManager, or null when the game cannot be read right now. Never throws. */
+  function stuckManager() {
+    try {
+      return fishingManager(castGame());
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /**
+   * @param {number} t the loop time at which the loop made its decision
+   */
+  function inPlaceUnlock(t) {
+    const rec = F.inPlaceUnlockAttempt;
+    if (!rec || F.inPlaceUnlockBusy) return;
+    F.inPlaceUnlockBusy = true;
+    if (!F.stats) F.stats = {};
+    const heldAt = function () {
+      return F.pendingWin && F.pendingWin.closedAt != null ? F.pendingWin.closedAt : rec.at;
+    };
+    const done = function (ok, why) {
+      if (F.inPlaceWatch) { clearTimeout(F.inPlaceWatch.timer); F.inPlaceWatch = null; }
+      F.inPlaceUnlockBusy = false;
+      const key = ok ? 'inPlaceUnlocks' : 'inPlaceUnlockFails';
+      F.stats[key] = (F.stats[key] || 0) + 1;
+      F.lastInPlaceUnlock = {
+        n: rec.n, at: rec.at,
+        heldMs: Math.max(0, Math.round(rec.at - heldAt())),   // how long the game had been locked
+        verifyMs: Math.max(0, Math.round(now() - rec.at)),
+        ok: !!ok, why: why || null,
+      };
+      L(ok ? 'in-place unlock' : 'in-place unlock failed', F.lastInPlaceUnlock);
+      // The outcome rides on the latch evidence, so the Diagnostics hold line and the receipt can
+      // show how the catch ended. Only while that evidence is still this catch's.
+      const ev = F.lastResultMissing;
+      if (ev && ev.n === rec.n) {
+        ev.recovered = ok ? 'in-place' : null;
+        ev.recoverMs = F.lastInPlaceUnlock.verifyMs;
+        ev.recoverWhy = ok ? null : F.lastInPlaceUnlock.why;
+      }
+    };
+    const watch = function () {
+      const fm = stuckManager();
+      const lock = fm ? gameResultLock(fm) : null;
+      const prompt = !!castPromptBubble();
+      if (inPlaceUnlockVerified(lock, prompt)) { done(true, null); return; }
+      if (now() - t < IN_PLACE_UNLOCK_VERIFY_MS) {
+        F.inPlaceWatch = { timer: setTimeout(watch, IN_PLACE_UNLOCK_POLL_MS) };
+        return;
+      }
+      done(false, lock && lock.held ? 'lock-held' : 'no-prompt');
+    };
+    const fm = stuckManager();
+    const lock = fm ? gameResultLock(fm) : null;
+    // The loop decided a moment ago; the game may have moved on since.
+    if (!fm || !lock || !lock.held || typeof fm.onFishingResult !== 'function') { done(false, 'changed-before-call'); return; }
+    L('in-place unlock call', { attempt: rec.n, heldMs: Math.round(rec.at - heldAt()), reasons: rec.reasons });
+    try {
+      fm.onFishingResult(null);
+    } catch (e) {
+      done(false, 'threw: ' + String(e && e.message ? e.message : e).slice(0, 80));
+      return;
+    }
+    watch();
   }
 
   /**
@@ -10620,6 +10860,7 @@ const SPECIES = [
       skipMs: 300,                  // an unpressed dial that lived this long lost a fish (fades are ~100 ms)
       attemptIdleMs: 25000,         // an attempt with no dial and no press this long is over
       resultMissingMs: 8000,        // a win-like attempt with no card or prompt this long -> the game is waiting for a result
+      inPlaceRecover: false,        // opt-in: offer such a catch the game's own no-result path instead of a reload
       sweep: null,                  // e.g. { min: -60, max: 60, step: 15 } - one probe per press
       ab: null,                     // { arms: [{name:'contain',trigger:'contain'},{name:'angle',trigger:'angle',midDeg:6}] } - one arm per FISH
       bubbleDebounceMs: 900,
@@ -10695,6 +10936,8 @@ const SPECIES = [
     F.typing = false; F.typingAt = 0; F.seatGraceAt = 0; F.lastChatClose = 0; F.lossCardAt = 0;
     F.seatProbeAt = 0; F.seatProofLogged = false;
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
+    F.inPlaceUnlockAttempt = null; F.inPlaceUnlockRefusal = null; F.gameStuck = null; F.lastReelAt = null;   // a fresh run starts untried
+    F.inPlaceUnlockBusy = false;
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
     F.gift = emptyGiftState(); F.giftOpen = false; F.giftBlocked = false; F.giftResultPendingAt = 0;
@@ -10726,6 +10969,8 @@ const SPECIES = [
     F.castHold = false;      // a stopped core must not inherit a hold from the session that held it
     perf.stoppedAt = now();   // freeze the measurement window; a later perf() must not be diluted
     cancelPend();
+    if (F.inPlaceWatch) { clearTimeout(F.inPlaceWatch.timer); F.inPlaceWatch = null; }   // no verdict from a stopped core
+    F.inPlaceUnlockBusy = false;
 
     clearPendingWin();
     F.pressWait = null;
@@ -11700,6 +11945,8 @@ const SPECIES = [
     bubbleConfirmed,
     clearResultMissing,
     markResultMissing,
+    gameStuckState: () => gameStuckState(fishingManager(castGame())),
+    inPlaceUnlock,
     markShapeHit,
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (id) => clearTimeout(id),
@@ -11828,6 +12075,9 @@ const SPECIES = [
       resultMissingWallAt: F.resultMissingWallAt || null,
       resultMissingAttempt: F.resultMissingAttempt || null,
       lastResultMissing: F.lastResultMissing || null,
+      inPlaceRecover: !!(F.opts && F.opts.inPlaceRecover === true),
+      inPlaceUnlockAttempt: F.inPlaceUnlockAttempt || null,
+      lastInPlaceUnlock: F.lastInPlaceUnlock || null,
       // inlined (not a helper): status.test.js compiles F.status out of the core
       // with only F/now in scope, so a closure call would not resolve there.
       playerBlocked: !!(F.bubblePrev && F.bubblePrev.blockedUntil && now() < F.bubblePrev.blockedUntil),
@@ -12177,6 +12427,7 @@ const SPECIES = [
     if (!patch || typeof patch !== 'object') return F.calibration();
     if (!F.opts) F.opts = {};
     if (patch.fastFirstPress != null) F.opts.fastFirstPress = !!patch.fastFirstPress;
+    if (patch.inPlaceRecover != null) F.opts.inPlaceRecover = patch.inPlaceRecover === true;   // only true is on
     if (patch.logUrl !== undefined) F.logUrl = patch.logUrl ? String(patch.logUrl) : null;
     ['leadMs', 'marginDeg', 'midDeg', 'biasMs', 'pressGapMs', 'schedHorizonMs', 'maxMinutes',
       'firstPressMinN', 'firstPressMinSpanMs', 'firstPressMaxRms', 'firstPressMaxWaitMs',
@@ -14334,6 +14585,7 @@ const SPECIES = [
     prefs.continueAfterReload = cont;
     prefs.resumeAfterReload = cont !== 'off';
     prefs.autoRecover = p.autoRecover !== false;   // on by default: a stuck catch has no other exit
+    prefs.inPlaceRecover = p.inPlaceRecover === true;   // opt-in (spec 2026-12-20): the one place the bot calls the game
     // '' is a real choice (Off). Any other id must name a spot this build knows; an unknown value
     // is dropped back to the default here rather than walking the character to another zone.
     prefs.returnSpot = p.returnSpot === '' ? '' : (resolveReturnSpot(p.returnSpot) ? p.returnSpot : RETURN_SPOT_DEFAULT);
@@ -14370,6 +14622,7 @@ const SPECIES = [
       continueAfterReload: continueAfterReload,
       resumeAfterReload: continueAfterReload !== 'off',
       autoRecover: autoRecoverOn(),
+      inPlaceRecover: inPlaceOn(),
       returnSpot: returnSpotPref,
       localCapture: capOn,
       postCatches: capOn,
@@ -14502,7 +14755,7 @@ const SPECIES = [
       blind: blindDiag(),
       lastBlindReload: lastBlindReload,
       lastStall: lastStall,
-      lastResultMissing: status ? (status.resultMissingAttempt || status.lastResultMissing) : null,
+      lastResultMissing: receiptHold(status ? (status.resultMissingAttempt || status.lastResultMissing) : null),
       open: !!open,
     });
     if (r) r.profile = receiptProfile || profileName();
@@ -15852,6 +16105,16 @@ const SPECIES = [
    * the banner tail, the toggle and the saved pref all read it instead of re-spelling `=== false`. */
   function autoRecoverOn() {
     return !(window.__panel && window.__panel.autoRecover === false);
+  }
+
+  /** Off unless the owner turned it on. One owner for that default, the same way as Auto-recover. */
+  function inPlaceOn() {
+    return !!(window.__panel && window.__panel.inPlaceRecover === true);
+  }
+
+  /** Push the in-place preference into the live core. A core without the switch has no tune and is left alone. */
+  function tuneInPlace(on) {
+    if (window.__fish && window.__fish.tune) window.__fish.tune({ inPlaceRecover: !!on });
   }
 
   /** The reducer's retry budget, read from its one source so the copy and the behavior cannot
@@ -18806,6 +19069,9 @@ const SPECIES = [
         maxMinutes: a.maxMinutes,
         logUrl: post,
       });
+      // The core starts with its own default (off). The saved preference follows it in at once.
+      // Self-contained on purpose: this runner is compiled and run on its own by a test.
+      if (window.__fish && window.__fish.tune) window.__fish.tune({ inPlaceRecover: !!(window.__panel && window.__panel.inPlaceRecover) });
     },
     stopCore: function () {
       cancelSoftRepair();
@@ -20086,6 +20352,16 @@ const SPECIES = [
     recoverRow.append(recoverLabel, recoverToggle);
     setSec.body.appendChild(recoverRow);
 
+    // The opt-in alternative (spec 2026-12-20): for a catch that gets no result, let the core call
+    // the no-result handler built into the game once, so fishing continues without a reload.
+    var inPlaceRow = el('div', 'row');
+    var inPlaceLabel = el('div', 'label', 'Recover a stuck catch without reloading');
+    var inPlaceToggle = el('button', 'icon', inPlaceOn() ? 'on' : 'off');
+    inPlaceToggle.type = 'button';
+    inPlaceToggle.title = 'when a catch gets no result for 8 s, call the no-result handler built into the game once, so fishing continues without a reload (at most 3 an hour); this is the only place the bot calls the game';
+    inPlaceRow.append(inPlaceLabel, inPlaceToggle);
+    setSec.body.appendChild(inPlaceRow);
+
     // Where a repair reload walks back to. A native select keeps the 264 px glass panel and its
     // keyboard behaviour; Off writes no returnSpot, so the repair reload still continues the run
     // and the existing manual seat hold explains the missing seat.
@@ -20252,6 +20528,7 @@ const SPECIES = [
     bindRowTap(pipRow, pipToggle);
     bindRowTap(claimRow, claimToggle);
     bindRowTap(recoverRow, recoverToggle);
+    bindRowTap(inPlaceRow, inPlaceToggle);
     bindRowTap(chimeRow, chimeToggle);
     [
       [modeLabel, modeToggle],
@@ -20264,7 +20541,8 @@ const SPECIES = [
       [reloadLabel, reloadSelect],
       [recoverLabel, recoverToggle],
       [chimeLabel, chimeToggle],
-      [captureLabel, captureToggle]
+      [captureLabel, captureToggle],
+      [inPlaceLabel, inPlaceToggle]
     ].forEach(function (pair, i) {
       var id = 'af-lbl-' + i;
       pair[0].id = id;
@@ -20709,7 +20987,7 @@ const SPECIES = [
       focusToggle: focusToggle, focusStatus: focusStatus,
       pipToggle: pipToggle, pipStatus: pipStatus,
       claimToggle: claimToggle,
-      chainToggle: chainToggle, reloadSelect: reloadSelect, recoverToggle: recoverToggle, chimeToggle: chimeToggle,
+      chainToggle: chainToggle, reloadSelect: reloadSelect, recoverToggle: recoverToggle, inPlaceToggle: inPlaceToggle, chimeToggle: chimeToggle,
       captureToggle: captureToggle, captureLine: captureLine,
       profile: profSel, profileAdd: profAdd, profileReset: profReset,
       primary: primary, secondary: secondary, banner: bannerEl, pill: pill,
@@ -20890,6 +21168,13 @@ const SPECIES = [
       var wasOn = autoRecoverOn();
       if (window.__panel) window.__panel.autoRecover = !wasOn;
       if (wasOn) cancelSoftRepair();
+      savePrefs();
+      markPanelDirty();
+    });
+    inPlaceToggle.addEventListener('click', function () {
+      var next = !inPlaceOn();
+      if (window.__panel) window.__panel.inPlaceRecover = next;
+      tuneInPlace(next);
       savePrefs();
       markPanelDirty();
     });
@@ -22261,20 +22546,41 @@ const SPECIES = [
 
   /** One line from the latch's own evidence: the fact that separates a silent game from a card the
    * bot could not read. It stays after the hold clears, so a recovered hold is still readable. */
+  /**
+   * The latch evidence as the receipt can carry it. The receipt keeps numbers, strings, booleans
+   * and null, so the game's lock list travels as one string. Anything else passes through as is.
+   * @param {any} ev
+   */
+  function receiptHold(ev) {
+    if (!ev || !Array.isArray(ev.lock)) return ev || null;
+    var copy = {};
+    for (var k in ev) {
+      if (Object.prototype.hasOwnProperty.call(ev, k)) copy[k] = ev[k];
+    }
+    copy.lock = ev.lock.join('+');
+    return copy;
+  }
+
   function holdEvidenceText(ev) {
     if (!ev) return '';
     var parseRaw = ev.parseWhy || '';
     var shapeRaw = ev.shapeWhy || '';
     var cardFrac = typeof ev.cardFrac === 'number' ? ev.cardFrac : null;
     var sinceDial = typeof ev.sinceDialCloseMs === 'number' ? ev.sinceDialCloseMs : null;
+    // Everything added by spec 2026-12-20 goes into one memo key: the text must change when any
+    // of it does, and must not be rebuilt when none of it did.
+    // A plain join, not JSON.stringify: a repaint must never format JSON (a Diagnostics perf rule).
+    var extra = [Array.isArray(ev.lock) ? ev.lock.join('+') : '', ev.isFishing, ev.canCatch, ev.fish, ev.rarity,
+      ev.challenge, ev.dialCause, ev.sinceReelMs, ev.recovered, ev.recoverMs, ev.recoverWhy].join('\u0001');
     var m = diagMemo.hold;
     if (m.valid && m.parseRaw === parseRaw && m.shapeRaw === shapeRaw &&
-      m.cardFrac === cardFrac && m.sinceDial === sinceDial) return m.text;
+      m.cardFrac === cardFrac && m.sinceDial === sinceDial && m.extra === extra) return m.text;
     m.valid = true;
     m.parseRaw = parseRaw;
     m.shapeRaw = shapeRaw;
     m.cardFrac = cardFrac;
     m.sinceDial = sinceDial;
+    m.extra = extra;
     var parse = ev.parseWhy && ev.parseWhy !== 'ok' ? ev.parseWhy : '';
     // 'empty' is the game drawing no card at all (a real client lock); any other parse failure is
     // a card the scanners saw but could not read - the fact a live report could not tell apart.
@@ -22283,6 +22589,18 @@ const SPECIES = [
     if (ev.shapeWhy) bits.push('shape ' + ev.shapeWhy);
     if (typeof ev.cardFrac === 'number') bits.push('cream ' + ev.cardFrac);
     if (typeof ev.sinceDialCloseMs === 'number') bits.push((ev.sinceDialCloseMs / 1000).toFixed(1) + ' s after the dial');
+    // What the game and the loop reported at the latch, and how an in-place call ended. Each is
+    // printed only when it was read, so evidence from an older core reads exactly as before.
+    var withMs = function (v) { return typeof v === 'number' ? ' (' + v + ' ms)' : ''; };
+    if (ev.recovered === 'in-place') bits.push('recovered in place' + withMs(ev.recoverMs));
+    else if (ev.recoverWhy) bits.push('in-place call failed: ' + ev.recoverWhy + withMs(ev.recoverMs));
+    if (Array.isArray(ev.lock)) bits.push('game lock ' + (ev.lock.length ? ev.lock.join('+') : 'none'));
+    if (ev.fish) bits.push('fish ' + ev.fish + (ev.rarity ? ' (' + ev.rarity + ')' : ''));
+    if (ev.dialCause) bits.push('dial by ' + ev.dialCause);
+    if (typeof ev.sinceReelMs === 'number') bits.push((ev.sinceReelMs / 1000).toFixed(1) + ' s since REEL');
+    if (ev.isFishing != null) bits.push('fishing ' + ev.isFishing);
+    if (ev.canCatch != null) bits.push('can catch ' + ev.canCatch);
+    if (ev.challenge) bits.push('challenge ' + ev.challenge);
     m.text = bits.join(' · ');
     diagMemo.rowFormats++;
     return m.text;
@@ -23155,6 +23473,13 @@ const SPECIES = [
       ui.recoverToggle.style.color = recoverOn ? '#5ad18b' : '#9aa4ae';
       var recoverPressed = recoverOn ? 'true' : 'false';
       if (ui.recoverToggle.getAttribute('aria-pressed') !== recoverPressed) ui.recoverToggle.setAttribute('aria-pressed', recoverPressed);
+    }
+    if (ui.inPlaceToggle) {
+      var inPlaceText = inPlaceOn() ? 'on' : 'off';
+      if (ui.inPlaceToggle.textContent !== inPlaceText) ui.inPlaceToggle.textContent = inPlaceText;
+      ui.inPlaceToggle.style.color = inPlaceOn() ? '#5ad18b' : '#9aa4ae';
+      var inPlacePressed = inPlaceOn() ? 'true' : 'false';
+      if (ui.inPlaceToggle.getAttribute('aria-pressed') !== inPlacePressed) ui.inPlaceToggle.setAttribute('aria-pressed', inPlacePressed);
     }
     if (ui.chimeToggle) {
       var chimeText = rareChimePref ? 'on' : 'off';
@@ -24167,6 +24492,18 @@ const SPECIES = [
   }
 
   /** @param {{ at: number, phases: Record<string, number> }} tp */
+  /**
+   * The core's in-place switch follows the saved preference. A start, a watchdog restart or a
+   * reloaded page can hand the core its own default (off) again, so a tick that sees a
+   * disagreement pushes the preference back in. An old core reports no switch and is left alone.
+   * @param {any} status
+   */
+  function syncInPlaceSwitch(status) {
+    if (!status || typeof status.inPlaceRecover !== 'boolean') return;
+    if (status.inPlaceRecover === inPlaceOn()) return;
+    tuneInPlace(inPlaceOn());
+  }
+
   function tickOnce(tp) {
     // The reload repair's walk home. It runs before the status read so the same tick sees the new
     // phase; the core ignores input while it is active (loopIo.traveling).
@@ -24201,6 +24538,7 @@ const SPECIES = [
     var status = null;
     try { status = fish() && fish().status ? fish().status() : null; } catch (e) {}
     tickMark(tp, 'status', statusAt);
+    try { syncInPlaceSwitch(status); } catch (e) {}
 
     if (state.phase === 'idle' || state.phase === 'cooldown') {
       // keep wall clocks honest and let a cooldown end on its own
@@ -24337,6 +24675,7 @@ const SPECIES = [
     window.__panel.continueAfterReload = continueAfterReload;
     window.__panel.resumeAfterReload = continueAfterReload !== 'off';
     window.__panel.autoRecover = prefs.autoRecover !== false;
+    window.__panel.inPlaceRecover = prefs.inPlaceRecover === true;
     returnSpotPref = prefs.returnSpot;   // loadPrefs already validated it ('' is Off)
 
     await loadToday();

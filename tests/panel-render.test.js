@@ -3098,3 +3098,41 @@ test('PiP falls back after the grace period when no preview frame becomes ready'
     closePanel(h);
   }
 });
+
+test('the in-place switch renders off unless the owner turns it on, and one click tells the core', async () => {
+  const h = await mountPanel();
+  try {
+    const row = Array.from(h.root.querySelectorAll('.row')).find((r) => {
+      const label = r.querySelector('.label');
+      return label && label.textContent === 'Recover a stuck catch without reloading';
+    });
+    assert.ok(row, 'the switch has its own row');
+    const button = row.querySelector('button');
+    assert.ok(button, 'the toggle exists');
+    assert.equal(button.textContent, 'off', 'off when the stored preference has no such key');
+    assert.equal(button.getAttribute('aria-pressed'), 'false');
+    assert.ok(button.getAttribute('aria-labelledby'), 'the label names the toggle for assistive technology');
+
+    const tuned = [];
+    h.window.__fish.tune = (patch) => { tuned.push(patch); };
+    button.click();
+    assert.equal(h.window.__panel.inPlaceRecover, true, 'the click turns the preference on');
+    // The panel builds its objects in the DOM realm, so compare values, not object identity.
+    assert.equal(tuned.length, 1, 'and tells the core at once');
+    assert.equal(tuned[0].inPlaceRecover, true);
+    const store = h.window.localStorage;
+    const saved = [];
+    for (let i = 0; i < store.length; i++) saved.push(store.getItem(store.key(i)));
+    assert.ok(saved.some((v) => v && v.includes('"inPlaceRecover":true')), 'and saves it');
+    await waitFor(() => button.textContent === 'on', 'the toggle shows on', 6000);
+    assert.equal(button.getAttribute('aria-pressed'), 'true');
+
+    button.click();
+    assert.equal(h.window.__panel.inPlaceRecover, false, 'a second click turns it back off');
+    assert.equal(tuned.length, 2, 'and tells the core again');
+    assert.equal(tuned[1].inPlaceRecover, false);
+    await waitFor(() => button.textContent === 'off', 'the toggle shows off again', 6000);
+  } finally {
+    closePanel(h);
+  }
+});

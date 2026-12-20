@@ -1,0 +1,36 @@
+# Checkpoint Record: M4 (docs, build and full gate) of in-place stuck-catch recovery is verified
+
+- **Record Type**: `Checkpoint Record`
+- **Record Form**: `Lite`
+- **Checkpoint ID**: CHECKPOINT-2026-12-20-TASK-2026-12-20-stuck-catch-in-place-recovery-04
+- **Task ID**: TASK-2026-12-20-stuck-catch-in-place-recovery
+- **Ceremony Level**: `Level 2 (Controlled)`
+- **Created**: 2026-12-20 03:18 UTC
+- **Execution State**: in_progress
+- **Objective**: With the new switch on, a catch whose result never arrives is recovered by one guarded call to the game's no-result handler, and fishing resumes without a reload. With the switch off, nothing changes.
+- **Completed Work**: M1 to M3, signed off by the owner. M4: the `AUTOFISH.md` section for the switch and the rule, and two log lines aligned with the spec (the cap logs `in-place unlock cap`; a refused repeat call is logged once). Every command in spec section 8 exits 0; full suite 1126/1126, typecheck exit 0. The evidence is in the Task Record.
+- **Remaining Work**: M5, the live gate with the owner. AC-01 to AC-10 are all `Pending` until acceptance. The switch has not been used against the real game from the bot.
+- **Changed Files**:
+  - `src/diagnostics.js` (M1)
+  - `src/loop.js` (M2; M4 log lines)
+  - `autofish.js` (M2, M3)
+  - `panel.js` (M3)
+  - `types.d.ts`
+  - `AUTOFISH.md` (M4)
+  - `tests/in-place-recovery.test.js` (new)
+  - `tests/result-missing.test.js`
+  - `tests/simulator.test.js` (M2; M4 assertions)
+  - `tests/panel.test.js` (M3)
+  - `tests/panel-render.test.js` (M3)
+  - `dist/autofish.user.js` (rebuilt)
+  - `docs/README.md`
+  - `docs/STATE.md`
+  - `docs/specs/2026-12-20-stuck-catch-in-place-recovery.md` (new)
+  - `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.md` (new)
+  - `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.checkpoint-01.md`, `-02.md`, `-03.md`, `-04.md`
+- **Branch / Revision**: `main` @ `b7a3eb1`. Nothing is committed.
+- **Locked Decisions and Invariants**: The switch is off by default. The game is never written to except the one opt-in call under the spec's nine guards, and there is exactly one call site in the userscript. Every refusal is logged once per catch with its reason, the cap on its own line. No network capture and no new session state. The 8 s latch, the 60 s reload grace, the 2-per-hour reload cap and the 10-minute stop stay as the fallback. A Diagnostics repaint never calls `JSON.stringify`. No commit, push or release without the owner's explicit request.
+- **Blockers**: None
+- **Next Action**: The owner signs off M4, or declares a run boundary for M5.
+- **Resume Condition**: The owner's sign-off reply. M5 then starts from this record and the Task Record, and needs the owner present, because it takes the game tab offline across one win.
+- **Recorded By**: ZCode session

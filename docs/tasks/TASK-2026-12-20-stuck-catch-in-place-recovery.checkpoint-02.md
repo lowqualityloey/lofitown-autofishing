@@ -1,0 +1,32 @@
+# Checkpoint Record: M2 (loop and wiring) of in-place stuck-catch recovery is verified
+
+- **Record Type**: `Checkpoint Record`
+- **Record Form**: `Lite`
+- **Checkpoint ID**: CHECKPOINT-2026-12-20-TASK-2026-12-20-stuck-catch-in-place-recovery-02
+- **Task ID**: TASK-2026-12-20-stuck-catch-in-place-recovery
+- **Ceremony Level**: `Level 2 (Controlled)`
+- **Created**: 2026-12-20 02:12 UTC
+- **Execution State**: in_progress
+- **Objective**: With the new switch on, a catch whose result never arrives is recovered by one guarded call to the game's no-result handler, and fishing resumes without a reload. With the switch off, nothing changes.
+- **Completed Work**: M1, signed off by the owner at 2026-12-20 01:56 UTC. M2: loop step 3c, the single call site in `autofish.js`, the switch through `F.tune`, status fields, the rewritten rule comment, a simulator scenario, source pins, and tests that run the call site against a fake game. Full suite 1121/1121, typecheck exit 0, doctor exit 0. The evidence is in the Task Record.
+- **Remaining Work**: M3 panel switch, M4 docs and full gate, M5 owner-approved live gate. AC-01 to AC-10 are all `Pending`. The call has not run against the real game from the bot; only the manual test of 2026-12-20 and the fake-game tests cover it.
+- **Changed Files**:
+  - `src/loop.js`
+  - `src/diagnostics.js` (M1)
+  - `autofish.js`
+  - `types.d.ts`
+  - `tests/in-place-recovery.test.js` (new)
+  - `tests/result-missing.test.js`
+  - `tests/simulator.test.js`
+  - `dist/autofish.user.js` (rebuilt)
+  - `docs/README.md`
+  - `docs/STATE.md`
+  - `docs/specs/2026-12-20-stuck-catch-in-place-recovery.md` (new)
+  - `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.md` (new)
+  - `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.checkpoint-01.md`, `.checkpoint-02.md`
+- **Branch / Revision**: `main` @ `b7a3eb1`. Nothing is committed.
+- **Locked Decisions and Invariants**: The switch is off by default. The game is never written to except the one opt-in call under the spec's nine guards, and there is exactly one call site in the userscript. No network capture and no new session state. The 8 s latch, the 60 s reload grace, the 2-per-hour reload cap and the 10-minute stop stay as the fallback. No commit, push or release without the owner's explicit request.
+- **Blockers**: None
+- **Next Action**: The owner signs off M2, or declares a run boundary for M3 to M4.
+- **Resume Condition**: The owner's sign-off reply. M3 then starts from this record and the Task Record.
+- **Recorded By**: ZCode session

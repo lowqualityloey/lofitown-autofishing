@@ -713,3 +713,120 @@ test('idle prompt scans back off to 20 Hz then 5 Hz, and a visible prompt is rea
   [20200, 20210, 20220].forEach((t) => sim.stepAt(t));
   assert.deepEqual(times, [20000, 20200, 20210, 20220], 'the prompt is read again on the very next frame');
 });
+
+test('simulator: a latched catch gets the in-place call once, and only with the switch on', () => {
+  const { gameStuckState } = require('../src/diagnostics.js');
+  const manager = (over) => Object.assign({
+    input: { disableInputEvents: new Set(['waiting-for-result']) },
+    onFishingResult() {}, isFishing: false, canCatchFish: false,
+    currentFish: { name: 'Walleye', rarityTier: 'Uncommon' }, currentChallenge: 'a7d14e462c058f94',
+  }, over || {});
+  const stuck = gameStuckState(manager());
+  const said = (sim, msg) => sim.logs.filter((l) => l.msg === msg);
+
+  /** A core whose first catch was won 1 s in and has produced no card and no prompt since. */
+  function latched(optsOver) {
+    const sim = createHarness(optsOver);
+    sim.F.startedAt = 1000;
+    sim.F.attempt = { n: 1, startedAt: 1000, touched: 1000, presses: 1, dials: 1, dialHits: 1 };
+    sim.F.pendingWin = { closedAt: 1000, presses: 1, verdict: 'hit' };
+    sim.calls = [];
+    sim.reads = 0;
+    sim.io.gameStuckState = () => { sim.reads++; return stuck; };
+    sim.io.inPlaceUnlock = (t) => { sim.calls.push(t); };
+    return sim;
+  }
+
+  // Off: the game is read once for the latch evidence, and never called.
+  const off = latched();
+  off.stepAt(8500);
+  assert.equal(off.F.resultMissing, false, 'not latched yet');
+  assert.equal(off.reads, 0, 'the game is not read before the latch');
+  assert.equal(off.calls.length, 0);
+  off.stepAt(10500);
+  assert.equal(off.F.resultMissing, true);
+  assert.deepEqual(off.F.resultMissingAttempt.lock, ['waiting-for-result'], 'the evidence records the measured lock');
+  assert.equal(off.F.resultMissingAttempt.fish, 'Walleye');
+  assert.equal(off.calls.length, 0, 'the switch is off');
+  assert.equal(said(off, 'in-place unlock refused').length, 0, 'and nothing about a call is logged');
+  off.stepAt(11500);
+  assert.equal(off.reads, 1, 'off means exactly the one read that feeds the evidence');
+
+  // On: the call happens in the tick the latch fires, once, and is booked into the cap.
+  const on = latched({ inPlaceRecover: true });
+  on.stepAt(8500);
+  assert.equal(on.calls.length, 0);
+  assert.equal(on.reads, 0);
+  on.stepAt(10500);
+  assert.deepEqual(on.calls, [10500], 'the same tick as the latch');
+  assert.deepEqual(on.F.inPlaceUnlockAttempt, { n: 1, at: 10500, reasons: ['waiting-for-result'] });
+  assert.deepEqual(on.F.inPlaceUnlockTimes, [10500]);
+  assert.deepEqual(on.F.resultMissingAttempt.lock, ['waiting-for-result'], 'the evidence is read with the switch on too');
+  on.stepAt(11500);
+  on.stepAt(12500);
+  assert.equal(on.calls.length, 1, 'never a second call for the same catch');
+  assert.deepEqual(on.F.inPlaceUnlockTimes, [10500], 'and the cap is not charged again');
+  assert.deepEqual(said(on, 'in-place unlock refused').map((l) => [l.extra.attempt, l.extra.why]), [[1, 'already-tried']],
+    'the refused second call is logged once, with its reason (spec AC-02)');
+
+  // The cast prompt the game shows afterwards clears the latch through the existing path.
+  on.state.bubbleResult = { cx: 810, cy: 358, n: 60, via: 'box', glyph: true };
+  on.stepAt(13500);
+  assert.equal(on.F.resultMissing, false, 'a prompt clears resultMissing as it always did');
+  on.stepAt(14200);   // prompt taps are debounced (600 ms here) and need a second confirmed sighting
+  assert.equal(on.taps.length, 1, 'and the prompt is tapped');
+  assert.equal(on.calls.length, 1);
+
+  // A guard that fails leaves the latch alone and says why, once per catch and reason.
+  const free = latched({ inPlaceRecover: true });
+  free.io.gameStuckState = () => gameStuckState(manager({ input: { disableInputEvents: new Set() } }));
+  [10500, 11500, 12500].forEach((t) => free.stepAt(t));
+  assert.equal(free.calls.length, 0, 'no lock, no call');
+  assert.equal(free.F.resultMissing, true, 'the latch stays');
+  assert.deepEqual(said(free, 'in-place unlock refused').map((l) => [l.extra.attempt, l.extra.why]), [[1, 'lock-absent']]);
+
+  // The cap is a guard like any other.
+  const capped = latched({ inPlaceRecover: true });
+  capped.F.inPlaceUnlockTimes = [10499, 10498, 10497];
+  capped.stepAt(10500);
+  assert.equal(capped.calls.length, 0);
+  assert.deepEqual(said(capped, 'in-place unlock cap').map((l) => [l.extra.attempt, l.extra.why]), [[1, 'cap']],
+    'the cap is logged on its own line (spec AC-05)');
+  assert.equal(said(capped, 'in-place unlock refused').length, 0);
+});
+
+test('simulator: after the in-place call the hold does not come back while the line waits for a bite', () => {
+  // Live 2026-12-20: the cast prompt cleared the latch and the same win raised it again, so the run
+  // stayed held until the next bite.
+  const { gameStuckState } = require('../src/diagnostics.js');
+  const stuck = gameStuckState({
+    destroyed: false, input: { disableInputEvents: new Set(['waiting-for-result']) }, onFishingResult() {},
+    isFishing: false, canCatchFish: false, currentFish: { name: 'Walleye', rarityTier: 'Uncommon' }, currentChallenge: 'a7d14e462c058f94',
+  });
+  const sim = createHarness({ inPlaceRecover: true });
+  sim.F.startedAt = 1000;
+  sim.F.attempt = { n: 1, startedAt: 1000, touched: 1000, presses: 1, dials: 1, dialHits: 1 };
+  sim.F.pendingWin = { closedAt: 1000, presses: 1, verdict: 'hit' };
+  const calls = [];
+  sim.io.gameStuckState = () => stuck;
+  sim.io.inPlaceUnlock = (t) => { calls.push(t); };
+  const said = (msg) => sim.logs.filter((l) => l.msg === msg);
+
+  sim.stepAt(10500);   // the latch, and the call in the same tick
+  assert.equal(sim.F.resultMissing, true);
+  assert.deepEqual(calls, [10500]);
+  assert.equal(said('result missing').length, 1);
+
+  sim.state.bubbleResult = { cx: 810, cy: 358, n: 60, via: 'box', glyph: true };
+  sim.stepAt(13500);   // the cast prompt the game shows after the call
+  assert.equal(sim.F.resultMissing, false, 'a prompt clears the latch');
+  sim.stepAt(14200);   // the tap (prompt taps are debounced)
+  assert.equal(sim.taps.length, 1);
+  assert.equal(said('result missing').length, 1, 'clearing it did not mark it again');
+
+  sim.state.bubbleResult = null;   // the prompt is gone: the line is out and the game is quiet
+  [16000, 20000, 26000, 40000, 71000].forEach((t) => sim.stepAt(t));
+  assert.equal(sim.F.resultMissing, false, 'the hold does not come back while the line waits for a bite');
+  assert.equal(said('result missing').length, 1, 'one mark for the whole catch');
+  assert.equal(calls.length, 1, 'and still one call');
+});

@@ -2890,3 +2890,102 @@ test('drag batches the move and persists the post-placement resting position', (
   assert.equal(sandbox.read().dragged.x, 592, 'the in-memory resting x matches the rendered one');
   assert.equal(sandbox.read().dragged.y, 84, 'the in-memory resting y matches the rendered one');
 });
+
+test('the in-place switch is opt-in, saved, and reaches the core on change and on start', () => {
+  // No stored key is off, and only a stored true is on.
+  const at = src.indexOf('prefs.inPlaceRecover = p.inPlaceRecover === true;');
+  assert.ok(at >= 0, 'the preference is loaded');
+  const line = src.slice(at, src.indexOf('\n', at));
+  const prefs = {};
+  new Function('prefs', 'p', line)(prefs, {});
+  assert.equal(prefs.inPlaceRecover, false, 'no stored key is off');
+  new Function('prefs', 'p', line)(prefs, { inPlaceRecover: true });
+  assert.equal(prefs.inPlaceRecover, true);
+  new Function('prefs', 'p', line)(prefs, { inPlaceRecover: 'yes' });
+  assert.equal(prefs.inPlaceRecover, false, 'only true is on');
+
+  assert.match(src, /function inPlaceOn\(\) \{\s+return !!\(window\.__panel && window\.__panel\.inPlaceRecover === true\);/,
+    'one owner for the default');
+  assert.match(src, /window\.__panel\.inPlaceRecover = prefs\.inPlaceRecover === true;/, 'the live flag follows the saved preference');
+  assert.match(src, /'Recover a stuck catch without reloading'/, 'the switch is named');
+  assert.match(src, /inPlaceRecover: inPlaceOn\(\),/, 'the setting is saved');
+  assert.match(src, /function tuneInPlace\(on\) \{\s+if \(window\.__fish && window\.__fish\.tune\) window\.__fish\.tune\(\{ inPlaceRecover: !!on \}\);/,
+    'it reaches the core through tune, and a core without tune is left alone');
+  assert.match(src, /var next = !inPlaceOn\(\);\s+if \(window\.__panel\) window\.__panel\.inPlaceRecover = next;\s+tuneInPlace\(next\);\s+savePrefs\(\);\s+markPanelDirty\(\);/,
+    'on change');
+  assert.match(src, /logUrl: post,\s+\}\);\s+\/\/ The core starts with its own default \(off\)\. The saved preference follows it in at once\.\s+\/\/ Self-contained on purpose:[^\n]*\s+if \(window\.__fish && window\.__fish\.tune\) window\.__fish\.tune\(\{ inPlaceRecover: !!\(window\.__panel && window\.__panel\.inPlaceRecover\) \}\);/,
+    'and at the end of the core start, self-contained because a test runs that runner on its own');
+  assert.match(src, /try \{ syncInPlaceSwitch\(status\); \} catch \(e\) \{\}/, 'and from the tick that reads the core status');
+
+  // The switch sits under Auto-recover, and its tooltip says what it does.
+  const from = src.indexOf("el('div', 'label', 'Recover a stuck catch without reloading')");
+  const row = src.slice(from, src.indexOf('setSec.body.appendChild(inPlaceRow);'));
+  assert.match(row, /inPlaceToggle\.title = '[^']*call the no-result handler built into the game once[^']*'/, 'the tooltip names the call');
+  assert.match(row, /el\('button', 'icon', inPlaceOn\(\) \? 'on' : 'off'\)/, 'it shows the saved state');
+  assert.ok(src.indexOf('setSec.body.appendChild(recoverRow);') < src.indexOf('setSec.body.appendChild(inPlaceRow);'),
+    'it is built right after the Auto-recover row');
+  assert.match(src, /bindRowTap\(inPlaceRow, inPlaceToggle\);/, 'the whole row toggles, like its neighbours');
+});
+
+test('a restarted core gets the in-place preference back, and an old core is left alone', () => {
+  const at = src.indexOf('function syncInPlaceSwitch(status)');
+  assert.ok(at >= 0, 'the sync exists');
+  let want = false;
+  const tuned = [];
+  const sync = new Function('inPlaceOn', 'tuneInPlace',
+    src.slice(at, src.indexOf('\n  }', at) + 4) + '\nreturn syncInPlaceSwitch;')(() => want, (on) => tuned.push(on));
+  sync({ inPlaceRecover: false });
+  assert.deepEqual(tuned, [], 'agreement needs no call');
+  sync({ inPlaceRecover: true });
+  assert.deepEqual(tuned, [false], 'the core is on and the owner wants it off: push off');
+  want = true;
+  sync({ inPlaceRecover: false });
+  assert.deepEqual(tuned, [false, true], 'the core restarted with its default: push the preference back in');
+  sync({});
+  sync(null);
+  assert.equal(tuned.length, 2, 'an old core that reports no switch is never tuned');
+});
+
+test('the last-hold line also reports what the game and the loop measured, and how an in-place call ended', () => {
+  const at = src.indexOf('function holdEvidenceText(ev)');
+  const box = {};
+  vm.runInNewContext('var diagMemo = { hold: { valid: false }, rowFormats: 0 };\n' +
+    src.slice(at, src.indexOf('\n  }', at) + 4) + '\nthis.text = holdEvidenceText;', box);
+  const plain = 'last hold: no card text at all · 8.0 s after the dial';
+  assert.equal(box.text({ parseWhy: 'empty', sinceDialCloseMs: 8000 }), plain,
+    'evidence from a core that read none of it reads exactly as before');
+  const full = {
+    parseWhy: 'empty', sinceDialCloseMs: 8000,
+    lock: ['waiting-for-result'], isFishing: false, canCatch: false,
+    fish: 'Walleye', rarity: 'Uncommon', challenge: 'a7d14e46', dialCause: 'unknown', sinceReelMs: 40741,
+  };
+  const measured = ' · game lock waiting-for-result · fish Walleye (Uncommon) · dial by unknown · 40.7 s since REEL' +
+    ' · fishing false · can catch false · challenge a7d14e46';
+  assert.equal(box.text(full), plain + measured);
+  assert.equal(box.text(Object.assign({}, full, { lock: [] })), plain + ' · game lock none' + measured.slice(' · game lock waiting-for-result'.length),
+    'a lock that lifted is said in words');
+  assert.equal(box.text(Object.assign({}, full, { recovered: 'in-place', recoverMs: 0 })),
+    plain + ' · recovered in place (0 ms)' + measured, 'a recovery is named first among the new facts');
+  assert.equal(box.text(Object.assign({}, full, { recoverWhy: 'lock-held', recoverMs: 2000 })),
+    plain + ' · in-place call failed: lock-held (2000 ms)' + measured, 'and so is a failed one, with its reason');
+  const before = box.rowFormats;
+  assert.equal(box.text(full), plain + measured, 'the same evidence gives the same line');
+  assert.equal(box.rowFormats, before, 'from the memo, not rebuilt');
+});
+
+test('the receipt carries the latch evidence with the lock list as one string', () => {
+  const at = src.indexOf('function receiptHold(ev)');
+  assert.ok(at >= 0, 'the receipt adapter exists');
+  const receiptHold = new Function(src.slice(at, src.indexOf('\n  }', at) + 4) + '\nreturn receiptHold;')();
+  const ev = { n: 72, lock: ['chat', 'waiting-for-result'], fish: 'Walleye', sinceReelMs: null };
+  const out = receiptHold(ev);
+  assert.equal(out.lock, 'chat+waiting-for-result', 'a list the receipt can keep');
+  assert.equal(out.fish, 'Walleye');
+  assert.equal(out.n, 72);
+  assert.deepEqual(ev.lock, ['chat', 'waiting-for-result'], 'the evidence itself is not rewritten');
+  const bare = { n: 1, lock: null };
+  assert.equal(receiptHold(bare), bare, 'evidence without a list passes through as is');
+  assert.equal(receiptHold(null), null);
+  assert.match(src, /lastResultMissing: receiptHold\(status \? \(status\.resultMissingAttempt \|\| status\.lastResultMissing\) : null\),/,
+    'the run item uses it');
+});

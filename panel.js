@@ -344,6 +344,7 @@
     prefs.continueAfterReload = cont;
     prefs.resumeAfterReload = cont !== 'off';
     prefs.autoRecover = p.autoRecover !== false;   // on by default: a stuck catch has no other exit
+    prefs.inPlaceRecover = p.inPlaceRecover === true;   // opt-in (spec 2026-12-20): the one place the bot calls the game
     // '' is a real choice (Off). Any other id must name a spot this build knows; an unknown value
     // is dropped back to the default here rather than walking the character to another zone.
     prefs.returnSpot = p.returnSpot === '' ? '' : (resolveReturnSpot(p.returnSpot) ? p.returnSpot : RETURN_SPOT_DEFAULT);
@@ -380,6 +381,7 @@
       continueAfterReload: continueAfterReload,
       resumeAfterReload: continueAfterReload !== 'off',
       autoRecover: autoRecoverOn(),
+      inPlaceRecover: inPlaceOn(),
       returnSpot: returnSpotPref,
       localCapture: capOn,
       postCatches: capOn,
@@ -512,7 +514,7 @@
       blind: blindDiag(),
       lastBlindReload: lastBlindReload,
       lastStall: lastStall,
-      lastResultMissing: status ? (status.resultMissingAttempt || status.lastResultMissing) : null,
+      lastResultMissing: receiptHold(status ? (status.resultMissingAttempt || status.lastResultMissing) : null),
       open: !!open,
     });
     if (r) r.profile = receiptProfile || profileName();
@@ -1862,6 +1864,16 @@
    * the banner tail, the toggle and the saved pref all read it instead of re-spelling `=== false`. */
   function autoRecoverOn() {
     return !(window.__panel && window.__panel.autoRecover === false);
+  }
+
+  /** Off unless the owner turned it on. One owner for that default, the same way as Auto-recover. */
+  function inPlaceOn() {
+    return !!(window.__panel && window.__panel.inPlaceRecover === true);
+  }
+
+  /** Push the in-place preference into the live core. A core without the switch has no tune and is left alone. */
+  function tuneInPlace(on) {
+    if (window.__fish && window.__fish.tune) window.__fish.tune({ inPlaceRecover: !!on });
   }
 
   /** The reducer's retry budget, read from its one source so the copy and the behavior cannot
@@ -4816,6 +4828,9 @@
         maxMinutes: a.maxMinutes,
         logUrl: post,
       });
+      // The core starts with its own default (off). The saved preference follows it in at once.
+      // Self-contained on purpose: this runner is compiled and run on its own by a test.
+      if (window.__fish && window.__fish.tune) window.__fish.tune({ inPlaceRecover: !!(window.__panel && window.__panel.inPlaceRecover) });
     },
     stopCore: function () {
       cancelSoftRepair();
@@ -6096,6 +6111,16 @@
     recoverRow.append(recoverLabel, recoverToggle);
     setSec.body.appendChild(recoverRow);
 
+    // The opt-in alternative (spec 2026-12-20): for a catch that gets no result, let the core call
+    // the no-result handler built into the game once, so fishing continues without a reload.
+    var inPlaceRow = el('div', 'row');
+    var inPlaceLabel = el('div', 'label', 'Recover a stuck catch without reloading');
+    var inPlaceToggle = el('button', 'icon', inPlaceOn() ? 'on' : 'off');
+    inPlaceToggle.type = 'button';
+    inPlaceToggle.title = 'when a catch gets no result for 8 s, call the no-result handler built into the game once, so fishing continues without a reload (at most 3 an hour); this is the only place the bot calls the game';
+    inPlaceRow.append(inPlaceLabel, inPlaceToggle);
+    setSec.body.appendChild(inPlaceRow);
+
     // Where a repair reload walks back to. A native select keeps the 264 px glass panel and its
     // keyboard behaviour; Off writes no returnSpot, so the repair reload still continues the run
     // and the existing manual seat hold explains the missing seat.
@@ -6262,6 +6287,7 @@
     bindRowTap(pipRow, pipToggle);
     bindRowTap(claimRow, claimToggle);
     bindRowTap(recoverRow, recoverToggle);
+    bindRowTap(inPlaceRow, inPlaceToggle);
     bindRowTap(chimeRow, chimeToggle);
     [
       [modeLabel, modeToggle],
@@ -6274,7 +6300,8 @@
       [reloadLabel, reloadSelect],
       [recoverLabel, recoverToggle],
       [chimeLabel, chimeToggle],
-      [captureLabel, captureToggle]
+      [captureLabel, captureToggle],
+      [inPlaceLabel, inPlaceToggle]
     ].forEach(function (pair, i) {
       var id = 'af-lbl-' + i;
       pair[0].id = id;
@@ -6719,7 +6746,7 @@
       focusToggle: focusToggle, focusStatus: focusStatus,
       pipToggle: pipToggle, pipStatus: pipStatus,
       claimToggle: claimToggle,
-      chainToggle: chainToggle, reloadSelect: reloadSelect, recoverToggle: recoverToggle, chimeToggle: chimeToggle,
+      chainToggle: chainToggle, reloadSelect: reloadSelect, recoverToggle: recoverToggle, inPlaceToggle: inPlaceToggle, chimeToggle: chimeToggle,
       captureToggle: captureToggle, captureLine: captureLine,
       profile: profSel, profileAdd: profAdd, profileReset: profReset,
       primary: primary, secondary: secondary, banner: bannerEl, pill: pill,
@@ -6900,6 +6927,13 @@
       var wasOn = autoRecoverOn();
       if (window.__panel) window.__panel.autoRecover = !wasOn;
       if (wasOn) cancelSoftRepair();
+      savePrefs();
+      markPanelDirty();
+    });
+    inPlaceToggle.addEventListener('click', function () {
+      var next = !inPlaceOn();
+      if (window.__panel) window.__panel.inPlaceRecover = next;
+      tuneInPlace(next);
       savePrefs();
       markPanelDirty();
     });
@@ -8271,20 +8305,41 @@
 
   /** One line from the latch's own evidence: the fact that separates a silent game from a card the
    * bot could not read. It stays after the hold clears, so a recovered hold is still readable. */
+  /**
+   * The latch evidence as the receipt can carry it. The receipt keeps numbers, strings, booleans
+   * and null, so the game's lock list travels as one string. Anything else passes through as is.
+   * @param {any} ev
+   */
+  function receiptHold(ev) {
+    if (!ev || !Array.isArray(ev.lock)) return ev || null;
+    var copy = {};
+    for (var k in ev) {
+      if (Object.prototype.hasOwnProperty.call(ev, k)) copy[k] = ev[k];
+    }
+    copy.lock = ev.lock.join('+');
+    return copy;
+  }
+
   function holdEvidenceText(ev) {
     if (!ev) return '';
     var parseRaw = ev.parseWhy || '';
     var shapeRaw = ev.shapeWhy || '';
     var cardFrac = typeof ev.cardFrac === 'number' ? ev.cardFrac : null;
     var sinceDial = typeof ev.sinceDialCloseMs === 'number' ? ev.sinceDialCloseMs : null;
+    // Everything added by spec 2026-12-20 goes into one memo key: the text must change when any
+    // of it does, and must not be rebuilt when none of it did.
+    // A plain join, not JSON.stringify: a repaint must never format JSON (a Diagnostics perf rule).
+    var extra = [Array.isArray(ev.lock) ? ev.lock.join('+') : '', ev.isFishing, ev.canCatch, ev.fish, ev.rarity,
+      ev.challenge, ev.dialCause, ev.sinceReelMs, ev.recovered, ev.recoverMs, ev.recoverWhy].join('\u0001');
     var m = diagMemo.hold;
     if (m.valid && m.parseRaw === parseRaw && m.shapeRaw === shapeRaw &&
-      m.cardFrac === cardFrac && m.sinceDial === sinceDial) return m.text;
+      m.cardFrac === cardFrac && m.sinceDial === sinceDial && m.extra === extra) return m.text;
     m.valid = true;
     m.parseRaw = parseRaw;
     m.shapeRaw = shapeRaw;
     m.cardFrac = cardFrac;
     m.sinceDial = sinceDial;
+    m.extra = extra;
     var parse = ev.parseWhy && ev.parseWhy !== 'ok' ? ev.parseWhy : '';
     // 'empty' is the game drawing no card at all (a real client lock); any other parse failure is
     // a card the scanners saw but could not read - the fact a live report could not tell apart.
@@ -8293,6 +8348,18 @@
     if (ev.shapeWhy) bits.push('shape ' + ev.shapeWhy);
     if (typeof ev.cardFrac === 'number') bits.push('cream ' + ev.cardFrac);
     if (typeof ev.sinceDialCloseMs === 'number') bits.push((ev.sinceDialCloseMs / 1000).toFixed(1) + ' s after the dial');
+    // What the game and the loop reported at the latch, and how an in-place call ended. Each is
+    // printed only when it was read, so evidence from an older core reads exactly as before.
+    var withMs = function (v) { return typeof v === 'number' ? ' (' + v + ' ms)' : ''; };
+    if (ev.recovered === 'in-place') bits.push('recovered in place' + withMs(ev.recoverMs));
+    else if (ev.recoverWhy) bits.push('in-place call failed: ' + ev.recoverWhy + withMs(ev.recoverMs));
+    if (Array.isArray(ev.lock)) bits.push('game lock ' + (ev.lock.length ? ev.lock.join('+') : 'none'));
+    if (ev.fish) bits.push('fish ' + ev.fish + (ev.rarity ? ' (' + ev.rarity + ')' : ''));
+    if (ev.dialCause) bits.push('dial by ' + ev.dialCause);
+    if (typeof ev.sinceReelMs === 'number') bits.push((ev.sinceReelMs / 1000).toFixed(1) + ' s since REEL');
+    if (ev.isFishing != null) bits.push('fishing ' + ev.isFishing);
+    if (ev.canCatch != null) bits.push('can catch ' + ev.canCatch);
+    if (ev.challenge) bits.push('challenge ' + ev.challenge);
     m.text = bits.join(' · ');
     diagMemo.rowFormats++;
     return m.text;
@@ -9165,6 +9232,13 @@
       ui.recoverToggle.style.color = recoverOn ? '#5ad18b' : '#9aa4ae';
       var recoverPressed = recoverOn ? 'true' : 'false';
       if (ui.recoverToggle.getAttribute('aria-pressed') !== recoverPressed) ui.recoverToggle.setAttribute('aria-pressed', recoverPressed);
+    }
+    if (ui.inPlaceToggle) {
+      var inPlaceText = inPlaceOn() ? 'on' : 'off';
+      if (ui.inPlaceToggle.textContent !== inPlaceText) ui.inPlaceToggle.textContent = inPlaceText;
+      ui.inPlaceToggle.style.color = inPlaceOn() ? '#5ad18b' : '#9aa4ae';
+      var inPlacePressed = inPlaceOn() ? 'true' : 'false';
+      if (ui.inPlaceToggle.getAttribute('aria-pressed') !== inPlacePressed) ui.inPlaceToggle.setAttribute('aria-pressed', inPlacePressed);
     }
     if (ui.chimeToggle) {
       var chimeText = rareChimePref ? 'on' : 'off';
@@ -10177,6 +10251,18 @@
   }
 
   /** @param {{ at: number, phases: Record<string, number> }} tp */
+  /**
+   * The core's in-place switch follows the saved preference. A start, a watchdog restart or a
+   * reloaded page can hand the core its own default (off) again, so a tick that sees a
+   * disagreement pushes the preference back in. An old core reports no switch and is left alone.
+   * @param {any} status
+   */
+  function syncInPlaceSwitch(status) {
+    if (!status || typeof status.inPlaceRecover !== 'boolean') return;
+    if (status.inPlaceRecover === inPlaceOn()) return;
+    tuneInPlace(inPlaceOn());
+  }
+
   function tickOnce(tp) {
     // The reload repair's walk home. It runs before the status read so the same tick sees the new
     // phase; the core ignores input while it is active (loopIo.traveling).
@@ -10211,6 +10297,7 @@
     var status = null;
     try { status = fish() && fish().status ? fish().status() : null; } catch (e) {}
     tickMark(tp, 'status', statusAt);
+    try { syncInPlaceSwitch(status); } catch (e) {}
 
     if (state.phase === 'idle' || state.phase === 'cooldown') {
       // keep wall clocks honest and let a cooldown end on its own
@@ -10347,6 +10434,7 @@
     window.__panel.continueAfterReload = continueAfterReload;
     window.__panel.resumeAfterReload = continueAfterReload !== 'off';
     window.__panel.autoRecover = prefs.autoRecover !== false;
+    window.__panel.inPlaceRecover = prefs.inPlaceRecover === true;
     returnSpotPref = prefs.returnSpot;   // loadPrefs already validated it ('' is Off)
 
     await loadToday();

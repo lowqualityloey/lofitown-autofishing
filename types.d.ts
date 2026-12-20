@@ -278,6 +278,10 @@ interface Rect {
     resultMissingAt?: number | null;
     resultMissingAttempt?: ResultMissingEvidence | null;
     lastResultMissing?: ResultMissingEvidence | null;
+    /** The core's switch for the in-place call (spec 2026-12-20); false unless the panel turned it on. */
+    inPlaceRecover?: boolean;
+    inPlaceUnlockAttempt?: InPlaceUnlockAttempt | null;
+    lastInPlaceUnlock?: InPlaceUnlockOutcome | null;
     playerBlocked: boolean;
     profileOpen: boolean;
     lastBubbleCause?: unknown;
@@ -313,6 +317,58 @@ interface Rect {
     cardFrac: number | null;
     sinceCardMs: number | null;
     sincePromptMs: number | null;
+    /** The game's input-lock reasons read at the latch (spec 2026-12-20, G5), or null when unreadable. */
+    lock?: string[] | null;
+    isFishing?: boolean | null;
+    canCatch?: boolean | null;
+    fish?: string | null;
+    rarity?: string | null;
+    /** The first 8 characters of the game's challenge id. */
+    challenge?: string | null;
+    /** `tap`, `space`, `tap+space`, `unknown` or `none` for this catch's dial, or null when not recorded. */
+    dialCause?: string | null;
+    /** Time since the core last found a REEL prompt, or null if it never did. */
+    sinceReelMs?: number | null;
+    /** Set after an in-place call: `in-place` when it recovered the game, else null. */
+    recovered?: string | null;
+    /** How long the in-place verification took, in ms. */
+    recoverMs?: number | null;
+    /** Why an in-place call failed (`lock-held`, `no-prompt`, `changed-before-call`, `threw`), or null. */
+    recoverWhy?: string | null;
+  }
+
+  /**
+   * Plain, read-only view of the game's FishingManager during a latched catch, built by
+   * `gameStuckState`. A flag the game does not expose stays null, and no guard treats null as a pass.
+   */
+  interface GameStuckState {
+    manager: boolean;
+    prompt: boolean;
+    lock: string[] | null;
+    held: boolean;
+    hasHandler: boolean;
+    isFishing: boolean | null;
+    canCatch: boolean | null;
+    fish: string | null;
+    rarity: string | null;
+    challenge: string | null;
+  }
+
+  /** The one in-place unlock tried for a catch: its number, the loop time, and the lock reasons then. */
+  interface InPlaceUnlockAttempt {
+    n: number;
+    at: number;
+    reasons: string[];
+  }
+
+  /** How the last in-place unlock ended. `heldMs` is how long the game had been locked. */
+  interface InPlaceUnlockOutcome {
+    n: number;
+    at: number;
+    heldMs: number;
+    verifyMs: number;
+    ok: boolean;
+    why: string | null;
   }
 
   /**
@@ -670,6 +726,8 @@ interface Rect {
     maxMinutes?: number;
     logUrl?: string | null;
     fastFirstPress?: boolean;
+    /** Opt-in (default false): let the core call the game's no-result handler for a latched catch (spec 2026-12-20). */
+    inPlaceRecover?: boolean;
     press?: boolean;
     pressWith?: string;
     hitMs?: number;
@@ -776,6 +834,10 @@ interface Rect {
     sample(geo: GeoLock): any;
     lockDial(hx: number, hy: number, span?: number): GeoLock | null;
     dialAnywhere(t: number, force?: boolean): GeoLock | null;
+    /** Plain read of the game's stuck state, for the latch evidence and the in-place guards (spec 2026-12-20). */
+    gameStuckState?(): GameStuckState | null;
+    /** The one entry that may call into the game. The loop runs it only when `inPlaceUnlockDue` allows. */
+    inPlaceUnlock?(t: number): void;
     recordCatch(card: any): string;
     captureTextCursor(): void;
     tap(x: number, y: number): boolean;

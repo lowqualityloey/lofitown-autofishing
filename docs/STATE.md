@@ -22,6 +22,7 @@ asset_sha256: 04579da50687aaa267be800b7980816f2034b1321b69c93cb02650c76c3a2028
 ## 2. Milestone & Task Progress
 - [/] **Milestone 1** — in-game AutoFish panel (session reducer, server records, layout, HUD, guards G1-G7, wake lock + reload resume, install page). Live-verified.
 - [/] **Milestone 2** — trustworthy accuracy & seat-aware sessions (fish-attempt oracle, catch ledger, WebGL readback, post-render hook, `__fish.doctor()`, `__fish.exportRun()`, guard/blind diagnostics). Detailed 3.9.6–3.9.31 notes & closed tasks `T1`–`T10`, `Milestone R`, `Milestone 3` archived in `docs/STATE-ARCHIVE.md`.
+- [ ] **TASK-2026-12-20 stuck-catch in-place recovery** (L2; M1 to M5 signed off; acceptance AC-01 to AC-10 passed, awaiting owner review, 2026-12-20): `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.md`
 
 ---
 

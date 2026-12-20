@@ -1,0 +1,38 @@
+# Checkpoint Record: M5 (live gate) of in-place stuck-catch recovery is verified
+
+- **Record Type**: `Checkpoint Record`
+- **Record Form**: `Lite`
+- **Checkpoint ID**: CHECKPOINT-2026-12-20-TASK-2026-12-20-stuck-catch-in-place-recovery-05
+- **Task ID**: TASK-2026-12-20-stuck-catch-in-place-recovery
+- **Ceremony Level**: `Level 2 (Controlled)`
+- **Created**: 2026-12-20 05:15 UTC
+- **Execution State**: in_progress
+- **Objective**: With the new switch on, a catch whose result never arrives is recovered by one guarded call to the game's no-result handler, and fishing resumes without a reload. With the switch off, nothing changes.
+- **Completed Work**: M1 to M4, signed off by the owner. M5, the live gate, passed in run 3 on 2026-12-20 at 05:07 UTC, in the owner's game tab with the fixed build: the game's answer was held back for one catch, the latch fired, the bot made its one call, the lock went and the cast prompt came back within 0.3 s of the call, there was no reload, the hold lasted 0.45 s, and the next fish was caught about 43 s later. Run 2 had shown the recovery working and one defect (the same catch raised the hold again), which was fixed in source with two tests before run 3. Run 1 showed that the method in the spec (an offline tab) cannot reach the stuck state. The evidence is in the Task Record.
+- **Remaining Work**: The owner's sign-off of M5. Then acceptance of AC-01 to AC-10 against the recorded evidence. Open outside the feature: auto-continue after a reload did not work on the first two reloads of the session and worked on the last two; one game disconnect after a page load. No commit, push or release.
+- **Changed Files**:
+  - `src/diagnostics.js` (M1; M5 fix)
+  - `src/loop.js` (M2; M4 log lines)
+  - `autofish.js` (M2, M3)
+  - `panel.js` (M3)
+  - `types.d.ts`
+  - `AUTOFISH.md` (M4; M5 state line)
+  - `tests/in-place-recovery.test.js` (new; M5 test)
+  - `tests/result-missing.test.js`
+  - `tests/simulator.test.js` (M2; M4 assertions; M5 scenario)
+  - `tests/panel.test.js` (M3)
+  - `tests/panel-render.test.js` (M3)
+  - `dist/autofish.user.js` (rebuilt)
+  - `docs/README.md`
+  - `docs/STATE.md`
+  - `docs/specs/2026-12-20-stuck-catch-in-place-recovery.md` (new)
+  - `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.md` (new)
+  - `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.checkpoint-01.md` to `-05.md`
+  - `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.scope-01.md`
+  - `docs/images/live/2026-12-20-stuck-catch-in-place/` (five screenshots)
+- **Branch / Revision**: `main` @ `b7a3eb1`. Nothing is committed.
+- **Locked Decisions and Invariants**: The switch is off by default. The game is never written to except the one opt-in call under the spec's nine guards, and there is exactly one call site in the userscript. Every refusal is logged once per catch with its reason, the cap on its own line. A catch that got the call is never latched again. No network capture and no new session state. The 8 s latch, the 60 s reload grace, the 2-per-hour reload cap and the 10-minute stop stay as the fallback. A Diagnostics repaint never calls `JSON.stringify`. No commit, push or release without the owner's explicit request.
+- **Blockers**: None
+- **Next Action**: The owner signs off M5.
+- **Resume Condition**: The owner's sign-off reply. Acceptance then starts from this record and the Task Record.
+- **Recorded By**: ZCode session

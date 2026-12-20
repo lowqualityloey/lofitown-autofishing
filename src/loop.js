@@ -21,7 +21,7 @@
     fitStable, firstPressGate, firstPressBudget, firstPressCanMature, markFirstPressForced,
     dialGhost, dialStalled, spinAlive, lossDiagnostics,
   } = Timing;
-  const { resultMissingDue } = Diag;
+  const { resultMissingDue, inPlaceUnlockDue } = Diag;
 
   /* One list, not a five-deep ternary: a new verdict has to name its counter here. */
   /** @satisfies {Record<DialVerdict, string>} */
@@ -527,6 +527,7 @@
       clearResultMissing('cast prompt');
       if (F.lastBubbleAt && t - F.lastBubbleAt > (F.opts.castRungResetMs || 10000)) F.bubbleMiss = 0;
       F.lastBubble = b; F.lastBubbleAt = t;
+      if (b.kind === 'reel') F.lastReelAt = t;                 // the latch evidence reports its age
       if (F.attempt) {
         const diag = refreshLossDiagnostic(F.attempt, b, t, F.bubblePrev, awaitingCard);
         if (!awaitingCard) {
@@ -698,6 +699,7 @@
         var bc = F.lastBubbleCause, freshBc = bc && (t - bc.at) < (F.opts.castRungResetMs || 10000);
         F.lastDialCause = { tap: !!(freshBc && bc.tap), space: !!(freshBc && bc.space), unknown: !freshBc, at: freshBc ? bc.at : 0, dialAt: t };
         var dcCause = F.lastDialCause.unknown ? 'unknown' : (F.lastDialCause.tap && F.lastDialCause.space ? 'tap+space' : (F.lastDialCause.tap ? 'tap' : (F.lastDialCause.space ? 'space' : 'none')));
+        F.lastDialCause.kind = dcCause;                       // the latch evidence reports what started the dial
         F.bubbleMiss = 0; F.stallRetry = 0;                     // the ladder worked: back to the first rung
         F.bubblePrev = null;                                    // a dial proves the prompt was real: forget tap suspicion
         F.dialAnyFail = 0;                                      // the hint is good: recovery starts prompt
@@ -731,7 +733,27 @@
     // `waiting-for-result` state, not a missed cast. Latch it before the retry block below so the
     // normal retry and the once-a-minute seat probe both stop; a late card/prompt clears it above.
     if (resultMissingDue(F, t)) {
+      // What the game reports right now rides on the latch evidence (spec 2026-12-20, G5).
+      if (o.gameStuckState) F.gameStuck = o.gameStuckState();
       markResultMissing(t, 'no catch card or cast prompt');
+    }
+
+    // 3c. With the switch on, a latched catch whose game lock measures `waiting-for-result` is
+    // offered the game's own no-result path, once. `inPlaceUnlockDue` is the pure decision and
+    // `o.inPlaceUnlock` is the only entry that calls into the game. Every refusal is logged once
+    // per catch and reason, the cap on its own line (spec AC-05), and leaves the latch, the hold
+    // and the reload exactly as they were.
+    if (F.resultMissing && F.opts.inPlaceRecover === true && o.inPlaceUnlock && F.attempt) {
+      const stuck = o.gameStuckState ? o.gameStuckState() : null;
+      const unlock = inPlaceUnlockDue(F, stuck, t);
+      if (unlock.ok) {
+        F.inPlaceUnlockAttempt = { n: F.attempt.n, at: t, reasons: stuck && stuck.lock ? stuck.lock.slice() : [] };
+        F.inPlaceUnlockTimes = unlock.times;
+        o.inPlaceUnlock(t);
+      } else if (!F.inPlaceUnlockRefusal || F.inPlaceUnlockRefusal.n !== F.attempt.n || F.inPlaceUnlockRefusal.why !== unlock.why) {
+        F.inPlaceUnlockRefusal = { n: F.attempt.n, why: unlock.why };
+        L(unlock.why === 'cap' ? 'in-place unlock cap' : 'in-place unlock refused', { attempt: F.attempt.n, why: unlock.why });
+      }
     }
 
     const seatProbe = !!(F.castHold && F.opts.seatHoldRetryMs &&
