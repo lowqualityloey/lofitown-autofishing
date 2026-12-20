@@ -4,12 +4,12 @@
 - **Ceremony Level**: 2 (Controlled) for capture behavior, saved trophy data and tests; a release is L3 and needs separate owner approval.
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Status**: **IMPLEMENTED in commit `ae40889` (2026-12-20); included in the 3.9.127 approved release candidate** with the 250-card cap in `fa91133`; base is published 3.9.126 (`v3.9.126` → `343eb85`).
+- **Status**: **IMPLEMENTED in commit `ae40889` (2026-12-20); PUBLISHED in 3.9.127 (tag `v3.9.127` → `7041b54`; CI `50637552044`; source/mirror 1,205,676 / `c33d0548…`; fresh-profile PASS 12.8 s)** with the 250-card cap in `fa91133`; base is published 3.9.126 (`v3.9.126` → `343eb85`).
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-20-billy-bass-animated-card-capture.md`
 - **Execution Scope**: `autofish.js`, `tests/timing.test.js`, rebuilt `dist/autofish.user.js`, `docs/specs/2026-12-20-billy-bass-animated-card-capture.md`, this file, `docs/README.md`.
 - **Execution State**: committed in `ae40889`; verification results below; full suite passed on the 3.9.127 release set.
-- **Next Action**: included in the 3.9.127 approved release candidate; publication in progress.
+- **Next Action**: published in 3.9.127; no further action.
 
 ## What changed
 

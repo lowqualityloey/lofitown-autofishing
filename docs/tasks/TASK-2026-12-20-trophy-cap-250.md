@@ -4,13 +4,13 @@
 - **Ceremony Level**: 2 (Controlled) for the storage limit, viewer UI and docs; a release is L3 and needs separate owner approval.
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Status**: **IMPLEMENTED in commit `fa91133` (2026-12-20); included in the 3.9.127 approved release candidate**; base is published 3.9.126 (`v3.9.126` → `343eb85`).
+- **Status**: **IMPLEMENTED in commit `fa91133` (2026-12-20); PUBLISHED in 3.9.127 (tag `v3.9.127` → `7041b54`; CI `50637552044`; source/mirror 1,205,676 / `c33d0548…`; fresh-profile PASS 12.8 s)**; base is published 3.9.126 (`v3.9.126` → `343eb85`).
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-20-trophy-cap-250.md`
 - **Active Task Pointer**: `TASK-2026-12-20-trophy-cap-250` (scoped work; the 3.9.126 closeout pointer in `docs/STATE.md` is unchanged because this scope does not release)
 - **Execution Scope**: `panel.js`, rebuilt `dist/autofish.user.js`, `docs/specs/2026-12-20-trophy-cap-250.md`, this file, `docs/README.md`, `README.md`.
 - **Execution State**: committed in `fa91133`; verification results below; full suite passed on the 3.9.127 release set.
-- **Next Action**: included in the 3.9.127 approved release candidate; publication in progress.
+- **Next Action**: published in 3.9.127; no further action.
 
 ## What changed
 

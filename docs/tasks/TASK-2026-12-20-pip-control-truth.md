@@ -4,12 +4,12 @@
 - **Ceremony Level**: 2 (Controlled) for panel UI, tests and docs; a release is L3 and needs separate owner approval.
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Status**: **IMPLEMENTED in commit `cb2e419` (2026-12-20); included in the 3.9.127 approved release candidate**; base is published 3.9.126 (`v3.9.126` → `343eb85`).
+- **Status**: **IMPLEMENTED in commit `cb2e419` (2026-12-20); PUBLISHED in 3.9.127 (tag `v3.9.127` → `7041b54`; CI `50637552044`; source/mirror 1,205,676 / `c33d0548…`; fresh-profile PASS 12.8 s)**; base is published 3.9.126 (`v3.9.126` → `343eb85`).
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-20-pip-control-truth.md`
 - **Execution Scope**: `panel.js`, `tests/panel-render.test.js`, `tests/panel.test.js`, rebuilt `dist/autofish.user.js`, `README.md`, this spec/task pair, `docs/README.md`.
 - **Execution State**: committed in `cb2e419`; verification results below; full suite passed on the 3.9.127 release set.
-- **Next Action**: included in the 3.9.127 approved release candidate; publication in progress.
+- **Next Action**: published in 3.9.127; no further action.
 
 ## What changed
 
