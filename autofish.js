@@ -2649,6 +2649,15 @@
   }
 
   /**
+   * Billy Bass is the only fish whose catch card art is a looping animated sprite (29 frames at
+   * about 6 fps). Every other card holds still after its reveal, so only this card skips the
+   * two-frame steady hold that can never pass while its art keeps moving.
+   */
+  function hasAnimatedCardArt(species) {
+    return String(species || '').trim() === 'Billy Bass';
+  }
+
+  /**
    * One retry only, for every rarity: a gate miss is usually a card still finishing its reveal
    * (a dark event card, or any art-dominant card that crowds the colour window). The retry grows
    * the gate sample and allows the flagged fallback, so even a second miss keeps the card.
@@ -2680,6 +2689,7 @@
     let cardSurface = null;
     /** @type {{ x: number, y: number, w: number, h: number } | null} */
     let trophyBox = null;
+    let settleTimedOut = false; // the 2500 ms cap ended the wait, not a steady frame
     if (isTrophyCatch({ rarity: info.rarity, shiny: info.shiny, golden: info.golden })) {
       const settleMs = F.opts && F.opts.trophySettleMs != null ? F.opts.trophySettleMs : 2500;
       const animMs = F.opts && F.opts.trophyAnimMs != null ? F.opts.trophyAnimMs : 450;
@@ -2695,15 +2705,23 @@
         // The gate reads colour shares only, so require two nearly identical frames at least
         // 180 ms apart here (the longer hold clears an overshoot bounce). The frame comes from the
         // same read as the gate, so this adds no extra canvas read. The 2500 ms settle cap still
-        // wins, so a shimmering card is not lost.
-        const steady = cardFrameSteady(F.trophyCore, picked ? picked.raw : null, at);
+        // wins, so a shimmering card is not lost. Billy Bass is the only fish with animated card
+        // art (about 6 fps), so its frames never match; skip the steady hold for it and keep the
+        // reveal wait and the cap.
+        const steady = hasAnimatedCardArt(rec.species)
+          ? { state: null, ready: true }
+          : cardFrameSteady(F.trophyCore, picked ? picked.raw : null, at);
         F.trophyCore = steady.state;
         if (at - F.trophyWaitAt < settleMs && (!steady.ready || (animMs > 0 && at - F.trophySettledAt < animMs))) {
           return 'trophy-wait';
         }
+        if (at - F.trophyWaitAt >= settleMs) settleTimedOut = true;
       } else {
         resetTrophyGate();
         if (at - F.trophyWaitAt < settleMs) return 'trophy-wait';
+        // The gate missed at the settle cap: use the current frame for the flagged fallback.
+        cardSurface = ref;
+        settleTimedOut = true;
         // Name the actual gate that failed; the old line only said "timeout", which cannot tell a
         // dark Secret card (low cream) from a white flash or a mid-flip frame.
         const inner = innerCardBox(trophyBox, 0.6);
@@ -2790,11 +2808,14 @@
       };
       /** @param {number} attempt */
       const runCapture = (attempt) => {
+        // When the settle cap ran out the card never settled in time, so the first attempt may
+        // store a plausible frame as a flagged late fallback. A later retry keeps that fallback.
+        const lateFallback = settleTimedOut || attempt > 0;
         try {
           captureCardBlob(card, cardSurface, (blob, reason, meta) => {
-            // Any card can still be finishing its reveal at the settle deadline. One short retry on
-            // the same card box, with a larger gate sample; the retry also accepts a flagged late
-            // fallback, so a second gate miss still leaves a PNG.
+            // Any card can still be finishing its reveal at the settle deadline. A gate miss gets
+            // one short retry on the same card box, with a larger gate sample; the retry also
+            // accepts a flagged late fallback, so a second gate miss still leaves a PNG.
             if (!blob && shouldRetryCapture(reason, attempt)) {
               // A live catch card is dismissed on the frame after recordCatch returns 'logged',
               // and a WebGL readback is only valid inside the renderer's post-render tick. Hold
@@ -2820,7 +2841,7 @@
             finish(blob, reason, meta);
           }, {
             settle: settleOpts, box: trophyBox,
-            allowFallback: attempt > 0, gateFrac: attempt > 0 ? 0.78 : 0.6
+            allowFallback: lateFallback, gateFrac: lateFallback ? 0.78 : 0.6
           });
         } catch (e) {
           L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: 'capture-threw', err: String((e && e.message) || e) });
