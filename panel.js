@@ -77,7 +77,7 @@
   var TROPHY_TTL_MS = 24 * 60 * 60 * 1000;
   // Rolling 24h store cap: the single source of truth for pruning, retention text and the render
   // slice. Kept cards live in their own unlimited store, so they never count against this cap.
-  var TROPHY_CAP = 100;
+  var TROPHY_CAP = 250;
   // The kept collection is unbounded; its list renders in lazy pages of this many rows.
   var TROPHY_KEPT_PAGE = 24;
   // The list groups identical species+variant cards as xN, so a handful of copies is enough
