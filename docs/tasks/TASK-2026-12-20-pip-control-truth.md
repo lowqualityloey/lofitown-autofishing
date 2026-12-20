@@ -4,12 +4,12 @@
 - **Ceremony Level**: 2 (Controlled) for panel UI, tests and docs; a release is L3 and needs separate owner approval.
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Status**: **IMPLEMENTED (committed 2026-12-20) — not pushed or released**; base is published 3.9.126 (`v3.9.126` → `343eb85`).
+- **Status**: **IMPLEMENTED in commit `cb2e419` (2026-12-20); included in the 3.9.127 approved release candidate**; base is published 3.9.126 (`v3.9.126` → `343eb85`).
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-20-pip-control-truth.md`
 - **Execution Scope**: `panel.js`, `tests/panel-render.test.js`, `tests/panel.test.js`, rebuilt `dist/autofish.user.js`, `README.md`, this spec/task pair, `docs/README.md`.
-- **Execution State**: implemented in the working tree; verification results below.
-- **Next Action**: owner review; no push or release without the owner's explicit request.
+- **Execution State**: committed in `cb2e419`; verification results below; full suite passed on the 3.9.127 release set.
+- **Next Action**: included in the 3.9.127 approved release candidate; publication in progress.
 
 ## What changed
 
@@ -41,4 +41,4 @@
 - Rebuild: `dist/autofish.user.js` 1,204,449 bytes (base 3.9.126; PiP slice only, built from the committed tree).
 - `bash .promptkit/scripts/check-doctor.sh`: exit 0 (advisory `state-freshness` WARN only).
 - `git diff --check`: exit 0 (run from Windows Git Bash where `core.autocrlf=true`; WSL git without autocrlf reports CRLF noise on untouched files).
-- No full-suite run and no live PiP run; not pushed or released.
+- 3.9.127 release gate: full suite 1137 tests (1136 pass, 1 skipped); `tests/result-missing.test.js` guard updated for `reloadStuckCatch()` (13/13). No live PiP run.

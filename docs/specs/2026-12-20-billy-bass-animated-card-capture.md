@@ -1,6 +1,6 @@
 # SPEC-2026-12-20 — save Billy Bass cards and fall back at the settle cap (L2)
 
-- **Status**: IMPLEMENTED (local candidate, 2026-12-20; not committed, pushed or released). Base published 3.9.126 (tag `v3.9.126` → `343eb85`). The working tree also carries the uncommitted 250-card cap candidate (`docs/specs/2026-12-20-trophy-cap-250.md`); no version bump.
+- **Status**: IMPLEMENTED in commit `ae40889` (2026-12-20); included in the 3.9.127 approved release candidate with the 250-card cap in `fa91133`. Base published 3.9.126 (tag `v3.9.126` → `343eb85`).
 - **Ceremony**: L2 (Controlled). Capture behavior, saved trophy-card data and tests. A release is L3 and needs separate owner approval.
 - **Task record**: `docs/tasks/TASK-2026-12-20-billy-bass-animated-card-capture.md`
 - **Owner request**: 2026-12-20: "Fix the Billy Bass Secret card capture so it saves a PNG: skip the 180 ms steady-card wait for the only animated fish card (or otherwise handle animated card art), and allow the flagged fallback when the settle cap runs out. Add tests and rebuild the userscript; do not release unless I ask."

@@ -1,0 +1,47 @@
+{
+  "schema_version": "2",
+  "repository": "lowqualityloey/lofitown-autofishing",
+  "version": "3.9.127",
+  "tag": "v3.9.127",
+  "commit_sha": "ae40889b9fb8373c737be39688aa17da57846bdf",
+  "status": "approved",
+  "created_at": "2026-12-20T14:12:05Z",
+  "approved_at": "2026-12-20T14:12:05Z",
+  "tagged_at": "",
+  "published_at": "",
+  "approval_ref": "docs/releases/3.9.127-publication-plan.md",
+  "ci_run_url": "",
+  "asset_path": "",
+  "asset_size_bytes": 0,
+  "asset_sha256": "",
+  "source_url": "",
+  "mirror_url": "",
+  "status_owners": [
+    "README.md",
+    "docs/STATE.md",
+    "docs/releases/3.9.127.md"
+  ],
+  "approval_recorded_at": "2026-12-20T14:12:05Z",
+  "source_published_at": "",
+  "mirror_published_at": "",
+  "waivers": [
+    {
+      "gate": "speed-calibration-matrix",
+      "status": "waived",
+      "reason": "Carried from 3.9.126 as not passed. 3.9.127 ships the PiP control and status truth slice, the 250-card rolling trophy cap and the Billy Bass animated-card capture fix with local checks passing and no live checks run. The speed/calibration matrix was not run on 3.9.127: no fresh A2 windows, no A3 same-scene comparison and no gate-grade 60 s profile; A1 stays narrowed to CSS-space cost only. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-20T14:12:05Z",
+      "defer_to": "3.9.128",
+      "evidence_ref": "docs/releases/3.9.127-publication-plan.md"
+    },
+    {
+      "gate": "field-watch-runbook",
+      "status": "waived",
+      "reason": "Carried from 3.9.126 as not passed. No W2 field-watch session was run for 3.9.127; L-01/L-03/L-04/L-08 keep the 3.9.120 pass, L-02 stays partial and all other approved items stay re-held. No live game or browser session ran for 3.9.127. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-20T14:12:05Z",
+      "defer_to": "3.9.128",
+      "evidence_ref": "docs/releases/3.9.127-publication-plan.md"
+    }
+  ]
+}

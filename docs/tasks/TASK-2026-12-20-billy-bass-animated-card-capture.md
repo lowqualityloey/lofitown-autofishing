@@ -4,12 +4,12 @@
 - **Ceremony Level**: 2 (Controlled) for capture behavior, saved trophy data and tests; a release is L3 and needs separate owner approval.
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Status**: **IMPLEMENTED (local candidate, 2026-12-20) — not committed, pushed or released**; base is published 3.9.126 (`v3.9.126` → `343eb85`). The working tree also carries the uncommitted 250-card cap candidate.
+- **Status**: **IMPLEMENTED in commit `ae40889` (2026-12-20); included in the 3.9.127 approved release candidate** with the 250-card cap in `fa91133`; base is published 3.9.126 (`v3.9.126` → `343eb85`).
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-20-billy-bass-animated-card-capture.md`
 - **Execution Scope**: `autofish.js`, `tests/timing.test.js`, rebuilt `dist/autofish.user.js`, `docs/specs/2026-12-20-billy-bass-animated-card-capture.md`, this file, `docs/README.md`.
-- **Execution State**: implemented in the working tree; verification results below.
-- **Next Action**: owner review. No commit, push or release without the owner's explicit request.
+- **Execution State**: committed in `ae40889`; verification results below; full suite passed on the 3.9.127 release set.
+- **Next Action**: included in the 3.9.127 approved release candidate; publication in progress.
 
 ## What changed
 
@@ -41,4 +41,4 @@
 - Rebuild: `dist/autofish.user.js` **1,197,898 bytes** (3.9.126 with this fix and the 250-card cap candidate).
 - `bash .promptkit/scripts/check-doctor.sh`: exit 0 (advisory state-freshness WARN only).
 - `git diff --check`: clean.
-- No full-suite run, no commit, push, release or live check.
+- 3.9.127 release gate: full suite 1137 tests (1136 pass, 1 skipped); no live check.

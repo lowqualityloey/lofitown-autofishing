@@ -4,13 +4,13 @@
 - **Ceremony Level**: 2 (Controlled) for the storage limit, viewer UI and docs; a release is L3 and needs separate owner approval.
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Status**: **IMPLEMENTED (local candidate, 2026-12-20) — not committed, pushed or released**; base is published 3.9.126 (`v3.9.126` → `343eb85`).
+- **Status**: **IMPLEMENTED in commit `fa91133` (2026-12-20); included in the 3.9.127 approved release candidate**; base is published 3.9.126 (`v3.9.126` → `343eb85`).
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-20-trophy-cap-250.md`
 - **Active Task Pointer**: `TASK-2026-12-20-trophy-cap-250` (scoped work; the 3.9.126 closeout pointer in `docs/STATE.md` is unchanged because this scope does not release)
 - **Execution Scope**: `panel.js`, rebuilt `dist/autofish.user.js`, `docs/specs/2026-12-20-trophy-cap-250.md`, this file, `docs/README.md`, `README.md`.
-- **Execution State**: implemented in the working tree; verification results below.
-- **Next Action**: owner review. No commit, push or release without the owner's explicit request.
+- **Execution State**: committed in `fa91133`; verification results below; full suite passed on the 3.9.127 release set.
+- **Next Action**: included in the 3.9.127 approved release candidate; publication in progress.
 
 ## What changed
 
@@ -40,4 +40,4 @@
 - `npm run typecheck`: exit 0.
 - Rebuild: `dist/autofish.user.js` 1,196,671 bytes (same size as 3.9.126; the constant keeps three digits).
 - `git diff --check`: clean; `check-doctor.sh`: exit 0.
-- No full-suite run, no commit, push or release.
+- 3.9.127 release gate: full suite 1137 tests (1136 pass, 1 skipped); no live check.

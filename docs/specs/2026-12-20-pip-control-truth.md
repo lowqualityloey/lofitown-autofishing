@@ -1,6 +1,6 @@
 # SPEC-2026-12-20 — PiP control and status truth (L2)
 
-- **Status**: IMPLEMENTED (committed 2026-12-20; not pushed or released). Base published 3.9.126 (tag `v3.9.126` → `343eb85`).
+- **Status**: IMPLEMENTED in commit `cb2e419` (2026-12-20); included in the 3.9.127 approved release candidate. Base published 3.9.126 (tag `v3.9.126` → `343eb85`).
 - **Ceremony**: L2 (Controlled). Runtime changes only in `panel.js`; focused tests, rebuilt `dist/autofish.user.js`, docs and current-behaviour README copy. A release is L3 and needs separate owner approval.
 - **Task record**: `docs/tasks/TASK-2026-12-20-pip-control-truth.md`
 - **Owner request**: 2026-12-20: "Implement the PiP control and status truth slice from your plan: visible controls in preview and fallback, Reload game on stuck holds, richer chip, and frozen-preview warning. Keep runtime changes in panel.js, add focused tests, rebuild the userscript, and do not release."
