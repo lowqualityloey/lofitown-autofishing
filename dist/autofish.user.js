@@ -14465,6 +14465,12 @@ const SPECIES = [
   var pipStats = null;
   var pipCanvasW = 0;
   var pipCanvasH = 0;
+  var PIP_FROZEN_MS = 5000;   // a ready preview that draws nothing new for this long is frozen
+  var pipFrozen = false;      // preview is ready but has stopped updating
+  /** @type {{ draws: number, at: number } | null} */
+  var pipDrawSample = null;   // last preview draw counter and its wall-clock sample
+  /** @type {{ species: string, rarity: string } | null} */
+  var pipLastCatch = null;    // last catch row for the PiP chip and fallback card (memory only)
   var inTick = false;         // true while tick() is running, so PiP close cleanup does not recurse
   var tickErrors = 0;
   var lastTickError = '';
@@ -15132,8 +15138,9 @@ const SPECIES = [
    * panel's own UI/cleanup in sync. document.visibilityState is never spoofed.
    *
    * The window shows a live mirror of the game canvases when the core can supply one. A small
-   * status chip, hover toolbar (Focus/Full view, Pause/Resume, Stop) and a brief keep-open toast
-   * sit over the view; if no game canvas is readable, the old centered status card is the fallback. */
+   * status chip, an always-visible toolbar (Focus/Full view, Pause/Resume, Stop and Reload game
+   * when a hold needs it) and a brief keep-open toast sit over the view; if no game canvas is
+   * readable, the old centered status card is the fallback with the same controls. */
   function pipActiveNow() {
     try {
       var f = window.__fish;
@@ -15179,6 +15186,112 @@ const SPECIES = [
     if (reason === 'result-missing') return 'Reload the game tab to clear the stuck catch';
     if (reason === 'cast-stall') return 'Cast stalled — use Resume or reload the game tab';
     return reason ? ('Paused: ' + reason + ' — use Resume to continue') : 'Use Resume to continue';
+  }
+
+  /** Run-time text for the PiP chip and card, matching the main panel's left metric. */
+  function pipRunText() {
+    if (!state) return '';
+    if (state.mode === 'flow') {
+      if (state.phase === 'running') return minutesText(state.fishingMs || 0) + ' flow';
+      if (state.phase === 'paused') return minutesText(state.fishingMs || 0) + ' paused';
+      return 'flow';
+    }
+    if (state.phase === 'running' || state.phase === 'paused') {
+      return minutesText(Math.max(0, (state.durationMs || 0) - (state.fishingMs || 0))) + ' left';
+    }
+    return '';
+  }
+
+  /** Catches per hour once the run has at least one minute and one catch; empty otherwise. */
+  function pipRateText() {
+    if (!state) return '';
+    var fishingMs = Number(state.fishingMs) || 0;
+    var catches = Number(state.catchCount) || 0;
+    if (catches <= 0 || fishingMs < 60000) return '';
+    return Math.round(catches * 3600000 / fishingMs) + '/h';
+  }
+
+  /** Last catch species and rarity, or empty before the first catch. */
+  function pipLastCatchText() {
+    if (!pipLastCatch || !pipLastCatch.species) return '';
+    return 'Last: ' + pipLastCatch.species + (pipLastCatch.rarity ? ' · ' + pipLastCatch.rarity : '');
+  }
+
+  /** Remember one catch row in memory for the PiP chip and fallback card. */
+  function pipRememberCatch(row) {
+    if (!row || !row.species) return;
+    var rarity = row.rarity ? String(row.rarity) : '';
+    if (rarity === 'Unknown') rarity = 'rarity unknown';
+    pipLastCatch = { species: String(row.species), rarity: rarity };
+  }
+
+  /** Seed the last-catch line from the ledger; force refreshes it after a profile switch. */
+  function pipSeedLastCatch(force) {
+    if (pipLastCatch && !force) return;
+    pipLastCatch = null;
+    var log = currentLog();
+    var last = /** @type {any} */ (log && log.last);
+    if (last && last.species) pipRememberCatch({ species: last.species, rarity: last.rarity });
+  }
+
+  /** Clear the frozen-preview state on fallback, close or reattach. */
+  function resetPipFrozen() {
+    pipFrozen = false;
+    pipDrawSample = null;
+  }
+
+  /**
+   * Watch the preview draw counter on the wall clock. A ready preview that has not drawn a new
+   * frame for PIP_FROZEN_MS is frozen; a new draw, fallback, close or reattach clears it.
+   */
+  function updatePipFrozen(st) {
+    var nowMs = Date.now();
+    if (!pipPreviewAttached || pipFallback || !st || st.active === false || st.ready !== true || typeof st.draws !== 'number') {
+      resetPipFrozen();
+      return;
+    }
+    var draws = Number(st.draws) || 0;
+    if (!pipDrawSample || draws !== pipDrawSample.draws) {
+      pipDrawSample = { draws: draws, at: nowMs };
+      pipFrozen = false;
+      return;
+    }
+    if (nowMs - pipDrawSample.at >= PIP_FROZEN_MS) pipFrozen = true;
+  }
+
+  /** Shared inputs for the blind/panel-error Reload game hatch (main panel + PiP). */
+  function reloadHatchNow(status) {
+    /** @type {number | null} */
+    var blindMs = null;
+    try {
+      if (window.AutoFishSession && window.AutoFishSession.blindWarning) {
+        blindMs = window.AutoFishSession.blindWarning(blindFacts(status));
+      }
+    } catch (e) { blindMs = null; }
+    var blindNote = blindMs != null
+      ? 'detector blind for ' + Math.floor(blindMs / 60000) + ' min — reload the game tab, then sit on a chair by the water'
+      : '';
+    var panelError = String(banner || '').indexOf('panel error') === 0;
+    var phase = state ? state.phase : 'idle';
+    var active = phase === 'running' || phase === 'paused';
+    return {
+      blindMs: blindMs,
+      blindNote: blindNote,
+      panelError: panelError,
+      blindOrError: active && !!(blindNote || panelError),
+    };
+  }
+
+  /**
+   * Why the main panel would offer its Reload game hatch right now, or '' when it would not.
+   * A result-missing hold owns its own reload; blind and panel-error holds share manualReloadGame.
+   */
+  function pipReloadWhy(status) {
+    if (!state) return '';
+    if (resultMissingNow()) return 'result-missing';
+    var hatch = reloadHatchNow(status);
+    if (!hatch.blindOrError) return '';
+    return hatch.panelError ? 'panel-error' : 'detector-blind';
   }
 
   function pipContentSize() {
@@ -15253,6 +15366,7 @@ const SPECIES = [
     pipPreviewAttached = false;
     pipGraceDone = true;
     pipStats = null;
+    resetPipFrozen();
     clearPipPreviewInCore();
   }
 
@@ -15264,6 +15378,7 @@ const SPECIES = [
     pipToastHidden = false;
     pipAttachedAt = 0;
     pipStats = null;
+    resetPipFrozen();
     pipCanvasW = 0;
     pipCanvasH = 0;
     clearPipPreviewInCore();
@@ -15277,6 +15392,7 @@ const SPECIES = [
     pipToastHidden = false;
     pipAttachedAt = Date.now();
     pipStats = null;
+    resetPipFrozen();
     resizePipCanvas();
     /** @type {any} */
     var f = null;
@@ -15295,8 +15411,6 @@ const SPECIES = [
     var catches = state ? (state.catchCount || 0) : 0;
     var phaseText = 'Phase: ' + phase;
     var catchText = 'Catches: ' + catches;
-    if (pipEls.phase.textContent !== phaseText) pipEls.phase.textContent = phaseText;
-    if (pipEls.catches.textContent !== catchText) pipEls.catches.textContent = catchText;
 
     /** @type {any} */
     var status = null;
@@ -15322,16 +15436,36 @@ const SPECIES = [
       else if (st && st.ready === true) pipGraceDone = true;
       else if (!pipGraceDone && Date.now() - pipAttachedAt >= 2500) usePipFallback(pipWin);
     }
+    updatePipFrozen(pipStats);
 
     if (!pipFallback && !pipToastHidden && pipAttachedAt && Date.now() - pipAttachedAt >= 6000) {
       pipToastHidden = true;
     }
 
-    var chipPhaseText = phaseText;
-    if (slow) chipPhaseText += ' · slow PiP';
-    else if (phase === 'paused' && reason) chipPhaseText += ' · ' + pipReasonLabel(reason);
+    var phaseSuffix = slow ? ' · slow PiP'
+      : (phase === 'paused' && reason ? ' · ' + pipReasonLabel(reason) : '');
+    var chipPhaseText = phaseText + phaseSuffix + (pipFrozen ? ' · preview frozen' : '');
     if (pipEls.chipPhase.textContent !== chipPhaseText) pipEls.chipPhase.textContent = chipPhaseText;
     if (pipEls.chipCatches.textContent !== catchText) pipEls.chipCatches.textContent = catchText;
+
+    var cardPhaseText = phaseText + phaseSuffix;
+    if (pipEls.phase.textContent !== cardPhaseText) pipEls.phase.textContent = cardPhaseText;
+    if (pipEls.catches.textContent !== catchText) pipEls.catches.textContent = catchText;
+
+    var runText = pipRunText();
+    var rateText = pipRateText();
+    var metaText = runText && rateText ? runText + ' · ' + rateText : (runText || rateText);
+    var lastText = pipLastCatchText();
+    var lastColor = '#aab4bf';
+    if (pipLastCatch && (pipLastCatch.rarity === 'Legendary' || pipLastCatch.rarity === 'Secret')) {
+      lastColor = TIER_COLORS[pipLastCatch.rarity] || lastColor;
+    }
+    if (pipEls.chipMeta.textContent !== metaText) pipEls.chipMeta.textContent = metaText;
+    if (pipEls.cardMeta.textContent !== metaText) pipEls.cardMeta.textContent = metaText;
+    if (pipEls.chipLast.textContent !== lastText) pipEls.chipLast.textContent = lastText;
+    if (pipEls.cardLast.textContent !== lastText) pipEls.cardLast.textContent = lastText;
+    if (pipEls.chipLast.style.color !== lastColor) pipEls.chipLast.style.color = lastColor;
+    if (pipEls.cardLast.style.color !== lastColor) pipEls.cardLast.style.color = lastColor;
 
     var viewLabel = pipMode === 'full' ? 'Focus view' : 'Full view';
     if (pipEls.viewToggle.textContent !== viewLabel) pipEls.viewToggle.textContent = viewLabel;
@@ -15353,8 +15487,20 @@ const SPECIES = [
     var stopTitle = canStop ? 'Stop AutoFish now' : 'Nothing is running';
     if (pipEls.stopBtn.title !== stopTitle) pipEls.stopBtn.title = stopTitle;
 
+    var reloadWhy = pipReloadWhy(status);
+    var showReload = !!reloadWhy;
+    if (pipEls.reloadBtn.hidden !== !showReload) pipEls.reloadBtn.hidden = !showReload;
+    if (pipEls.reloadBtn.disabled !== !showReload) pipEls.reloadBtn.disabled = !showReload;
+    var reloadTitle = reloadWhy === 'result-missing'
+      ? 'Reload the game page to clear the stuck catch'
+      : 'Reload the game page and continue this run';
+    if (pipEls.reloadBtn.title !== reloadTitle) pipEls.reloadBtn.title = reloadTitle;
+
     var shadeTitle = '', shadeSub = '';
-    if (slow) {
+    if (pipFrozen) {
+      shadeTitle = 'Preview frozen';
+      shadeSub = 'The game view stopped updating — reload if fishing is stuck';
+    } else if (slow) {
       shadeTitle = 'Slow PiP stream';
       shadeSub = 'Fishing holds until the game renders 15 fps or more';
     } else if (phase === 'paused') {
@@ -15366,7 +15512,7 @@ const SPECIES = [
     var shadeClass = 'af-pip-shade' + (shadeTitle ? ' show' : '');
     if (pipEls.shade.className !== shadeClass) pipEls.shade.className = shadeClass;
 
-    var dotClass = 'pip-dot' + (slow || phase === 'paused' ? ' warn' : phase === 'running' ? ' on' : '');
+    var dotClass = 'pip-dot' + (slow || pipFrozen || phase === 'paused' ? ' warn' : phase === 'running' ? ' on' : '');
     if (pipEls.dot.className !== dotClass) pipEls.dot.className = dotClass;
 
     var cls = 'pip-root ' + (pipFallback ? 'fallback' : 'preview');
@@ -15374,6 +15520,7 @@ const SPECIES = [
       if (pipStats && pipStats.ready === true) cls += ' has-frame';
       if (pipToastHidden) cls += ' toast-hide';
       if (slow) cls += ' is-slow';
+      if (pipFrozen) cls += ' is-frozen';
       if (phase === 'paused') cls += ' is-paused';
     }
     if (pipEls.wrap.className !== cls) pipEls.wrap.className = cls;
@@ -15404,43 +15551,47 @@ const SPECIES = [
     style.textContent = [
       'html,body{margin:0;height:100%;overflow:hidden;background:#0b0f14;color:#e8ecef;font:600 12px/1.35 ui-sans-serif,system-ui,-apple-system,sans-serif}',
       '#af-pip{box-sizing:border-box;position:relative;height:100%;overflow:hidden;background:#0b0f14}',
-      '#af-pip.fallback{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:14px 16px;background:#0f1419;font-size:13px}',
+      '#af-pip.fallback{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:14px 16px 48px;background:#0f1419;font-size:13px}',
       '#af-pip-card{display:flex;flex-direction:column;gap:6px}',
       '#af-pip.preview #af-pip-stage{position:absolute;inset:0;overflow:hidden;border-radius:0;background:#0f1419}',
       '#af-pip.fallback #af-pip-stage,#af-pip.preview #af-pip-card{display:none}',
       '#af-pip-title{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8b95a0}',
       '#af-pip-phase{font-size:18px;color:#f2f6f9}',
       '#af-pip-catches{font-size:13px;color:#aab4bf}',
+      '#af-pip-meta,#af-pip-last{font-size:12px;font-weight:500;color:#aab4bf}',
       '#af-pip-note{margin-top:4px;font-size:12px;color:#5ad18b}',
       '#af-pip-sub{font-size:11px;font-weight:500;color:#8b95a0}',
       '#af-pip-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;background:#0f1419;cursor:default}',
       '#af-pip.preview:not(.has-frame) #af-pip-canvas{opacity:0}',
       '#af-pip-waiting{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;color:#aab4bf;font-size:11px;font-weight:500;pointer-events:none}',
       '#af-pip.has-frame #af-pip-waiting{display:none}',
-      '#af-pip-chip{position:absolute;top:10px;left:10px;z-index:4;display:flex;align-items:center;gap:6px;max-width:calc(100% - 20px);box-sizing:border-box;padding:5px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.1);background:rgba(10,14,19,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 10px rgba(0,0,0,.28);font-size:11px;line-height:1.2;color:#f2f6f9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}',
+      '#af-pip-chip{position:absolute;top:10px;left:10px;z-index:4;display:flex;flex-direction:column;gap:2px;max-width:calc(100% - 20px);box-sizing:border-box;padding:6px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(10,14,19,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 10px rgba(0,0,0,.28);font-size:11px;line-height:1.3;color:#f2f6f9;pointer-events:none}',
+      '#af-pip-chip-row{display:flex;align-items:center;gap:6px;min-width:0}',
       '.pip-dot{flex:none;width:7px;height:7px;border-radius:50%;background:#7c8794}',
       '.pip-dot.on{background:#5ad18b;box-shadow:0 0 0 3px rgba(90,209,139,.16)}',
       '.pip-dot.warn{background:#f2b84b;box-shadow:0 0 0 3px rgba(242,184,75,.16)}',
-      '#af-pip-chip-phase{overflow:hidden;text-overflow:ellipsis}',
-      '#af-pip-chip-catches{color:#aab4bf;font-weight:500;overflow:hidden;text-overflow:ellipsis}',
+      '#af-pip-chip-phase{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '#af-pip-chip-catches{color:#aab4bf;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '#af-pip-chip-catches::before{content:"·";margin-right:6px;color:#7c8794}',
+      '#af-pip-chip-meta,#af-pip-chip-last{color:#aab4bf;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '#af-pip-chip-meta:empty,#af-pip-chip-last:empty{display:none}',
       '#af-pip-shade{position:absolute;inset:0;z-index:3;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(8,12,16,.38);pointer-events:none;text-align:center}',
       '#af-pip-shade.show{display:flex}',
       '.af-pip-shade-box{padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(10,14,19,.8);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.3)}',
       '.af-pip-shade-title{font-size:17px;font-weight:700;color:#f2f6f9}',
       '.af-pip-shade-sub{margin-top:2px;font-size:11px;font-weight:500;color:#c2ccd6}',
-      '#af-pip-controls{position:absolute;right:10px;bottom:10px;z-index:6;display:flex;align-items:center;gap:6px;opacity:0;transform:translateY(4px);transition:opacity .15s ease,transform .15s ease;pointer-events:none}',
-      '#af-pip:hover #af-pip-controls,#af-pip:focus-within #af-pip-controls,#af-pip.controls-open #af-pip-controls{opacity:1;transform:none;pointer-events:auto}',
+      '#af-pip-controls{position:absolute;right:10px;bottom:10px;z-index:7;display:flex;align-items:center;gap:6px;opacity:1;pointer-events:auto}',
+      '#af-pip.fallback #af-pip-view-toggle{display:none}',
       '#af-pip-controls button{appearance:none;-webkit-appearance:none;border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:6px 10px;background:rgba(10,14,19,.82);color:#eef3f7;font:600 11px/1.2 ui-sans-serif,system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 10px rgba(0,0,0,.25)}',
       '#af-pip-controls button:hover:not(:disabled){background:rgba(26,34,43,.92);border-color:rgba(255,255,255,.28)}',
       '#af-pip-controls button:focus-visible{outline:2px solid #5ad18b;outline-offset:1px}',
       '#af-pip-controls button:disabled{opacity:.45;cursor:default}',
-      '#af-pip-toast{position:absolute;left:50%;bottom:12px;z-index:5;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:5px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.08);background:rgba(10,14,19,.78);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);text-align:center;pointer-events:none;opacity:1;transition:opacity .5s ease}',
+      '#af-pip-toast{position:absolute;left:50%;bottom:44px;z-index:5;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:5px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.08);background:rgba(10,14,19,.78);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);text-align:center;pointer-events:none;opacity:1;transition:opacity .5s ease}',
       '#af-pip.toast-hide #af-pip-toast{opacity:0;visibility:hidden;transition:opacity .5s ease,visibility 0s linear .5s}',
       '#af-pip:hover #af-pip-toast{opacity:0}',
       '.af-pip-toast-note{font-size:11px;font-weight:600;color:#5ad18b}',
       '.af-pip-toast-sub{font-size:11px;font-weight:500;color:#aab4bf}',
-      '@media (prefers-reduced-motion:reduce){#af-pip-controls,#af-pip-toast{transition:none}}'
+      '@media (prefers-reduced-motion:reduce){#af-pip-toast{transition:none}}'
     ].join('');
     (d.head || d.documentElement).appendChild(style);
     function mk(tag, id, cls, text) {
@@ -15466,11 +15617,15 @@ const SPECIES = [
     shadeBox.append(shadeTitle, shadeSub);
     shade.appendChild(shadeBox);
     var chip = mk('div', 'af-pip-chip');
+    var chipRow = mk('div', null, 'af-pip-chip-row');
     var dot = mk('span', null, 'pip-dot');
     dot.setAttribute('aria-hidden', 'true');
     var chipPhase = mk('span', 'af-pip-chip-phase', null, 'Phase: idle');
     var chipCatches = mk('span', 'af-pip-chip-catches', null, 'Catches: 0');
-    chip.append(dot, chipPhase, chipCatches);
+    chipRow.append(dot, chipPhase, chipCatches);
+    var chipMeta = mk('div', 'af-pip-chip-meta');
+    var chipLast = mk('div', 'af-pip-chip-last');
+    chip.append(chipRow, chipMeta, chipLast);
     var controls = mk('div', 'af-pip-controls');
     var viewToggle = mk('button', 'af-pip-view-toggle', null, 'Full view');
     viewToggle.type = 'button';
@@ -15481,28 +15636,36 @@ const SPECIES = [
     var stopBtn = mk('button', 'af-pip-stop', null, 'Stop');
     stopBtn.type = 'button';
     stopBtn.title = 'Stop AutoFish now';
-    controls.append(viewToggle, pauseBtn, stopBtn);
+    var reloadBtn = mk('button', 'af-pip-reload', null, 'Reload game');
+    reloadBtn.type = 'button';
+    reloadBtn.title = 'Reload the game page and continue this run';
+    reloadBtn.hidden = true;
+    reloadBtn.disabled = true;
+    controls.append(viewToggle, pauseBtn, stopBtn, reloadBtn);
     var toast = mk('div', 'af-pip-toast');
     var toastNote = mk('div', null, 'af-pip-toast-note', 'Keep this window open');
     var toastSub = mk('div', null, 'af-pip-toast-sub', 'Stays on when you return to the game tab');
     toast.append(toastNote, toastSub);
-    stage.append(canvas, waiting, shade, chip, controls, toast);
+    stage.append(canvas, waiting, shade, chip, toast);
     var card = mk('div', 'af-pip-card');
     var title = mk('div', 'af-pip-title', null, 'AutoFish');
     var phase = mk('div', 'af-pip-phase', null, 'Phase: idle');
     var catches = mk('div', 'af-pip-catches', null, 'Catches: 0');
+    var cardMeta = mk('div', 'af-pip-meta');
+    var cardLast = mk('div', 'af-pip-last');
     var note = mk('div', 'af-pip-note', null, 'Keep this window open');
     var sub = mk('div', 'af-pip-sub', null, 'Stays on when you return to the game tab');
-    card.append(title, phase, catches, note, sub);
-    wrap.append(stage, card);
+    card.append(title, phase, catches, cardMeta, cardLast, note, sub);
+    wrap.append(stage, card, controls);
     (d.body || d.documentElement).appendChild(wrap);
     pipEls = {
       wrap: wrap, stage: stage, canvas: canvas, waiting: waiting,
       shade: shade, shadeTitle: shadeTitle, shadeSub: shadeSub,
       dot: dot, chipPhase: chipPhase, chipCatches: chipCatches,
-      viewToggle: viewToggle, pauseBtn: pauseBtn, stopBtn: stopBtn,
-      toast: toast, phase: phase, catches: catches, note: note, sub: sub,
-      resizeHandler: null, resizeObserver: null,
+      chipMeta: chipMeta, chipLast: chipLast,
+      viewToggle: viewToggle, pauseBtn: pauseBtn, stopBtn: stopBtn, reloadBtn: reloadBtn,
+      toast: toast, phase: phase, catches: catches, cardMeta: cardMeta, cardLast: cardLast,
+      note: note, sub: sub, resizeHandler: null, resizeObserver: null,
     };
 
     viewToggle.addEventListener('click', function () {
@@ -15532,7 +15695,23 @@ const SPECIES = [
       renderPip();
       markPanelDirty();
     });
+    reloadBtn.addEventListener('click', function () {
+      if (!state) return;
+      /** @type {any} */
+      var status = null;
+      try {
+        var f = window.__fish;
+        status = f && typeof f.status === 'function' ? f.status() : null;
+      } catch (e) { status = null; }
+      var why = pipReloadWhy(status);
+      if (!why) return;
+      if (why === 'result-missing') reloadStuckCatch();
+      else manualReloadGame();
+      renderPip();
+      markPanelDirty();
+    });
 
+    pipSeedLastCatch();
     attachPipPreview(win);
     renderPip();
   }
@@ -18839,6 +19018,19 @@ const SPECIES = [
     return true;
   }
 
+  /** Manual reload for the result-missing hold: records the reload and keeps the draft. */
+  function reloadStuckCatch() {
+    var at = Date.now();
+    recordReceiptReload('result-missing', 'reloaded', true, at);
+    persistReceiptDraft(at);
+    try { window.location.reload(); } catch (e) {
+      amendReceiptReload('reload-failed', false, at);
+      persistReceiptDraft(at);
+      banner = 'reload the game tab to clear the stuck catch';
+      markPanelDirty();
+    }
+  }
+
   /**
    * One reload transaction shared by the blind, panel-error, cast-stall and manual paths. The
    * caller owns eligibility, breaker/gate refusal and its own banner/stop wording. This helper
@@ -19036,6 +19228,8 @@ const SPECIES = [
     syncBudget();
     loadReceipts(profileName());
     fillProfiles();
+    pipSeedLastCatch(true);
+    if (pipWin && !pipWin.closed) renderPip();
     refreshTrophyCounts();
     if (trophyPopOpen) renderTrophyPop();
     renderLog();
@@ -21087,14 +21281,7 @@ const SPECIES = [
         // The only recovery from a missing game result is a page reload. Do not offer a Resume
         // that the reducer has to refuse: make the action the button names.
         if (resultMissingNow()) {
-          recordReceiptReload('result-missing', 'reloaded', true, at);
-          persistReceiptDraft(at);
-          try { window.location.reload(); } catch (e) {
-            amendReceiptReload('reload-failed', false, at);
-            persistReceiptDraft(at);
-            banner = 'reload the game tab to clear the stuck catch';
-            markPanelDirty();
-          }
+          reloadStuckCatch();
           return;
         }
         dispatch({ type: 'resume', at: at });
@@ -23500,17 +23687,8 @@ const SPECIES = [
     // as cast-stall and retries, so the age of the silence has to outlive those pauses. The note
     // stays in the banner chain below, ahead of the cast-stall retry and any transient log-offline
     // line, so it remains visible until the detector sees something again.
-    /** @type {number | null} */
-    var blindMs = null;
-    try {
-      if (window.AutoFishSession && window.AutoFishSession.blindWarning) {
-        blindMs = window.AutoFishSession.blindWarning(blindFacts(status));
-      }
-    } catch (e) {}
-    var blindNote = '';
-    if (blindMs != null) {
-      blindNote = 'detector blind for ' + Math.floor(blindMs / 60000) + ' min — reload the game tab, then sit on a chair by the water';
-    }
+    var hatch = reloadHatchNow(status);
+    var blindNote = hatch.blindNote;
 
     var leftText;
     if (flow) {
@@ -23680,7 +23858,7 @@ const SPECIES = [
     var bannerNoteBefore = ui.banner.textContent;
     if (bannerNoteBefore !== note) { ui.banner.textContent = note; layoutDirty = true; }
     if (ui.reloadBar) {
-      var reloadHatch = !!(blindNote || panelErrorVisible) && (phase === 'running' || phase === 'paused');
+      var reloadHatch = hatch.blindOrError;
       var reloadBarWasHidden = ui.reloadBar.classList.contains('hide');
       ui.reloadBar.classList.toggle('hide', !reloadHatch);
       if (reloadBarWasHidden !== !reloadHatch) layoutDirty = true;
@@ -23728,7 +23906,7 @@ const SPECIES = [
       if (focus) host.dataset.focus = '1'; else delete host.dataset.focus;
       if (focusOn) host.dataset.focusMode = '1'; else delete host.dataset.focusMode;
       if (stalled) host.dataset.stalled = '1'; else delete host.dataset.stalled;
-      if (blindMs != null) host.dataset.blind = '1'; else delete host.dataset.blind;
+      if (hatch.blindMs != null) host.dataset.blind = '1'; else delete host.dataset.blind;
       if ((status && status.playerBlocked) || state.pauseReason === 'player-block') host.dataset.playerBlocked = '1'; else delete host.dataset.playerBlocked;
       if ((status && status.profileOpen) || state.pauseReason === 'profile-open') host.dataset.profileOpen = '1'; else delete host.dataset.profileOpen;
     }
@@ -24769,6 +24947,7 @@ const SPECIES = [
         mode: pipMode,
         fallback: pipFallback,
         attached: pipPreviewAttached,
+        frozen: pipFrozen,
         canvas: pipCanvasW ? { w: pipCanvasW, h: pipCanvasH } : null,
         stats: st,
       };
@@ -24792,6 +24971,8 @@ const SPECIES = [
       fish().onCatchCue = function (row) {
         var kind = chimeKindFor(row);
         if (kind) playCatchChime(kind);
+        pipRememberCatch(row);
+        if (pipWin && !pipWin.closed) renderPip();
       };
       fish().onCatch = function (row) {
         // The core cues the chime as soon as the catch is parsed; this fallback covers an older

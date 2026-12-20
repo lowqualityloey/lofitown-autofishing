@@ -184,7 +184,8 @@ test('the panel names the state and makes it observable', () => {
   assert.match(PANEL, /banner\.result/);
   assert.match(PANEL, /a\.reason === 'result-missing'/);
   assert.match(PANEL, /setButtonAction\(primary, 'refresh', 'Reload game'\)/);
-  assert.match(PANEL, /if \(resultMissingNow\(\)\)[\s\S]{0,180}window\.location\.reload\(\)/);
+  assert.match(PANEL, /if \(resultMissingNow\(\)\) \{\s+reloadStuckCatch\(\);/);
+  assert.match(PANEL, /function reloadStuckCatch\(\) \{[\s\S]{0,260}window\.location\.reload\(\)/);
   assert.match(PANEL, /function resultMissingNow\(\)/);
   assert.match(PANEL, /host\.dataset\.resultMissing = '1'/);
   assert.match(PANEL, /status\.resultMissingWallAt/, 'the panel ages the hold on the wall clock it compares against');

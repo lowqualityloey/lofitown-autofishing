@@ -152,7 +152,7 @@ function trophyTab(h, prefix) {
 
 async function mountPanel(options = {}) {
   const virtualConsole = new VirtualConsole();
-  virtualConsole.forwardTo(console, { omitJSDOMErrors: false });
+  virtualConsole.forwardTo(console, { omitJSDOMErrors: !!options.quiet });
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>', {
     url: 'https://app.lofi.town/',
     pretendToBeVisual: true,
@@ -190,6 +190,7 @@ async function mountPanel(options = {}) {
     if (options.playerPos !== undefined) window.__fish.playerPos = options.playerPos;
     if (options.log) window.__fish.log = options.log;
     if (options.logProfile) window.__fish.logProfile = options.logProfile;
+    if (options.logProfiles) window.__fish.logProfiles = options.logProfiles;
     if (options.detectorHealth) window.__fish.detectorHealth = options.detectorHealth;
     if (options.receipts) {
       window.localStorage.setItem(Receipt.keyFor('default'), JSON.stringify(options.receipts));
@@ -2672,6 +2673,7 @@ test('returning to the lofi.town tab keeps PiP open and the switch on', async ()
 
     setVisibility(h.window, 'hidden');
     clock.advance(6000);
+    pv.preview.draws += 1;
     h.panel.tick();
     assert.equal(pip.pipWin.closed, false, 'hiding the tab keeps PiP open');
     assert.equal(h.panel.pipActive(), true);
@@ -2912,6 +2914,11 @@ test('PiP live view controls focus/full, pause/resume, stop, resize, toast fade 
     assert.ok(root.classList.contains('preview'));
     assert.equal(pv.calls.attach.length, 1);
     assert.equal(pv.calls.attach[0].canvas, canvas, 'the core receives the PiP canvas, never the game canvas');
+    const controls = doc.getElementById('af-pip-controls');
+    assert.equal(controls.parentNode, root, 'controls live on the root so the fallback card keeps them');
+    const reloadBtn = doc.getElementById('af-pip-reload');
+    assert.equal(reloadBtn.hidden, true, 'Reload game is hidden while nothing is stuck');
+    assert.equal(reloadBtn.disabled, true);
     assert.equal(chipPhase.textContent, 'Phase: running');
     assert.equal(chipCatches.textContent, 'Catches: 0');
     assert.ok(!root.classList.contains('toast-hide'), 'the keep-open toast starts visible');
@@ -2919,6 +2926,7 @@ test('PiP live view controls focus/full, pause/resume, stop, resize, toast fade 
     assert.equal(beforeFade, 0);
 
     clock.advance(6001);
+    pv.preview.draws += 1;
     h.panel.tick();
     assert.ok(root.classList.contains('toast-hide'), 'the keep-open toast fades after a few seconds');
 
@@ -2983,6 +2991,7 @@ test('PiP live view controls focus/full, pause/resume, stop, resize, toast fade 
     assert.equal(after.open, false);
     assert.equal(after.attached, false);
     assert.equal(after.fallback, false);
+    assert.equal(after.frozen, false, 'closing clears the frozen state');
     assert.equal((pip.listeners.resize || []).length, 0, 'the resize handler is removed on close');
   } finally {
     clock.restore();
@@ -3092,6 +3101,273 @@ test('PiP falls back after the grace period when no preview frame becomes ready'
     const state = h.panel.pipPreview();
     assert.equal(state.fallback, true);
     assert.equal(state.attached, false);
+  } finally {
+    clock.restore();
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP chip and fallback card show run time, rate and last catch; fallback keeps Pause, Stop and hides Reload game while healthy', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  installPipPreview(h.window, { attachResult: false });
+  try {
+    openSection(h, 'Session & guards');
+    h.window.__fish.onCatchCue({ species: 'Billy Bass', rarity: 'Secret' });
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h, { catchCount: 12 });
+    const s = h.panel.state();
+    s.mode = 'timed'; s.durationMs = 60 * 60000; s.fishingMs = 30 * 60000;
+    h.panel.tick();
+    const { button } = pipRow(h);
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    const doc = pip.pipDoc;
+    const root = doc.getElementById('af-pip');
+    assert.ok(root.classList.contains('fallback'), 'the status-card layout is used');
+    const controls = doc.getElementById('af-pip-controls');
+    assert.equal(controls.parentNode, root, 'controls are outside the hidden stage');
+    const pauseBtn = doc.getElementById('af-pip-pause');
+    const stopBtn = doc.getElementById('af-pip-stop');
+    const reloadBtn = doc.getElementById('af-pip-reload');
+    assert.equal(pauseBtn.disabled, false, 'Pause works in fallback');
+    assert.equal(stopBtn.disabled, false, 'Stop works in fallback');
+    assert.equal(reloadBtn.hidden, true, 'Reload game is hidden while healthy');
+    assert.equal(doc.getElementById('af-pip-meta').textContent, '30 min left · 24/h');
+    assert.equal(doc.getElementById('af-pip-last').textContent, 'Last: Billy Bass · Secret');
+    const probe = h.dom.window.document.createElement('span');
+    probe.style.color = '#ff8fa3';
+    assert.equal(doc.getElementById('af-pip-last').style.color, probe.style.color, 'Secret last catch is highlighted');
+    assert.equal(doc.getElementById('af-pip-phase').textContent, 'Phase: running');
+    assert.equal(h.panel.pipPreview().frozen, false, 'fallback never shows frozen');
+    pauseBtn.click();
+    assert.equal(h.panel.state().phase, 'paused');
+    assert.equal(pauseBtn.textContent, 'Resume');
+    assert.equal(doc.getElementById('af-pip-phase').textContent, 'Phase: paused · user');
+    pauseBtn.click();
+    assert.equal(h.panel.state().phase, 'running');
+    stopBtn.click();
+    assert.equal(h.panel.state().stopReason, 'user');
+    assert.equal(stopBtn.disabled, true);
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP chip shows Timed and Flow run time, catches per hour and highlighted last catch', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  installPipPreview(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h, { catchCount: 15 });
+    const s = h.panel.state();
+    s.mode = 'timed'; s.durationMs = 60 * 60000; s.fishingMs = 30 * 60000;
+    h.panel.tick();
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    const doc = pip.pipDoc;
+    const chipMeta = doc.getElementById('af-pip-chip-meta');
+    const chipLast = doc.getElementById('af-pip-chip-last');
+    assert.equal(doc.getElementById('af-pip-chip-catches').textContent, 'Catches: 15');
+    assert.equal(chipMeta.textContent, '30 min left · 30/h');
+    assert.equal(chipLast.textContent, '', 'no last catch before a cue');
+
+    const probe = h.dom.window.document.createElement('span');
+    h.window.__fish.onCatchCue({ species: 'Billy Bass', rarity: 'Secret' });
+    assert.equal(chipLast.textContent, 'Last: Billy Bass · Secret');
+    probe.style.color = '#ff8fa3';
+    assert.equal(chipLast.style.color, probe.style.color, 'Secret last catch is highlighted in the chip');
+    h.window.__fish.onCatchCue({ species: 'Tuna', rarity: 'Legendary' });
+    assert.equal(chipLast.textContent, 'Last: Tuna · Legendary');
+    probe.style.color = '#f2c14e';
+    assert.equal(chipLast.style.color, probe.style.color, 'Legendary last catch is highlighted in the chip');
+    h.window.__fish.onCatchCue({ species: 'Bass', rarity: 'Common' });
+    probe.style.color = '#aab4bf';
+    assert.equal(chipLast.style.color, probe.style.color, 'Common last catch stays muted');
+
+    const flowState = h.panel.state();
+    flowState.mode = 'flow'; flowState.fishingMs = 45 * 60000; flowState.catchCount = 9;
+    setRunningStatus(h, { catchCount: 9 });
+    h.panel.tick();
+    assert.equal(chipMeta.textContent, '45 min flow · 12/h');
+    assert.equal(doc.getElementById('af-pip-phase').textContent, 'Phase: running');
+    h.panel.dispatch({ type: 'stop', at: Date.now(), reason: 'user' });
+    h.panel.tick();
+    assert.equal(chipMeta.textContent, 'flow', 'idle Flow says flow, not 0 min flow');
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP seeds last catch from the ledger and refreshes it on a profile switch', async () => {
+  let profile = 'default';
+  const now = Date.now();
+  const defaultLog = summaryOf(bookOf([{ species: 'Walleye', rarity: 'Legendary', at: now - 5000 }]));
+  const altLog = summaryOf(bookOf([{ species: 'Tuna', rarity: 'Common', at: now - 5000 }]));
+  const h = await mountPanel({
+    log: () => (profile === 'alt' ? altLog : defaultLog),
+    logProfile: (name) => { if (name !== undefined) profile = name; return profile; },
+    logProfiles: () => ['default', 'alt'],
+  });
+  const pip = installPip(h.window);
+  installPipPreview(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    const doc = pip.pipDoc;
+    const chipLast = doc.getElementById('af-pip-chip-last');
+    assert.equal(chipLast.textContent, 'Last: Walleye · Legendary');
+    const probe = h.dom.window.document.createElement('span');
+    probe.style.color = '#f2c14e';
+    assert.equal(chipLast.style.color, probe.style.color, 'seeded Legendary last catch is highlighted');
+    const sel = h.root.querySelector('select[aria-label="Active catch profile"]');
+    assert.ok(sel, 'the profile select renders');
+    sel.value = 'alt';
+    sel.dispatchEvent(new h.window.Event('change'));
+    assert.equal(profile, 'alt', 'the test profile switched');
+    assert.equal(chipLast.textContent, 'Last: Tuna · Common');
+    probe.style.color = '#aab4bf';
+    assert.equal(chipLast.style.color, probe.style.color, 'Common last catch stays muted');
+    assert.equal(doc.getElementById('af-pip-last').textContent, 'Last: Tuna · Common', 'the fallback card follows');
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP Reload game appears for a result-missing hold and routes its click to the stuck-catch reload', async () => {
+  const h = await mountPanel({ quiet: true });
+  const pip = installPip(h.window);
+  installPipPreview(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    h.panel.tick();
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    const doc = pip.pipDoc;
+    const reloadBtn = doc.getElementById('af-pip-reload');
+    assert.equal(reloadBtn.hidden, true, 'Reload game starts hidden');
+    setRunningStatus(h, { resultMissing: true });
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'paused');
+    assert.equal(h.panel.state().pauseReason, 'result-missing');
+    assert.equal(reloadBtn.hidden, false, 'Reload game shows on the stuck hold');
+    assert.equal(reloadBtn.disabled, false);
+    assert.match(reloadBtn.title, /clear the stuck catch/);
+    assert.equal(doc.getElementById('af-pip-chip-phase').textContent, 'Phase: paused · waiting for game result');
+    assert.equal(doc.getElementById('af-pip-pause').disabled, true, 'Resume is refused while result-missing');
+    const shade = doc.getElementById('af-pip-shade');
+    assert.ok(shade.classList.contains('show'));
+    assert.match(shade.textContent, /Waiting for game result/);
+    assert.equal(h.panel.pipPreview().frozen, false);
+    reloadBtn.click();
+    const rows = h.panel.receipts();
+    const r = rows.find((x) => x.reloads && x.reloads.length);
+    assert.ok(r, 'the stuck-catch click persists the receipt draft');
+    assert.equal(r.reloads.length, 1, 'one reload is recorded');
+    assert.equal(r.reloads[0].reason, 'result-missing');
+    assert.equal(r.reloads[0].outcome, 'reloaded');
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP Reload game on a blind hold routes its click to the manual reload hatch', async () => {
+  const h = await mountPanel({ quiet: true });
+  const pip = installPip(h.window);
+  installPipPreview(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h, { runAgeMs: 200000, sinceBubbleMs: 185000, sinceDialMs: 185000 });
+    h.panel.state().startedAt = Date.now() - 200000;
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'running');
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    const reloadBtn = pip.pipDoc.getElementById('af-pip-reload');
+    assert.equal(reloadBtn.hidden, false, 'Reload game shows on a blind hold');
+    reloadBtn.click();
+    const last = h.panel.lastBlindReload();
+    assert.ok(last, 'the manual hatch records its decision');
+    assert.equal(last.why, 'manual');
+    assert.equal(last.outcome, 'reloaded');
+    const rows = h.panel.receipts();
+    const r = rows.find((x) => x.reloads && x.reloads.some((y) => y.reason === 'manual'));
+    assert.ok(r, 'the manual reload is in the receipt draft');
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP warns when a ready preview stops drawing for 5 s and clears on a new draw, fallback or close', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  const clock = installClock(h);
+  const pv = installPipPreview(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    h.panel.tick();
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    const doc = pip.pipDoc;
+    const root = doc.getElementById('af-pip');
+    const chipPhase = doc.getElementById('af-pip-chip-phase');
+    const shade = doc.getElementById('af-pip-shade');
+    assert.equal(h.panel.pipPreview().frozen, false);
+    assert.equal(chipPhase.textContent, 'Phase: running');
+    assert.ok(!shade.classList.contains('show'));
+
+    clock.advance(4900);
+    h.panel.tick();
+    assert.equal(h.panel.pipPreview().frozen, false, 'no warning before 5 s');
+    assert.equal(chipPhase.textContent, 'Phase: running');
+
+    clock.advance(200);
+    h.panel.tick();
+    assert.equal(h.panel.pipPreview().frozen, true, 'a ready preview with no new draw is frozen after 5 s');
+    assert.equal(chipPhase.textContent, 'Phase: running · preview frozen');
+    assert.ok(root.classList.contains('is-frozen'));
+    assert.ok(shade.classList.contains('show'));
+    assert.equal(shade.querySelector('.af-pip-shade-title').textContent, 'Preview frozen');
+    assert.equal(shade.querySelector('.af-pip-shade-sub').textContent, 'The game view stopped updating — reload if fishing is stuck');
+    assert.match(doc.querySelector('.pip-dot').className, /warn/);
+
+    pv.preview.draws += 1;
+    clock.advance(100);
+    h.panel.tick();
+    assert.equal(h.panel.pipPreview().frozen, false, 'a new draw clears the frozen warning');
+    assert.equal(chipPhase.textContent, 'Phase: running');
+    assert.ok(!root.classList.contains('is-frozen'));
+    assert.ok(!shade.classList.contains('show'));
+
+    clock.advance(5000);
+    h.panel.tick();
+    assert.equal(h.panel.pipPreview().frozen, true);
+    pv.preview.active = false;
+    clock.advance(100);
+    h.panel.tick();
+    assert.ok(root.classList.contains('fallback'), 'the status card takes over when the preview stops');
+    assert.equal(h.panel.pipPreview().frozen, false, 'fallback clears the frozen state');
+    pip.pipWin.close();
+    assert.equal(h.panel.pipPreview().frozen, false, 'closing resets the frozen state');
   } finally {
     clock.restore();
     pip.close();

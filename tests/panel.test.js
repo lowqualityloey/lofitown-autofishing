@@ -1172,6 +1172,11 @@ test('viewer, surfaces and tier controls share the new motion and accessibility 
   assert.ok(!src.includes('back on the lofi.town tab'), 'the auto-close banner is gone');
   assert.ok(src.includes('Stays on when you return to the game tab'), 'the PiP copy states that it stays on');
   assert.ok(src.includes('stays on when you return to this tab'), 'the toggle tooltip and status say it stays on');
+  assert.match(src, /#af-pip-controls\{[^}]*opacity:1[^}]*pointer-events:auto/, 'PiP controls are always visible without hover');
+  assert.ok(!src.includes('#af-pip:hover #af-pip-controls'), 'PiP controls no longer wait for hover');
+  assert.match(src, /#af-pip\.fallback #af-pip-view-toggle\{display:none\}/, 'the fallback card hides the Focus/Full toggle');
+  assert.match(src, /#af-pip-toast\{[^}]*bottom:44px/, 'the PiP toast sits above the always-visible controls');
+  assert.match(src, /var PIP_FROZEN_MS = 5000;/, 'the frozen warning uses a 5 s wall clock');
   assert.match(src, /\.trophy-actions \.icon\{font-size:11px/, 'trophy action labels use the 11px floor');
   assert.ok(!src.includes('opacity .18s ease') && !src.includes('transform .18s ease'), 'lightbox chrome uses motion tokens rather than hard-coded times');
   assert.match(src, /if \(e\.key === 'ArrowLeft'\)[\s\S]{0,220}trophyLightboxSlide = 'prev'/, 'keyboard previous gets the directional slide');
@@ -2988,4 +2993,57 @@ test('the receipt carries the latch evidence with the lock list as one string', 
   assert.equal(receiptHold(null), null);
   assert.match(src, /lastResultMissing: receiptHold\(status \? \(status\.resultMissingAttempt \|\| status\.lastResultMissing\) : null\),/,
     'the run item uses it');
+});
+
+test('the PiP Reload game paths reuse the stuck-catch helper and the blind/panel-error hatch', () => {
+  const code = src.slice(src.indexOf('function reloadStuckCatch('), src.indexOf('function attemptRepairReload('));
+  const T = 1800000000000;
+  function run(opts) {
+    const o = opts || {};
+    const log = { receipt: [], drafts: 0, amends: [], dirty: 0, reloads: 0 };
+    const box = {
+      Date: { now: () => T },
+      banner: '',
+      recordReceiptReload: (reason, outcome, continued, at) => { log.receipt.push([reason, outcome, continued, at]); },
+      persistReceiptDraft: () => { log.drafts++; },
+      amendReceiptReload: (outcome, continued, at) => { log.amends.push([outcome, continued, at]); },
+      markPanelDirty: () => { log.dirty++; },
+      window: { location: { reload: () => { log.reloads++; if (o.throwReload) throw new Error('blocked'); } } },
+    };
+    vm.runInNewContext(code + '\nreloadStuckCatch();', box);
+    return { box, log };
+  }
+  const ok = run();
+  assert.deepEqual(ok.log.receipt, [['result-missing', 'reloaded', true, T]], 'records the result-missing reload before navigating');
+  assert.equal(ok.log.drafts, 1);
+  assert.equal(ok.log.reloads, 1);
+  assert.equal(ok.box.banner, '');
+  assert.equal(ok.log.amends.length, 0);
+  const failed = run({ throwReload: true });
+  assert.equal(failed.log.reloads, 1);
+  assert.deepEqual(failed.log.amends, [['reload-failed', false, T]], 'a blocked reload is amended honestly');
+  assert.equal(failed.log.drafts, 2, 'and the draft is persisted again');
+  assert.equal(failed.box.banner, 'reload the game tab to clear the stuck catch');
+  assert.equal(failed.log.dirty, 1);
+
+  const whyCode = src.slice(src.indexOf('function reloadHatchNow('), src.indexOf('function pipContentSize('));
+  function why(opts) {
+    const o = opts || {};
+    const box = {
+      state: o.state || { phase: 'running', pauseReason: null },
+      banner: o.banner || '',
+      resultMissingNow: () => !!o.resultMissing,
+      blindFacts: () => ({}),
+      window: { AutoFishSession: { blindWarning: () => (o.blindMs == null ? null : o.blindMs) } },
+    };
+    vm.runInNewContext(whyCode + '\nthis.why = pipReloadWhy(null);', box);
+    return box.why;
+  }
+  assert.equal(why({ resultMissing: true, state: { phase: 'paused', pauseReason: 'result-missing' } }), 'result-missing');
+  assert.equal(why({}), '');
+  assert.equal(why({ banner: 'panel error — boom' }), 'panel-error');
+  assert.equal(why({ banner: 'panel error — boom', state: { phase: 'paused', pauseReason: 'user' } }), 'panel-error');
+  assert.equal(why({ banner: 'panel error — boom', blindMs: 185000 }), 'panel-error', 'a panel error outranks a blind warning, as in the main panel');
+  assert.equal(why({ blindMs: 185000 }), 'detector-blind');
+  assert.equal(why({ blindMs: 185000, state: { phase: 'idle', pauseReason: null } }), '', 'no reload hatch while idle');
 });
