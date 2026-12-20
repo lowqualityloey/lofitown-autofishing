@@ -364,6 +364,45 @@ test('a blank layer is not adopted without a prompt on the other canvas', () => 
   assert.match(probe, /uiCanvas = alt;/, 'the prompted alternative is the only surface adopted');
   assert.match(probe, /L\('ui layer moved'/, 'the swap is observable in the event log');
   assert.match(probe, /snapAt = 0;/, 'the next snapshot must re-read the adopted canvas');
+  // Behavioural: a dense ordinary probe rejects before adopting, snapshotting or reading pixels;
+  // the sparse path still adopts on two hits and allowDense still probes a dense layer.
+  const probeFn = CORE.slice(CORE.indexOf('function probeOtherSurface'), CORE.indexOf('\n  function checkSurface'));
+  function runProbe(allowDense, density, twice) {
+    const ui = { width: 100, isConnected: true }, alt = { width: 100, isConnected: true };
+    const calls = { snap: 0, gate: 0, box: 0, ink: 0 };
+    let clock = 1000;
+    const ctx = {
+      document: { querySelectorAll: () => [ui, alt] }, uiCanvas: ui, gameCanvas: { width: 100 },
+      perf: {}, F: {}, snapAt: 0, uiAdopted: false, uiCheckAt: 0, now: () => clock,
+      inkStats: () => { calls.ink++; return { ink: true, density: density }; },
+      snapshot: () => { calls.snap++; return true; },
+      bubbleGate: () => { calls.gate++; return true; },
+      bubbleInBox: () => { calls.box++; return { cx: 10, cy: 10, w: 8, h: 8 }; },
+      L: () => {},
+    };
+    vm.runInNewContext(probeFn + '\nthis.run = probeOtherSurface;', ctx);
+    let result = ctx.run(allowDense);
+    if (twice) { clock += 100; result = ctx.run(allowDense); }
+    return { result, calls, ctx, ui, alt };
+  }
+  const dense = runProbe(false, 0.8, true);
+  assert.equal(dense.result, null, 'dense ordinary fallback rejects');
+  assert.equal(dense.calls.snap, 0, 'dense reject spends no snapshot');
+  assert.equal(dense.calls.gate, 0, 'dense reject spends no gate');
+  assert.equal(dense.calls.box, 0, 'dense reject spends no box pixel readback');
+  assert.equal(dense.ctx.uiCanvas, dense.ui, 'dense reject leaves the read surface alone');
+  assert.equal(dense.ctx.perf.bubbleAltProbes, 2);
+  assert.equal(dense.ctx.perf.bubbleAltDense, 2);
+  const sparse = runProbe(false, 0.1, true);
+  assert.ok(sparse.result && sparse.result.alt === true, 'sparse alternative still adopts after two hits');
+  assert.equal(sparse.calls.snap, 2, 'sparse alternative snapshots each probe');
+  assert.equal(sparse.calls.box, 2);
+  assert.equal(sparse.ctx.uiCanvas, sparse.alt, 'sparse alternative becomes the read surface');
+  assert.equal(sparse.ctx.uiAdopted, true);
+  assert.equal(sparse.ctx.gameCanvas, sparse.ui, 'old surface is kept as the game canvas');
+  const allowed = runProbe(true, 0.8, false);
+  assert.equal(allowed.calls.snap, 1, 'allowDense still probes the alternative');
+  assert.equal(allowed.calls.box, 1);
   const down = CORE.slice(CORE.indexOf('function downscale'), CORE.indexOf('function snapshotInner'));
   assert.match(down, /if \(dataHasInk\(sdata\)\) uiBlank = 0; else uiBlank\+\+;/, 'a blank read is counted');
   assert.match(down, /checkSurface\(\)/, 'the blank count is acted on');
@@ -984,8 +1023,14 @@ test('A3 findBubble reuses a negative pixel scan for the idle window without hid
   assert.equal(anywheres, 1, 'the rotated fallback is reused too');
   assert.equal(perf.bubbleFinds, 2, 'the reused call is still accounted as a scan');
   assert.equal(perf.bubbleMisses, 2);
+  assert.equal(perf.bubblePixelReuse, 1, 'the negative pixel reuse is counted separately');
   clock = 1201;
   assert.equal(F.findBubble(), null, 'the window expires and the pixel paths run again');
+  assert.equal(perf.bubblePixelReuse, 1, 'an expired reuse window performs real scans');
+  clock = 1205;
+  assert.equal(F.findBubble(), null, 'a call inside the 40 ms throttle returns without scanning');
+  assert.equal(perf.bubbleThrottleExits, 1, 'the throttle exit is counted');
+  assert.equal(perf.bubbleFinds, 3, 'the throttled call is not a scan');
   assert.equal(snapshots, 2);
   assert.equal(bands, 2);
   assert.equal(anywheres, 2);

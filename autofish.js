@@ -113,7 +113,7 @@
    * average cost of each detector, so a change can be justified by numbers rather than a guess.
    */
   /** @type {FishPerf} */
-  const perf = { gaps: [], gapsRev: 0, n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, bubbleFallbackGated: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
+  const perf = { gaps: [], gapsRev: 0, n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, bubbleFallbackGated: 0, bubbleThrottleExits: 0, bubblePixelReuse: 0, bubbleAltProbes: 0, bubbleAltDense: 0, bubbleGateHits: 0, bubbleBoxMisses: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
   /* lockDial is one timer around five different kinds of work - a remembered circle, a GPU readback,
    * a rim mask, a 4,950-circle scan and the 40-sample refinement - and the sum of the parts that had
    * been measured separately (readback 7-9 ms, mask 0.38 ms, coarse scan 0.75 ms) did not reach the
@@ -158,6 +158,7 @@
     perf.snap = 0; perf.snapN = 0; perf.bubble = 0; perf.bubbleN = 0;
     perf.bubbleFinds = 0; perf.bubbleSnapCalls = 0; perf.bubbleBandHits = 0; perf.bubbleBandMisses = 0; perf.bubbleRotations = 0;
     perf.bubbleCastHits = 0; perf.bubbleReelHits = 0; perf.bubbleBoxHits = 0; perf.bubbleAltHits = 0; perf.bubbleAnywhereHits = 0; perf.bubbleMisses = 0; perf.bubbleFallbackGated = 0;
+    perf.bubbleThrottleExits = 0; perf.bubblePixelReuse = 0; perf.bubbleAltProbes = 0; perf.bubbleAltDense = 0; perf.bubbleGateHits = 0; perf.bubbleBoxMisses = 0;
     F.bubblePixelMissAt = 0;
     perf.lock = 0; perf.lockN = 0; perf.sample = 0; perf.sampleN = 0;
     perf.card = 0; perf.cardN = 0;
@@ -359,6 +360,12 @@
     const cans = [...document.querySelectorAll('canvas')];
     const alt = cans.find((c) => c !== uiCanvas && c.isConnected && c.width);
     if (!alt) return null;
+    perf.bubbleAltProbes = (perf.bubbleAltProbes || 0) + 1;
+    // Never search or adopt a dense world layer through the ordinary fallback: the world canvas is
+    // always full, so the old post-hit check only paid for a full snapshot + box readback on every
+    // probe before throwing the result away. The blank-current-surface path may pass allowDense,
+    // but only after the prompt was found twice at the same spot.
+    if (!allowDense && inkStats(alt).density >= 0.5) { perf.bubbleAltDense = (perf.bubbleAltDense || 0) + 1; F.altHit = null; return null; }
     const cur = uiCanvas;
     uiCanvas = alt; snapAt = 0;
     /** @type {any} */
@@ -375,10 +382,6 @@
       now() - prev.at < 2000;
     F.altHit = { x: found.cx, y: found.cy, at: now() };
     if (!same) return null;
-    // Never adopt a dense layer through the ordinary fallback: the world canvas is always full, and
-    // adopting it is what made the bot blind for fifteen minutes. The blank-current-surface path
-    // may pass allowDense, but only after the prompt was found twice at the same spot.
-    if (!allowDense && inkStats(alt).density >= 0.5) { F.altHit = null; return null; }
     gameCanvas = cur;
     uiCanvas = alt;
     uiAdopted = true;
@@ -1253,18 +1256,46 @@
   var BUBBLE_CONFIRM_MS = 2000;
   var PLAYER_TAPS = 3;
   var PLAYER_BLOCK_MS = 30000;
+  /** Explicit-invalidation button cache: a MutationObserver marks it dirty on any light-DOM text
+   * or child change, and takeRecords() drains pending records synchronously before a cached read,
+   * so an appended/removed/relabelled profile button is seen on the very next call with no TTL. */
+  /** @type {{ doc: any, obs: any, dirty: boolean, value: boolean }} */
+  var profileScan = { doc: null, obs: null, dirty: true, value: false };
+  function profileObserverFor(doc) {
+    if (typeof MutationObserver !== 'function') return null;
+    if (profileScan.doc === doc && profileScan.obs) return profileScan.obs;
+    if (profileScan.obs) { try { profileScan.obs.disconnect(); } catch (e) {} }
+    profileScan.doc = doc; profileScan.obs = null; profileScan.dirty = true; profileScan.value = false;
+    try {
+      var target = doc.documentElement || doc;
+      if (!target) return null;
+      var obs = new MutationObserver(function () { profileScan.dirty = true; });
+      obs.observe(target, { childList: true, subtree: true, characterData: true });
+      profileScan.obs = obs;
+      return obs;
+    } catch (e) { return null; }
+  }
   /** A player profile open over the game swallows inputs and hides prompts. DOM-visible
    * (the dialog's buttons), so no readback. Our own panel lives in closed shadow DOM,
    * which this scan cannot see, so no self-exclusion is needed. */
   F.profileOpen = function () {
     try {
       if (typeof document === 'undefined' || !document.querySelectorAll) return false;
+      var obs = profileObserverFor(document);
+      if (obs) {
+        var records = obs.takeRecords ? obs.takeRecords() : null;
+        if (records && records.length) profileScan.dirty = true;
+        if (!profileScan.dirty) return profileScan.value;
+      }
+      var open = false;
       var bs = document.querySelectorAll('button');
       for (var i = 0; i < bs.length; i++) {
         var tx = (bs[i].textContent || '').trim();
-        if (tx === 'Send DM' || tx === 'Burrows') return true;
+        if (tx === 'Send DM' || tx === 'Burrows') { open = true; break; }
       }
-    } catch (e) {}
+      if (obs) { profileScan.value = open; profileScan.dirty = false; }
+      return open;
+    } catch (e) { if (profileScan.doc === document) profileScan.dirty = true; }
     return false;
   };
 
@@ -2022,7 +2053,10 @@
 
   F.findBubble = function () {
     const t = now();
-    if (t - (F.bubbleScanAt || 0) < (F.geo ? 90 : 40)) return null;
+    if (t - (F.bubbleScanAt || 0) < (F.geo ? 90 : 40)) {
+      perf.bubbleThrottleExits = (perf.bubbleThrottleExits || 0) + 1;
+      return null;
+    }
     F.bubbleScanAt = t;
     perf.bubbleFinds++;
     // The cast prompt is an exact game UI node, not a canvas readback: checking it first lets a
@@ -2038,14 +2072,17 @@
     // range changes: the same snapshot paths run, just less often while they keep saying "empty".
     const pixelReuseMs = (F.opts && F.opts.bubbleDeepIdleMs) || 200;
     if (F.bubblePixelMissAt && t - F.bubblePixelMissAt < pixelReuseMs) {
+      perf.bubblePixelReuse = (perf.bubblePixelReuse || 0) + 1;
       perf.bubbleMisses++;
       return null;
     }
     if (!snapshot()) { perf.bubbleMisses++; return null; }
     perf.bubbleSnapCalls++;
     if (bubbleGate()) {
+      perf.bubbleGateHits = (perf.bubbleGateHits || 0) + 1;
       const b = bubbleInBox();
       if (b) { perf.bubbleBoxHits++; return b; }
+      perf.bubbleBoxMisses = (perf.bubbleBoxMisses || 0) + 1;
     }
     // The measured band is cheaper than a whole-layer pass and catches the camera drift that the
     // fixed box misses. It reuses the snapshot findBubble just refreshed.
@@ -6416,6 +6453,16 @@
       snapshot: { gl: perf.snapGL, canvas2d: perf.snap2d, cacheHits: perf.snapCache, realReads: perf.snapReal },
       bubbleScan: {
         finds: perf.bubbleFinds,
+        // Additive A3 measurement fields: calls stopped by the 40/90 ms throttle, calls answered by
+        // the 200 ms negative pixel-miss reuse, real detector scans (non-throttled minus reuse),
+        // alternate-canvas probes and their dense-world early rejects, and gate-positive misses.
+        throttleExits: perf.bubbleThrottleExits || 0,
+        pixelReuse: perf.bubblePixelReuse || 0,
+        checkedScans: Math.max(0, perf.bubbleFinds - (perf.bubblePixelReuse || 0)),
+        altProbes: perf.bubbleAltProbes || 0,
+        altDenseRejects: perf.bubbleAltDense || 0,
+        gateHits: perf.bubbleGateHits || 0,
+        boxMisses: perf.bubbleBoxMisses || 0,
         // findBubble calls that reached a usable shared snapshot, not a refresh count; the actual
         // refresh count is snapshotPhases.samples.
         snapshotCalls: perf.bubbleSnapCalls,

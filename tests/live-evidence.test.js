@@ -155,6 +155,7 @@ function perfObj() {
     },
     bubbleScan: {
       finds: 500, snapshotCalls: 400, bandHits: 0, bandMisses: 300, rotations: 250, fallbackGated: 50,
+      throttleExits: 25, pixelReuse: 100, checkedScans: 400, altProbes: 20, altDenseRejects: 18, gateHits: 6, boxMisses: 2,
       reasons: { cast: 50, reel: 30, box: 0, band: 0, alt: 0, anywhere: 0, miss: 400 }
     }
   };
@@ -271,7 +272,9 @@ function a3Window(state) {
     raf: { frames: 2800, fps: 140, p50: 7, p95: 11, worst: 30, over33: 0, over50: 0, over120: 0 },
     perfBefore: perf, perfAfter: perf, snapshot: perf.snapshot, snapshotPhases: perf.snapshotPhases,
     readback: perf.readback, bubbleScan: perf.bubbleScan, snapshotDelta: { cacheHits: 200, realReads: 50 },
-    bubbleScanDelta: control ? null : { finds: 120, snapshotCalls: 100, reasons: { cast: 10, reel: 5, box: 0, band: 0, alt: 0, anywhere: 0, miss: 100 }, cacheHits: 200, realReads: 50 },
+    bubbleScanDelta: control ? null : { finds: 120, snapshotCalls: 100, throttleExits: 5, pixelReuse: 20, checkedScans: 100, altProbes: 6, altDenseRejects: 6, gateHits: 3, boxMisses: 1, reasons: { cast: 10, reel: 5, box: 0, band: 0, alt: 0, anywhere: 0, miss: 100 }, cacheHits: 200, realReads: 50 },
+    readbackDelta: { calls: 80, gl: 80, canvas2d: 0 }, pixelReadbacksPerSec: { fullRes: 4, snapshot: 2.5, total: 6.5 },
+    promptDetection: { method: 'game FishingManager CAST!/REEL! sprite visible vs first non-null findBubble return', episodes: 4, detected: 4, missed: 0, missedPromptRate: 0, latencyMs: { samples: 4, p50: 20, p95: 60, worst: 60 } },
     perfRates: perf.rates, status: statusObj(state), panelState: panelStateObj(state), guard: guardObj(),
     exportDiag: exportDiagObj(), live: state.live, overlay: 0, canvases: [{ w: 1170, h: 874, cssW: 1170, cssH: 874 }]
   };
@@ -820,12 +823,16 @@ runTest('live-evidence w1-a3 runs compare, restore and profile end to end agains
     const restore = JSON.parse(fs.readFileSync(prefix + '-a3-control-restore.json', 'utf8'));
     const profile = JSON.parse(fs.readFileSync(prefix + '-a3-profile-5s.json', 'utf8'));
     const rawProfile = JSON.parse(fs.readFileSync(prefix + '-a3-profile-raw.json', 'utf8'));
-    for (const key of ['version', 'build', 'url', 'userAgent', 'windowSecsRequested', 'seconds', 'wall', 'capturedAt', 'preFocus', 'focus', 'visibility', 'table', 'raf', 'perfBefore', 'perfAfter', 'snapshot', 'snapshotPhases', 'readback', 'bubbleScan', 'snapshotDelta', 'bubbleScanDelta', 'perfRates', 'status', 'panelState', 'guard', 'exportDiag', 'live', 'overlay', 'canvases', 'focusMonitor', 'file']) {
+    for (const key of ['version', 'build', 'url', 'userAgent', 'windowSecsRequested', 'seconds', 'wall', 'capturedAt', 'preFocus', 'focus', 'visibility', 'table', 'raf', 'perfBefore', 'perfAfter', 'snapshot', 'snapshotPhases', 'readback', 'bubbleScan', 'snapshotDelta', 'bubbleScanDelta', 'readbackDelta', 'pixelReadbacksPerSec', 'promptDetection', 'perfRates', 'status', 'panelState', 'guard', 'exportDiag', 'live', 'overlay', 'canvases', 'focusMonitor', 'file']) {
       assert.ok(key in cand, 'candidate window missing ' + key);
     }
-    for (const key of ['version', 'build', 'control', 'source', 'url', 'userAgent', 'windowSecsRequested', 'seconds', 'wall', 'capturedAt', 'preFocus', 'focus', 'visibility', 'table', 'raf', 'perfBefore', 'perfAfter', 'snapshot', 'snapshotPhases', 'readback', 'bubbleScan', 'snapshotDelta', 'bubbleScanDelta', 'perfRates', 'status', 'panelState', 'guard', 'exportDiag', 'live', 'overlay', 'canvases', 'focusMonitor', 'candidateLivePreserved', 'injected', 'file']) {
+    for (const key of ['version', 'build', 'control', 'source', 'url', 'userAgent', 'windowSecsRequested', 'seconds', 'wall', 'capturedAt', 'preFocus', 'focus', 'visibility', 'table', 'raf', 'perfBefore', 'perfAfter', 'snapshot', 'snapshotPhases', 'readback', 'bubbleScan', 'snapshotDelta', 'bubbleScanDelta', 'readbackDelta', 'pixelReadbacksPerSec', 'promptDetection', 'perfRates', 'status', 'panelState', 'guard', 'exportDiag', 'live', 'overlay', 'canvases', 'focusMonitor', 'candidateLivePreserved', 'injected', 'file']) {
       assert.ok(key in ctrl, 'control window missing ' + key);
     }
+    assert.equal(cand.promptDetection.missedPromptRate, 0);
+    assert.equal(cand.promptDetection.latencyMs.samples, 4);
+    assert.equal(cand.pixelReadbacksPerSec.total, 6.5);
+    assert.equal(cand.bubbleScanDelta.altDenseRejects, 6);
     assert.equal(cand.version, PKG_VERSION);
     assert.equal(ctrl.version, '3.9.93');
     assert.equal(ctrl.control.bytes, 400134);
@@ -838,6 +845,8 @@ runTest('live-evidence w1-a3 runs compare, restore and profile end to end agains
     assert.equal(compare.comparison.lowerPct, 50);
     assert.equal(compare.comparison.candidateMsPerCall, 0.5);
     assert.equal(compare.comparison.controlMsPerCall, 1);
+    assert.equal(compare.comparison.candidatePromptDetection.missedPromptRate, 0);
+    assert.equal(compare.comparison.candidatePixelReadbacksPerSec.total, 6.5);
     assert.equal(compare.checks.sameLiveRun, true);
     assert.equal(compare.checks.gateLower40, true);
     assert.equal(compare.checks.restoreRunning, true);

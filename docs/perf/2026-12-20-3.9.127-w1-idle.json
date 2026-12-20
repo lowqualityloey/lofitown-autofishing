@@ -1,0 +1,427 @@
+{
+  "harness": "live-evidence/1",
+  "capturedAt": "2026-12-20T15:01:12.965Z",
+  "item": "W1-idle",
+  "note": null,
+  "version": "3.9.127",
+  "build": {
+    "pageVersion": "3.9.127",
+    "localDist": {
+      "path": "dist/autofish.user.js",
+      "bytes": 1205676,
+      "sha256": "c33d0548c7db65a996cfd795fad7c2ab8498fc4c15041dccff7a3cb5f50a7cc3",
+      "headerVersion": "3.9.127"
+    },
+    "matches": true,
+    "control": null
+  },
+  "viewport": {
+    "w": 1170,
+    "h": 874,
+    "dpr": 1
+  },
+  "url": "https://app.lofi.town/",
+  "focus": true,
+  "visibility": "visible",
+  "visibilityAfter": "visible",
+  "before": {
+    "calls": 298,
+    "p50": 0.4,
+    "p95": 25,
+    "worst": 64.8,
+    "last": 0.5,
+    "paints": 39,
+    "skips": 260,
+    "phases": {
+      "focus": {
+        "totalMs": 6.1,
+        "avgMs": 0.02,
+        "share": 0.006
+      },
+      "heal": {
+        "totalMs": 9.2,
+        "avgMs": 0.031,
+        "share": 0.01
+      },
+      "status": {
+        "totalMs": 46.2,
+        "avgMs": 0.155,
+        "share": 0.049
+      },
+      "dispatch": {
+        "totalMs": 0,
+        "avgMs": 0,
+        "share": 0
+      },
+      "stall": {
+        "totalMs": 0,
+        "avgMs": 0,
+        "share": 0
+      },
+      "diag": {
+        "totalMs": 0,
+        "avgMs": 0,
+        "share": 0
+      },
+      "heartbeat": {
+        "totalMs": 0,
+        "avgMs": 0,
+        "share": 0
+      },
+      "render": {
+        "totalMs": 154.2,
+        "avgMs": 0.517,
+        "share": 0.164
+      }
+    },
+    "renderPhases": {
+      "status": {
+        "totalMs": 46,
+        "avgPerPaintMs": 1.179
+      },
+      "controls": {
+        "totalMs": 31.6,
+        "avgPerPaintMs": 0.81
+      },
+      "log": {
+        "totalMs": 17.5,
+        "avgPerPaintMs": 0.449
+      },
+      "perf": {
+        "totalMs": 2.5,
+        "avgPerPaintMs": 0.064
+      },
+      "diag": {
+        "totalMs": 20.9,
+        "avgPerPaintMs": 0.536
+      },
+      "receipt": {
+        "totalMs": 9,
+        "avgPerPaintMs": 0.231
+      },
+      "banner": {
+        "totalMs": 10.4,
+        "avgPerPaintMs": 0.267
+      },
+      "layout": {
+        "totalMs": 15.8,
+        "avgPerPaintMs": 0.405
+      }
+    }
+  },
+  "after": {
+    "calls": 300,
+    "p50": 0.4,
+    "p95": 25,
+    "worst": 64.8,
+    "last": 0.3,
+    "paints": 39,
+    "skips": 262,
+    "phases": {
+      "focus": {
+        "totalMs": 6.2,
+        "avgMs": 0.021,
+        "share": 0.007
+      },
+      "heal": {
+        "totalMs": 9.3,
+        "avgMs": 0.031,
+        "share": 0.01
+      },
+      "status": {
+        "totalMs": 46.5,
+        "avgMs": 0.155,
+        "share": 0.049
+      },
+      "dispatch": {
+        "totalMs": 0,
+        "avgMs": 0,
+        "share": 0
+      },
+      "stall": {
+        "totalMs": 0,
+        "avgMs": 0,
+        "share": 0
+      },
+      "diag": {
+        "totalMs": 0,
+        "avgMs": 0,
+        "share": 0
+      },
+      "heartbeat": {
+        "totalMs": 0,
+        "avgMs": 0,
+        "share": 0
+      },
+      "render": {
+        "totalMs": 154.2,
+        "avgMs": 0.514,
+        "share": 0.164
+      }
+    },
+    "renderPhases": {
+      "status": {
+        "totalMs": 46,
+        "avgPerPaintMs": 1.179
+      },
+      "controls": {
+        "totalMs": 31.6,
+        "avgPerPaintMs": 0.81
+      },
+      "log": {
+        "totalMs": 17.5,
+        "avgPerPaintMs": 0.449
+      },
+      "perf": {
+        "totalMs": 2.5,
+        "avgPerPaintMs": 0.064
+      },
+      "diag": {
+        "totalMs": 20.9,
+        "avgPerPaintMs": 0.536
+      },
+      "receipt": {
+        "totalMs": 9,
+        "avgPerPaintMs": 0.231
+      },
+      "banner": {
+        "totalMs": 10.4,
+        "avgPerPaintMs": 0.267
+      },
+      "layout": {
+        "totalMs": 15.8,
+        "avgPerPaintMs": 0.405
+      }
+    }
+  },
+  "delta": {
+    "calls": 2,
+    "paints": 0,
+    "skips": 2,
+    "renderMs": 0,
+    "ticksRequested": 2
+  },
+  "checks": {
+    "callsAdvanced": true,
+    "paintsFlat": true,
+    "renderFlat": true,
+    "skipsAdvanced": true,
+    "guardClean": true,
+    "overlayZero": true,
+    "focusedAndVisible": true
+  },
+  "guard": {
+    "lastTickAt": 1797778872936,
+    "tickErrors": 0,
+    "lastTickError": "",
+    "zombieRevives": 0,
+    "lastBlindReload": {
+      "at": 1797476124095,
+      "why": "detector-blind",
+      "outcome": "reloaded",
+      "phase": "running",
+      "pauseReason": null,
+      "blindMs": 181903,
+      "sinceBubbleMs": 186902,
+      "sinceDialMs": 195152,
+      "tickErrors": 0,
+      "lastTickError": null,
+      "retries": 1
+    }
+  },
+  "overlayBefore": 0,
+  "overlayAfter": 0,
+  "status": {
+    "running": false,
+    "paused": false,
+    "stalled": false,
+    "postRender": false,
+    "lastTickAgoMs": null,
+    "runAgeMs": null,
+    "catchCount": 0,
+    "visible": true,
+    "hidden": false,
+    "pipActive": false,
+    "pipSlow": false,
+    "geo": null,
+    "pxScale": 1,
+    "viewScale": 3,
+    "needsSeat": false,
+    "typing": false,
+    "resultMissing": false,
+    "resultMissingAt": null,
+    "resultMissingWallAt": null,
+    "resultMissingAttempt": null,
+    "lastResultMissing": null,
+    "inPlaceRecover": false,
+    "inPlaceUnlockAttempt": null,
+    "lastInPlaceUnlock": null,
+    "playerBlocked": false,
+    "profileOpen": false,
+    "gift": null,
+    "giftOpen": false,
+    "giftBlocked": false,
+    "giftEscaped": false,
+    "travel": {
+      "spot": "vivid-swamp-marlins-rear",
+      "label": "Vivid Swamp seat",
+      "phase": "done",
+      "reason": null,
+      "elapsedMs": 30046,
+      "actions": 14,
+      "lastAction": "done"
+    },
+    "traveling": false,
+    "lastBubbleCause": null,
+    "lastDialCause": null,
+    "lastAttemptLoss": null,
+    "sinceBubbleMs": null,
+    "sinceDialMs": null,
+    "stats": {},
+    "accuracy": {
+      "attempts": 0,
+      "caught": 0,
+      "lost": 0,
+      "presses": 0,
+      "shapeHits": 0,
+      "pressAccepted": 0,
+      "pressRejected": 0,
+      "firstPressHeld": 0,
+      "firstPressForced": 0,
+      "firstPressHeldForced": 0,
+      "pressAcceptRate": null,
+      "pressVerdicts": {
+        "observed": {
+          "accepted": 0,
+          "rejected": 0,
+          "total": 0,
+          "rate": null
+        },
+        "assumed": {
+          "accepted": 0,
+          "rejected": 0,
+          "total": 0,
+          "rate": null
+        },
+        "timing": {
+          "accepted": 0,
+          "rejected": 0,
+          "total": 0,
+          "rate": null
+        }
+      },
+      "pressAcceptRateObserved": null,
+      "openAttempt": null,
+      "byWidth": []
+    },
+    "pendingMs": null,
+    "ledger": {
+      "total": 5104,
+      "species": 108,
+      "shiny": 7
+    },
+    "logTail": [
+      {
+        "t": 193926,
+        "msg": "travel hold",
+        "key": "ArrowLeft",
+        "ms": 400,
+        "cameraLeft": 497
+      },
+      {
+        "t": 194931,
+        "msg": "travel hold",
+        "key": "ArrowLeft",
+        "ms": 400,
+        "cameraLeft": 458
+      },
+      {
+        "t": 195922,
+        "msg": "travel hold",
+        "key": "ArrowLeft",
+        "ms": 400,
+        "cameraLeft": 398
+      },
+      {
+        "t": 196916,
+        "msg": "travel hold",
+        "key": "ArrowLeft",
+        "ms": 400,
+        "cameraLeft": 371
+      },
+      {
+        "t": 197915,
+        "msg": "travel hold",
+        "key": "ArrowLeft",
+        "ms": 400,
+        "cameraLeft": 342
+      },
+      {
+        "t": 198916,
+        "msg": "travel hold",
+        "key": "ArrowLeft",
+        "ms": 314,
+        "cameraLeft": 305
+      },
+      {
+        "t": 199912,
+        "msg": "travel hold",
+        "key": "ArrowUp",
+        "ms": 1000,
+        "cameraLeft": 276
+      },
+      {
+        "t": 205899,
+        "msg": "travel done",
+        "ms": 30040
+      }
+    ]
+  },
+  "panelState": {
+    "mode": "flow",
+    "phase": "idle",
+    "durationMs": 3600000,
+    "cooldownMs": 1800000,
+    "dailyCapMs": 14400000,
+    "hiddenStopMs": 120000,
+    "chain": false,
+    "window": {
+      "on": false,
+      "start": "21:00",
+      "stop": "23:00"
+    },
+    "fishingMs": 0,
+    "todayMs": 0,
+    "carriedMs": 0,
+    "dayStartMs": 0,
+    "startedAt": null,
+    "lastTickAt": null,
+    "pauseReason": null,
+    "pausedAt": null,
+    "hiddenSince": null,
+    "visibleSince": null,
+    "retryAt": null,
+    "retries": 0,
+    "seatOverrideUntil": null,
+    "giftSince": null,
+    "resultSince": null,
+    "stallSince": null,
+    "stallExhausted": false,
+    "cooldownUntil": null,
+    "lastCatchAt": null,
+    "catchCount": 0,
+    "baseCatchCount": 0,
+    "errWindowAt": null,
+    "errCount": 0,
+    "errTotal": 0,
+    "stopReason": null,
+    "stalled": false,
+    "blindPauseMs": 0,
+    "blindPauseAt": null,
+    "blindBubbleMs": null,
+    "blindDialMs": null,
+    "blindHiddenPause": false
+  },
+  "live": null,
+  "file": "docs/perf/2026-12-20-3.9.127-w1-idle.json"
+}

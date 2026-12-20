@@ -1,0 +1,186 @@
+{
+  "harness": "live-evidence/1",
+  "capturedAt": "2026-12-20T15:36:30.839Z",
+  "item": "W1-A3",
+  "note": null,
+  "version": "3.9.127",
+  "build": {
+    "pageVersion": "3.9.127",
+    "localDist": {
+      "path": "dist/autofish.user.js",
+      "bytes": 1205676,
+      "sha256": "c33d0548c7db65a996cfd795fad7c2ab8498fc4c15041dccff7a3cb5f50a7cc3",
+      "headerVersion": "3.9.127"
+    },
+    "matches": true,
+    "control": null
+  },
+  "control": {
+    "tag": "v3.9.93",
+    "version": "3.9.93",
+    "bytes": 400134,
+    "sha256": "65ac6987a03dc25628e741b58b855d30da3c804262b54a39fc19387bc5eb3d79",
+    "modules": {
+      "src/diagnostics.js": {
+        "bytes": 14705,
+        "sha256": "5308921d991106b3ae5f4487e51862d9af62e275db9eda0ca7fffdf71449634e"
+      },
+      "src/ledger.js": {
+        "bytes": 23996,
+        "sha256": "295ed755917230d664db72e49fd49aa7b1f27e7ab6b6de35478637fcf6f02104"
+      },
+      "src/vision.js": {
+        "bytes": 16410,
+        "sha256": "10296071942dc796b5530b85c16e4c8fb5b8cc645ab8ac8f730ad01e286a497a"
+      },
+      "src/timing.js": {
+        "bytes": 43780,
+        "sha256": "45172e7446f8c33011f3d0a85d3bccab164eb0efe371d2e3009ad97b29811b49"
+      },
+      "src/loop.js": {
+        "bytes": 36125,
+        "sha256": "1908ceda5f0d7aa241497c0a950b83277eab949546b35c79ad23c64e4ca5a0c4"
+      },
+      "src/missions.js": {
+        "bytes": 7170,
+        "sha256": "a4b0d39ab67ac7d50307ebaaff1b7b274d57c7673a769221610c1719f1d9e7db"
+      },
+      "src/gift.js": {
+        "bytes": 24103,
+        "sha256": "3206ba104a60a78903d29935a0c85b4d98ea3e5a200d16ce20dcb240b83d0139"
+      },
+      "src/trophystar.js": {
+        "bytes": 20711,
+        "sha256": "10d11316fdbac3551eec08a0a35af485c84d038306380d153b47624a747c89d4"
+      },
+      "autofish.js": {
+        "bytes": 213126,
+        "sha256": "f2c0849b79f2ef2dbc5a27d1983cfe1a9b3d004e7e6f97543b694d22dbaeade0"
+      }
+    }
+  },
+  "files": {
+    "candidate": "docs/perf/2026-12-20-3.9.127-a3-candidate-window.json",
+    "control": "docs/perf/2026-12-20-3.9.127-a3-control-3.9.93-window.json",
+    "restore": "docs/perf/2026-12-20-3.9.127-a3-control-restore.json"
+  },
+  "comparison": {
+    "candidateMsPerCall": 8.899,
+    "controlMsPerCall": 0.7268,
+    "lowerPct": -1124.41,
+    "controlThresholdPct": 40,
+    "callsPerSec": {
+      "candidate": 5.15,
+      "control": 137.33
+    },
+    "candidateBubbleScanDelta": {
+      "finds": 102,
+      "snapshotCalls": 99,
+      "reasons": {
+        "cast": 0,
+        "reel": 0,
+        "box": 0,
+        "band": 0,
+        "alt": 0,
+        "anywhere": 0,
+        "miss": 102
+      },
+      "cacheHits": 151,
+      "realReads": 199
+    },
+    "controlBubbleScanDelta": null,
+    "candidateSnapshotDelta": {
+      "cacheHits": 151,
+      "realReads": 199
+    },
+    "controlSnapshotDelta": {
+      "cacheHits": 0,
+      "realReads": 0
+    },
+    "candidatePerfRates": {
+      "snapshot": {
+        "callsPerSec": 15.2,
+        "msPerCall": 2.16,
+        "msPerSec": 32.7,
+        "share": 0.033
+      },
+      "findBubble": {
+        "callsPerSec": 7.7,
+        "msPerCall": 5.64,
+        "msPerSec": 43.7,
+        "share": 0.044
+      },
+      "lockDial": {
+        "callsPerSec": 7.2,
+        "msPerCall": 3.76,
+        "msPerSec": 27.1,
+        "share": 0.027
+      },
+      "sample": {
+        "callsPerSec": 0,
+        "msPerCall": null,
+        "msPerSec": 0,
+        "share": 0
+      },
+      "findCatch": {
+        "callsPerSec": 0,
+        "msPerCall": null,
+        "msPerSec": 0,
+        "share": 0
+      }
+    },
+    "controlPerfRates": {
+      "snapshot": {
+        "callsPerSec": 32.6,
+        "msPerCall": 2.51,
+        "msPerSec": 81.9,
+        "share": 0.082
+      },
+      "findBubble": {
+        "callsPerSec": 136.9,
+        "msPerCall": 0.74,
+        "msPerSec": 100.8,
+        "share": 0.101
+      },
+      "lockDial": {
+        "callsPerSec": 8,
+        "msPerCall": 3.3,
+        "msPerSec": 26.4,
+        "share": 0.026
+      },
+      "sample": {
+        "callsPerSec": 0,
+        "msPerCall": null,
+        "msPerSec": 0,
+        "share": 0
+      },
+      "findCatch": {
+        "callsPerSec": 0,
+        "msPerCall": null,
+        "msPerSec": 0,
+        "share": 0
+      }
+    }
+  },
+  "checks": {
+    "sameLiveRun": true,
+    "candidateFocusedBeforeAndAfter": true,
+    "candidatePipOff": true,
+    "controlFocusedBeforeAndAfter": true,
+    "restoreRunning": true,
+    "gateLower40": false
+  },
+  "candidateFocusMonitor": {
+    "refocusCount": 0,
+    "focusFalsePolls": 0,
+    "visibilityBadPolls": 0,
+    "refocusEvents": []
+  },
+  "controlFocusMonitor": {
+    "refocusCount": 0,
+    "focusFalsePolls": 0,
+    "visibilityBadPolls": 0,
+    "refocusEvents": []
+  },
+  "file": "docs/perf/2026-12-20-3.9.127-a3-compare.json"
+}

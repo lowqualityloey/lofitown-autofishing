@@ -1,0 +1,1399 @@
+{
+  "attempt": 1,
+  "harness": "live-evidence/1",
+  "wall": "2026-12-20T15:27:11.061Z",
+  "capturedAt": "2026-12-20T15:27:28.970Z",
+  "version": "3.9.127",
+  "build": {
+    "pageVersion": "3.9.127",
+    "localDist": {
+      "path": "dist/autofish.user.js",
+      "bytes": 1205676,
+      "sha256": "c33d0548c7db65a996cfd795fad7c2ab8498fc4c15041dccff7a3cb5f50a7cc3",
+      "headerVersion": "3.9.127"
+    },
+    "matches": true,
+    "control": null
+  },
+  "url": "https://app.lofi.town/",
+  "viewport": {
+    "w": 1170,
+    "h": 874,
+    "dpr": 1
+  },
+  "focus": true,
+  "visibility": "visible",
+  "preFocus": {
+    "focus": true,
+    "visibility": "visible"
+  },
+  "guard": {
+    "lastTickAt": 1797780448945,
+    "tickErrors": 0,
+    "lastTickError": "",
+    "zombieRevives": 0,
+    "lastBlindReload": {
+      "at": 1797476124095,
+      "why": "detector-blind",
+      "outcome": "reloaded",
+      "phase": "running",
+      "pauseReason": null,
+      "blindMs": 181903,
+      "sinceBubbleMs": 186902,
+      "sinceDialMs": 195152,
+      "tickErrors": 0,
+      "lastTickError": null,
+      "retries": 1
+    }
+  },
+  "exportDiag": {
+    "guard": {
+      "revives": 0,
+      "windowRevives": 0,
+      "tickErrors": 0,
+      "lastTickError": "",
+      "doctor": "fishing",
+      "tickAgoMs": 25
+    },
+    "blind": {
+      "phase": "running",
+      "pauseReason": null,
+      "running": true,
+      "stalled": false,
+      "visible": true,
+      "fishingVisible": true,
+      "pipActive": false,
+      "pipSlow": false,
+      "sinceBubbleMs": 4906,
+      "sinceDialMs": 4299,
+      "startedAt": 1797780424550,
+      "runAgeMs": 18671,
+      "pauseMs": 0,
+      "now": 1797780448970,
+      "silenceMs": 4299,
+      "warning": false
+    },
+    "stall": null,
+    "gift": {
+      "open": false,
+      "blocked": false,
+      "stage": "none",
+      "reason": null,
+      "blockedMs": 0,
+      "retries": 0,
+      "escaped": false,
+      "escapeReason": null,
+      "dialog": null,
+      "controls": []
+    },
+    "travel": {
+      "spot": "vivid-swamp-marlins-rear",
+      "label": "Vivid Swamp seat",
+      "phase": "done",
+      "reason": null,
+      "elapsedMs": 30708,
+      "actions": 15,
+      "lastAction": "done"
+    },
+    "blindReload": {
+      "at": 1797476124095,
+      "why": "detector-blind",
+      "outcome": "reloaded",
+      "phase": "running",
+      "pauseReason": null,
+      "blindMs": 181903,
+      "sinceBubbleMs": 186902,
+      "sinceDialMs": 195152,
+      "tickErrors": 0,
+      "lastTickError": null,
+      "retries": 1
+    },
+    "pipActive": false,
+    "pipSlow": false
+  },
+  "status": {
+    "running": true,
+    "paused": false,
+    "stalled": false,
+    "postRender": true,
+    "lastTickAgoMs": 3,
+    "runAgeMs": 18670,
+    "catchCount": 0,
+    "visible": true,
+    "hidden": false,
+    "pipActive": false,
+    "pipSlow": false,
+    "geo": {
+      "cx": 584,
+      "cy": 495,
+      "R": 83,
+      "width": 90
+    },
+    "hint": {
+      "x": 584,
+      "y": 495
+    },
+    "pxScale": 1,
+    "viewScale": 3,
+    "needsSeat": false,
+    "typing": false,
+    "resultMissing": false,
+    "resultMissingAt": null,
+    "resultMissingWallAt": null,
+    "resultMissingAttempt": null,
+    "lastResultMissing": null,
+    "inPlaceRecover": false,
+    "inPlaceUnlockAttempt": null,
+    "lastInPlaceUnlock": null,
+    "playerBlocked": false,
+    "profileOpen": false,
+    "gift": {
+      "open": false,
+      "stage": "none",
+      "tries": 0,
+      "blocked": false,
+      "reason": null,
+      "blockedMs": 0,
+      "retries": 0,
+      "escaped": false,
+      "escapeReason": null,
+      "dialog": null,
+      "prompt": null,
+      "boxPoint": null
+    },
+    "giftOpen": false,
+    "giftBlocked": false,
+    "giftEscaped": false,
+    "travel": {
+      "spot": "vivid-swamp-marlins-rear",
+      "label": "Vivid Swamp seat",
+      "phase": "done",
+      "reason": null,
+      "elapsedMs": 30708,
+      "actions": 15,
+      "lastAction": "done"
+    },
+    "traveling": false,
+    "lastBubbleCause": {
+      "tap": true,
+      "space": false,
+      "glyph": true,
+      "at": 214381.79999999702
+    },
+    "lastDialCause": {
+      "tap": true,
+      "space": false,
+      "unknown": false,
+      "at": 214381.79999999702,
+      "dialAt": 214988.1000000015,
+      "kind": "tap"
+    },
+    "lastAttemptLoss": null,
+    "sinceBubbleMs": 4905,
+    "sinceDialMs": 4299,
+    "stats": {
+      "bubbles": 3,
+      "dials": 1,
+      "presses": 4,
+      "dialsClosed": 0,
+      "hits": 0,
+      "misses": 0,
+      "noPress": 0,
+      "stalled": 0,
+      "attempts": 0,
+      "caught": 0,
+      "lost": 0,
+      "wins": 0,
+      "losses": 0,
+      "skipped": 0,
+      "ghosts": 0,
+      "frames": 2509,
+      "errors": 0,
+      "cards": 0,
+      "catchSeq": 0,
+      "shapeHits": 0,
+      "cardTextFallbacks": 0,
+      "castRetries": 2,
+      "stalls": 0,
+      "pressAccepted": 4,
+      "pressRejected": 0,
+      "textGaps": 0,
+      "resultMissing": 0,
+      "firstPressHeld": 0,
+      "firstPressForced": 0,
+      "firstPressHeldForced": 0,
+      "holdPassesMax": 0,
+      "locksDisarmed": 0,
+      "seatVerified": 0,
+      "seatProbes": 0,
+      "pressVerdicts": {
+        "observed": {
+          "accepted": 4,
+          "rejected": 0
+        },
+        "assumed": {
+          "accepted": 0,
+          "rejected": 0
+        },
+        "timing": {
+          "accepted": 0,
+          "rejected": 0
+        }
+      }
+    },
+    "accuracy": {
+      "attempts": 0,
+      "caught": 0,
+      "lost": 0,
+      "presses": 4,
+      "shapeHits": 0,
+      "pressAccepted": 4,
+      "pressRejected": 0,
+      "firstPressHeld": 0,
+      "firstPressForced": 0,
+      "firstPressHeldForced": 0,
+      "pressAcceptRate": 1,
+      "pressVerdicts": {
+        "observed": {
+          "accepted": 4,
+          "rejected": 0,
+          "total": 4,
+          "rate": 1
+        },
+        "assumed": {
+          "accepted": 0,
+          "rejected": 0,
+          "total": 0,
+          "rate": null
+        },
+        "timing": {
+          "accepted": 0,
+          "rejected": 0,
+          "total": 0,
+          "rate": null
+        }
+      },
+      "pressAcceptRateObserved": 1,
+      "openAttempt": {
+        "n": 1,
+        "presses": 4
+      },
+      "byWidth": []
+    },
+    "pressesThisDial": 4,
+    "pendingMs": null,
+    "ledger": {
+      "total": 5107,
+      "species": 108,
+      "shiny": 7
+    },
+    "logTail": [
+      {
+        "t": 216254,
+        "msg": "PRESS",
+        "how": "frame",
+        "via": "pointer",
+        "delta": -37,
+        "pred": -34.9,
+        "mid": 38,
+        "width": 95,
+        "omega": 103,
+        "fitRms": 2.8,
+        "fitN": 12,
+        "fitSpan": 88,
+        "lockMs": 1250,
+        "biasMs": 0,
+        "dialPressN": 1,
+        "gate": "first",
+        "late": null
+      },
+      {
+        "t": 216300,
+        "msg": "press verdict",
+        "verdict": "accepted",
+        "biasMs": 0,
+        "width": 95
+      },
+      {
+        "t": 217807,
+        "msg": "PRESS",
+        "how": "frame",
+        "via": "pointer",
+        "delta": 28,
+        "pred": 25.4,
+        "mid": 333,
+        "width": 85,
+        "omega": -83,
+        "fitRms": 1,
+        "fitN": 11,
+        "fitSpan": 78,
+        "lockMs": 2814,
+        "biasMs": 0,
+        "dialPressN": 2,
+        "gate": "new-triangle",
+        "late": null
+      },
+      {
+        "t": 217875,
+        "msg": "press verdict",
+        "verdict": "accepted",
+        "biasMs": 0,
+        "width": 85
+      },
+      {
+        "t": 218586,
+        "msg": "PRESS",
+        "how": "frame",
+        "via": "pointer",
+        "delta": -45,
+        "pred": -42.2,
+        "mid": 45,
+        "width": 110,
+        "omega": 113,
+        "fitRms": 0.9,
+        "fitN": 11,
+        "fitSpan": 71,
+        "lockMs": 3594,
+        "biasMs": 0,
+        "dialPressN": 3,
+        "gate": "new-triangle",
+        "late": null
+      },
+      {
+        "t": 218641,
+        "msg": "press verdict",
+        "verdict": "accepted",
+        "biasMs": 0,
+        "width": 110
+      },
+      {
+        "t": 219043,
+        "msg": "PRESS",
+        "how": "frame",
+        "via": "pointer",
+        "delta": 25,
+        "pred": 18.1,
+        "mid": 335,
+        "width": 80,
+        "omega": -275,
+        "fitRms": 2.2,
+        "fitN": 12,
+        "fitSpan": 79,
+        "lockMs": 4049,
+        "biasMs": 0,
+        "dialPressN": 4,
+        "gate": "new-triangle",
+        "late": null
+      },
+      {
+        "t": 219104,
+        "msg": "press verdict",
+        "verdict": "accepted",
+        "biasMs": 0,
+        "width": 80
+      }
+    ]
+  },
+  "panelState": {
+    "mode": "flow",
+    "phase": "running",
+    "durationMs": 3600000,
+    "cooldownMs": 1800000,
+    "dailyCapMs": 14400000,
+    "hiddenStopMs": 120000,
+    "chain": false,
+    "window": {
+      "on": false,
+      "start": "21:00",
+      "stop": "23:00"
+    },
+    "fishingMs": 18763,
+    "todayMs": 145602,
+    "carriedMs": 116,
+    "dayStartMs": 1797764400000,
+    "startedAt": 1797780424550,
+    "lastTickAt": 1797780448945,
+    "pauseReason": null,
+    "pausedAt": null,
+    "hiddenSince": null,
+    "visibleSince": null,
+    "retryAt": null,
+    "retries": 0,
+    "seatOverrideUntil": null,
+    "giftSince": null,
+    "resultSince": null,
+    "stallSince": null,
+    "stallExhausted": false,
+    "cooldownUntil": null,
+    "lastCatchAt": 1797780430298,
+    "catchCount": 0,
+    "baseCatchCount": 0,
+    "errWindowAt": null,
+    "errCount": 0,
+    "errTotal": 0,
+    "stopReason": null,
+    "stalled": false,
+    "blindPauseMs": 0,
+    "blindPauseAt": null,
+    "blindBubbleMs": 4881,
+    "blindDialMs": 4274,
+    "blindHiddenPause": false,
+    "banner": null,
+    "bannerTone": null
+  },
+  "banner": null,
+  "inlinePrompt": null,
+  "controls": {
+    "selects": [
+      {
+        "cls": "seat-select",
+        "value": "auto",
+        "options": [
+          {
+            "value": "off",
+            "text": "Off — end the run",
+            "selected": false
+          },
+          {
+            "value": "ask",
+            "text": "Ask — offer the run back",
+            "selected": false
+          },
+          {
+            "value": "auto",
+            "text": "Auto — continue at once",
+            "selected": true
+          }
+        ],
+        "ariaLabel": "Continue after reload",
+        "title": "auto: a proven reload continues the run at once",
+        "hidden": false
+      },
+      {
+        "cls": "seat-select",
+        "value": "vivid-swamp-marlins-rear",
+        "options": [
+          {
+            "value": "vivid-swamp-marlins-rear",
+            "text": "Vivid Swamp (Marlin's rear)",
+            "selected": true
+          },
+          {
+            "value": "",
+            "text": "Off — stay put",
+            "selected": false
+          }
+        ],
+        "ariaLabel": "Repair return spot",
+        "title": "where an auto-reload walks back to before the run continues; Off skips the walk and leaves the manual seat hold",
+        "hidden": false
+      },
+      {
+        "cls": "sel",
+        "value": "default",
+        "options": [
+          {
+            "value": "default",
+            "text": "default",
+            "selected": true
+          }
+        ],
+        "ariaLabel": "Active catch profile",
+        "title": "which catch history this panel reads and writes",
+        "hidden": false
+      },
+      {
+        "cls": "sel trophy-sort",
+        "value": "newest",
+        "options": [
+          {
+            "value": "newest",
+            "text": "Newest",
+            "selected": true
+          },
+          {
+            "value": "rarity",
+            "text": "Rarity",
+            "selected": false
+          },
+          {
+            "value": "weight",
+            "text": "Weight",
+            "selected": false
+          }
+        ],
+        "ariaLabel": "Sort trophy cards",
+        "title": null,
+        "hidden": true
+      }
+    ]
+  },
+  "live": {
+    "startedAt": 1797780424550,
+    "phase": "running",
+    "mode": "flow",
+    "minutes": 0,
+    "fishingMs": 763,
+    "catches": 0,
+    "catchCount": 0,
+    "todayMs": 146249,
+    "tabId": "tab-f4e5ba1a5db0b86e",
+    "returnSpot": "vivid-swamp-marlins-rear",
+    "at": 1797780430946
+  },
+  "healthState": {
+    "state": "healthy",
+    "reason": "signals-current",
+    "severity": "ok"
+  },
+  "overlay": 0,
+  "overlayStrip": {
+    "before": 0,
+    "after": 0,
+    "installed": false
+  },
+  "canvases": [
+    {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874
+    },
+    {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874
+    }
+  ],
+  "ticksElapsedMs": 17909.7,
+  "tickPerf": {
+    "calls": 20,
+    "p50": 6,
+    "p95": 40.7,
+    "worst": 40.7,
+    "last": 6,
+    "paints": 22,
+    "skips": 0,
+    "phases": {
+      "focus": {
+        "totalMs": 0.5,
+        "avgMs": 0.025,
+        "share": 0.003
+      },
+      "heal": {
+        "totalMs": 0.3,
+        "avgMs": 0.015,
+        "share": 0.002
+      },
+      "status": {
+        "totalMs": 6.1,
+        "avgMs": 0.305,
+        "share": 0.037
+      },
+      "dispatch": {
+        "totalMs": 4,
+        "avgMs": 0.2,
+        "share": 0.025
+      },
+      "stall": {
+        "totalMs": 0.6,
+        "avgMs": 0.03,
+        "share": 0.004
+      },
+      "diag": {
+        "totalMs": 0.3,
+        "avgMs": 0.015,
+        "share": 0.002
+      },
+      "heartbeat": {
+        "totalMs": 0.9,
+        "avgMs": 0.045,
+        "share": 0.006
+      },
+      "render": {
+        "totalMs": 146.9,
+        "avgMs": 7.345,
+        "share": 0.903
+      }
+    },
+    "renderPhases": {
+      "status": {
+        "totalMs": 22.3,
+        "avgPerPaintMs": 1.014
+      },
+      "controls": {
+        "totalMs": 16.3,
+        "avgPerPaintMs": 0.741
+      },
+      "log": {
+        "totalMs": 10.4,
+        "avgPerPaintMs": 0.473
+      },
+      "perf": {
+        "totalMs": 51.7,
+        "avgPerPaintMs": 2.35
+      },
+      "diag": {
+        "totalMs": 27.2,
+        "avgPerPaintMs": 1.236
+      },
+      "receipt": {
+        "totalMs": 5.5,
+        "avgPerPaintMs": 0.25
+      },
+      "banner": {
+        "totalMs": 7.5,
+        "avgPerPaintMs": 0.341
+      },
+      "layout": {
+        "totalMs": 6,
+        "avgPerPaintMs": 0.273
+      }
+    }
+  },
+  "callsAtDiagOpen": 2,
+  "openedAtCalls": 2,
+  "preDiag": {
+    "calls": 2,
+    "focus": true,
+    "visibility": "visible"
+  },
+  "remount": {
+    "before": {
+      "catchCount": 0,
+      "running": true,
+      "paused": false,
+      "startedAt": 1797780424550
+    },
+    "mountMs": 827,
+    "mounted": true,
+    "callsAtMount": 1,
+    "afterMountStatus": {
+      "mounted": true,
+      "calls": 1,
+      "running": true,
+      "paused": false,
+      "catchCount": 0,
+      "startedAt": 1797780424550,
+      "phase": "running"
+    },
+    "continued": true,
+    "continueButton": "Continue Flow",
+    "srcChars": 544194
+  },
+  "panelSrc": {
+    "path": "panel.js",
+    "bytes": 544635,
+    "sha256": "388d0f66fbe44e66814faa8cbc993b3c555d720c2ef8ae57f757b1faf1dc4ac1",
+    "chars": 544194
+  },
+  "panelSrcSha": {
+    "chars": 544194,
+    "sha": "388d0f66fbe44e66814faa8cbc993b3c555d720c2ef8ae57f757b1faf1dc4ac1"
+  },
+  "diagClicked": 1,
+  "diagLineBefore": "Diagnostics [collapsed] aria-expanded=false",
+  "diagLineAfter": "Diagnostics [expanded] aria-expanded=true",
+  "diagError": null,
+  "before": {
+    "catchCount": 0,
+    "running": true,
+    "paused": false,
+    "startedAt": 1797780424550
+  },
+  "pollCount": 178,
+  "focusFalsePolls": 0,
+  "refocusCount": 0,
+  "focusLostDuring": 0,
+  "visibilityBadPolls": 0,
+  "refocusEvents": [],
+  "monitorEvents": [],
+  "ui": {
+    "found": true,
+    "elements": [
+      {
+        "tag": "DIV",
+        "cls": "card",
+        "text": "AutoFish v3.9.127 RUNNING TIMER 0 min flow CATCHES 0 PRESSES 4 TODAY 3 min capture: no answer at http://127.0.0.1:8731 — start \"node fishserve.js\", then retry; you can leave Local capture off Pause Stop Trophy cards 12 Species 225/232 · 97% Catch history CSV all all 5107 · today 3 · 13 days kept 2274 COM 1777 UNC 605 RAR 238 EPI 6 LEG 1 SEC 0 HAL 206 CHR today 0 shiny · 0 golden · 12 cards Walleye · 1.04kg · ~Uncommon · 4:16 am Session & guards SCHEDULE Mode Flow SAFETY GUARDS Stop when hidden −",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": false,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%, 0% 0%",
+        "backgroundSize": "auto, auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 15,
+          "y": 12,
+          "w": 266,
+          "h": 614
+        }
+      },
+      {
+        "tag": "DIV",
+        "cls": "banner",
+        "text": "",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": "status",
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "gift-skip",
+        "text": "Skip box",
+        "title": "ignore this box for 10 minutes and keep casting",
+        "ariaLabel": "Skip this gift box and resume casting",
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "DIV",
+        "cls": "inline-prompt hide",
+        "text": "Flow was interrupted by a page restore with 0 min and 0 catches. Continue where it left off, or start a fresh run?Start freshContinue Flow",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "DIV",
+        "cls": "inline-prompt-msg",
+        "text": "Flow was interrupted by a page restore with 0 min and 0 catches. Continue where it left off, or start a fresh run?",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "INPUT",
+        "cls": "inline-prompt-in hide",
+        "text": "",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": "",
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "DIV",
+        "cls": "inline-prompt-acts",
+        "text": "Start freshContinue Flow",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "inline-prompt-btn",
+        "text": "Start fresh",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "inline-prompt-btn hide",
+        "text": "",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "inline-prompt-btn ok",
+        "text": "Continue Flow",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "SELECT",
+        "cls": "seat-select",
+        "text": "Off — end the run Ask — offer the run back Auto — continue at once",
+        "title": "auto: a proven reload continues the run at once",
+        "ariaLabel": "Continue after reload",
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": false,
+        "disabled": false,
+        "value": "auto",
+        "options": [
+          {
+            "value": "off",
+            "text": "Off — end the run",
+            "selected": false
+          },
+          {
+            "value": "ask",
+            "text": "Ask — offer the run back",
+            "selected": false
+          },
+          {
+            "value": "auto",
+            "text": "Auto — continue at once",
+            "selected": true
+          }
+        ],
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 110,
+          "y": 798.4,
+          "w": 150,
+          "h": 28
+        }
+      },
+      {
+        "tag": "SELECT",
+        "cls": "seat-select",
+        "text": "Vivid Swamp (Marlin's rear) Off — stay put",
+        "title": "where an auto-reload walks back to before the run continues; Off skips the walk and leaves the manual seat hold",
+        "ariaLabel": "Repair return spot",
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": false,
+        "disabled": false,
+        "value": "vivid-swamp-marlins-rear",
+        "options": [
+          {
+            "value": "vivid-swamp-marlins-rear",
+            "text": "Vivid Swamp (Marlin's rear)",
+            "selected": true
+          },
+          {
+            "value": "",
+            "text": "Off — stay put",
+            "selected": false
+          }
+        ],
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 108,
+          "y": 923.9,
+          "w": 152,
+          "h": 28
+        }
+      },
+      {
+        "tag": "SELECT",
+        "cls": "sel",
+        "text": "default",
+        "title": "which catch history this panel reads and writes",
+        "ariaLabel": "Active catch profile",
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": false,
+        "disabled": false,
+        "value": "default",
+        "options": [
+          {
+            "value": "default",
+            "text": "default",
+            "selected": true
+          }
+        ],
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 118.3,
+          "y": 1239,
+          "w": 64,
+          "h": 28
+        }
+      },
+      {
+        "tag": "DIV",
+        "cls": "perfbox",
+        "text": "134.1 fps · 6.9 ms typical · 13.7 ms slow · 21.7 ms worst Caught 0 of 0 4 of 4 presses landed per second: scan 36 · bubble 56 dial 31 · card 0 ms Detector: healthy · prompt ok · dial ok · gl/gl returned to the seat in 31 s · fishing player 462, 957 · seat portable-up · sit_up · cam 267 blind repair: reloaded · detector-blind · blind 3 min · running · 5072 min ago { \"perf\": { \"frames\": 90, \"uptimeMs\": 732, \"fps\": 130.6, \"p50\": 6.8, \"p95\": 14.3, \"worst\": 30, \"rates\": { \"snapshot\": { \"callsPerSec\":",
+        "title": "frame budget, detector health and fish accuracy; click or press Enter for the full health/calibration report",
+        "ariaLabel": null,
+        "ariaExpanded": "true",
+        "role": "button",
+        "hidden": false,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 26,
+          "y": 558,
+          "w": 234,
+          "h": 329.4
+        }
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "receipt-head",
+        "text": "Last run 1 min · 3/3 caught · reload",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": "false",
+        "role": null,
+        "hidden": false,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 34,
+          "y": 906.5,
+          "w": 218,
+          "h": 28
+        }
+      },
+      {
+        "tag": "DIV",
+        "cls": "trophy-head",
+        "text": "Trophy cards · 24h from catch",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "INPUT",
+        "cls": "trophy-search",
+        "text": "",
+        "title": null,
+        "ariaLabel": "Find trophy cards by species",
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": "",
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "SELECT",
+        "cls": "sel trophy-sort",
+        "text": "NewestRarityWeight",
+        "title": null,
+        "ariaLabel": "Sort trophy cards",
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": "newest",
+        "options": [
+          {
+            "value": "newest",
+            "text": "Newest",
+            "selected": true
+          },
+          {
+            "value": "rarity",
+            "text": "Rarity",
+            "selected": false
+          },
+          {
+            "value": "weight",
+            "text": "Weight",
+            "selected": false
+          }
+        ],
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "DIV",
+        "cls": "trophy-lb-meta",
+        "text": "",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "trophy-lb-keep",
+        "text": "Keep",
+        "title": null,
+        "ariaLabel": "Keep this trophy card in the kept collection",
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "trophy-lb-download",
+        "text": "Download art",
+        "title": "Download the saved full-art PNG",
+        "ariaLabel": "Download this trophy card’s full art as a PNG",
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "BUTTON",
+        "cls": "trophy-lb-close",
+        "text": "",
+        "title": "Close (Esc)",
+        "ariaLabel": "Close trophy preview",
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "none",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      {
+        "tag": "DIV",
+        "cls": "trophy-lb-hint hide",
+        "text": "← → browse · Keep saves · Esc closes",
+        "title": null,
+        "ariaLabel": null,
+        "ariaExpanded": null,
+        "role": null,
+        "hidden": true,
+        "disabled": false,
+        "value": null,
+        "options": null,
+        "animationName": "trophy-lb-in",
+        "backgroundPosition": "0% 0%",
+        "backgroundSize": "auto",
+        "naturalWidth": null,
+        "naturalHeight": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      }
+    ],
+    "summary": {
+      "visibleCount": 6,
+      "badges": [],
+      "clippedNotes": [],
+      "billyOverlays": 0,
+      "stars": [],
+      "images": [],
+      "downloadButtons": [],
+      "perfboxes": [
+        {
+          "cls": "perfbox",
+          "ariaExpanded": "true",
+          "rect": {
+            "x": 26,
+            "y": 558,
+            "w": 234,
+            "h": 329.4
+          },
+          "text": "134.1 fps · 6.9 ms typical · 13.7 ms slow · 21.7 ms worst Caught 0 of 0 4 of 4 presses landed per second: scan 36 · bubble 56 dial 31 · card 0 ms Detector: healthy · prompt ok · di"
+        }
+      ],
+      "selectValues": [
+        {
+          "cls": "seat-select",
+          "value": "auto",
+          "options": [
+            {
+              "value": "off",
+              "text": "Off — end the run",
+              "selected": false
+            },
+            {
+              "value": "ask",
+              "text": "Ask — offer the run back",
+              "selected": false
+            },
+            {
+              "value": "auto",
+              "text": "Auto — continue at once",
+              "selected": true
+            }
+          ],
+          "ariaLabel": "Continue after reload"
+        },
+        {
+          "cls": "seat-select",
+          "value": "vivid-swamp-marlins-rear",
+          "options": [
+            {
+              "value": "vivid-swamp-marlins-rear",
+              "text": "Vivid Swamp (Marlin's rear)",
+              "selected": true
+            },
+            {
+              "value": "",
+              "text": "Off — stay put",
+              "selected": false
+            }
+          ],
+          "ariaLabel": "Repair return spot"
+        },
+        {
+          "cls": "sel",
+          "value": "default",
+          "options": [
+            {
+              "value": "default",
+              "text": "default",
+              "selected": true
+            }
+          ],
+          "ariaLabel": "Active catch profile"
+        }
+      ],
+      "banners": [],
+      "prompts": []
+    }
+  },
+  "accepted": true,
+  "rejectionReasons": [],
+  "window": 1,
+  "file": "docs/perf/2026-12-20-3.9.127-a2-tick-window-1.json"
+}

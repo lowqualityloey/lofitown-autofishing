@@ -1,0 +1,76 @@
+{
+  "harness": "live-evidence/1",
+  "capturedAt": "2026-12-20T15:28:09.586Z",
+  "item": "W1-A2",
+  "prefix": "docs/perf/2026-12-20-3.9.127",
+  "attempts": [
+    {
+      "window": 1,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "wall": "2026-12-20T15:27:11.061Z",
+      "calls": 20,
+      "p95": 40.7,
+      "focus": true,
+      "visibility": "visible",
+      "focusFalsePolls": 0,
+      "tickErrors": 0,
+      "overlay": 0,
+      "diagExpanded": true,
+      "remountContinued": true,
+      "remountRunning": true
+    },
+    {
+      "window": 2,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "wall": "2026-12-20T15:27:31.152Z",
+      "calls": 20,
+      "p95": 14.4,
+      "focus": true,
+      "visibility": "visible",
+      "focusFalsePolls": 0,
+      "tickErrors": 0,
+      "overlay": 0,
+      "diagExpanded": true,
+      "remountContinued": true,
+      "remountRunning": true
+    },
+    {
+      "window": 3,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "wall": "2026-12-20T15:27:51.274Z",
+      "calls": 20,
+      "p95": 21.8,
+      "focus": true,
+      "visibility": "visible",
+      "focusFalsePolls": 0,
+      "tickErrors": 0,
+      "overlay": 0,
+      "diagExpanded": true,
+      "remountContinued": true,
+      "remountRunning": true
+    }
+  ],
+  "acceptedWindows": [
+    {
+      "window": 1,
+      "file": "docs/perf/2026-12-20-3.9.127-a2-tick-window-1.json"
+    },
+    {
+      "window": 2,
+      "file": "docs/perf/2026-12-20-3.9.127-a2-tick-window-2.json"
+    },
+    {
+      "window": 3,
+      "file": "docs/perf/2026-12-20-3.9.127-a2-tick-window-3.json"
+    }
+  ],
+  "totalAttempts": 3,
+  "rejectedAttempts": [],
+  "file": "docs/perf/2026-12-20-3.9.127-a2-retries.json"
+}

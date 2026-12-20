@@ -761,9 +761,9 @@
 
   function renderUpsellToggle() {
     if (!ui.upsellToggle) return;
-    ui.upsellToggle.textContent = upsellOn ? 'on' : 'off';
-    ui.upsellToggle.style.color = upsellOn ? '#5ad18b' : '#9aa4ae';
-    ui.upsellToggle.setAttribute('aria-pressed', upsellOn ? 'true' : 'false');
+    if (ui.upsellToggle.textContent !== (upsellOn ? 'on' : 'off')) ui.upsellToggle.textContent = upsellOn ? 'on' : 'off';
+    if (ui.upsellToggle.style.color !== (upsellOn ? '#5ad18b' : '#9aa4ae')) ui.upsellToggle.style.color = upsellOn ? '#5ad18b' : '#9aa4ae';
+    if (ui.upsellToggle.getAttribute('aria-pressed') !== (upsellOn ? 'true' : 'false')) ui.upsellToggle.setAttribute('aria-pressed', upsellOn ? 'true' : 'false');
   }
 
   function setUpsellHidden(on) {
@@ -837,9 +837,9 @@
 
   function renderFocusToggle() {
     if (!ui.focusToggle) return;
-    ui.focusToggle.textContent = focusOn ? 'on' : 'off';
-    ui.focusToggle.style.color = focusOn ? '#5ad18b' : '#9aa4ae';
-    ui.focusToggle.setAttribute('aria-pressed', focusOn ? 'true' : 'false');
+    if (ui.focusToggle.textContent !== (focusOn ? 'on' : 'off')) ui.focusToggle.textContent = focusOn ? 'on' : 'off';
+    if (ui.focusToggle.style.color !== (focusOn ? '#5ad18b' : '#9aa4ae')) ui.focusToggle.style.color = focusOn ? '#5ad18b' : '#9aa4ae';
+    if (ui.focusToggle.getAttribute('aria-pressed') !== (focusOn ? 'true' : 'false')) ui.focusToggle.setAttribute('aria-pressed', focusOn ? 'true' : 'false');
     renderFocusStatus();
   }
 
@@ -1886,9 +1886,9 @@
   /** Eleven minutes is two missed five-minute posts: armed-but-dead, said out loud. */
   function renderCapture() {
     if (ui.captureToggle) {
-      ui.captureToggle.textContent = overnightPref ? 'on' : 'off';
-      ui.captureToggle.style.color = overnightPref ? '#5ad18b' : '#9aa4ae';
-      ui.captureToggle.setAttribute('aria-pressed', overnightPref ? 'true' : 'false');
+      setDomText(ui.captureToggle, overnightPref ? 'on' : 'off');
+      setDomColor(ui.captureToggle, overnightPref ? '#5ad18b' : '#9aa4ae');
+      setDomAttr(ui.captureToggle, 'aria-pressed', overnightPref ? 'true' : 'false');
     }
     var st = captureStatus();
     var line = '';
@@ -1923,26 +1923,29 @@
     captureDashReady = !!(overnightPref && armed && !captureEditReady && captureServer());
     if (captureDashReady) line += ' · ↗ dashboard';
     if (ui.captureLine) {
-      ui.captureLine.textContent = line;
-      ui.captureLine.className = 'capture' + (line ? '' : ' hide') + (tone ? ' ' + tone : '');
-      ui.captureLine.title = overnightPref
+      setDomText(ui.captureLine, line);
+      setDomClass(ui.captureLine, 'capture' + (line ? '' : ' hide') + (tone ? ' ' + tone : ''));
+      setDomTitle(ui.captureLine, overnightPref
         ? 'posts __fish.exportRun() to ' + (captureServer() || 'fishserve') + ' every five minutes; data/runs keeps one file per post' +
           (captureRetryAt ? '; retrying on a backoff (30 s to 5 m)' : '') +
           (captureEditReady ? '; click to change the fishserve address' : '') +
           (captureDashReady ? '; click to open overnight dashboard' : '')
-        : 'sample this run every five minutes, and load the sampler again after a reload';
-      ui.captureLine.style.cursor = (captureEditReady || captureDashReady) ? 'pointer' : '';
+        : 'sample this run every five minutes, and load the sampler again after a reload');
+      setDomColorProp(ui.captureLine, 'cursor', (captureEditReady || captureDashReady) ? 'pointer' : '');
       if (captureEditReady || captureDashReady) {
-        ui.captureLine.setAttribute('role', 'button');
-        ui.captureLine.tabIndex = 0;
+        setDomAttr(ui.captureLine, 'role', 'button');
+        if (ui.captureLine.tabIndex !== 0) ui.captureLine.tabIndex = 0;
       } else {
-        ui.captureLine.removeAttribute('role');
-        ui.captureLine.tabIndex = -1;
+        if (ui.captureLine.hasAttribute('role')) ui.captureLine.removeAttribute('role');
+        if (ui.captureLine.tabIndex !== -1) ui.captureLine.tabIndex = -1;
       }
     }
     if (host) {
-      if (!overnightPref) delete host.dataset.capture;
-      else host.dataset.capture = armed ? (tone === 'warn' ? 'stale' : 'armed') : 'error';
+      var captureStateAttr = !overnightPref ? '' : (armed ? (tone === 'warn' ? 'stale' : 'armed') : 'error');
+      if (host.dataset.capture !== captureStateAttr) {
+        if (!captureStateAttr) delete host.dataset.capture;
+        else host.dataset.capture = captureStateAttr;
+      }
     }
   }
 
@@ -2095,11 +2098,15 @@
     return false;
   }
 
+  var verBadgeCache = '';
   function renderVerBadge() {
     if (!ui.ver) return;
     var api = fish();
     var local = (api && api.version) || '';
     var hasUpdate = !BASE && updateInfo && isNewerVer(updateInfo.tag, local);
+    var badgeKey = [local, hasUpdate ? 1 : 0, updateInfo ? updateInfo.tag : '', updateInfo ? updateInfo.url : '', versionLabel()].join('|');
+    if (badgeKey === verBadgeCache) return;
+    verBadgeCache = badgeKey;
     if (hasUpdate && updateInfo) {
       ui.ver.setAttribute('href', updateInfo.url || UPDATE_DOWNLOAD_URL);
       ui.ver.className = 'ver update';
@@ -5682,13 +5689,17 @@
    */
   function setButtonAction(btn, iconName, label) {
     if (!btn) return;
+    var anyBtn = /** @type {any} */ (btn);
+    var key = iconName + '|' + label;
+    if (anyBtn.__afAction === key) return;
+    anyBtn.__afAction = key;
     var icon = btn.querySelector('.msi');
     if (icon && UI_ICONS[iconName]) {
       while (icon.firstChild) icon.removeChild(icon.firstChild);
       fillIcon(icon, iconName);
     }
     var lab = btn.querySelector('.btn-label');
-    if (lab) lab.textContent = label;
+    if (lab && lab.textContent !== label) lab.textContent = label;
   }
 
   /**
@@ -7747,6 +7758,28 @@
     return total + ' min';
   }
 
+  /** The exact left/status string the controls row displays; shared with panelSignature(). */
+  function leftTextNow() {
+    var flow = state.mode === 'flow';
+    var phase = state.phase;
+    if (flow) {
+      if (phase === 'running') return minutesText(state.fishingMs) + ' flow';
+      if (phase === 'paused') return minutesText(state.fishingMs) + ' paused';
+      return 'flow';
+    }
+    if (phase === 'running') return minutesText(state.durationMs - state.fishingMs) + ' left';
+    if (phase === 'paused') return minutesText(state.durationMs - state.fishingMs) + ' paused';
+    if (phase === 'cooldown' && state.cooldownUntil) return minutesText(state.cooldownUntil - Date.now()) + ' cooling';
+    if (phase === 'waiting') return 'at ' + state.window.start;
+    return minutesText(state.durationMs);
+  }
+
+  /** The exact today string the meters display; shared with panelSignature(). */
+  function todayTextNow() {
+    var base = minutesText((state.todayMs || 0) + todaySessionMs());
+    return state.mode === 'flow' ? base : base + ' / ' + minutesText(state.dailyCapMs);
+  }
+
   /** True while the user is editing this field; a tick must not overwrite a half-typed value. */
   function focused(node) {
     try { return !!root && root.activeElement === node; } catch (e) { return false; }
@@ -7984,21 +8017,32 @@
     /** @type {any} */
     var book = null;
     try { book = (fish() && fish().log) ? fish().log() : null; } catch (e) { book = null; }
-    var logViewKey = profileName() + '|' + logScope + '|' +
-      (trophyCounts.total || 0) + '|' + (trophyCounts.missing || 0) + '|' +
-      (trophyCounts.Legendary || 0) + '|' + (trophyCounts.Secret || 0) + '|' +
-      (trophyCounts.kept || 0) + '|' + (trophyCounts.recent || 0) + '|' +
-      ((book && book.speciesSource) || '') + '|' + ((book && book.speciesKey) || '') + '|' +
-      ((book && book.speciesSyncedAt) || '') + '|' + ((book && book.total) || 0) + '|' +
-      ((book && book.today && book.today.n) || 0) + '|' + ((book && book.last && book.last.at) || 0);
-    var logMemo = {
-      book: book, viewKey: logViewKey, receipt: receiptLatest,
+    var logProfile = profileName();
+    var logData = {
+      book: book, profile: logProfile, scope: logScope,
+      total: trophyCounts.total || 0, missing: trophyCounts.missing || 0,
+      legendary: trophyCounts.Legendary || 0, secret: trophyCounts.Secret || 0,
+      kept: trophyCounts.kept || 0, recent: trophyCounts.recent || 0,
+      speciesSource: (book && book.speciesSource) || '',
+      speciesKey: (book && book.speciesKey) || '',
+      speciesSyncedAt: (book && book.speciesSyncedAt) || '',
+      bookTotal: (book && book.total) || 0,
+      todayN: (book && book.today && book.today.n) || 0,
+      lastAt: (book && book.last && book.last.at) || 0,
+      receipt: receiptLatest,
       completion: book && book.completion, gameCompletion: book && book.gameCompletion,
     };
-    if (logRenderMemo && logRenderMemo.book === logMemo.book &&
-      logRenderMemo.viewKey === logMemo.viewKey && logRenderMemo.receipt === logMemo.receipt &&
-      logRenderMemo.completion === logMemo.completion && logRenderMemo.gameCompletion === logMemo.gameCompletion) return;
-    logRenderMemo = logMemo;
+    var lm = logRenderMemo;
+    if (lm && lm.book === logData.book && lm.profile === logData.profile && lm.scope === logData.scope &&
+      lm.total === logData.total && lm.missing === logData.missing &&
+      lm.legendary === logData.legendary && lm.secret === logData.secret &&
+      lm.kept === logData.kept && lm.recent === logData.recent &&
+      lm.speciesSource === logData.speciesSource && lm.speciesKey === logData.speciesKey &&
+      lm.speciesSyncedAt === logData.speciesSyncedAt && lm.bookTotal === logData.bookTotal &&
+      lm.todayN === logData.todayN && lm.lastAt === logData.lastAt &&
+      lm.receipt === logData.receipt && lm.completion === logData.completion &&
+      lm.gameCompletion === logData.gameCompletion) return;
+    logRenderMemo = logData;
     renderSpecies(book);
     var today = (book && book.today) || { n: 0, shiny: 0, golden: 0, byRarity: [] };
     var rows = (logScope === 'today' ? today.byRarity : (book && book.byRarity)) || [];
@@ -8153,6 +8197,21 @@
   function setDomTitle(el, title) {
     if (el && el.title !== title) el.title = title;
   }
+  function setDomAttr(el, name, value) {
+    if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+  function setDomClass(el, cls) {
+    if (el && el.className !== cls) el.className = cls;
+  }
+  function setDomColor(el, color) {
+    if (el && el.style.color !== color) el.style.color = color;
+  }
+  function setDomColorProp(el, prop, value) {
+    if (el && el.style[prop] !== value) el.style[prop] = value;
+  }
+  function setDomDisabled(el, disabled) {
+    if (el && el.disabled !== disabled) el.disabled = disabled;
+  }
   /** Deep equality and copy for the click-only expanded JSON; never runs on a paint. */
   function samePlain(a, b) {
     if (a === b) return true;
@@ -8190,15 +8249,13 @@
   }
   function setDiagText(el, text, title) {
     if (!el) return;
-    var oldLen = el.textContent ? el.textContent.length : 0;
-    var changed = el.textContent !== text;
-    if (changed) el.textContent = text;
+    if (el.textContent !== text) el.textContent = text;
+    // Every Diagnostics line is single-line nowrap + ellipsis, so text length changes never
+    // alter panel height. Only visibility toggles can resize the card and need repositioning.
     var hidden = el.classList.contains('hide');
     if (hidden !== !text) {
       el.classList.toggle('hide', !text);
       if (diagnosticsOpen()) layoutDirty = true;
-    } else if (changed && text && text.length !== oldLen && diagnosticsOpen()) {
-      layoutDirty = true;
     }
     if (title != null && el.title !== title) el.title = title;
   }
@@ -8487,7 +8544,7 @@
     }
     setDomText(ui.perfLine, perfLineText);
     setDomText(ui.perfMore, perfMoreText);
-    if (ui.perfRate) ui.perfRate.textContent = perfRateText;
+    if (ui.perfRate && ui.perfRate.textContent !== perfRateText) ui.perfRate.textContent = perfRateText;
   }
 
   /** One line from the latch's own evidence: the fact that separates a silent game from a card the
@@ -8637,8 +8694,10 @@
     if (!ui.receiptBox) return;
     var r = receiptLatest;
     var receiptHiddenBefore = ui.receiptBox.classList.contains('hide');
-    ui.receiptBox.classList.toggle('hide', !r);
-    if (receiptHiddenBefore !== !r) layoutDirty = true;
+    if (receiptHiddenBefore !== !r) {
+      ui.receiptBox.classList.toggle('hide', !r);
+      layoutDirty = true;
+    }
     var m = diagMemo.receipt;
     if (!r) {
       if (m.valid && !m.has) return;
@@ -9300,15 +9359,20 @@
       // The master switch silences everything. Grey the tiers out too, or a lit grid beside an
       // "off" master reads as a broken switch. The stored choices are untouched: turning the
       // master back on restores exactly what was selected before.
-      btn.disabled = !master;
-      btn.textContent = CHIME_TIER_SHORT[kind];
-      btn.setAttribute('aria-label', CHIME_TIER_LABELS[kind] + ' catch chime');
-      btn.setAttribute('aria-disabled', master ? 'false' : 'true');
-      btn.classList.toggle('on', on && master);
-      btn.setAttribute('aria-pressed', (on && master) ? 'true' : 'false');
-      btn.title = master
+      if (btn.disabled !== !master) btn.disabled = !master;
+      if (btn.textContent !== CHIME_TIER_SHORT[kind]) btn.textContent = CHIME_TIER_SHORT[kind];
+      var ariaLabel = CHIME_TIER_LABELS[kind] + ' catch chime';
+      if (btn.getAttribute('aria-label') !== ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+      var ariaDisabled = master ? 'false' : 'true';
+      if (btn.getAttribute('aria-disabled') !== ariaDisabled) btn.setAttribute('aria-disabled', ariaDisabled);
+      var lit = !!(on && master);
+      if (btn.classList.contains('on') !== lit) btn.classList.toggle('on', lit);
+      var pressed = lit ? 'true' : 'false';
+      if (btn.getAttribute('aria-pressed') !== pressed) btn.setAttribute('aria-pressed', pressed);
+      var title = master
         ? 'audition and toggle the ' + CHIME_TIER_LABELS[kind] + ' catch motif'
         : 'turn on Rare catch chime first';
+      if (btn.title !== title) btn.title = title;
     });
   }
 
@@ -9386,7 +9450,7 @@
     if (ui.timedWrap && ui.timedWrap.style.display !== (flow ? 'none' : '')) ui.timedWrap.style.display = flow ? 'none' : '';
     var winText = state.window.on ? 'on' : 'off';
     if (ui.winToggle.textContent !== winText) ui.winToggle.textContent = winText;
-    ui.winToggle.style.color = state.window.on ? '#5ad18b' : '#9aa4ae';
+    setDomColor(ui.winToggle, state.window.on ? '#5ad18b' : '#9aa4ae');
     var winPressed = state.window.on ? 'true' : 'false';
     if (ui.winToggle.getAttribute('aria-pressed') !== winPressed) ui.winToggle.setAttribute('aria-pressed', winPressed);
     if (ui.timeRow.style.display !== (state.window.on ? '' : 'none')) ui.timeRow.style.display = state.window.on ? '' : 'none';
@@ -9401,38 +9465,36 @@
     if (!focused(ui.hidden.val)) ui.hidden.val.value = stepperText('hidden', state.hiddenStopMs);
     var chainText = state.chain ? 'on' : 'off';
     if (ui.chainToggle.textContent !== chainText) ui.chainToggle.textContent = chainText;
-    ui.chainToggle.style.color = state.chain ? '#5ad18b' : '#9aa4ae';
+    if (ui.chainToggle.style.color !== (state.chain ? '#5ad18b' : '#9aa4ae')) ui.chainToggle.style.color = state.chain ? '#5ad18b' : '#9aa4ae';
     var chainPressed = state.chain ? 'true' : 'false';
     if (ui.chainToggle.getAttribute('aria-pressed') !== chainPressed) ui.chainToggle.setAttribute('aria-pressed', chainPressed);
     if (ui.reloadSelect) {
       if (ui.reloadSelect.value !== continueAfterReload) ui.reloadSelect.value = continueAfterReload;
-      ui.reloadSelect.title = continueAfterReload === 'off'
+      setDomTitle(ui.reloadSelect, continueAfterReload === 'off'
         ? 'off: a page reload ends the run with one row'
         : continueAfterReload === 'auto'
           ? 'auto: a proven reload continues the run at once'
-          : 'ask: a proven reload offers the same run back';
+          : 'ask: a proven reload offers the same run back');
     }
     if (ui.recoverToggle) {
       var recoverOn = autoRecoverOn();
       var recoverText = recoverOn ? 'on' : 'off';
-      if (ui.recoverToggle.textContent !== recoverText) ui.recoverToggle.textContent = recoverText;
-      ui.recoverToggle.style.color = recoverOn ? '#5ad18b' : '#9aa4ae';
-      var recoverPressed = recoverOn ? 'true' : 'false';
-      if (ui.recoverToggle.getAttribute('aria-pressed') !== recoverPressed) ui.recoverToggle.setAttribute('aria-pressed', recoverPressed);
+      setDomText(ui.recoverToggle, recoverText);
+      setDomColor(ui.recoverToggle, recoverOn ? '#5ad18b' : '#9aa4ae');
+      setDomAttr(ui.recoverToggle, 'aria-pressed', recoverOn ? 'true' : 'false');
     }
     if (ui.inPlaceToggle) {
-      var inPlaceText = inPlaceOn() ? 'on' : 'off';
-      if (ui.inPlaceToggle.textContent !== inPlaceText) ui.inPlaceToggle.textContent = inPlaceText;
-      ui.inPlaceToggle.style.color = inPlaceOn() ? '#5ad18b' : '#9aa4ae';
-      var inPlacePressed = inPlaceOn() ? 'true' : 'false';
-      if (ui.inPlaceToggle.getAttribute('aria-pressed') !== inPlacePressed) ui.inPlaceToggle.setAttribute('aria-pressed', inPlacePressed);
+      var inPlaceOnNow = inPlaceOn();
+      var inPlaceText = inPlaceOnNow ? 'on' : 'off';
+      setDomText(ui.inPlaceToggle, inPlaceText);
+      setDomColor(ui.inPlaceToggle, inPlaceOnNow ? '#5ad18b' : '#9aa4ae');
+      setDomAttr(ui.inPlaceToggle, 'aria-pressed', inPlaceOnNow ? 'true' : 'false');
     }
     if (ui.chimeToggle) {
       var chimeText = rareChimePref ? 'on' : 'off';
-      if (ui.chimeToggle.textContent !== chimeText) ui.chimeToggle.textContent = chimeText;
-      ui.chimeToggle.style.color = rareChimePref ? '#5ad18b' : '#9aa4ae';
-      var chimePressed = rareChimePref ? 'true' : 'false';
-      if (ui.chimeToggle.getAttribute('aria-pressed') !== chimePressed) ui.chimeToggle.setAttribute('aria-pressed', chimePressed);
+      setDomText(ui.chimeToggle, chimeText);
+      setDomColor(ui.chimeToggle, rareChimePref ? '#5ad18b' : '#9aa4ae');
+      setDomAttr(ui.chimeToggle, 'aria-pressed', rareChimePref ? 'true' : 'false');
     }
     syncChimeTierButtons();
     renderVerBadge();
@@ -9449,24 +9511,11 @@
     var hatch = reloadHatchNow(status);
     var blindNote = hatch.blindNote;
 
-    var leftText;
-    if (flow) {
-      if (phase === 'running') leftText = minutesText(state.fishingMs) + ' flow';
-      else if (phase === 'paused') leftText = minutesText(state.fishingMs) + ' paused';
-      else leftText = 'flow';
-    } else {
-      if (phase === 'running') leftText = minutesText(state.durationMs - state.fishingMs) + ' left';
-      else if (phase === 'paused') leftText = minutesText(state.durationMs - state.fishingMs) + ' paused';
-      else if (phase === 'cooldown' && state.cooldownUntil) leftText = minutesText(state.cooldownUntil - Date.now()) + ' cooling';
-      else if (phase === 'waiting') leftText = 'at ' + state.window.start;
-      else leftText = minutesText(state.durationMs);
-    }
+    var leftText = leftTextNow();
     if (ui.mLeft.textContent !== leftText) ui.mLeft.textContent = leftText;
-          ui.mCatches.textContent = String(state.catchCount || 0);
-    ui.mPresses.textContent = String(stats.presses || 0);
-    var todayText = flow
-      ? minutesText((state.todayMs || 0) + todaySessionMs())
-      : minutesText((state.todayMs || 0) + todaySessionMs()) + ' / ' + minutesText(state.dailyCapMs);
+    if (ui.mCatches.textContent !== String(state.catchCount || 0)) ui.mCatches.textContent = String(state.catchCount || 0);
+    if (ui.mPresses.textContent !== String(stats.presses || 0)) ui.mPresses.textContent = String(stats.presses || 0);
+    var todayText = todayTextNow();
     if (ui.mToday.textContent !== todayText) ui.mToday.textContent = todayText;
     renderMark('controls');
     renderLog();
@@ -9486,50 +9535,53 @@
     renderMark('receipt');
 
 
-    var resultMissing = chipMissing;
+        var resultMissing = chipMissing;
     var primary = ui.primary;
     var secondary = ui.secondary;
-    secondary.className = 'secondary hide';
-    secondary.disabled = false;
-    primary.disabled = false;
-    primary.className = 'primary';
-    primary.title = '';
-    secondary.title = '';
+    var pCls = 'primary', pDisabled = false, pIcon = 'play_arrow', pLabel = 'Start';
+    var pTitle = 'start a session';
+    var sCls = 'secondary hide', sTitle = '';
+    /** @type {string|null} */ var sIcon = null;
+    /** @type {string|null} */ var sLabel = null;
     if (phase === 'running') {
-      setButtonAction(primary, 'pause', 'Pause');
-      primary.title = 'hold this session without ending it' + (flow ? '' : ' or starting the cooldown');
-      setButtonAction(secondary, 'stop', 'Stop');
-      secondary.className = 'secondary';
-      secondary.title = flow ? 'end the session' : 'end the session and start the cooldown';
+      pIcon = 'pause'; pLabel = 'Pause';
+      pTitle = 'hold this session without ending it' + (flow ? '' : ' or starting the cooldown');
+      sIcon = 'stop'; sLabel = 'Stop'; sCls = 'secondary';
+      sTitle = flow ? 'end the session' : 'end the session and start the cooldown';
     } else if (phase === 'paused') {
-      setButtonAction(secondary, 'stop', 'Stop');
-      secondary.className = 'secondary';
-      secondary.title = flow ? 'end the session' : 'end the session and start the cooldown';
+      sIcon = 'stop'; sLabel = 'Stop'; sCls = 'secondary';
+      sTitle = flow ? 'end the session' : 'end the session and start the cooldown';
       if (resultMissing) {
+        pIcon = 'refresh'; pLabel = 'Reload game';
+        pTitle = 'reload the game tab to clear the stuck catch';
         setButtonAction(primary, 'refresh', 'Reload game');
-        primary.title = 'reload the game tab to clear the stuck catch';
       } else {
-        setButtonAction(primary, 'play_arrow', 'Resume');
-        primary.title = 'continue the same session, with its remaining time';
+        pIcon = 'play_arrow'; pLabel = 'Resume';
+        pTitle = 'continue the same session, with its remaining time';
       }
     } else if (phase === 'waiting') {
-      setButtonAction(primary, 'stop', 'Stop');
-      primary.className = 'primary stop';
-      primary.title = 'stop waiting for the clock window';
+      pIcon = 'stop'; pLabel = 'Stop'; pCls = 'primary stop';
+      pTitle = 'stop waiting for the clock window';
     } else if (phase === 'cooldown') {
       var left = state.cooldownUntil ? state.cooldownUntil - Date.now() : 0;
-      setButtonAction(primary, 'schedule', left > 0 ? 'Cooling down ' + minutesText(left) : 'Start');
-      primary.disabled = left > 0;
+      pIcon = 'schedule'; pLabel = left > 0 ? 'Cooling down ' + minutesText(left) : 'Start';
+      pDisabled = left > 0;
       if (left > 0) {
-        primary.title = 'the cooldown is self-imposed; use Start now to skip it';
-        setButtonAction(secondary, 'play_arrow', 'Start now');
-        secondary.className = 'secondary';
-        secondary.title = 'skip the rest of the cooldown and start fishing';
+        pTitle = 'the cooldown is self-imposed; use Start now to skip it';
+        sIcon = 'play_arrow'; sLabel = 'Start now'; sCls = 'secondary';
+        sTitle = 'skip the rest of the cooldown and start fishing';
+      } else {
+        pTitle = '';
       }
-    } else {
-      setButtonAction(primary, 'play_arrow', 'Start');
-      primary.title = 'start a session';
     }
+    setDomClass(primary, pCls);
+    setDomDisabled(primary, pDisabled);
+    setButtonAction(primary, pIcon, pLabel);
+    setDomTitle(primary, pTitle);
+    setDomClass(secondary, sCls);
+    setDomDisabled(secondary, false);
+    if (sIcon && sLabel) setButtonAction(secondary, sIcon, sLabel);
+    setDomTitle(secondary, sTitle);
 
     // The single most confusing stop: the core is running but the game will not bite because the
     // character is standing up. Fishing in lofi.town is seat-based (the CAST! prompt is only emitted
@@ -9559,8 +9611,10 @@
     var giftNote = giftNoteFor(status, phase, focusOn);
     if (ui.giftBar) {
       var giftBarWasHidden = ui.giftBar.classList.contains('hide');
-      ui.giftBar.classList.toggle('hide', !giftNote);
-      if (giftBarWasHidden !== !giftNote) layoutDirty = true;
+      if (giftBarWasHidden !== !giftNote) {
+        ui.giftBar.classList.toggle('hide', !giftNote);
+        layoutDirty = true;
+      }
     }
     // A focused text field is a deliberate pause, not a seat problem: the game ignores the cast
     // key while it has focus, and the run resumes on its own when focus leaves.
@@ -9619,8 +9673,10 @@
     if (ui.reloadBar) {
       var reloadHatch = hatch.blindOrError;
       var reloadBarWasHidden = ui.reloadBar.classList.contains('hide');
-      ui.reloadBar.classList.toggle('hide', !reloadHatch);
-      if (reloadBarWasHidden !== !reloadHatch) layoutDirty = true;
+      if (reloadBarWasHidden !== !reloadHatch) {
+        ui.reloadBar.classList.toggle('hide', !reloadHatch);
+        layoutDirty = true;
+      }
     }
     var giftDiag = giftNote ? giftBannerDiag(status) : '';
     var bannerTitle = giftDiag ? 'gift diagnostics — ' + giftDiag : '';
@@ -9654,8 +9710,8 @@
 
     // Observable from the outside even though the shadow root is closed.
     if (host) {
-      host.dataset.phase = phase;
-      host.dataset.catches = String(state.catchCount || 0);
+      if (host.dataset.phase !== phase) host.dataset.phase = phase;
+      if (host.dataset.catches !== String(state.catchCount || 0)) host.dataset.catches = String(state.catchCount || 0);
       if (status && status.needsSeat) host.dataset.needsSeat = '1'; else delete host.dataset.needsSeat;
       if (status && status.typing) host.dataset.typing = '1'; else delete host.dataset.typing;
       if (status && status.gift && status.gift.open) host.dataset.gift = '1'; else delete host.dataset.gift;
@@ -9973,7 +10029,7 @@
   function panelSignature(status) {
     var st = status && status.stats ? status.stats : {};
     return [
-      state.phase, state.pauseReason, state.mode, state.fishingMs, state.todayMs, state.catchCount,
+      state.phase, state.pauseReason, state.mode, leftTextNow(), todayTextNow(), state.catchCount,
       state.durationMs, state.cooldownUntil, state.window.on, state.stopReason, state.retries,
       status && status.running, status && status.stalled, status && status.needsSeat,
       status && status.giftOpen, status && status.resultMissing, status && status.playerBlocked,
@@ -10254,9 +10310,9 @@
 
   function renderClaimToggle() {
     if (!ui.claimToggle) return;
-    ui.claimToggle.textContent = autoClaimPref ? 'on' : 'off';
-    ui.claimToggle.style.color = autoClaimPref ? '#5ad18b' : '#9aa4ae';
-    ui.claimToggle.setAttribute('aria-pressed', autoClaimPref ? 'true' : 'false');
+    if (ui.claimToggle.textContent !== (autoClaimPref ? 'on' : 'off')) ui.claimToggle.textContent = autoClaimPref ? 'on' : 'off';
+    if (ui.claimToggle.style.color !== (autoClaimPref ? '#5ad18b' : '#9aa4ae')) ui.claimToggle.style.color = autoClaimPref ? '#5ad18b' : '#9aa4ae';
+    if (ui.claimToggle.getAttribute('aria-pressed') !== (autoClaimPref ? 'true' : 'false')) ui.claimToggle.setAttribute('aria-pressed', autoClaimPref ? 'true' : 'false');
   }
 
   function armClaimPasses() {

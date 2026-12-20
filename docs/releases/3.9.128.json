@@ -1,0 +1,47 @@
+{
+  "schema_version": "2",
+  "repository": "lowqualityloey/lofitown-autofishing",
+  "version": "3.9.128",
+  "tag": "v3.9.128",
+  "commit_sha": "aca9f7deb8888426162674135f6d96b3ce2ef357",
+  "status": "approved",
+  "created_at": "2026-12-20T19:48:00Z",
+  "approved_at": "2026-12-20T19:48:00Z",
+  "tagged_at": "",
+  "published_at": "",
+  "approval_ref": "docs/releases/3.9.128-publication-plan.md",
+  "ci_run_url": "",
+  "asset_path": "",
+  "asset_size_bytes": 0,
+  "asset_sha256": "",
+  "source_url": "",
+  "mirror_url": "",
+  "status_owners": [
+    "README.md",
+    "docs/STATE.md",
+    "docs/releases/3.9.128.md"
+  ],
+  "approval_recorded_at": "2026-12-20T19:48:00Z",
+  "source_published_at": "",
+  "mirror_published_at": "",
+  "waivers": [
+    {
+      "gate": "speed-calibration-matrix",
+      "status": "waived",
+      "reason": "Carried from 3.9.127 as not passed. 3.9.128 ships the W1 runtime repair candidate (A2 displayed-timer signatures, guarded DOM writes, Diagnostics report caching; A3 explicit profileOpen scan cache and dense early reject with real-work counters) with local checks passing. Live evidence on the repaired candidate: W1 idle passed (2 idle ticks, 0 paints, guard 0); A2 captured 2 of 3 fresh windows and both fail p95 <= 4 ms (18.4 ms and 7.7 ms); the third attempt failed with run-not-running after the reload storm cap was reached. A3 same-scene comparison and clean 60 s profile were not rerun on the repaired candidate (published 3.9.127 baseline: 8.899 vs 0.7268 ms/call, lowerPct -1124.41%, 5.87% detector self-share). The speed/calibration gate is not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-20T19:48:00Z",
+      "defer_to": "3.9.129",
+      "evidence_ref": "docs/releases/3.9.128-publication-plan.md"
+    },
+    {
+      "gate": "field-watch-runbook",
+      "status": "waived",
+      "reason": "Carried from 3.9.127 as not passed. The 3.9.128 repair changes no field-watch path and no new W2 field-watch session ran for 3.9.128. The 2026-12-20 live-gate run on published 3.9.127 passed L-09 download art and the field-only catches; L-01/L-03/L-04/L-08 keep the 3.9.120 pass, and every remaining Session A/B item stays re-held under D2. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-20T19:48:00Z",
+      "defer_to": "3.9.129",
+      "evidence_ref": "docs/releases/3.9.128-publication-plan.md"
+    }
+  ]
+}

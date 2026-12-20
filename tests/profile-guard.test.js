@@ -11,6 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const CORE = fs.readFileSync(path.join(__dirname, '..', 'autofish.js'), 'utf8');
 const LOOP_SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'loop.js'), 'utf8');
@@ -93,6 +94,57 @@ test('the core spots an open profile from its buttons, not pixels', () => {
   const fn = CORE.slice(start, CORE.indexOf('\n  };', start));
   assert.match(fn, /tx === 'Send DM' \|\| tx === 'Burrows'/);
   assert.doesNotMatch(fn, /closest/, 'the panel lives in closed shadow DOM, invisible to the scan');
+});
+
+test('profileOpen caches its button scan and invalidates synchronously on DOM mutations', () => {
+  const start = CORE.indexOf('  var profileScan =');
+  assert.ok(start >= 0, 'profileScan cache exists');
+  const end = CORE.indexOf('\n  };', CORE.indexOf('  F.profileOpen = function () {', start)) + '\n  };'.length;
+  const code = CORE.slice(start, end) + '\nthis.profileOpen = F.profileOpen;';
+  let instances = [];
+  class FakeMO {
+    constructor(cb) { this.cb = cb; this.pending = []; this.target = null; this.disconnected = false; instances.push(this); }
+    observe(target, opts) { this.target = target; this.opts = opts; }
+    disconnect() { this.disconnected = true; }
+    takeRecords() { const r = this.pending; this.pending = []; return r; }
+    trigger() { this.pending.push({}); if (this.cb) this.cb(); }
+  }
+  const buttons = [];
+  const doc = {
+    documentElement: {},
+    scans: 0,
+    querySelectorAll(sel) { this.scans++; return buttons.slice(); },
+  };
+  const sandbox = { document: doc, MutationObserver: FakeMO, F: {} };
+  vm.runInNewContext(code, sandbox);
+  assert.equal(sandbox.profileOpen(), false);
+  assert.equal(doc.scans, 1, 'first call scans the light DOM');
+  assert.equal(instances.length, 1);
+  assert.equal(instances[0].disconnected, false);
+  assert.equal(instances[0].opts.childList, true);
+  assert.equal(instances[0].opts.subtree, true);
+  assert.equal(instances[0].opts.characterData, true);
+  assert.equal(sandbox.profileOpen(), false);
+  assert.equal(doc.scans, 1, 'second call reuses the cached negative result');
+  // Append a profile button: pending MutationObserver records invalidate without waiting for a microtask.
+  buttons.push({ textContent: 'Send DM' });
+  instances[0].pending.push({ type: 'childList' });
+  assert.equal(sandbox.profileOpen(), true, 'pending records are drained synchronously before the cached read');
+  assert.equal(doc.scans, 2, 'the mutation caused one fresh scan');
+  assert.equal(sandbox.profileOpen(), true);
+  assert.equal(doc.scans, 2, 'no rescan while the DOM is unchanged');
+  // A relabel/removal is observed too.
+  buttons[0].textContent = 'Other';
+  instances[0].pending.push({ type: 'characterData' });
+  assert.equal(sandbox.profileOpen(), false, 'relabel is seen immediately');
+  assert.equal(doc.scans, 3);
+  // Without MutationObserver the scanner falls back to scanning every call.
+  const doc2 = { documentElement: {}, scans: 0, querySelectorAll() { this.scans++; return [{ textContent: 'Burrows' }]; } };
+  const sb2 = { document: doc2, F: {} };
+  vm.runInNewContext(code, sb2);
+  assert.equal(sb2.profileOpen(), true);
+  assert.equal(sb2.profileOpen(), true);
+  assert.equal(doc2.scans, 2, 'no observer means no cache, never a stale profile answer');
 });
 
 test('the dial lock records whether tap or Space summoned it', () => {

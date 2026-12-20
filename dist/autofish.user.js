@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.127
+// @version      3.9.128
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -6651,7 +6651,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.127" };
+  const F = { version: "3.9.128" };
   const now = () => performance.now();
   const PIP_MIN_FPS = 15;
   const PIP_FPS_WINDOW_MS = 5000;
@@ -6716,7 +6716,7 @@ const SPECIES = [
    * average cost of each detector, so a change can be justified by numbers rather than a guess.
    */
   /** @type {FishPerf} */
-  const perf = { gaps: [], gapsRev: 0, n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, bubbleFallbackGated: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
+  const perf = { gaps: [], gapsRev: 0, n: 0, last: 0, startedAt: 0, stoppedAt: 0, snap: 0, snapN: 0, bubble: 0, bubbleN: 0, bubbleFinds: 0, bubbleSnapCalls: 0, bubbleBandHits: 0, bubbleBandMisses: 0, bubbleRotations: 0, bubbleCastHits: 0, bubbleReelHits: 0, bubbleBoxHits: 0, bubbleAltHits: 0, bubbleAnywhereHits: 0, bubbleMisses: 0, bubbleFallbackGated: 0, bubbleThrottleExits: 0, bubblePixelReuse: 0, bubbleAltProbes: 0, bubbleAltDense: 0, bubbleGateHits: 0, bubbleBoxMisses: 0, lock: 0, lockN: 0, sample: 0, sampleN: 0, card: 0, cardN: 0, readN: 0, readGL: 0, read2d: 0, readMB: 0, allocMB: 0, snapGL: 0, snap2d: 0, snapCache: 0, snapReal: 0, snapPhaseN: 0, snapDraw: 0, snapUp: 0, snapRead: 0, snapCmp: 0, ltN: 0, ltMax: 0, ltRing: [], lockMemo: 0, lockMemoN: 0, lockMemoSkipped: 0, lockMemoCold: 0, lockGrab: 0, lockMask: 0, lockScan: 0, lockRefine: 0 };
   /* lockDial is one timer around five different kinds of work - a remembered circle, a GPU readback,
    * a rim mask, a 4,950-circle scan and the 40-sample refinement - and the sum of the parts that had
    * been measured separately (readback 7-9 ms, mask 0.38 ms, coarse scan 0.75 ms) did not reach the
@@ -6761,6 +6761,7 @@ const SPECIES = [
     perf.snap = 0; perf.snapN = 0; perf.bubble = 0; perf.bubbleN = 0;
     perf.bubbleFinds = 0; perf.bubbleSnapCalls = 0; perf.bubbleBandHits = 0; perf.bubbleBandMisses = 0; perf.bubbleRotations = 0;
     perf.bubbleCastHits = 0; perf.bubbleReelHits = 0; perf.bubbleBoxHits = 0; perf.bubbleAltHits = 0; perf.bubbleAnywhereHits = 0; perf.bubbleMisses = 0; perf.bubbleFallbackGated = 0;
+    perf.bubbleThrottleExits = 0; perf.bubblePixelReuse = 0; perf.bubbleAltProbes = 0; perf.bubbleAltDense = 0; perf.bubbleGateHits = 0; perf.bubbleBoxMisses = 0;
     F.bubblePixelMissAt = 0;
     perf.lock = 0; perf.lockN = 0; perf.sample = 0; perf.sampleN = 0;
     perf.card = 0; perf.cardN = 0;
@@ -6962,6 +6963,12 @@ const SPECIES = [
     const cans = [...document.querySelectorAll('canvas')];
     const alt = cans.find((c) => c !== uiCanvas && c.isConnected && c.width);
     if (!alt) return null;
+    perf.bubbleAltProbes = (perf.bubbleAltProbes || 0) + 1;
+    // Never search or adopt a dense world layer through the ordinary fallback: the world canvas is
+    // always full, so the old post-hit check only paid for a full snapshot + box readback on every
+    // probe before throwing the result away. The blank-current-surface path may pass allowDense,
+    // but only after the prompt was found twice at the same spot.
+    if (!allowDense && inkStats(alt).density >= 0.5) { perf.bubbleAltDense = (perf.bubbleAltDense || 0) + 1; F.altHit = null; return null; }
     const cur = uiCanvas;
     uiCanvas = alt; snapAt = 0;
     /** @type {any} */
@@ -6978,10 +6985,6 @@ const SPECIES = [
       now() - prev.at < 2000;
     F.altHit = { x: found.cx, y: found.cy, at: now() };
     if (!same) return null;
-    // Never adopt a dense layer through the ordinary fallback: the world canvas is always full, and
-    // adopting it is what made the bot blind for fifteen minutes. The blank-current-surface path
-    // may pass allowDense, but only after the prompt was found twice at the same spot.
-    if (!allowDense && inkStats(alt).density >= 0.5) { F.altHit = null; return null; }
     gameCanvas = cur;
     uiCanvas = alt;
     uiAdopted = true;
@@ -7856,18 +7859,46 @@ const SPECIES = [
   var BUBBLE_CONFIRM_MS = 2000;
   var PLAYER_TAPS = 3;
   var PLAYER_BLOCK_MS = 30000;
+  /** Explicit-invalidation button cache: a MutationObserver marks it dirty on any light-DOM text
+   * or child change, and takeRecords() drains pending records synchronously before a cached read,
+   * so an appended/removed/relabelled profile button is seen on the very next call with no TTL. */
+  /** @type {{ doc: any, obs: any, dirty: boolean, value: boolean }} */
+  var profileScan = { doc: null, obs: null, dirty: true, value: false };
+  function profileObserverFor(doc) {
+    if (typeof MutationObserver !== 'function') return null;
+    if (profileScan.doc === doc && profileScan.obs) return profileScan.obs;
+    if (profileScan.obs) { try { profileScan.obs.disconnect(); } catch (e) {} }
+    profileScan.doc = doc; profileScan.obs = null; profileScan.dirty = true; profileScan.value = false;
+    try {
+      var target = doc.documentElement || doc;
+      if (!target) return null;
+      var obs = new MutationObserver(function () { profileScan.dirty = true; });
+      obs.observe(target, { childList: true, subtree: true, characterData: true });
+      profileScan.obs = obs;
+      return obs;
+    } catch (e) { return null; }
+  }
   /** A player profile open over the game swallows inputs and hides prompts. DOM-visible
    * (the dialog's buttons), so no readback. Our own panel lives in closed shadow DOM,
    * which this scan cannot see, so no self-exclusion is needed. */
   F.profileOpen = function () {
     try {
       if (typeof document === 'undefined' || !document.querySelectorAll) return false;
+      var obs = profileObserverFor(document);
+      if (obs) {
+        var records = obs.takeRecords ? obs.takeRecords() : null;
+        if (records && records.length) profileScan.dirty = true;
+        if (!profileScan.dirty) return profileScan.value;
+      }
+      var open = false;
       var bs = document.querySelectorAll('button');
       for (var i = 0; i < bs.length; i++) {
         var tx = (bs[i].textContent || '').trim();
-        if (tx === 'Send DM' || tx === 'Burrows') return true;
+        if (tx === 'Send DM' || tx === 'Burrows') { open = true; break; }
       }
-    } catch (e) {}
+      if (obs) { profileScan.value = open; profileScan.dirty = false; }
+      return open;
+    } catch (e) { if (profileScan.doc === document) profileScan.dirty = true; }
     return false;
   };
 
@@ -8625,7 +8656,10 @@ const SPECIES = [
 
   F.findBubble = function () {
     const t = now();
-    if (t - (F.bubbleScanAt || 0) < (F.geo ? 90 : 40)) return null;
+    if (t - (F.bubbleScanAt || 0) < (F.geo ? 90 : 40)) {
+      perf.bubbleThrottleExits = (perf.bubbleThrottleExits || 0) + 1;
+      return null;
+    }
     F.bubbleScanAt = t;
     perf.bubbleFinds++;
     // The cast prompt is an exact game UI node, not a canvas readback: checking it first lets a
@@ -8641,14 +8675,17 @@ const SPECIES = [
     // range changes: the same snapshot paths run, just less often while they keep saying "empty".
     const pixelReuseMs = (F.opts && F.opts.bubbleDeepIdleMs) || 200;
     if (F.bubblePixelMissAt && t - F.bubblePixelMissAt < pixelReuseMs) {
+      perf.bubblePixelReuse = (perf.bubblePixelReuse || 0) + 1;
       perf.bubbleMisses++;
       return null;
     }
     if (!snapshot()) { perf.bubbleMisses++; return null; }
     perf.bubbleSnapCalls++;
     if (bubbleGate()) {
+      perf.bubbleGateHits = (perf.bubbleGateHits || 0) + 1;
       const b = bubbleInBox();
       if (b) { perf.bubbleBoxHits++; return b; }
+      perf.bubbleBoxMisses = (perf.bubbleBoxMisses || 0) + 1;
     }
     // The measured band is cheaper than a whole-layer pass and catches the camera drift that the
     // fixed box misses. It reuses the snapshot findBubble just refreshed.
@@ -13019,6 +13056,16 @@ const SPECIES = [
       snapshot: { gl: perf.snapGL, canvas2d: perf.snap2d, cacheHits: perf.snapCache, realReads: perf.snapReal },
       bubbleScan: {
         finds: perf.bubbleFinds,
+        // Additive A3 measurement fields: calls stopped by the 40/90 ms throttle, calls answered by
+        // the 200 ms negative pixel-miss reuse, real detector scans (non-throttled minus reuse),
+        // alternate-canvas probes and their dense-world early rejects, and gate-positive misses.
+        throttleExits: perf.bubbleThrottleExits || 0,
+        pixelReuse: perf.bubblePixelReuse || 0,
+        checkedScans: Math.max(0, perf.bubbleFinds - (perf.bubblePixelReuse || 0)),
+        altProbes: perf.bubbleAltProbes || 0,
+        altDenseRejects: perf.bubbleAltDense || 0,
+        gateHits: perf.bubbleGateHits || 0,
+        boxMisses: perf.bubbleBoxMisses || 0,
         // findBubble calls that reached a usable shared snapshot, not a refresh count; the actual
         // refresh count is snapshotPhases.samples.
         snapshotCalls: perf.bubbleSnapCalls,
@@ -15023,9 +15070,9 @@ const SPECIES = [
 
   function renderUpsellToggle() {
     if (!ui.upsellToggle) return;
-    ui.upsellToggle.textContent = upsellOn ? 'on' : 'off';
-    ui.upsellToggle.style.color = upsellOn ? '#5ad18b' : '#9aa4ae';
-    ui.upsellToggle.setAttribute('aria-pressed', upsellOn ? 'true' : 'false');
+    if (ui.upsellToggle.textContent !== (upsellOn ? 'on' : 'off')) ui.upsellToggle.textContent = upsellOn ? 'on' : 'off';
+    if (ui.upsellToggle.style.color !== (upsellOn ? '#5ad18b' : '#9aa4ae')) ui.upsellToggle.style.color = upsellOn ? '#5ad18b' : '#9aa4ae';
+    if (ui.upsellToggle.getAttribute('aria-pressed') !== (upsellOn ? 'true' : 'false')) ui.upsellToggle.setAttribute('aria-pressed', upsellOn ? 'true' : 'false');
   }
 
   function setUpsellHidden(on) {
@@ -15099,9 +15146,9 @@ const SPECIES = [
 
   function renderFocusToggle() {
     if (!ui.focusToggle) return;
-    ui.focusToggle.textContent = focusOn ? 'on' : 'off';
-    ui.focusToggle.style.color = focusOn ? '#5ad18b' : '#9aa4ae';
-    ui.focusToggle.setAttribute('aria-pressed', focusOn ? 'true' : 'false');
+    if (ui.focusToggle.textContent !== (focusOn ? 'on' : 'off')) ui.focusToggle.textContent = focusOn ? 'on' : 'off';
+    if (ui.focusToggle.style.color !== (focusOn ? '#5ad18b' : '#9aa4ae')) ui.focusToggle.style.color = focusOn ? '#5ad18b' : '#9aa4ae';
+    if (ui.focusToggle.getAttribute('aria-pressed') !== (focusOn ? 'true' : 'false')) ui.focusToggle.setAttribute('aria-pressed', focusOn ? 'true' : 'false');
     renderFocusStatus();
   }
 
@@ -16148,9 +16195,9 @@ const SPECIES = [
   /** Eleven minutes is two missed five-minute posts: armed-but-dead, said out loud. */
   function renderCapture() {
     if (ui.captureToggle) {
-      ui.captureToggle.textContent = overnightPref ? 'on' : 'off';
-      ui.captureToggle.style.color = overnightPref ? '#5ad18b' : '#9aa4ae';
-      ui.captureToggle.setAttribute('aria-pressed', overnightPref ? 'true' : 'false');
+      setDomText(ui.captureToggle, overnightPref ? 'on' : 'off');
+      setDomColor(ui.captureToggle, overnightPref ? '#5ad18b' : '#9aa4ae');
+      setDomAttr(ui.captureToggle, 'aria-pressed', overnightPref ? 'true' : 'false');
     }
     var st = captureStatus();
     var line = '';
@@ -16185,26 +16232,29 @@ const SPECIES = [
     captureDashReady = !!(overnightPref && armed && !captureEditReady && captureServer());
     if (captureDashReady) line += ' · ↗ dashboard';
     if (ui.captureLine) {
-      ui.captureLine.textContent = line;
-      ui.captureLine.className = 'capture' + (line ? '' : ' hide') + (tone ? ' ' + tone : '');
-      ui.captureLine.title = overnightPref
+      setDomText(ui.captureLine, line);
+      setDomClass(ui.captureLine, 'capture' + (line ? '' : ' hide') + (tone ? ' ' + tone : ''));
+      setDomTitle(ui.captureLine, overnightPref
         ? 'posts __fish.exportRun() to ' + (captureServer() || 'fishserve') + ' every five minutes; data/runs keeps one file per post' +
           (captureRetryAt ? '; retrying on a backoff (30 s to 5 m)' : '') +
           (captureEditReady ? '; click to change the fishserve address' : '') +
           (captureDashReady ? '; click to open overnight dashboard' : '')
-        : 'sample this run every five minutes, and load the sampler again after a reload';
-      ui.captureLine.style.cursor = (captureEditReady || captureDashReady) ? 'pointer' : '';
+        : 'sample this run every five minutes, and load the sampler again after a reload');
+      setDomColorProp(ui.captureLine, 'cursor', (captureEditReady || captureDashReady) ? 'pointer' : '');
       if (captureEditReady || captureDashReady) {
-        ui.captureLine.setAttribute('role', 'button');
-        ui.captureLine.tabIndex = 0;
+        setDomAttr(ui.captureLine, 'role', 'button');
+        if (ui.captureLine.tabIndex !== 0) ui.captureLine.tabIndex = 0;
       } else {
-        ui.captureLine.removeAttribute('role');
-        ui.captureLine.tabIndex = -1;
+        if (ui.captureLine.hasAttribute('role')) ui.captureLine.removeAttribute('role');
+        if (ui.captureLine.tabIndex !== -1) ui.captureLine.tabIndex = -1;
       }
     }
     if (host) {
-      if (!overnightPref) delete host.dataset.capture;
-      else host.dataset.capture = armed ? (tone === 'warn' ? 'stale' : 'armed') : 'error';
+      var captureStateAttr = !overnightPref ? '' : (armed ? (tone === 'warn' ? 'stale' : 'armed') : 'error');
+      if (host.dataset.capture !== captureStateAttr) {
+        if (!captureStateAttr) delete host.dataset.capture;
+        else host.dataset.capture = captureStateAttr;
+      }
     }
   }
 
@@ -16357,11 +16407,15 @@ const SPECIES = [
     return false;
   }
 
+  var verBadgeCache = '';
   function renderVerBadge() {
     if (!ui.ver) return;
     var api = fish();
     var local = (api && api.version) || '';
     var hasUpdate = !BASE && updateInfo && isNewerVer(updateInfo.tag, local);
+    var badgeKey = [local, hasUpdate ? 1 : 0, updateInfo ? updateInfo.tag : '', updateInfo ? updateInfo.url : '', versionLabel()].join('|');
+    if (badgeKey === verBadgeCache) return;
+    verBadgeCache = badgeKey;
     if (hasUpdate && updateInfo) {
       ui.ver.setAttribute('href', updateInfo.url || UPDATE_DOWNLOAD_URL);
       ui.ver.className = 'ver update';
@@ -19944,13 +19998,17 @@ const SPECIES = [
    */
   function setButtonAction(btn, iconName, label) {
     if (!btn) return;
+    var anyBtn = /** @type {any} */ (btn);
+    var key = iconName + '|' + label;
+    if (anyBtn.__afAction === key) return;
+    anyBtn.__afAction = key;
     var icon = btn.querySelector('.msi');
     if (icon && UI_ICONS[iconName]) {
       while (icon.firstChild) icon.removeChild(icon.firstChild);
       fillIcon(icon, iconName);
     }
     var lab = btn.querySelector('.btn-label');
-    if (lab) lab.textContent = label;
+    if (lab && lab.textContent !== label) lab.textContent = label;
   }
 
   /**
@@ -22009,6 +22067,28 @@ const SPECIES = [
     return total + ' min';
   }
 
+  /** The exact left/status string the controls row displays; shared with panelSignature(). */
+  function leftTextNow() {
+    var flow = state.mode === 'flow';
+    var phase = state.phase;
+    if (flow) {
+      if (phase === 'running') return minutesText(state.fishingMs) + ' flow';
+      if (phase === 'paused') return minutesText(state.fishingMs) + ' paused';
+      return 'flow';
+    }
+    if (phase === 'running') return minutesText(state.durationMs - state.fishingMs) + ' left';
+    if (phase === 'paused') return minutesText(state.durationMs - state.fishingMs) + ' paused';
+    if (phase === 'cooldown' && state.cooldownUntil) return minutesText(state.cooldownUntil - Date.now()) + ' cooling';
+    if (phase === 'waiting') return 'at ' + state.window.start;
+    return minutesText(state.durationMs);
+  }
+
+  /** The exact today string the meters display; shared with panelSignature(). */
+  function todayTextNow() {
+    var base = minutesText((state.todayMs || 0) + todaySessionMs());
+    return state.mode === 'flow' ? base : base + ' / ' + minutesText(state.dailyCapMs);
+  }
+
   /** True while the user is editing this field; a tick must not overwrite a half-typed value. */
   function focused(node) {
     try { return !!root && root.activeElement === node; } catch (e) { return false; }
@@ -22246,21 +22326,32 @@ const SPECIES = [
     /** @type {any} */
     var book = null;
     try { book = (fish() && fish().log) ? fish().log() : null; } catch (e) { book = null; }
-    var logViewKey = profileName() + '|' + logScope + '|' +
-      (trophyCounts.total || 0) + '|' + (trophyCounts.missing || 0) + '|' +
-      (trophyCounts.Legendary || 0) + '|' + (trophyCounts.Secret || 0) + '|' +
-      (trophyCounts.kept || 0) + '|' + (trophyCounts.recent || 0) + '|' +
-      ((book && book.speciesSource) || '') + '|' + ((book && book.speciesKey) || '') + '|' +
-      ((book && book.speciesSyncedAt) || '') + '|' + ((book && book.total) || 0) + '|' +
-      ((book && book.today && book.today.n) || 0) + '|' + ((book && book.last && book.last.at) || 0);
-    var logMemo = {
-      book: book, viewKey: logViewKey, receipt: receiptLatest,
+    var logProfile = profileName();
+    var logData = {
+      book: book, profile: logProfile, scope: logScope,
+      total: trophyCounts.total || 0, missing: trophyCounts.missing || 0,
+      legendary: trophyCounts.Legendary || 0, secret: trophyCounts.Secret || 0,
+      kept: trophyCounts.kept || 0, recent: trophyCounts.recent || 0,
+      speciesSource: (book && book.speciesSource) || '',
+      speciesKey: (book && book.speciesKey) || '',
+      speciesSyncedAt: (book && book.speciesSyncedAt) || '',
+      bookTotal: (book && book.total) || 0,
+      todayN: (book && book.today && book.today.n) || 0,
+      lastAt: (book && book.last && book.last.at) || 0,
+      receipt: receiptLatest,
       completion: book && book.completion, gameCompletion: book && book.gameCompletion,
     };
-    if (logRenderMemo && logRenderMemo.book === logMemo.book &&
-      logRenderMemo.viewKey === logMemo.viewKey && logRenderMemo.receipt === logMemo.receipt &&
-      logRenderMemo.completion === logMemo.completion && logRenderMemo.gameCompletion === logMemo.gameCompletion) return;
-    logRenderMemo = logMemo;
+    var lm = logRenderMemo;
+    if (lm && lm.book === logData.book && lm.profile === logData.profile && lm.scope === logData.scope &&
+      lm.total === logData.total && lm.missing === logData.missing &&
+      lm.legendary === logData.legendary && lm.secret === logData.secret &&
+      lm.kept === logData.kept && lm.recent === logData.recent &&
+      lm.speciesSource === logData.speciesSource && lm.speciesKey === logData.speciesKey &&
+      lm.speciesSyncedAt === logData.speciesSyncedAt && lm.bookTotal === logData.bookTotal &&
+      lm.todayN === logData.todayN && lm.lastAt === logData.lastAt &&
+      lm.receipt === logData.receipt && lm.completion === logData.completion &&
+      lm.gameCompletion === logData.gameCompletion) return;
+    logRenderMemo = logData;
     renderSpecies(book);
     var today = (book && book.today) || { n: 0, shiny: 0, golden: 0, byRarity: [] };
     var rows = (logScope === 'today' ? today.byRarity : (book && book.byRarity)) || [];
@@ -22415,6 +22506,21 @@ const SPECIES = [
   function setDomTitle(el, title) {
     if (el && el.title !== title) el.title = title;
   }
+  function setDomAttr(el, name, value) {
+    if (el && el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
+  function setDomClass(el, cls) {
+    if (el && el.className !== cls) el.className = cls;
+  }
+  function setDomColor(el, color) {
+    if (el && el.style.color !== color) el.style.color = color;
+  }
+  function setDomColorProp(el, prop, value) {
+    if (el && el.style[prop] !== value) el.style[prop] = value;
+  }
+  function setDomDisabled(el, disabled) {
+    if (el && el.disabled !== disabled) el.disabled = disabled;
+  }
   /** Deep equality and copy for the click-only expanded JSON; never runs on a paint. */
   function samePlain(a, b) {
     if (a === b) return true;
@@ -22452,15 +22558,13 @@ const SPECIES = [
   }
   function setDiagText(el, text, title) {
     if (!el) return;
-    var oldLen = el.textContent ? el.textContent.length : 0;
-    var changed = el.textContent !== text;
-    if (changed) el.textContent = text;
+    if (el.textContent !== text) el.textContent = text;
+    // Every Diagnostics line is single-line nowrap + ellipsis, so text length changes never
+    // alter panel height. Only visibility toggles can resize the card and need repositioning.
     var hidden = el.classList.contains('hide');
     if (hidden !== !text) {
       el.classList.toggle('hide', !text);
       if (diagnosticsOpen()) layoutDirty = true;
-    } else if (changed && text && text.length !== oldLen && diagnosticsOpen()) {
-      layoutDirty = true;
     }
     if (title != null && el.title !== title) el.title = title;
   }
@@ -22749,7 +22853,7 @@ const SPECIES = [
     }
     setDomText(ui.perfLine, perfLineText);
     setDomText(ui.perfMore, perfMoreText);
-    if (ui.perfRate) ui.perfRate.textContent = perfRateText;
+    if (ui.perfRate && ui.perfRate.textContent !== perfRateText) ui.perfRate.textContent = perfRateText;
   }
 
   /** One line from the latch's own evidence: the fact that separates a silent game from a card the
@@ -22899,8 +23003,10 @@ const SPECIES = [
     if (!ui.receiptBox) return;
     var r = receiptLatest;
     var receiptHiddenBefore = ui.receiptBox.classList.contains('hide');
-    ui.receiptBox.classList.toggle('hide', !r);
-    if (receiptHiddenBefore !== !r) layoutDirty = true;
+    if (receiptHiddenBefore !== !r) {
+      ui.receiptBox.classList.toggle('hide', !r);
+      layoutDirty = true;
+    }
     var m = diagMemo.receipt;
     if (!r) {
       if (m.valid && !m.has) return;
@@ -23562,15 +23668,20 @@ const SPECIES = [
       // The master switch silences everything. Grey the tiers out too, or a lit grid beside an
       // "off" master reads as a broken switch. The stored choices are untouched: turning the
       // master back on restores exactly what was selected before.
-      btn.disabled = !master;
-      btn.textContent = CHIME_TIER_SHORT[kind];
-      btn.setAttribute('aria-label', CHIME_TIER_LABELS[kind] + ' catch chime');
-      btn.setAttribute('aria-disabled', master ? 'false' : 'true');
-      btn.classList.toggle('on', on && master);
-      btn.setAttribute('aria-pressed', (on && master) ? 'true' : 'false');
-      btn.title = master
+      if (btn.disabled !== !master) btn.disabled = !master;
+      if (btn.textContent !== CHIME_TIER_SHORT[kind]) btn.textContent = CHIME_TIER_SHORT[kind];
+      var ariaLabel = CHIME_TIER_LABELS[kind] + ' catch chime';
+      if (btn.getAttribute('aria-label') !== ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+      var ariaDisabled = master ? 'false' : 'true';
+      if (btn.getAttribute('aria-disabled') !== ariaDisabled) btn.setAttribute('aria-disabled', ariaDisabled);
+      var lit = !!(on && master);
+      if (btn.classList.contains('on') !== lit) btn.classList.toggle('on', lit);
+      var pressed = lit ? 'true' : 'false';
+      if (btn.getAttribute('aria-pressed') !== pressed) btn.setAttribute('aria-pressed', pressed);
+      var title = master
         ? 'audition and toggle the ' + CHIME_TIER_LABELS[kind] + ' catch motif'
         : 'turn on Rare catch chime first';
+      if (btn.title !== title) btn.title = title;
     });
   }
 
@@ -23648,7 +23759,7 @@ const SPECIES = [
     if (ui.timedWrap && ui.timedWrap.style.display !== (flow ? 'none' : '')) ui.timedWrap.style.display = flow ? 'none' : '';
     var winText = state.window.on ? 'on' : 'off';
     if (ui.winToggle.textContent !== winText) ui.winToggle.textContent = winText;
-    ui.winToggle.style.color = state.window.on ? '#5ad18b' : '#9aa4ae';
+    setDomColor(ui.winToggle, state.window.on ? '#5ad18b' : '#9aa4ae');
     var winPressed = state.window.on ? 'true' : 'false';
     if (ui.winToggle.getAttribute('aria-pressed') !== winPressed) ui.winToggle.setAttribute('aria-pressed', winPressed);
     if (ui.timeRow.style.display !== (state.window.on ? '' : 'none')) ui.timeRow.style.display = state.window.on ? '' : 'none';
@@ -23663,38 +23774,36 @@ const SPECIES = [
     if (!focused(ui.hidden.val)) ui.hidden.val.value = stepperText('hidden', state.hiddenStopMs);
     var chainText = state.chain ? 'on' : 'off';
     if (ui.chainToggle.textContent !== chainText) ui.chainToggle.textContent = chainText;
-    ui.chainToggle.style.color = state.chain ? '#5ad18b' : '#9aa4ae';
+    if (ui.chainToggle.style.color !== (state.chain ? '#5ad18b' : '#9aa4ae')) ui.chainToggle.style.color = state.chain ? '#5ad18b' : '#9aa4ae';
     var chainPressed = state.chain ? 'true' : 'false';
     if (ui.chainToggle.getAttribute('aria-pressed') !== chainPressed) ui.chainToggle.setAttribute('aria-pressed', chainPressed);
     if (ui.reloadSelect) {
       if (ui.reloadSelect.value !== continueAfterReload) ui.reloadSelect.value = continueAfterReload;
-      ui.reloadSelect.title = continueAfterReload === 'off'
+      setDomTitle(ui.reloadSelect, continueAfterReload === 'off'
         ? 'off: a page reload ends the run with one row'
         : continueAfterReload === 'auto'
           ? 'auto: a proven reload continues the run at once'
-          : 'ask: a proven reload offers the same run back';
+          : 'ask: a proven reload offers the same run back');
     }
     if (ui.recoverToggle) {
       var recoverOn = autoRecoverOn();
       var recoverText = recoverOn ? 'on' : 'off';
-      if (ui.recoverToggle.textContent !== recoverText) ui.recoverToggle.textContent = recoverText;
-      ui.recoverToggle.style.color = recoverOn ? '#5ad18b' : '#9aa4ae';
-      var recoverPressed = recoverOn ? 'true' : 'false';
-      if (ui.recoverToggle.getAttribute('aria-pressed') !== recoverPressed) ui.recoverToggle.setAttribute('aria-pressed', recoverPressed);
+      setDomText(ui.recoverToggle, recoverText);
+      setDomColor(ui.recoverToggle, recoverOn ? '#5ad18b' : '#9aa4ae');
+      setDomAttr(ui.recoverToggle, 'aria-pressed', recoverOn ? 'true' : 'false');
     }
     if (ui.inPlaceToggle) {
-      var inPlaceText = inPlaceOn() ? 'on' : 'off';
-      if (ui.inPlaceToggle.textContent !== inPlaceText) ui.inPlaceToggle.textContent = inPlaceText;
-      ui.inPlaceToggle.style.color = inPlaceOn() ? '#5ad18b' : '#9aa4ae';
-      var inPlacePressed = inPlaceOn() ? 'true' : 'false';
-      if (ui.inPlaceToggle.getAttribute('aria-pressed') !== inPlacePressed) ui.inPlaceToggle.setAttribute('aria-pressed', inPlacePressed);
+      var inPlaceOnNow = inPlaceOn();
+      var inPlaceText = inPlaceOnNow ? 'on' : 'off';
+      setDomText(ui.inPlaceToggle, inPlaceText);
+      setDomColor(ui.inPlaceToggle, inPlaceOnNow ? '#5ad18b' : '#9aa4ae');
+      setDomAttr(ui.inPlaceToggle, 'aria-pressed', inPlaceOnNow ? 'true' : 'false');
     }
     if (ui.chimeToggle) {
       var chimeText = rareChimePref ? 'on' : 'off';
-      if (ui.chimeToggle.textContent !== chimeText) ui.chimeToggle.textContent = chimeText;
-      ui.chimeToggle.style.color = rareChimePref ? '#5ad18b' : '#9aa4ae';
-      var chimePressed = rareChimePref ? 'true' : 'false';
-      if (ui.chimeToggle.getAttribute('aria-pressed') !== chimePressed) ui.chimeToggle.setAttribute('aria-pressed', chimePressed);
+      setDomText(ui.chimeToggle, chimeText);
+      setDomColor(ui.chimeToggle, rareChimePref ? '#5ad18b' : '#9aa4ae');
+      setDomAttr(ui.chimeToggle, 'aria-pressed', rareChimePref ? 'true' : 'false');
     }
     syncChimeTierButtons();
     renderVerBadge();
@@ -23711,24 +23820,11 @@ const SPECIES = [
     var hatch = reloadHatchNow(status);
     var blindNote = hatch.blindNote;
 
-    var leftText;
-    if (flow) {
-      if (phase === 'running') leftText = minutesText(state.fishingMs) + ' flow';
-      else if (phase === 'paused') leftText = minutesText(state.fishingMs) + ' paused';
-      else leftText = 'flow';
-    } else {
-      if (phase === 'running') leftText = minutesText(state.durationMs - state.fishingMs) + ' left';
-      else if (phase === 'paused') leftText = minutesText(state.durationMs - state.fishingMs) + ' paused';
-      else if (phase === 'cooldown' && state.cooldownUntil) leftText = minutesText(state.cooldownUntil - Date.now()) + ' cooling';
-      else if (phase === 'waiting') leftText = 'at ' + state.window.start;
-      else leftText = minutesText(state.durationMs);
-    }
+    var leftText = leftTextNow();
     if (ui.mLeft.textContent !== leftText) ui.mLeft.textContent = leftText;
-          ui.mCatches.textContent = String(state.catchCount || 0);
-    ui.mPresses.textContent = String(stats.presses || 0);
-    var todayText = flow
-      ? minutesText((state.todayMs || 0) + todaySessionMs())
-      : minutesText((state.todayMs || 0) + todaySessionMs()) + ' / ' + minutesText(state.dailyCapMs);
+    if (ui.mCatches.textContent !== String(state.catchCount || 0)) ui.mCatches.textContent = String(state.catchCount || 0);
+    if (ui.mPresses.textContent !== String(stats.presses || 0)) ui.mPresses.textContent = String(stats.presses || 0);
+    var todayText = todayTextNow();
     if (ui.mToday.textContent !== todayText) ui.mToday.textContent = todayText;
     renderMark('controls');
     renderLog();
@@ -23748,50 +23844,53 @@ const SPECIES = [
     renderMark('receipt');
 
 
-    var resultMissing = chipMissing;
+        var resultMissing = chipMissing;
     var primary = ui.primary;
     var secondary = ui.secondary;
-    secondary.className = 'secondary hide';
-    secondary.disabled = false;
-    primary.disabled = false;
-    primary.className = 'primary';
-    primary.title = '';
-    secondary.title = '';
+    var pCls = 'primary', pDisabled = false, pIcon = 'play_arrow', pLabel = 'Start';
+    var pTitle = 'start a session';
+    var sCls = 'secondary hide', sTitle = '';
+    /** @type {string|null} */ var sIcon = null;
+    /** @type {string|null} */ var sLabel = null;
     if (phase === 'running') {
-      setButtonAction(primary, 'pause', 'Pause');
-      primary.title = 'hold this session without ending it' + (flow ? '' : ' or starting the cooldown');
-      setButtonAction(secondary, 'stop', 'Stop');
-      secondary.className = 'secondary';
-      secondary.title = flow ? 'end the session' : 'end the session and start the cooldown';
+      pIcon = 'pause'; pLabel = 'Pause';
+      pTitle = 'hold this session without ending it' + (flow ? '' : ' or starting the cooldown');
+      sIcon = 'stop'; sLabel = 'Stop'; sCls = 'secondary';
+      sTitle = flow ? 'end the session' : 'end the session and start the cooldown';
     } else if (phase === 'paused') {
-      setButtonAction(secondary, 'stop', 'Stop');
-      secondary.className = 'secondary';
-      secondary.title = flow ? 'end the session' : 'end the session and start the cooldown';
+      sIcon = 'stop'; sLabel = 'Stop'; sCls = 'secondary';
+      sTitle = flow ? 'end the session' : 'end the session and start the cooldown';
       if (resultMissing) {
+        pIcon = 'refresh'; pLabel = 'Reload game';
+        pTitle = 'reload the game tab to clear the stuck catch';
         setButtonAction(primary, 'refresh', 'Reload game');
-        primary.title = 'reload the game tab to clear the stuck catch';
       } else {
-        setButtonAction(primary, 'play_arrow', 'Resume');
-        primary.title = 'continue the same session, with its remaining time';
+        pIcon = 'play_arrow'; pLabel = 'Resume';
+        pTitle = 'continue the same session, with its remaining time';
       }
     } else if (phase === 'waiting') {
-      setButtonAction(primary, 'stop', 'Stop');
-      primary.className = 'primary stop';
-      primary.title = 'stop waiting for the clock window';
+      pIcon = 'stop'; pLabel = 'Stop'; pCls = 'primary stop';
+      pTitle = 'stop waiting for the clock window';
     } else if (phase === 'cooldown') {
       var left = state.cooldownUntil ? state.cooldownUntil - Date.now() : 0;
-      setButtonAction(primary, 'schedule', left > 0 ? 'Cooling down ' + minutesText(left) : 'Start');
-      primary.disabled = left > 0;
+      pIcon = 'schedule'; pLabel = left > 0 ? 'Cooling down ' + minutesText(left) : 'Start';
+      pDisabled = left > 0;
       if (left > 0) {
-        primary.title = 'the cooldown is self-imposed; use Start now to skip it';
-        setButtonAction(secondary, 'play_arrow', 'Start now');
-        secondary.className = 'secondary';
-        secondary.title = 'skip the rest of the cooldown and start fishing';
+        pTitle = 'the cooldown is self-imposed; use Start now to skip it';
+        sIcon = 'play_arrow'; sLabel = 'Start now'; sCls = 'secondary';
+        sTitle = 'skip the rest of the cooldown and start fishing';
+      } else {
+        pTitle = '';
       }
-    } else {
-      setButtonAction(primary, 'play_arrow', 'Start');
-      primary.title = 'start a session';
     }
+    setDomClass(primary, pCls);
+    setDomDisabled(primary, pDisabled);
+    setButtonAction(primary, pIcon, pLabel);
+    setDomTitle(primary, pTitle);
+    setDomClass(secondary, sCls);
+    setDomDisabled(secondary, false);
+    if (sIcon && sLabel) setButtonAction(secondary, sIcon, sLabel);
+    setDomTitle(secondary, sTitle);
 
     // The single most confusing stop: the core is running but the game will not bite because the
     // character is standing up. Fishing in lofi.town is seat-based (the CAST! prompt is only emitted
@@ -23821,8 +23920,10 @@ const SPECIES = [
     var giftNote = giftNoteFor(status, phase, focusOn);
     if (ui.giftBar) {
       var giftBarWasHidden = ui.giftBar.classList.contains('hide');
-      ui.giftBar.classList.toggle('hide', !giftNote);
-      if (giftBarWasHidden !== !giftNote) layoutDirty = true;
+      if (giftBarWasHidden !== !giftNote) {
+        ui.giftBar.classList.toggle('hide', !giftNote);
+        layoutDirty = true;
+      }
     }
     // A focused text field is a deliberate pause, not a seat problem: the game ignores the cast
     // key while it has focus, and the run resumes on its own when focus leaves.
@@ -23881,8 +23982,10 @@ const SPECIES = [
     if (ui.reloadBar) {
       var reloadHatch = hatch.blindOrError;
       var reloadBarWasHidden = ui.reloadBar.classList.contains('hide');
-      ui.reloadBar.classList.toggle('hide', !reloadHatch);
-      if (reloadBarWasHidden !== !reloadHatch) layoutDirty = true;
+      if (reloadBarWasHidden !== !reloadHatch) {
+        ui.reloadBar.classList.toggle('hide', !reloadHatch);
+        layoutDirty = true;
+      }
     }
     var giftDiag = giftNote ? giftBannerDiag(status) : '';
     var bannerTitle = giftDiag ? 'gift diagnostics — ' + giftDiag : '';
@@ -23916,8 +24019,8 @@ const SPECIES = [
 
     // Observable from the outside even though the shadow root is closed.
     if (host) {
-      host.dataset.phase = phase;
-      host.dataset.catches = String(state.catchCount || 0);
+      if (host.dataset.phase !== phase) host.dataset.phase = phase;
+      if (host.dataset.catches !== String(state.catchCount || 0)) host.dataset.catches = String(state.catchCount || 0);
       if (status && status.needsSeat) host.dataset.needsSeat = '1'; else delete host.dataset.needsSeat;
       if (status && status.typing) host.dataset.typing = '1'; else delete host.dataset.typing;
       if (status && status.gift && status.gift.open) host.dataset.gift = '1'; else delete host.dataset.gift;
@@ -24235,7 +24338,7 @@ const SPECIES = [
   function panelSignature(status) {
     var st = status && status.stats ? status.stats : {};
     return [
-      state.phase, state.pauseReason, state.mode, state.fishingMs, state.todayMs, state.catchCount,
+      state.phase, state.pauseReason, state.mode, leftTextNow(), todayTextNow(), state.catchCount,
       state.durationMs, state.cooldownUntil, state.window.on, state.stopReason, state.retries,
       status && status.running, status && status.stalled, status && status.needsSeat,
       status && status.giftOpen, status && status.resultMissing, status && status.playerBlocked,
@@ -24516,9 +24619,9 @@ const SPECIES = [
 
   function renderClaimToggle() {
     if (!ui.claimToggle) return;
-    ui.claimToggle.textContent = autoClaimPref ? 'on' : 'off';
-    ui.claimToggle.style.color = autoClaimPref ? '#5ad18b' : '#9aa4ae';
-    ui.claimToggle.setAttribute('aria-pressed', autoClaimPref ? 'true' : 'false');
+    if (ui.claimToggle.textContent !== (autoClaimPref ? 'on' : 'off')) ui.claimToggle.textContent = autoClaimPref ? 'on' : 'off';
+    if (ui.claimToggle.style.color !== (autoClaimPref ? '#5ad18b' : '#9aa4ae')) ui.claimToggle.style.color = autoClaimPref ? '#5ad18b' : '#9aa4ae';
+    if (ui.claimToggle.getAttribute('aria-pressed') !== (autoClaimPref ? 'true' : 'false')) ui.claimToggle.setAttribute('aria-pressed', autoClaimPref ? 'true' : 'false');
   }
 
   function armClaimPasses() {

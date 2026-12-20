@@ -2,53 +2,53 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.127 published 2026-12-20 (tag `v3.9.127` → `7041b54`; CI `50637552044`; source `14:30:42Z`, mirror `14:31:05Z`, both 1,205,676 / `c33d0548…`; fresh-profile PASS 12.8 s; PiP control truth, cap 250, Billy Bass capture; included commits `cb2e419`, `fa91133`, `ae40889`; full 1137 tests (1136 pass, 1 skipped); two waivers carried to 3.9.128, not passed). 3.9.125 and earlier summaries are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.128 approved release candidate 2026-12-20 (publication in progress; base commit `aca9f7d` on published 3.9.127; W1 runtime performance repair candidate; build 1,211,864 / `c509343f…` twice; full 1140/1140; typecheck 0; two waivers carried to 3.9.129, not passed). 3.9.127 published summary (tag `v3.9.127` → `7041b54`; CI `50637552044`; source `14:30:42Z`, mirror `14:31:05Z`, both 1,205,676 / `c33d0548…`; fresh-profile PASS 12.8 s) and earlier summaries are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.127 PUBLISHED 2026-12-20 — tag `v3.9.127` → `7041b54`; CI `50637552044` green; source `14:30:42Z`, mirror `14:31:05Z`, both 1,205,676 / `c33d0548…`; `release.js --check` 0; fresh-profile PASS 12.8 s; `releases/latest` serves 3.9.127; two carried waivers remain waived and not passed.** Ships always-visible PiP controls and Reload game holds, richer PiP chip/fallback facts and a 5 s frozen-preview warning; raises the rolling 24h trophy cap to 250; fixes Billy Bass card capture by skipping the 180 ms steady hold and allowing the flagged fallback at the settle cap. Build 1,205,676 / `c33d0548…` twice; full 1137 tests (1136 pass, 1 skipped); typecheck 0; docs 4/4; doctor 0. No live checks ran for 3.9.127.
+- **Status**: **3.9.128 APPROVED RELEASE CANDIDATE 2026-12-20** (publication in progress; tag `v3.9.128` pending; two carried waivers remain waived and not passed). 2026-12-20 live-gate run on 3.9.127 recorded W1 measured fail and W2 not passed; the 3.9.128 repair candidate passed W1 idle but A2 failed p95 18.4/7.7 ms (2/3 windows) and A3 was not rerun (§7).
 - **Branch**: `main`; **Updated**: 2026-12-20.
 - **Engine Version**: v2.12.2 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.127
-tag: v3.9.127
-commit: 7041b54b027db10535c6916b01667f9920f2b8e8
-status: published
-asset_size_bytes: 1205676
-asset_sha256: c33d0548c7db65a996cfd795fad7c2ab8498fc4c15041dccff7a3cb5f50a7cc3
+version: 3.9.128
+tag: v3.9.128
+commit: aca9f7deb8888426162674135f6d96b3ce2ef357
+status: approved
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
-- **Owner live gates**: `readme-synced-species-capture` passed 2026-12-16; `species-reload-live-check` (D1) passed on 3.9.120; old trophy cards passed on 3.9.120; 3.9.123 PiP live check passed in Ego Lite (Chromium 158); the 3.9.126 in-place recovery live gate passed 2026-12-20 in run 3 on the fixed build (one call, verified 305 ms, hold 0.45 s, no reload); `firefox-live-session` retired as not supported under D1 Option B (never called passed); the 3.9.127 manifest waives `speed-calibration-matrix` and `field-watch-runbook` (deferred to 3.9.128) and **not passed**; no live checks ran for 3.9.127.
+- **Owner live gates**: `readme-synced-species-capture` and old trophy cards passed 2026-12-16; `species-reload-live-check` passed on 3.9.120; 3.9.123 PiP and 3.9.126 in-place recovery live checks passed; `firefox-live-session` retired (never called passed); 3.9.128 repair candidate (`ea493f0c…`): W1 idle PASS; A2 NOT PASSED (2 of 3 fresh windows, p95 18.4/7.7 ms > 4 ms; window 3 `run-not-running` after storm cap); A3 comparison/profile not rerun on candidate; no gate passed.
 ---
 
 ## 2. Milestone & Task Progress
 - [/] **Milestone 1** — in-game AutoFish panel (session reducer, server records, layout, HUD, guards G1-G7, wake lock + reload resume, install page). Live-verified.
 - [/] **Milestone 2** — trustworthy accuracy & seat-aware sessions (fish-attempt oracle, catch ledger, WebGL readback, post-render hook, `__fish.doctor()`, `__fish.exportRun()`, guard/blind diagnostics). Detailed 3.9.6–3.9.31 notes & closed tasks `T1`–`T10`, `Milestone R`, `Milestone 3` archived in `docs/STATE-ARCHIVE.md`.
-- [ ] **3.9.127 tasks** (L2 features committed; published in 3.9.127): PiP control/status truth (`cb2e419`), trophy cap 250 (`fa91133`), Billy Bass card capture (`ae40889`): `docs/tasks/TASK-2026-12-20-pip-control-truth.md`, `docs/tasks/TASK-2026-12-20-trophy-cap-250.md`, `docs/tasks/TASK-2026-12-20-billy-bass-animated-card-capture.md`.
+- [ ] **3.9.128 release** (L3; approved candidate; publication in progress): ships the W1 runtime performance repair candidate; repair task `docs/tasks/TASK-2026-12-20-3.9.128-w1-perf-repair.md` (completed for release, W1 not passed), release task `docs/tasks/TASK-2026-12-20-3.9.128-release.md`. 3.9.127 features (PiP control truth `cb2e419`, cap 250 `fa91133`, Billy Bass capture `ae40889`) published in 3.9.127.
 
 ---
 
 ## 3. Active Working Set
 - **Target Workspace / Package**: standalone repo, plain CommonJS + browser globals
-- **Active RFC / Spec**: 3.9.127 published 2026-12-20 (`docs/releases/3.9.127-publication-plan.md` EXECUTED, `docs/releases/3.9.127.md`); feature specs `docs/specs/2026-12-20-pip-control-truth.md`, `docs/specs/2026-12-20-trophy-cap-250.md`, `docs/specs/2026-12-20-billy-bass-animated-card-capture.md`; 3.9.126 published 2026-12-20 (docs frozen).
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-20-3.9.127-release.md` (published); feature tasks `docs/tasks/TASK-2026-12-20-pip-control-truth.md`, `docs/tasks/TASK-2026-12-20-trophy-cap-250.md`, `docs/tasks/TASK-2026-12-20-billy-bass-animated-card-capture.md`; earlier tasks in `docs/STATE-ARCHIVE.md`.
+- **Active RFC / Spec**: 3.9.128 publication in progress (`docs/releases/3.9.128-publication-plan.md`, `docs/releases/3.9.128.md`); W1 runtime repair spec `docs/specs/2026-12-20-3.9.128-w1-perf-repair.md` and review `docs/reviews/2026-12-20-3.9.128-w1-perf-repair.md`; 3.9.127 published 2026-12-20 (docs frozen).
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-20-3.9.128-release.md` (approved candidate; in progress); repair task `docs/tasks/TASK-2026-12-20-3.9.128-w1-perf-repair.md`; live-gate record `docs/tasks/TASK-2026-12-20-3.9.128-live-gates.md`; earlier tasks in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files**: `autofish.js`, `panel.js`, `src/diagnostics.js`, `src/loop.js`, `types.d.ts`, `build-userscript.js`, `dist/autofish.user.js`, `tests/timing.test.js`, `tests/result-missing.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `docs/*`.
 - **Verification Commands (Scoped)**: `npm run typecheck`; `node --test`; `bash .promptkit/scripts/check-doctor.sh`; release: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js --mirror`, `bash .promptkit/scripts/check-doctor.sh --release`, `node scripts/release.js --check`.
 
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-12-20-3.9.127-release`
-- **Task Record**: `docs/tasks/TASK-2026-12-20-3.9.127-release.md`
-- **Ceremony Level**: 2 (Controlled) for release prep; the 3.9.127 release is L3 and authorized by owner instruction "prepare release and publish everything".
-- **Specification**: `docs/releases/3.9.127-publication-plan.md`
-- **Execution Scope**: `package.json`, `package-lock.json`, `dist/autofish.user.js` (3.9.127), `docs/releases/3.9.127*`, archived `3.9.126.json`, owner docs (`README.md`, `AUTOFISH.md`, `docs/STATE.md`, `docs/README.md`, `docs/releases/CHECKLIST.md`), and status lines in the feature spec/task records; no runtime code change beyond included commits.
-- **Execution State**: published 2026-12-20; tag `v3.9.127` → `7041b54`; CI `50637552044` green; source/mirror 1,205,676 / `c33d0548…`; fresh-profile PASS 12.8 s; two waivers deferred to 3.9.128, not passed
-- **Next Action**: Published 2026-12-20 (tag v3.9.127 → 7041b54; CI 50637552044; source/mirror 1,205,676 / c33d0548…; fresh-profile PASS 12.8 s). Do not move tags v3.9.120, v3.9.121, v3.9.122, v3.9.123, v3.9.124, v3.9.125, v3.9.126 or v3.9.127. Carry the two waived live gates to 3.9.128 as not passed.
-- **Mapped `pk:tasks` Status**: published 2026-12-20; two waivers carried to 3.9.128, not passed
-- **Active Task Pointer**: `TASK-2026-12-20-3.9.127-release` (in progress)
+- **Task ID**: `TASK-2026-12-20-3.9.128-release`
+- **Task Record**: `docs/tasks/TASK-2026-12-20-3.9.128-release.md`
+- **Ceremony Level**: 2 (Controlled) for release prep; the 3.9.128 release is L3 and authorized by owner instruction "release and publish".
+- **Specification**: `docs/releases/3.9.128-publication-plan.md`
+- **Execution Scope**: `package.json`, `package-lock.json`, `dist/autofish.user.js` (3.9.128), uncommitted W1 repair changes (`panel.js`, `autofish.js`, focused tests, `scripts/live-evidence.js`, tests), raw evidence `docs/perf/2026-12-20-3.9.128-*`, `docs/releases/3.9.128*`, archived `3.9.127.json`, repair spec/task/review updates, owner docs (`README.md`, `AUTOFISH.md`, `docs/STATE.md`, `docs/README.md`, `docs/releases/CHECKLIST.md`), and release task; no W2 changes.
+- **Execution State**: approved; publication in progress
+- **Next Action**: commit the reviewed release set with `HeyLoey-Milestone:` trailer, tag `v3.9.128`, push main and tag, wait for CI, create source release, run `node scripts/release.js`, verify `--check`, run fresh-profile check, update manifest/docs to published, commit and push publication record without moving the tag.
+- **Mapped `pk:tasks` Status**: approved 2026-12-20; two waivers carried to 3.9.129, not passed
+- **Active Task Pointer**: `TASK-2026-12-20-3.9.128-release` (in progress)
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Start Time**: 2026-12-20 14:12 UTC
-- **Current Revision**: 3.9.127 published 2026-12-20 (tag `v3.9.127` → `7041b54`).
+- **Start Time**: 2026-12-20 19:48 UTC
+- **Current Revision**: 3.9.128 approved release candidate (base `aca9f7d` on published 3.9.127); publication in progress; W1 repair live gates not passed, waivers carried to 3.9.129.
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
@@ -80,10 +80,10 @@ Staging area for rules observed during sessions but not yet approved as invarian
 ---
 
 ## 5. Known Blockers, Risks & Open Questions
-- **Blockers**: none for published 3.9.109/3.9.108/3.9.105; Firefox is a **deferred gate**, not a pass. Accepted residuals: panel tick p95 6.4 >4 ms (3.9.93; 10.57 earlier; 3.9.97 candidate 22 / 6.5 / 9.3 fails ≤4.0), game-caused worst tails and the 1179 worsts. 3.9.97 read-cost: A1 structural HOLD (`readScale:1`), A3 10.8% lower (short of 40%), no CPU profile. Live Firefox is owner-gated and unverified; the historical matrix fails 80%-of-paused overhead (96.9/143.2, 1459 83.1), 1459 worst 139.3 >120, soak 12/30 p95 >33 and 10/30 worst >120 with 452 ms and 6/30 detector-blind. Chromium reaches the focus mask and 40-card drawer; exact 3x20 s dial/catch is unreachable at 1.1 s / 0.84 s. Published dist 1,012,204 / `67dd2c6c…` serves both 3.9.109 releases; 3.9.108 (997,536), 3.9.105 (970,895), 3.9.103 (966,473) and earlier are historical. 3.9.98 receipt persistence, 3.9.99 species/live ledger and 3.9.100 species/health findings remain holds. No code blocker.
+- **Blockers**: no code blocker. Firefox is a **deferred gate**, not a pass (`firefox-live-session` retired, D1). Accepted residuals: 3.9.93 panel tick p95 6.4 >4 ms (3.9.97 candidate fails ≤4.0); 3.9.97 read-cost A1 structural HOLD (`readScale:1`), A3 10.8% lower (short of 40%), no CPU profile; 3.9.98–3.9.100 receipt/species/health holds. Historical release sizes and Firefox matrix details are in `docs/STATE-ARCHIVE.md` and `docs/releases/CHECKLIST.md`.
 - **Architectural Questions**: none open.
 - **Open questions**: field-only live catches and long-run budget edges remain open; the accepted boundaries and synthetic coverage are recorded in the task record.
-- **Technical Debt & Risks**: user-account automation risk; **Gecko frame-budget risk (live Firefox unverified in this environment)** is the owner-gated historical matrix: running 96.9 / 7 / 20.9 / 104.4, 1459 83.1 / 7 / 27.9 / 139.3, soak 87.5 median / p95 30 (186 max) / worst 452, 6 high-severity detector-blind; the real Firefox session shows core detector cost (snapshot 8.5-11 ms/call at 28-30/s and findBubble 2.4-4.0 ms/call at 78-100/s) with only 3.01-4.13 ms lockDial; that historical Firefox 452 ms frame stall and 6 high-severity detector-blind warnings remain unresolved and are not reproduced here. Fresh Chromium long tasks are game-chunk only (LoAF `FrameRequestCallback`, no userscript script). The original worst medians remain recorded (90.5-208.7 at 1179 collapsed/Diagnostics/drawer; 55.8/83.5 at 1459 expanded/Diagnostics; 118.4 at the 1459 40-card drawer), but the 1459 drawer's 99.6/21.0/118.4 was **not reproduced** by the stopped-bot A/B and is classified as game/temporal variance, not panel-owned. Firefox heap remains unmeasured (owner-gated), so no Firefox heap pass is claimed. `main` is checked out in both trees; fishserve/dashboard ports can differ by checkout, so verify the capture address before a live pass.
+- **Technical Debt & Risks**: user-account automation risk; **Gecko frame-budget risk** (live Firefox unverified, owner-gated): historical matrix fails 80%-of-paused overhead (96.9/143.2, 1459 83.1), 1459 worst 139.3 >120, soak p95 30 / worst 452 with 6 detector-blind; core detector cost 8.5–11 ms snapshot and 2.4–4.0 ms findBubble; the 452 ms stall and 6 warnings remain unresolved. Original 1179 worsts (90.5–208.7) and 1459 drawer 99.6/21.0/118.4 were not reproduced; drawer classified game/temporal variance. Firefox heap unmeasured (no pass claimed); Chromium long tasks are game-chunk only. Dual checkout: verify capture address before a live pass.
 
 ---
 
@@ -98,8 +98,8 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 ---
 
 ## 7. Next Immediate Actions (Queued)
-1. 3.9.127 published 2026-12-20: tag `v3.9.127` → `7041b54`; CI `50637552044` green; source `14:30:42Z`, mirror `14:31:05Z`, both 1,205,676 / `c33d0548…`; `release.js --check` 0; fresh-profile PASS 12.8 s; `releases/latest` serves 3.9.127; included commits `cb2e419` (PiP control truth), `fa91133` (cap 250), `ae40889` (Billy Bass capture); two waivers deferred to 3.9.128, not passed. Tags `v3.9.120`..`v3.9.126` must not move.
-2. 3.9.125 closeout stays open; speed-calibration-matrix and field-watch-runbook stay waived in the 3.9.127 manifest, **not passed**, deferred to 3.9.128; `firefox-live-session` retired (never called passed). Field watches remain open: anywhere-prompt sizes, fullscreen smoke test, field-only catches, budget edges, 3.9.110 L-01..L-11/R-05/R-08, 3.9.109 friend viewport, 3.9.112 Town Key, 3.9.111 shiny star, Missions claim, a natural stuck catch.
+1. 3.9.128 publication in progress (approved candidate; base `aca9f7d` on published 3.9.127; build 1,211,864 / `c509343f…`; full 1140/1140; typecheck 0; docs 4/4). Two waivers (`speed-calibration-matrix`, `field-watch-runbook`) deferred to 3.9.129, **not passed**. Tags `v3.9.120`..`v3.9.127` must not move; `v3.9.128` pending.
+2. 3.9.128 W1 repair candidate live evidence (`ea493f0c…`, same runtime source, 3.9.127 version stamp): W1 idle **PASS**; A2 **NOT PASSED** (2 of 3 fresh windows accepted, p95 18.4 / 7.7 ms > 4 ms gate; window 3 `run-not-running` after storm cap); A3 same-scene comparison and clean 60 s profile **not rerun** on candidate. Published 3.9.127 baseline: W1 measured fail (A2 p95 40.7/14.4/21.8 ms; A3 8.899 vs 0.7268 ms/call, `lowerPct -1124.41%`, clean 60 s profile 5.87% detector self-share) and W2 not passed (L-09 + field-only catches pass; L-01/L-03/L-04/L-08 carried; rest re-held under D2). `firefox-live-session` retired (never called passed).
 3. Published release tags, mirrors and frozen dist artifacts must not move; release history and accepted residuals are in `docs/releases/CHECKLIST.md` and §5.
 
 ---
@@ -111,8 +111,7 @@ Compact record of pairing sessions (rows 2026-11-29..2026-12-06 archived in `doc
 
 | Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
 | :--- | :--- | :--- | :--- |
-| 2026-12-20 | Buffy | 3.9.127 release (PiP truth, cap 250, Billy Bass capture) | PiP truth (`cb2e419`), cap 250 (`fa91133`), Billy Bass capture (`ae40889`); published 2026-12-20 (tag `v3.9.127` → `7041b54`; CI `50637552044`; source/mirror 1,205,676 / `c33d0548…`; fresh-profile PASS 12.8 s); two waivers to 3.9.128, not passed. | `panel.js`; `autofish.js`; `tests/timing.test.js`; `tests/result-missing.test.js`; `dist/autofish.user.js`; `package.json`; `package-lock.json`; `docs/releases/3.9.127*`; `docs/tasks/TASK-2026-12-20-3.9.127-release.md`; feature specs/tasks; `README.md`; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md`; `docs/releases/CHECKLIST.md` |
-| 2026-12-20 | Buffy | In-place stuck-catch recovery; 3.9.126 release prep | Off-by-default switch: one guarded call to `fishingMgr.onFishingResult(null)`, verified within 2 s, cap 3/hour, eight latch evidence fields in Diagnostics and the receipt, a catch that got the call is never latched again; live gate passed in run 3 (305 ms, hold 0.45 s, no reload); accepted AC-01 to AC-10; committed `caaf2c9`; 3.9.126 candidate build 1,196,671 / `1c4318af…` twice; focused 247/247; full 1128/1128; typecheck 0; docs 4/4; doctor 0; two waivers deferred to 3.9.127, not passed. | `src/diagnostics.js`; `src/loop.js`; `autofish.js`; `panel.js`; `types.d.ts`; `tests/in-place-recovery.test.js`; `tests/result-missing.test.js`; `tests/simulator.test.js`; `tests/panel.test.js`; `tests/panel-render.test.js`; `dist/autofish.user.js`; `docs/specs/2026-12-20-stuck-catch-in-place-recovery.md`; `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.md`; `docs/releases/3.9.126*`; `README.md`; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md`; `docs/releases/CHECKLIST.md` |
+| 2026-12-20 | Buffy | 3.9.128 W1 repair + release | A2 displayed-timer signatures, guarded DOM writes, Diagnostics report caching, `profileOpen` observer cache; A3 real-work counters, `profileOpen` cache, dense early reject, `nextBubbleAt`/thresholds/throttle/reuse/snapshot cache and `tickPerf` unchanged; focused 355/355; full 1140/1140; typecheck 0; two builds 1,211,864 / `c509343f…`; docs 4/4; W1 idle PASS; A2 2/3 windows p95 18.4/7.7 ms fail; A3 not rerun; two waivers deferred to 3.9.129, not passed; 3.9.128 approved candidate, publication in progress. | `panel.js`; `autofish.js`; `scripts/live-evidence.js`; tests; `dist/autofish.user.js`; `package.json`; `package-lock.json`; `docs/releases/3.9.128*`; `docs/reviews/2026-12-20-3.9.128-w1-perf-repair.md`; `docs/perf/2026-12-20-3.9.128-*`; `README.md`; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md`; `docs/releases/CHECKLIST.md` |
 | 2026-12-17 | Buffy | 3.9.122 release (deferred live gates, A2/A3) | Recorded D1–D4; A2 fixes (`renderLog` memo, one `healthKey`/paint, cached display CSS size, guarded writes); A3 negative pixel-miss reuse (200 ms default, exact cast/reel bypass, hits never cached); focused 239/239; full 1066 (1065 pass, 1 skipped); typecheck 0; two builds 1,125,206 / `70d66c88…`; docs 4/4; doctor 0; manifest published with three waivers deferred to 3.9.123; live gates not run, not passed; published 2026-12-17 as tag `v3.9.122` → `d2b021d`; CI `49998781286`; source `07:14:48Z`, mirror `07:15:05Z`; `release.js --check` 0; fresh-profile PASS 15.2 s; `releases/latest` 3.9.122. | `panel.js`; `autofish.js`; `tests/perf.test.js`; `tests/panel-render.test.js`; `dist/autofish.user.js`; `package.json`; `package-lock.json`; `docs/releases/3.9.122*`; `docs/specs/2026-12-17-3.9.122-deferred-live-gates.md`; `docs/tasks/TASK-2026-12-17-3.9.122-deferred-live-gates.md`; `docs/reviews/2026-12-17-3.9.122-live-gates-not-run.md`; `README.md`; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md` |
 | 2026-12-17 | Buffy | 3.9.120 release | Cached Species reload hardening: unified `cacheFacts()` scan, strict single live account scope for `read()`/`readCached()`, old/new account conflict rejection, loose fallback removed; `tests/game-journal.test.js` 18/18; build 1,119,826 / `344847e8…` twice; full 1062 (1061 pass, 1 skipped); typecheck 0; docs 4/4; D1 cached reload live check passed on the hardened candidate; four owner live gates waived to 3.9.121, not passed; published 2026-12-17 (tag v3.9.120 → 6a20275; CI 49945985715; source 00:57:59Z, mirror 00:58:17Z; fresh-profile PASS 13.5 s); state archive flushed 2 §8 and 2 §9 rows (post 134 lines / 4,955 tokens). | `src/game-journal.js`; `tests/game-journal.test.js`; `dist/autofish.user.js`; `package.json`; `package-lock.json`; `docs/releases/3.9.120*`; `docs/tasks/TASK-2026-12-17-3.9.120-species-reload-hardening.md`; `docs/reviews/2026-12-17-cached-species-reload-3.9.120.md` |
 
@@ -124,8 +123,6 @@ Rows 2026-11-29..2026-12-02 and the 2026-12-05/06 3.9.91–3.9.94 rows archived 
 
 | Session | Turns | Measured in/out | Estimated context payload | Note |
 | :--- | :--- | :--- | :--- | :--- |
-| 2026-12-20 (3.9.127 release) | not tracked | host telemetry unavailable | not measured | verification=full 1137 tests (1136 pass, 1 skipped), typecheck 0, docs 4/4, build 1,205,676 / `c33d0548…` twice; published (tag v3.9.127 → 7041b54; CI 50637552044; fresh-profile PASS 12.8 s); included commits cb2e419, fa91133, ae40889; two waivers to 3.9.128, not passed; outcome=published |
-| 2026-12-20 (in-place recovery + 3.9.126 release prep) | not tracked | host telemetry unavailable | not measured | verification=focused 247/247, full 1128/1128, typecheck 0, docs 4/4, build 1,196,671 / `1c4318af…` twice, doctor 0; commit `caaf2c9`; outcome=release-approved |
 | 2026-12-18 (3.9.125 release) | not tracked | host telemetry unavailable | not measured | verification=full 1105/1105, typecheck 0, build 1,178,327 / `04579da5…` twice, docs 4/4, validator/manifest published, doctor 0, tag v3.9.125 → b3cbafd, CI 50354987329 green, source 17:58:33Z, mirror 17:59:10Z, fresh-profile PASS 13.0 s; two live gates waived to 3.9.126 and not passed; firefox-live-session retired; W1–W2 not run; outcome=published |
 | 2026-12-11 (3.9.111 release prep) | not tracked | host telemetry unavailable | not measured | verification=963/963, focused trophy/viewer 216/216, typecheck 0, build 1,029,205 / `6bc2c678…` twice, docs 4/4 and validator/manifest green, doctor 0, state 5,770 <= 6,000; shiny-star guard restored with red→green real-DOM test; A1 live evidence skipped at the user's instruction because the game was paused with player-block; current build not installed for A1; outcome=release-authorized-a1-skipped |
 | 2026-12-07 (release-gate CI) | not tracked | host telemetry unavailable | not measured | duration=not tracked; repairs=1 (a `sed -i` deleted docs/STATE.md and it was restored from HEAD; two compaction scripts aborted before writing); interventions=not tracked; verification=CI `47925103619` green on both attempts (3 jobs), doctor 0 at 5,477 tok, manifest `VALID`, typecheck 0, 878/878; outcome=accepted |

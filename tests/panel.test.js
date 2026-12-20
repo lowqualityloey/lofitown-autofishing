@@ -443,6 +443,120 @@ test('the panel keeps one clock parser and exposes tick attribution', () => {
   assert.ok(src.includes('paints: panelPaints') && src.includes('skips: panelSkips'), 'paint and skip counts are exposed');
 });
 
+test('panelSignature follows the displayed minute text, not raw millisecond counters', () => {
+  const start = src.indexOf('function minutesText(');
+  const sigStart = src.indexOf('function panelSignature(status)');
+  const sigEnd = src.indexOf('\n  }', sigStart) + 4;
+  assert.ok(start > 0 && sigStart > start && sigEnd > sigStart);
+  const code = src.slice(start, sigEnd) + '\nthis.signature = panelSignature; this.left = leftTextNow; this.today = todayTextNow;';
+  const state = {
+    phase: 'running', pauseReason: null, mode: 'flow', fishingMs: 1000, todayMs: 0, catchCount: 0,
+    durationMs: 3600000, cooldownUntil: 0, window: { on: false, start: '00:00', stop: '00:00' },
+    stopReason: null, retries: 0, chain: false, resultSince: null, dailyCapMs: 0,
+  };
+  let todaySession = 0;
+  const sandbox = {
+    state, todaySessionMs: () => todaySession, Date, Math, String, Object,
+    window: {}, document: null,
+    inFocusSession: () => false, pipActiveNow: () => false, pipNotice: '',
+    giftDiagText: () => '', holdEvidenceText: () => '', stallEvidenceText: () => '',
+    lastBlindReload: null, lastStall: null, fish: () => null, missionSignature: () => '',
+    currentLog: () => null, profileName: () => '', receiptLatest: null, receiptStoreError: null,
+    banner: '', focusOn: false, rareChimePref: false,
+  };
+  vm.runInNewContext(code, sandbox);
+  const status = { running: true, stats: {} };
+  const sigA = sandbox.signature(status);
+  state.fishingMs = 4500;
+  assert.equal(sandbox.signature(status), sigA, 'a raw millisecond change inside the same displayed minute does not repaint');
+  assert.equal(sandbox.left(), '0 min flow');
+  state.fishingMs = 31000;
+  assert.equal(sandbox.left(), '1 min flow');
+  assert.notEqual(sandbox.signature(status), sigA, 'the displayed minute change repaints');
+  // Timed mode displays remaining minutes and today text shares displayed minutes too.
+  state.mode = 'timed'; state.durationMs = 120000; state.fishingMs = 1000;
+  const timedA = sandbox.signature(status);
+  state.fishingMs = 4500;
+  assert.equal(sandbox.signature(status), timedA, 'remaining displayed minutes unchanged');
+  assert.equal(sandbox.left(), '2 min left');
+  state.fishingMs = 31000;
+  assert.equal(sandbox.left(), '1 min left');
+  assert.notEqual(sandbox.signature(status), timedA, 'remaining displayed minute change repaints');
+  state.mode = 'flow'; state.fishingMs = 1000; todaySession = 1000;
+  const todayA = sandbox.signature(status);
+  assert.equal(sandbox.today(), '0 min');
+  todaySession = 29000;
+  assert.equal(sandbox.signature(status), todayA, 'today minute unchanged by seconds');
+  todaySession = 31000;
+  assert.equal(sandbox.today(), '1 min');
+  assert.notEqual(sandbox.signature(status), todayA, 'today displayed minute change repaints');
+  const sigFn = src.slice(sigStart, sigEnd);
+  assert.match(sigFn, /leftTextNow\(\), todayTextNow\(\)/, 'signature uses the shared displayed formatters');
+  assert.doesNotMatch(sigFn, /state\.fishingMs|state\.todayMs/, 'signature does not read raw timer counters');
+  assert.match(src, /var leftText = leftTextNow\(\);/, 'render uses the shared left formatter');
+  assert.match(src, /var todayText = todayTextNow\(\);/, 'render uses the shared today formatter');
+});
+
+test('guarded DOM writes are no-ops when unchanged and apply immediately when changed', () => {
+  const start = src.indexOf('function setDomText(el, text)');
+  const end = src.indexOf('\n  /** Deep equality', start);
+  assert.ok(start > 0 && end > start);
+  const sandbox = {};
+  vm.runInNewContext(src.slice(start, end) +
+    '\nthis.text=setDomText;this.title=setDomTitle;this.attr=setDomAttr;this.cls=setDomClass;this.color=setDomColor;this.colorProp=setDomColorProp;this.disabled=setDomDisabled;', sandbox);
+  function makeNode() {
+    const n = { writes: 0, _text: 'a', _title: 't', _attrs: { role: 'button' }, _cls: 'c', _disabled: false };
+    const style = { _color: 'red', _background: 'blue' };
+    Object.defineProperties(style, {
+      color: { get() { return this._color; }, set(v) { n.writes++; this._color = v; } },
+      background: { get() { return this._background; }, set(v) { n.writes++; this._background = v; } },
+    });
+    Object.defineProperties(n, {
+      textContent: { get() { return this._text; }, set(v) { this.writes++; this._text = v; } },
+      title: { get() { return this._title; }, set(v) { this.writes++; this._title = v; } },
+      className: { get() { return this._cls; }, set(v) { this.writes++; this._cls = v; } },
+      disabled: { get() { return this._disabled; }, set(v) { this.writes++; this._disabled = v; } },
+      style: { get() { return style; } },
+    });
+    n.getAttribute = function (k) { return Object.prototype.hasOwnProperty.call(this._attrs, k) ? this._attrs[k] : null; };
+    n.setAttribute = function (k, v) { this.writes++; this._attrs[k] = String(v); };
+    return n;
+  }
+  const el = makeNode();
+  sandbox.text(el, 'a'); sandbox.text(el, 'a'); assert.equal(el.writes, 0);
+  sandbox.text(el, 'b'); assert.equal(el.writes, 1); assert.equal(el.textContent, 'b');
+  sandbox.title(el, 't'); assert.equal(el.writes, 1); sandbox.title(el, 'u'); assert.equal(el.writes, 2);
+  sandbox.attr(el, 'role', 'button'); assert.equal(el.writes, 2); sandbox.attr(el, 'aria-pressed', 'true'); assert.equal(el.writes, 3);
+  sandbox.cls(el, 'c'); assert.equal(el.writes, 3); sandbox.cls(el, 'd'); assert.equal(el.writes, 4);
+  sandbox.color(el, 'red'); assert.equal(el.writes, 4); sandbox.color(el, 'green'); assert.equal(el.writes, 5);
+  sandbox.colorProp(el, 'background', 'blue'); assert.equal(el.writes, 5); sandbox.colorProp(el, 'background', 'black'); assert.equal(el.writes, 6);
+  sandbox.disabled(el, false); assert.equal(el.writes, 6); sandbox.disabled(el, true); assert.equal(el.writes, 7); assert.equal(el.disabled, true);
+  // setDiagText: unchanged and same-visible-length text changes do not mark layout dirty;
+  // hide toggles do, so the size-sensitive repositioning is preserved.
+  const dstart = src.indexOf('function setDiagText(el, text, title)');
+  const dend = src.indexOf('\n  }', dstart) + 4;
+  const dbox = { layoutDirty: false, diagnosticsOpen: () => true };
+  vm.runInNewContext(src.slice(dstart, dend) + '\nthis.set=setDiagText;this.isDirty=()=>layoutDirty;', dbox);
+  const line = { writes: 0, _text: '', _title: '', hidden: true };
+  Object.defineProperties(line, {
+    textContent: { get() { return this._text; }, set(v) { this.writes++; this._text = v; } },
+    title: { get() { return this._title; }, set(v) { this.writes++; this._title = v; } },
+  });
+  line.classList = { contains: (c) => c === 'hide' && line.hidden, toggle: (c, on) => { line.hidden = !!on; } };
+  dbox.set(line, 'diag one', 'tip one');
+  assert.equal(line.writes, 2); assert.equal(dbox.isDirty(), true, 'opening a Diagnostics line marks layout dirty');
+  dbox.layoutDirty = false;
+  dbox.set(line, 'diag one', 'tip one');
+  assert.equal(line.writes, 2, 'identical Diagnostics line writes nothing');
+  assert.equal(dbox.isDirty(), false);
+  dbox.set(line, 'diag one longer', 'tip one');
+  assert.equal(line.writes, 3, 'changed text updates immediately');
+  assert.equal(dbox.isDirty(), false, 'single-line ellipsis text length changes do not require repositioning');
+  dbox.set(line, '', '');
+  assert.equal(line.hidden, true, 'empty text still hides the line');
+  assert.equal(dbox.isDirty(), true, 'a visibility toggle still marks layout dirty');
+});
+
 
 test('reload resume and catch POSTs are opt-in, and resume no longer needs a clock window', () => {
   const live = src.slice(src.indexOf('function checkInterrupted'), src.indexOf('/* -------------------------------------------------------------- DOM'));
@@ -1432,8 +1546,10 @@ test('the chime master disables all seven tiers and restores the stored choices'
         toggle: function (name, force) {
           if (force) classes.add(name); else classes.delete(name);
           return classes.has(name);
-        }
+        },
+        contains: function (name) { return classes.has(name); }
       },
+      getAttribute: function (name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; },
       setAttribute: function (name, value) { this.attrs[name] = String(value); },
       hasClass: function (name) { return classes.has(name); }
     };

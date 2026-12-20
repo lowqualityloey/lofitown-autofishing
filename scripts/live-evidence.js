@@ -331,13 +331,22 @@ async function panelDomTree(session) {
   return flattenDom(desc.node);
 }
 
-async function resolveNodeObject(session, nodeId) {
+async function resolveNodeObject(session, nodeId, backendNodeId) {
+  // Nodes inside the panel's closed shadow root report nodeId 0 on live Chrome/BrowserOS;
+  // backendNodeId still resolves them. Prefer it, then fall back to nodeId.
+  if (backendNodeId) {
+    try {
+      const res = await session.cdp.send('DOM.resolveNode', { backendNodeId }, session.sessionId);
+      if (res.object && res.object.objectId) return res.object.objectId;
+    } catch (e) { /* stale or unsupported backend id; try nodeId */ }
+  }
+  if (!nodeId) return null;
   const res = await session.cdp.send('DOM.resolveNode', { nodeId }, session.sessionId);
   return res.object && res.object.objectId || null;
 }
 
-async function elementInfo(session, nodeId) {
-  const objectId = await resolveNodeObject(session, nodeId);
+async function elementInfo(session, nodeId, backendNodeId) {
+  const objectId = await resolveNodeObject(session, nodeId, backendNodeId);
   if (!objectId) return null;
   const res = await session.cdp.send('Runtime.callFunctionOn', {
     objectId,
@@ -414,7 +423,7 @@ async function shadowProbe(session) {
       /(^|-)banner($|-)|inline-prompt|trophy-badge|trophy-lb-(clipped-note|billy-overlay|download|foot|img|missing|hint|keep|close|card|meta|actions)|trophy-star|perfbox/.test(t));
     if (!interesting) continue;
     try {
-      const info = await elementInfo(session, node.nodeId);
+      const info = await elementInfo(session, node.nodeId, node.backendNodeId);
       if (info) elements.push(info);
     } catch (e) { /* a detached node is not evidence */ }
     if (elements.length >= 160) break;
@@ -431,14 +440,19 @@ async function clickShadowButton(session, labels) {
     if (name !== 'BUTTON' && attrs.role !== 'button') continue;
     const text = nodeText(node);
     if (!text || !labels.some((label) => text === label || text.includes(label))) continue;
-    const objectId = await resolveNodeObject(session, node.nodeId);
-    if (!objectId) continue;
-    const res = await session.cdp.send('Runtime.callFunctionOn', {
-      objectId,
-      functionDeclaration: 'function () { this.click(); return (this.innerText || this.textContent || "").replace(/\\s+/g," ").trim(); }',
-      returnByValue: true
-    }, session.sessionId);
-    return { found: true, text: res.result && res.result.value || text, via: 'dom' };
+    let objectId = null;
+    /** @type {any} */
+    let res = null;
+    try {
+      objectId = await resolveNodeObject(session, node.nodeId, node.backendNodeId);
+      if (!objectId) continue;
+      res = await session.cdp.send('Runtime.callFunctionOn', {
+        objectId,
+        functionDeclaration: 'function () { this.click(); return (this.innerText || this.textContent || "").replace(/\\s+/g," ").trim(); }',
+        returnByValue: true
+      }, session.sessionId);
+    } catch (e) { continue; /* node replaced between tree read and resolve */ }
+    return { found: true, text: (res && res.result && res.result.value) || text, via: 'dom' };
   }
   try {
     const tree = await session.cdp.send('Accessibility.getFullAXTree', {}, session.sessionId);
@@ -462,27 +476,34 @@ async function clickShadowButton(session, labels) {
 }
 
 async function clickPerfBox(session) {
-  const flat = await panelDomTree(session);
-  for (const node of flat) {
-    if (node.nodeType !== 1) continue;
-    const attrs = attrMap(node.attributes);
-    const cls = String(attrs.class || '').split(/\s+/);
-    if (!cls.includes('perfbox')) continue;
-    const objectId = await resolveNodeObject(session, node.nodeId);
-    if (!objectId) continue;
-    const res = await session.cdp.send('Runtime.callFunctionOn', {
-      objectId,
-      functionDeclaration: `function () {
-        var before = this.getAttribute('aria-expanded');
-        var textBefore = (this.innerText || this.textContent || '').replace(/\\s+/g, ' ').trim();
-        this.click();
-        var after = this.getAttribute('aria-expanded');
-        var textAfter = (this.innerText || this.textContent || '').replace(/\\s+/g, ' ').trim();
-        return { before: before, after: after, textBefore: textBefore, textAfter: textAfter };
-      }`,
-      returnByValue: true
-    }, session.sessionId);
-    return Object.assign({ found: true }, res.result && res.result.value || {});
+  // The live panel can replace its closed-shadow subtree between describeNode and
+  // resolveNode; retry with a fresh tree instead of aborting the whole A2 run.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const flat = await panelDomTree(session);
+    for (const node of flat) {
+      if (node.nodeType !== 1) continue;
+      const attrs = attrMap(node.attributes);
+      const cls = String(attrs.class || '').split(/\s+/);
+      if (!cls.includes('perfbox')) continue;
+      try {
+        const objectId = await resolveNodeObject(session, node.nodeId, node.backendNodeId);
+        if (!objectId) continue;
+        const res = await session.cdp.send('Runtime.callFunctionOn', {
+          objectId,
+          functionDeclaration: `function () {
+            var before = this.getAttribute('aria-expanded');
+            var textBefore = (this.innerText || this.textContent || '').replace(/\\s+/g, ' ').trim();
+            this.click();
+            var after = this.getAttribute('aria-expanded');
+            var textAfter = (this.innerText || this.textContent || '').replace(/\\s+/g, ' ').trim();
+            return { before: before, after: after, textBefore: textBefore, textAfter: textAfter };
+          }`,
+          returnByValue: true
+        }, session.sessionId);
+        return Object.assign({ found: true }, res.result && res.result.value || {});
+      } catch (e) { /* detached/mid-render node; retry with a fresh tree */ }
+    }
+    await sleep(40);
   }
   return { found: false, error: 'Diagnostics .perfbox not found in #autofish-panel' };
 }
@@ -889,7 +910,7 @@ async function cmdWatch(args) {
           panelMounted: !!(P && P.mounted), overlay: document.querySelectorAll('browseros-agent-overlay').length,
           status: st, panelState: ps, guard: g, health: h, live: read('autofish.live')
         });
-      })()`);
+      })()`, true);
       const snap = JSON.parse(raw);
       const ax = /** @type {any[]} */ (await axDigest(session));
       const axText = ax.map((x) => (x.role ? x.role + ': ' : '') + x.name + (x.description ? ' — ' + x.description : '')).slice(0, 160);
@@ -1383,6 +1404,77 @@ async function cmdW1A2(args) {
 const A3_WINDOW_BODY = (seconds) => `
   const F = window.__fish;
   if (!F) throw new Error('window.__fish is missing');
+  // Independent prompt truth for latency/missed-prompt measurement: the game's own visible
+  // FishingManager CAST!/REEL! sprite, read from the live object graph (no canvas reads).
+  let truthFm = null, truthLookupAt = 0;
+  function findTruthFm() {
+    if (truthFm && !truthFm.destroyed && truthFm.castUI) return truthFm;
+    truthFm = null;
+    if (F.fishingMgr && !F.fishingMgr.destroyed && F.fishingMgr.castUI) { truthFm = F.fishingMgr; return truthFm; }
+    const nowMs = performance.now();
+    if (nowMs < truthLookupAt) return null;
+    truthLookupAt = nowMs + 1000;
+    try {
+      const body = document.body; if (!body) return null;
+      let key = null; const ks = Object.keys(body);
+      for (let i = 0; i < ks.length; i++) if (ks[i].indexOf('__reactFiber$') === 0) { key = ks[i]; break; }
+      if (!key) return null;
+      let root = body[key], up = 0;
+      while (root && root.return && up++ < 100) root = root.return;
+      const stack = root ? [root] : []; let n = 0, game = null;
+      while (stack.length && !game && n++ < 5000) {
+        const f = stack.pop();
+        if (f.child) stack.push(f.child);
+        if (f.sibling) stack.push(f.sibling);
+        for (let h = f.memoizedState, j = 0; h && j < 40; h = h.next, j++) {
+          const s = h.memoizedState;
+          const o = s && typeof s === 'object' && s.current ? s.current : s;
+          if (o && typeof o === 'object' && o.localPlayer) { game = o; break; }
+        }
+      }
+      if (game && game.gameObjects) truthFm = game.gameObjects.find((o) => o && o.name === 'FishingManager') || null;
+    } catch (e) { truthFm = null; }
+    return truthFm;
+  }
+  function spriteVisible(root, re) {
+    if (!root || !root.visible) return false;
+    const stack = [root]; let n = 0;
+    while (stack.length && n++ < 400) {
+      const node = stack.pop();
+      const tex = node.texture && (node.texture.label || (node.texture.textureCacheIds && node.texture.textureCacheIds[0]));
+      if (re.test(String(tex || ''))) {
+        let p = node;
+        while (p) { if (!p.visible) return false; if (p === root) return true; p = p.parent; }
+      }
+      const kids = node.children;
+      if (kids) for (let i = 0; i < kids.length; i++) stack.push(kids[i]);
+    }
+    return false;
+  }
+  function truthNow() {
+    const fm = findTruthFm();
+    if (!fm) return false;
+    try {
+      const c = fm.castUI && fm.castUI.container;
+      if (c && c.visible && spriteVisible(c, /cast_button/i)) return true;
+      const sp = fm.reelButton && fm.reelButton.sprite;
+      if (sp && sp.visible) {
+        let p = sp;
+        while (p) { if (!p.visible) return false; p = p.parent; }
+        const tex = sp.texture && (sp.texture.label || (sp.texture.textureCacheIds && sp.texture.textureCacheIds[0]));
+        if (/reel_button/i.test(String(tex || ''))) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  const truth = { active: false, since: 0, episodes: 0, detected: 0, missed: 0, latencies: [], episodeDetected: false };
+  function sampleTruth(at) {
+    let vis = false;
+    try { vis = truthNow(); } catch (e) { vis = false; }
+    if (vis && !truth.active) { truth.active = true; truth.since = at; truth.episodes++; truth.episodeDetected = false; }
+    else if (!vis && truth.active) { truth.active = false; if (!truth.episodeDetected) truth.missed++; }
+    return vis;
+  }
   const rows = ['findBubble', 'findCatch', 'lockDial', 'sample'];
   const orig = {}, acc = {};
   for (const key of rows) {
@@ -1391,7 +1483,16 @@ const A3_WINDOW_BODY = (seconds) => `
     acc[key] = { calls: 0, ms: 0, worst: 0 };
     F[key] = function () {
       const t0 = performance.now();
-      try { return orig[key].apply(this, arguments); }
+      if (key === 'findBubble') sampleTruth(t0);
+      try {
+        const result = orig[key].apply(this, arguments);
+        if (key === 'findBubble' && result && truth.active && !truth.episodeDetected) {
+          truth.episodeDetected = true;
+          truth.detected++;
+          truth.latencies.push(Math.max(0, performance.now() - truth.since));
+        }
+        return result;
+      }
       finally {
         const dt = performance.now() - t0;
         acc[key].calls++; acc[key].ms += dt;
@@ -1411,6 +1512,7 @@ const A3_WINDOW_BODY = (seconds) => `
     gaps.push(gap);
     if (gaps.length > 1200) gaps.shift();
     if (gap > 33) over33++; if (gap > 50) over50++; if (gap > 120) over120++;
+    sampleTruth(performance.now());
     rafId = requestAnimationFrame(tick);
   };
   rafId = requestAnimationFrame(tick);
@@ -1418,6 +1520,18 @@ const A3_WINDOW_BODY = (seconds) => `
   cancelAnimationFrame(rafId);
   const secondsActual = (performance.now() - t0) / 1000;
   for (const key of rows) F[key] = orig[key];
+  if (truth.active && !truth.episodeDetected) truth.missed++;
+  truth.active = false;
+  const truthLat = truth.latencies.slice().sort((a, b) => a - b);
+  const truthPct = (p) => truthLat.length ? +truthLat[Math.min(truthLat.length - 1, Math.max(0, Math.ceil(truthLat.length * p) - 1))].toFixed(2) : null;
+  const promptDetection = {
+    method: 'game FishingManager CAST!/REEL! sprite visible vs first non-null findBubble return',
+    episodes: truth.episodes,
+    detected: truth.detected,
+    missed: truth.missed,
+    missedPromptRate: truth.episodes ? +(truth.missed / truth.episodes).toFixed(4) : null,
+    latencyMs: { samples: truthLat.length, p50: truthPct(0.5), p95: truthPct(0.95), worst: truthLat.length ? +truthLat[truthLat.length - 1].toFixed(2) : null },
+  };
   const sorted = gaps.slice().sort((a, b) => a - b);
   const pct = (p) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1))] : 0;
   const table = {};
@@ -1445,13 +1559,32 @@ const A3_WINDOW_BODY = (seconds) => `
     cacheHits: (afterP.snapshot.cacheHits || 0) - (beforeP.snapshot.cacheHits || 0),
     realReads: (afterP.snapshot.realReads || 0) - (beforeP.snapshot.realReads || 0)
   } : null;
+  const numDelta = (a, b, key) => (a && b && typeof a[key] === 'number' && typeof b[key] === 'number') ? b[key] - a[key] : null;
   const deltaScan = beforeP && afterP && beforeP.bubbleScan && afterP.bubbleScan ? {
     finds: (afterP.bubbleScan.finds || 0) - (beforeP.bubbleScan.finds || 0),
     snapshotCalls: (afterP.bubbleScan.snapshotCalls || 0) - (beforeP.bubbleScan.snapshotCalls || 0),
+    throttleExits: numDelta(beforeP.bubbleScan, afterP.bubbleScan, 'throttleExits'),
+    pixelReuse: numDelta(beforeP.bubbleScan, afterP.bubbleScan, 'pixelReuse'),
+    checkedScans: numDelta(beforeP.bubbleScan, afterP.bubbleScan, 'checkedScans'),
+    altProbes: numDelta(beforeP.bubbleScan, afterP.bubbleScan, 'altProbes'),
+    altDenseRejects: numDelta(beforeP.bubbleScan, afterP.bubbleScan, 'altDenseRejects'),
+    gateHits: numDelta(beforeP.bubbleScan, afterP.bubbleScan, 'gateHits'),
+    boxMisses: numDelta(beforeP.bubbleScan, afterP.bubbleScan, 'boxMisses'),
     reasons: Object.fromEntries(Object.keys(afterP.bubbleScan.reasons || {}).map((k) => [k, (afterP.bubbleScan.reasons[k] || 0) - ((beforeP.bubbleScan.reasons || {})[k] || 0)])),
     cacheHits: beforeP.snapshot && afterP.snapshot ? (afterP.snapshot.cacheHits || 0) - (beforeP.snapshot.cacheHits || 0) : null,
     realReads: beforeP.snapshot && afterP.snapshot ? (afterP.snapshot.realReads || 0) - (beforeP.snapshot.realReads || 0) : null
   } : null;
+  const deltaReadback = beforeP && afterP && beforeP.readback && afterP.readback ? {
+    calls: numDelta(beforeP.readback, afterP.readback, 'calls'),
+    gl: numDelta(beforeP.readback, afterP.readback, 'gl'),
+    canvas2d: numDelta(beforeP.readback, afterP.readback, 'canvas2d'),
+  } : null;
+  const pixelReadbacksPerSec = {
+    fullRes: deltaReadback && deltaReadback.calls != null ? +(deltaReadback.calls / secondsActual).toFixed(2) : null,
+    snapshot: deltaSnap && deltaSnap.realReads != null ? +(deltaSnap.realReads / secondsActual).toFixed(2) : null,
+    total: deltaReadback && deltaReadback.calls != null && deltaSnap && deltaSnap.realReads != null
+      ? +((deltaReadback.calls + deltaSnap.realReads) / secondsActual).toFixed(2) : null,
+  };
   return JSON.stringify({
     wall: startWall, capturedAt: new Date().toISOString(), seconds: +secondsActual.toFixed(3),
     version: F.version,
@@ -1462,7 +1595,8 @@ const A3_WINDOW_BODY = (seconds) => `
     perfBefore: beforeP, perfAfter: afterP,
     snapshot: afterP && afterP.snapshot || null, snapshotPhases: afterP && afterP.snapshotPhases || null,
     readback: afterP && afterP.readback || null, bubbleScan: afterP && afterP.bubbleScan || null,
-    snapshotDelta: deltaSnap, bubbleScanDelta: deltaScan, perfRates: afterP && afterP.rates || null,
+    snapshotDelta: deltaSnap, bubbleScanDelta: deltaScan, readbackDelta: deltaReadback,
+    pixelReadbacksPerSec, promptDetection, perfRates: afterP && afterP.rates || null,
     status: st, panelState: ps, guard, exportDiag, live,
     overlay: document.querySelectorAll('browseros-agent-overlay').length,
     canvases: Array.from(document.querySelectorAll('canvas')).map((c) => { const r = c.getBoundingClientRect(); return { w: c.width, h: c.height, cssW: +r.width.toFixed(1), cssH: +r.height.toFixed(1) }; })
@@ -1864,6 +1998,12 @@ async function cmdW1A3(args) {
       controlBubbleScanDelta: control.bubbleScanDelta,
       candidateSnapshotDelta: candidate.snapshotDelta,
       controlSnapshotDelta: control.snapshotDelta,
+      candidateReadbackDelta: candidate.readbackDelta || null,
+      controlReadbackDelta: control.readbackDelta || null,
+      candidatePixelReadbacksPerSec: candidate.pixelReadbacksPerSec || null,
+      controlPixelReadbacksPerSec: control.pixelReadbacksPerSec || null,
+      candidatePromptDetection: candidate.promptDetection || null,
+      controlPromptDetection: control.promptDetection || null,
       candidatePerfRates: candidate.perfRates,
       controlPerfRates: control.perfRates
     };
