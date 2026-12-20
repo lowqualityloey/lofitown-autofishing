@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.126 approved release candidate 2026-12-20 (in-place stuck-catch recovery, off by default; feature commit `caaf2c9`; base 3.9.125 published 2026-12-18, tag `v3.9.125` → `b3cbafd`, CI `50354987329`, source/mirror 1,178,327 / `04579da5…`, fresh-profile PASS 13.0 s; build 1,196,671 / `1c4318af…` twice; focused 247/247; full 1128/1128; typecheck 0; docs 4/4; doctor 0; tag `v3.9.126` pending; two waivers carried to 3.9.127, not passed). 3.9.124 and earlier summaries are in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.126 published 2026-12-20 (tag `v3.9.126` → `343eb85`; CI `50594030035`; source `07:01:30Z`, mirror `07:01:43Z`, both 1,196,671 / `1c4318af…`; fresh-profile PASS 21.7 s; in-place stuck-catch recovery, off by default; feature commit `caaf2c9`; build 1,196,671 / `1c4318af…` twice; focused 247/247; full 1128/1128; typecheck 0; docs 4/4; doctor 0; two waivers carried to 3.9.127, not passed). 3.9.125 (published 2026-12-18, tag `v3.9.125` → `b3cbafd`, CI `50354987329`, 1,178,327 / `04579da5…`, fresh-profile PASS 13.0 s) and earlier summaries are in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.126 APPROVED RELEASE CANDIDATE 2026-12-20 — owner instruction "commit and prepare release and publish" (`2026-12-20T06:45:36Z`); feature commit `caaf2c9`; tagging and publication in progress; two carried waivers deferred to 3.9.127, not passed.** Ships the opt-in in-place stuck-catch recovery (one guarded call to `fishingMgr.onFishingResult(null)`, verified within 2 s, cap 3/hour, latch evidence and Diagnostics hold line, never latched again); live gate passed 2026-12-20 (verified 305 ms, hold 0.45 s, no reload). Build 1,196,671 / `1c4318af…` twice; focused 247/247; full 1128/1128; typecheck 0; docs 4/4; validator/manifest approved; doctor 0.
+- **Status**: **3.9.126 PUBLISHED 2026-12-20 — tag `v3.9.126` → `343eb85`; CI `50594030035` green; source `07:01:30Z`, mirror `07:01:43Z`, both 1,196,671 / `1c4318af…`; `release.js --check` 0; fresh-profile PASS 21.7 s; `releases/latest` serves 3.9.126; two carried waivers remain waived and not passed.** Ships the opt-in in-place stuck-catch recovery (one guarded call to `fishingMgr.onFishingResult(null)`, verified within 2 s, cap 3/hour, latch evidence and Diagnostics hold line, never latched again); live gate passed 2026-12-20 (verified 305 ms, hold 0.45 s, no reload).
 - **Branch**: `main`; **Updated**: 2026-12-20.
 - **Engine Version**: v2.12.2 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.126
 tag: v3.9.126
-commit: caaf2c940330027f5a2cd2986bf030177e533ccf
-status: approved
-asset_size_bytes: 0
-asset_sha256:
+commit: 343eb850d0319148d7fbb81f756332238201d74e
+status: published
+asset_size_bytes: 1196671
+asset_sha256: 1c4318af464228fb4a05c3d801a4eee3a4faa75aef4f8645f4e40ce59182790f
 <!-- RELEASE-STATUS:END -->
 - **Owner live gates**: `readme-synced-species-capture` passed 2026-12-16; `species-reload-live-check` (D1) passed on 3.9.120; old trophy cards passed on 3.9.120; 3.9.123 PiP live check passed in Ego Lite (Chromium 158); the 3.9.126 in-place recovery live gate passed 2026-12-20 in run 3 on the fixed build (one call, verified 305 ms, hold 0.45 s, no reload); `firefox-live-session` retired as not supported under D1 Option B (never called passed); the 3.9.126 manifest waives `speed-calibration-matrix` and `field-watch-runbook` (deferred to 3.9.127) and **not passed**.
 ---
@@ -28,8 +28,8 @@ asset_sha256:
 
 ## 3. Active Working Set
 - **Target Workspace / Package**: standalone repo, plain CommonJS + browser globals
-- **Active RFC / Spec**: 3.9.126 approved release candidate 2026-12-20 (`docs/releases/3.9.126-publication-plan.md`, `docs/releases/3.9.126.md`); feature spec `docs/specs/2026-12-20-stuck-catch-in-place-recovery.md` (accepted, AC-01 to AC-10 pass); 3.9.125 published 2026-12-18 (docs frozen).
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-20-3.9.126-release.md` (publication in progress); feature task `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.md` (awaiting owner review); earlier tasks in `docs/STATE-ARCHIVE.md`.
+- **Active RFC / Spec**: 3.9.126 published 2026-12-20 (`docs/releases/3.9.126-publication-plan.md` EXECUTED, `docs/releases/3.9.126.md`); feature spec `docs/specs/2026-12-20-stuck-catch-in-place-recovery.md` (accepted, AC-01 to AC-10 pass); 3.9.125 published 2026-12-18 (docs frozen).
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-20-3.9.126-release.md` (published); feature task `docs/tasks/TASK-2026-12-20-stuck-catch-in-place-recovery.md` (awaiting owner review); earlier tasks in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files**: `autofish.js`, `panel.js`, `src/diagnostics.js`, `src/loop.js`, `types.d.ts`, `build-userscript.js`, `dist/autofish.user.js`, `tests/in-place-recovery.test.js`, `tests/result-missing.test.js`, `tests/simulator.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `docs/*`.
 - **Verification Commands (Scoped)**: `npm run typecheck`; `node --test`; `bash .promptkit/scripts/check-doctor.sh`; release: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js --mirror`, `bash .promptkit/scripts/check-doctor.sh --release`, `node scripts/release.js --check`.
 
@@ -41,14 +41,14 @@ asset_sha256:
 - **Ceremony Level**: 2 (Controlled) for release prep; the 3.9.126 release is L3 and authorized by owner instruction "commit and prepare release and publish".
 - **Specification**: `docs/releases/3.9.126-publication-plan.md`
 - **Execution Scope**: `package.json`, `package-lock.json`, `dist/autofish.user.js` (3.9.126 build), `docs/releases/3.9.126*`, archived `docs/releases/archive/3.9.125.json`, previous note `docs/releases/3.9.125.md` (status block removed, manifest link archived), `README.md`, `AUTOFISH.md`, `docs/STATE.md`, `docs/README.md`, `docs/releases/CHECKLIST.md`, and status lines in the in-place-recovery spec/task. No runtime code change beyond included commit `caaf2c9`.
-- **Execution State**: approved candidate: build 1,196,671 / `1c4318af…` twice; full 1128/1128; typecheck 0; docs 4/4; two waivers deferred to 3.9.127, not passed
-- **Next Action**: commit the release set, tag `v3.9.126`, push `main` and the tag, wait for CI at the tag SHA, create the source release, run `node scripts/release.js`, verify the mirror and fresh profile, then record publication without moving the tag.
-- **Mapped `pk:tasks` Status**: approved release candidate 2026-12-20; publication in progress; two waivers carried to 3.9.127, not passed
+- **Execution State**: published 2026-12-20; tag `v3.9.126` → `343eb85`; CI `50594030035` green; source/mirror 1,196,671 / `1c4318af…`; fresh-profile PASS 21.7 s; two waivers deferred to 3.9.127, not passed
+- **Next Action**: Published 2026-12-20 (tag v3.9.126 → 343eb85; CI 50594030035; source/mirror 1,196,671 / 1c4318af…; fresh-profile PASS 21.7 s). Do not move tags v3.9.120, v3.9.121, v3.9.122, v3.9.123, v3.9.124, v3.9.125 or v3.9.126. Carry the two waived live gates to 3.9.127 as not passed.
+- **Mapped `pk:tasks` Status**: published 2026-12-20; two waivers carried to 3.9.127, not passed
 - **Active Task Pointer**: `TASK-2026-12-20-3.9.126-release` (in progress)
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Start Time**: 2026-12-20 06:45 UTC
-- **Current Revision**: 3.9.126 approved release candidate 2026-12-20; build 1,196,671 / `1c4318af…`; tag `v3.9.126` pending.
+- **Current Revision**: 3.9.126 published 2026-12-20 (tag `v3.9.126` → `343eb85`).
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
@@ -98,7 +98,7 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 ---
 
 ## 7. Next Immediate Actions (Queued)
-1. 3.9.126 approved release candidate 2026-12-20: commit the release set, tag `v3.9.126`, push `main` and the tag, wait for CI, create the source release, publish the mirror, run the fresh-profile check and record publication without moving the tag. Tags `v3.9.120` → `6a20275`, `v3.9.121` → `74de212`, `v3.9.122` → `d2b021d`, `v3.9.123` → `b531cd0`, `v3.9.124` → `5991a3e` and `v3.9.125` → `b3cbafd` must not move.
+1. 3.9.126 published 2026-12-20: tag `v3.9.126` → `343eb85`, CI `50594030035`, source/mirror 1,196,671 / `1c4318af…`, fresh-profile PASS 21.7 s; in-place recovery in commit `caaf2c9`; publication record committed. Tags `v3.9.120` → `6a20275`, `v3.9.121` → `74de212`, `v3.9.122` → `d2b021d`, `v3.9.123` → `b531cd0`, `v3.9.124` → `5991a3e`, `v3.9.125` → `b3cbafd` and `v3.9.126` → `343eb85` must not move.
 2. 3.9.125 closeout stays open; speed-calibration-matrix and field-watch-runbook stay waived in the 3.9.126 manifest, **not passed**, deferred to 3.9.127; `firefox-live-session` retired (never called passed). Field watches remain open: anywhere-prompt sizes, fullscreen smoke test, field-only catches, budget edges, 3.9.110 L-01..L-11/R-05/R-08, 3.9.109 friend viewport, 3.9.112 Town Key, 3.9.111 shiny star, Missions claim, a natural stuck catch.
 3. Published release tags, mirrors and frozen dist artifacts must not move; release history and accepted residuals are in `docs/releases/CHECKLIST.md` and §5.
 
