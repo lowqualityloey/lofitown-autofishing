@@ -1,0 +1,47 @@
+# SPEC-2026-12-21 — PiP UI polish: auto-hide controls, compact glass chip, filled icon buttons, steady focus camera (L2)
+
+- **Status**: IMPLEMENTED (2026-12-21); local commits only, version stays 3.9.128; awaiting owner review. Not pushed, tagged or released.
+- **Ceremony**: L2 (Controlled). Runtime changes in `panel.js` (PiP window CSS/DOM/behaviour) and `autofish.js` (PiP preview focus camera); focused tests, rebuilt `dist/autofish.user.js`, docs and current-behaviour README copy. A release is L3 and needs separate owner approval.
+- **Task record**: `docs/tasks/TASK-2026-12-21-pip-ui-polish.md`
+- **Review**: [REVIEW-2026-12-21-pip-ui-polish](../reviews/2026-12-21-pip-ui-polish.md#REVIEW-2026-12-21-pip-ui-polish)
+- **Owner request**: 2026-12-21: "(1) PiP buttons should auto-hide when the PiP window is not focused/active; (2) the phase panel on PiP should be a bit smaller or transparent because it is big in the small window; (3) the lofi.town view in PiP is shaky during the reeling dial and fish-card view — review whether the view should stay fixed; (4) use filled icon buttons instead of label names, with a clearer glass button design, and the same glass treatment for the phase panel; (5) investigate whether React Bits fits."
+
+## 1. Investigation findings
+
+- **React Bits decision**: React Bits (reactbits.dev) is a copy-in collection of animated **React** components; variants are JS/TS components rendered by React, and many depend on GSAP, Motion or three.js. This project is a plain-JavaScript userscript built into one self-contained file with no React, JSX or bundler runtime. Adding React to use it would add a large runtime dependency to the userscript for three buttons and a chip. **Rejected**: the same glass/icon design is implemented in small native CSS and inline SVG inside `panel.js`. (Source: reactbits.dev introduction/installation and `llms.txt`, checked 2026-12-21.)
+- **Live shake evidence (before change)**: a 45 s read-only sample of the live PiP preview (360×230, focus mode, existing 3.9.128 page) recorded 813 draws, 19 crop pans and 4 zooms. Opening the catch card jumped the crop by 80.6 px in one preview frame (`w` 563 → 678 → 751, `y` 168 → 148 → 196 as the card reveal rect moved), closing it jumped back 75 px / 144 px zoom, and the prompt bubble's bob moved the crop in 12.8 → 8.9 → 5 → 1.9 px steps. Cause: `pipTick()` re-centred and re-fitted the crop from the live `F.lastBubble` / `F.geo` / `F.lastCardRect` boxes on every 20 fps preview frame, so animated prompt and card boxes moved the camera directly.
+- **Focus evidence**: when the PiP window is focused, `document.hasFocus()` in the game tab is false; when the user returns to the game tab, the PiP window's `document.hasFocus()` is false. Controls were always visible in both states.
+
+## 2. Goals
+
+- **G1 — Auto-hide PiP controls when the PiP window is not active.** The controls bar fades out and stops taking pointer events while the PiP window is unfocused; it shows while the PiP window has focus (`#af-pip.win-focus`), while hovered (`:hover`), or while a control inside it has keyboard focus (`:focus-within`). Focus/blur listeners on the PiP window re-render the root class immediately (`renderPip()` is the only writer of the PiP root class); `renderPip()` also refreshes it on each tick. Buttons stay in the tab order so keyboard users can reveal them with Tab. This **supersedes** the 3.9.127 "always visible (no hover-only opacity)" rule in `docs/specs/2026-12-20-pip-control-truth.md` G1/AC-01 for the new owner instruction; Reload game visibility rules and click routing are unchanged.
+- **G2 — Compact translucent phase chip.** The chip keeps its facts and 11 px type floor but uses smaller padding, tighter line height, a smaller dot and a smaller top/left inset, so it covers less of the small preview. Its glass stays translucent but readable: resting `rgba(10,14,19,.68)` + 8 px blur with a subtle dark text shadow (hover `rgba(10,14,19,.8)`). The first pass used `.42`; the review found that alpha failed readable contrast on bright scenes, so it was raised before commit.
+- **G3 — Filled icon buttons with clearer glass.** Full view / Focus view, Pause / Resume, Stop and Reload game become icon-only buttons with inline filled SVG icons, 28 px circular targets, glass background with blur, highlight and hover lift. Every button carries an `aria-label` and `title` with the previous words; Reload game keeps its amber warning tint and stays out of the layout while `hidden`. Visible text labels on those buttons are removed; no CSS font-size below 11 px and no target below 28 px is added.
+- **G4 — Steady focus camera.** The preview focus camera eases the crop rectangle toward the target crop computed by `pipFocusCrop` and holds it inside a dead zone: a target shift within 16 px (x), 14 px (y) or 8 px (width) does not move the crop (absorbs prompt bob and dial jitter), and while a catch card is framed the dead zone shrinks to 4 px so the card stays inside its 16 px pad; larger moves and catch-card open/close ease toward the target with a 140 ms time constant (crop height follows the preview aspect) instead of snapping in one frame. Every focus frame stays inside the board, including the first frame after a PiP resize that changes the preview aspect. The first focus frame after attach or a Focus/Full switch still snaps to the target, and Full view stays the fixed whole-board fit. Detection, thresholds, scan cadence, `fpsCap` and the `has-frame`/frozen logic are unchanged.
+
+## 3. Non-goals
+
+- No main-panel style or layout changes (the W1 panel performance work stays as is).
+- No change to detectors, thresholds, calibration, scan cadence, `src/loop.js`, session reducer, storage keys or PiP open/close rules; no React/React Bits dependency.
+- No version bump, tag, push or release; the owner asked for local commits only (2026-12-21). No live game run is started or stopped by this slice.
+
+## 4. Acceptance criteria
+
+- **AC-01** Controls default hidden (`opacity:0;pointer-events:none`) and reveal on `.win-focus`, `:hover` and `:focus-within`; focus/blur events on the PiP window update `win-focus`; `__panel.pipPreview().focused` reports it. Fallback keeps Pause/Resume, Stop and Reload game with the same reveal rules, and still hides Focus/Full.
+- **AC-02** The chip uses compact translucent glass (smaller padding, line-height, dot; 11 px font floor kept) with resting `rgba(10,14,19,.68)` + text shadow for legibility; the 3.9.127 chip facts and highlight colours are unchanged.
+- **AC-03** All four PiP buttons are icon-only filled SVG buttons with `aria-label` + `title`, 28 px targets, glass style, `button[hidden]{display:none}`; Pause/Resume and Full/Focus swap icons and labels; disabled states remain.
+- **AC-04** Focus camera dead zone holds the crop for bubble/dial jitter inside 16 px (x) × 14 px (y) and 8 px (width); a large target jump or catch-card open/close moves the crop over multiple frames and settles within the dead zone in about one second; first frame and mode switch snap; a preview aspect change keeps the crop inside the board; Full view crop is unchanged.
+- **AC-05** Focused tests, `npm run typecheck`, rebuild, `tests/docs.test.js`, `git diff --check` and doctor check pass; a live PiP check after the change confirms focus/blur auto-hide, hover/focus-within reveal, the chip/button styles and the eased crop.
+- **AC-06** README, AUTOFISH, STATE and docs index record the new PiP behaviour and the superseded always-visible rule, and the review report is indexed.
+
+## 5. Verification commands
+
+- `node --test tests/panel-render.test.js tests/panel.test.js tests/pip.test.js tests/docs.test.js`
+- `npm run typecheck`
+- `node build-userscript.js`
+- `bash .promptkit/scripts/check-doctor.sh`
+- `git diff --check`
+
+## 6. Result (2026-12-21)
+
+All six acceptance criteria are met on the final tree; the evidence is in the task record `docs/tasks/TASK-2026-12-21-pip-ui-polish.md`. Focused tests 219/219 (PiP + panel + panel-render after the review fixes), full suite 1144 tests (1143 pass, 1 skipped, 0 fail), typecheck 0, build **1,221,785 bytes / `ad63c146…`** (version stamp 3.9.128), doctor 0, `git diff --check` clean. Live check on the final injected build: focused PiP shows the controls (`win-focus`, `opacity: 1`, `pointer-events: auto`); unfocused with the pointer off the window hides them (`opacity: 0`, `pointer-events: none`, `translateY(4px)`); hover brightens the chip to `.8` and shows the controls; chip computed `padding: 4px 7px`, `background: rgba(10, 14, 19, 0.68)`, `blur(8px) saturate(1.15)`, `text-shadow: rgba(0, 0, 0, 0.5) 0px 1px 1px`, 11 px; buttons 28×28 icon-only with Reload hidden. Live camera sampler: max one-frame step 34.2 px pan / 67.2 px zoom (before: 80.6 / 144.0), card open/close spread over 6–7 frames, prompt bob reduced to one 6 px step. A hidden-Reload rendering bug found live (`display:inline-flex` overrode `[hidden]`) was fixed with `#af-pip-controls button[hidden]{display:none}` and re-verified. Review findings fixed before commit: chip alpha `.42` → `.68` + text shadow for legible contrast, camera crop clamped to the board on a preview aspect change, `renderPip()` made the only `win-focus` writer. Not checked: real Tab keypress path (focus-within verified by forced pseudo-state); W1 A2/A3 captures remain paused, not passed; nothing pushed, tagged or released.

@@ -534,8 +534,102 @@ test('PiP focus crop frames the open catch card in full, scaled for device pixel
   s.sandbox.t = 1100;
   s.F._pipTick();
   st = s.F.pipPreviewStats();
-  assert.deepEqual(plain(st.crop), { x: 476, y: 270, w: 648, h: 360 }, 'clearing the card restores the dial action crop');
-  assert.deepEqual(plain(st.focus), { fx: 0.5, fy: 0.5 });
+  const firstBack = plain(st.crop);
+  assert.ok(firstBack.x > 343.2 && firstBack.x < 476, 'the card-to-dial pan eases instead of snapping');
+  assert.ok(firstBack.w > 648 && firstBack.w < 813.6, 'the zoom out eases instead of snapping');
+  for (let i = 0; i < 24; i++) { s.sandbox.t += 50; s.F._pipTick(); }
+  st = s.F.pipPreviewStats();
+  assert.ok(st.crop.w >= 648 - 0.01 && st.crop.w <= 648 + 8.01, 'the dial zoom settles within the width dead zone');
+  approx(st.crop.h, st.crop.w / 1.8, 0.01);
+  assert.ok(st.crop.x >= 476 - 16.01 && st.crop.x <= 476, 'the dial crop settles within the x dead zone');
+  assert.ok(st.crop.y >= 270 - 14.01 && st.crop.y <= 270, 'the dial crop settles within the y dead zone');
+  approx(st.focus.fx, 0.5, 0.022);
+  approx(st.focus.fy, 0.5, 0.022);
+});
+
+test('PiP focus camera holds still inside its dead zone and eases big pans and card zooms', () => {
+  const s = previewSandbox();
+  s.F.geo = { cx: 800, cy: 450 };
+  s.F.lastBubble = null;
+  assert.equal(s.F.setPipPreview(s.target, { mode: 'focus' }), true);
+  s.F._pipTick();
+  const base = plain(s.F.pipPreviewStats().crop);
+  assert.deepEqual(base, { x: 476, y: 270, w: 648, h: 360 });
+
+  // Prompt bob (12 px) and dial jitter (10 px x / 8 px y) inside the dead zone never move the crop.
+  s.F.geo = null;
+  s.F.lastBubble = { cx: 800, cy: 401 };
+  s.sandbox.t += 50;
+  s.F._pipTick();
+  s.F.lastBubble = { cx: 800, cy: 413 };
+  s.sandbox.t += 50;
+  s.F._pipTick();
+  s.F.geo = { cx: 810, cy: 458 };
+  s.sandbox.t += 50;
+  s.F._pipTick();
+  s.F.geo = { cx: 800, cy: 450 };
+  s.sandbox.t += 50;
+  s.F._pipTick();
+  let st = s.F.pipPreviewStats();
+  assert.deepEqual(plain(st.crop), base, 'jitter inside the dead zone holds the crop still');
+  assert.deepEqual(plain(st.cam), { x: 476, y: 270, w: 648 });
+
+  // A big pan eases over several frames instead of jumping in one.
+  s.F.lastBubble = { cx: 1200, cy: 300 };
+  s.F.geo = null;
+  s.sandbox.t += 50;
+  s.F._pipTick();
+  const first = plain(s.F.pipPreviewStats().crop);
+  const targetX = 1200 - 324, targetY = 300 + 49 - 180; // dial 49 px below the prompt, crop 648x360
+  assert.ok(first.x > base.x && first.x < targetX, 'the pan starts toward the prompt');
+  assert.ok(first.y < base.y && first.y > targetY, 'the crop eases vertically');
+  assert.ok(targetX - first.x > 20, 'the first frame covers only part of the pan');
+  assert.equal(first.w, base.w, 'a pan alone does not zoom');
+  approx(first.h, 360);
+  for (let i = 0; i < 24; i++) { s.sandbox.t += 50; s.F._pipTick(); }
+  st = s.F.pipPreviewStats();
+  assert.ok(targetX - st.crop.x >= -0.01 && targetX - st.crop.x <= 16.01, 'the settled pan stops within the x dead zone');
+  assert.ok(st.crop.y - targetY >= -0.01 && st.crop.y - targetY <= 14.01, 'the settled pan stops within the y dead zone');
+  approx(st.crop.w, 648, 0.01);
+  approx(st.crop.h, 360, 0.01);
+  approx(st.crop.w / st.crop.h, 1.8, 1e-3);
+
+  // Opening the catch card zooms and pans smoothly and settles with the card inside its padded fit.
+  s.F.lastCardRect = { x: 600, y: 250, w: 300, h: 420 };
+  s.sandbox.t += 50;
+  s.F._pipTick();
+  const opened = plain(s.F.pipPreviewStats().crop);
+  assert.ok(opened.w > 648 && opened.w < 813.6, 'the card zoom starts part-way');
+  assert.ok(opened.h < 452 && opened.h > 360, 'height follows the eased width');
+  approx(opened.w / opened.h, 1.8, 1e-3, 'aspect stays fixed while zooming');
+  for (let i = 0; i < 24; i++) { s.sandbox.t += 50; s.F._pipTick(); }
+  st = s.F.pipPreviewStats();
+  assert.ok(st.crop.x <= 600 && st.crop.x + st.crop.w >= 900, 'the settled card crop holds the card horizontally');
+  assert.ok(st.crop.y <= 250 && st.crop.y + st.crop.h >= 670, 'the settled card crop holds the card vertically');
+  assert.ok(st.crop.w >= 813.6 - 4.01 && st.crop.w <= 813.6 + 0.01, 'the card zoom settles within the card dead zone');
+  assert.ok(Math.abs(st.crop.x - 343.2) <= 4.01, 'card x within the card dead zone');
+  assert.ok(Math.abs(st.crop.y - 234) <= 4.01, 'card y within the card dead zone');
+  approx(st.crop.w / st.crop.h, 1.8, 1e-3, 'the settled card crop keeps the preview aspect');
+
+  // A PiP resize that changes the preview aspect keeps the eased crop inside the board.
+  s.target.width = 300; s.target.height = 300;
+  s.sandbox.t += 50;
+  s.F._pipTick();
+  st = s.F.pipPreviewStats();
+  approx(st.crop.w / st.crop.h, 1, 1e-3, 'the crop follows the new preview aspect');
+  assert.ok(st.crop.x >= -0.01 && st.crop.y >= -0.01, 'the resized crop starts inside the board');
+  assert.ok(st.crop.x + st.crop.w <= 1600.01 && st.crop.y + st.crop.h <= 900.01, 'no strip past the board edge after an aspect change');
+  s.target.width = 360; s.target.height = 200;
+
+  // Switching view resets the camera, so the first frame snaps to the target again.
+  s.F.lastCardRect = null;
+  s.F.geo = { cx: 800, cy: 450 };
+  assert.equal(s.F.setPipPreviewMode('full'), 'full');
+  assert.equal(s.F.setPipPreviewMode('focus'), 'focus');
+  s.sandbox.t += 50;
+  s.F._pipTick();
+  st = s.F.pipPreviewStats();
+  assert.deepEqual(plain(st.crop), { x: 476, y: 270, w: 648, h: 360 }, 'the first focus frame after a view switch snaps to the target');
 });
 
 test('PiP preview falls back to viewport center and reports no readable canvas cleanly', () => {

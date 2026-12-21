@@ -2933,11 +2933,27 @@ test('PiP preview attaches while idle with the live layout and disabled run cont
     assert.equal(doc.getElementById('af-pip-chip-catches').textContent, 'Catches: 0');
     assert.equal(doc.getElementById('af-pip-pause').disabled, true, 'Pause is disabled while idle');
     assert.equal(doc.getElementById('af-pip-stop').disabled, true, 'Stop is disabled while idle');
-    assert.equal(doc.getElementById('af-pip-view-toggle').disabled, false, 'the view toggle is always usable');
-    assert.equal(doc.getElementById('af-pip-view-toggle').textContent, 'Full view');
+    const viewBtn = doc.getElementById('af-pip-view-toggle');
+    assert.equal(viewBtn.disabled, false, 'the view toggle is always usable');
+    assert.equal(viewBtn.getAttribute('aria-label'), 'Full view', 'the icon button keeps the view label for assistive tech');
+    assert.equal(viewBtn.getAttribute('data-icon'), 'full');
+    assert.equal(viewBtn.textContent, '', 'the view button is icon-only');
+    assert.equal(viewBtn.title, 'Switch to the full lofi.town view');
+    const viewSvg = viewBtn.querySelector('svg');
+    assert.ok(viewSvg && viewSvg.getAttribute('viewBox') === '0 0 24 24', 'the view button carries an inline SVG');
+    assert.ok(viewSvg.querySelector('path').getAttribute('d').length > 20, 'the view icon is a filled path');
+    for (const [id, label, kind] of [['af-pip-pause', 'Pause', 'pause'], ['af-pip-stop', 'Stop', 'stop'], ['af-pip-reload', 'Reload game', 'reload']]) {
+      const b = doc.getElementById(id);
+      assert.equal(b.getAttribute('aria-label'), label, id + ' has an accessible name');
+      assert.equal(b.getAttribute('data-icon'), kind, id + ' uses its filled icon');
+      assert.equal(b.textContent, '', id + ' shows no text label');
+      assert.ok(b.querySelector('svg path'), id + ' has an inline SVG glyph');
+    }
+    assert.ok(root.classList.contains('win-focus'), 'a focused PiP window reveals the controls');
     assert.match(doc.getElementById('af-pip-toast').textContent, /Keep this window open/);
     const state = h.panel.pipPreview();
     assert.equal(state.open, true);
+    assert.equal(state.focused, true, 'the PiP focus state is reported');
     assert.equal(state.mode, 'focus');
     assert.equal(state.fallback, false);
     assert.equal(state.attached, true);
@@ -2993,26 +3009,32 @@ test('PiP live view controls focus/full, pause/resume, stop, resize, toast fade 
     assert.equal(doc.getElementById('af-pip-catches').textContent, 'Catches: 7', 'the fallback card stays in sync');
 
     const viewToggle = doc.getElementById('af-pip-view-toggle');
-    assert.equal(viewToggle.textContent, 'Full view');
+    assert.equal(viewToggle.getAttribute('aria-label'), 'Full view');
+    assert.equal(viewToggle.getAttribute('data-icon'), 'full');
     viewToggle.click();
-    assert.equal(viewToggle.textContent, 'Focus view');
+    assert.equal(viewToggle.getAttribute('aria-label'), 'Focus view', 'the view toggle swaps its label');
+    assert.equal(viewToggle.getAttribute('data-icon'), 'focus', 'the view toggle swaps its icon');
+    assert.match(viewToggle.title, /action crop/);
     assert.deepEqual(pv.calls.mode, ['full']);
     assert.equal(h.panel.pipPreview().mode, 'full');
     viewToggle.click();
-    assert.equal(viewToggle.textContent, 'Full view');
+    assert.equal(viewToggle.getAttribute('aria-label'), 'Full view');
+    assert.equal(viewToggle.getAttribute('data-icon'), 'full');
     assert.deepEqual(pv.calls.mode, ['full', 'focus']);
     assert.equal(h.panel.pipPreview().mode, 'focus');
 
     const pauseBtn = doc.getElementById('af-pip-pause');
     const stopBtn = doc.getElementById('af-pip-stop');
     const shade = doc.getElementById('af-pip-shade');
-    assert.equal(pauseBtn.textContent, 'Pause');
+    assert.equal(pauseBtn.getAttribute('aria-label'), 'Pause');
+    assert.equal(pauseBtn.getAttribute('data-icon'), 'pause');
     assert.equal(pauseBtn.disabled, false);
     assert.equal(stopBtn.disabled, false);
     pauseBtn.click();
     assert.equal(h.panel.state().phase, 'paused', 'Pause in PiP uses the panel action');
     assert.equal(h.panel.state().pauseReason, 'user');
-    assert.equal(pauseBtn.textContent, 'Resume');
+    assert.equal(pauseBtn.getAttribute('aria-label'), 'Resume', 'Pause turns into Resume');
+    assert.equal(pauseBtn.getAttribute('data-icon'), 'play', 'Resume shows the play glyph');
     assert.equal(pauseBtn.disabled, false);
     assert.ok(shade.classList.contains('show'), 'the paused overlay appears');
     assert.match(shade.textContent, /Paused/);
@@ -3022,7 +3044,8 @@ test('PiP live view controls focus/full, pause/resume, stop, resize, toast fade 
     pauseBtn.click();
     assert.equal(h.panel.state().phase, 'running', 'Resume in PiP uses the panel action');
     assert.equal(h.panel.state().pauseReason, null);
-    assert.equal(pauseBtn.textContent, 'Pause');
+    assert.equal(pauseBtn.getAttribute('aria-label'), 'Pause');
+    assert.equal(pauseBtn.getAttribute('data-icon'), 'pause');
     assert.ok(!shade.classList.contains('show'));
     assert.ok(!root.classList.contains('is-paused'));
 
@@ -3050,8 +3073,55 @@ test('PiP live view controls focus/full, pause/resume, stop, resize, toast fade 
     assert.equal(after.fallback, false);
     assert.equal(after.frozen, false, 'closing clears the frozen state');
     assert.equal((pip.listeners.resize || []).length, 0, 'the resize handler is removed on close');
+    assert.equal((pip.listeners.focus || []).length, 0, 'the focus handler is removed on close');
+    assert.equal((pip.listeners.blur || []).length, 0, 'the blur handler is removed on close');
   } finally {
     clock.restore();
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP controls wait for the PiP window focus and stay for hover and keyboard reveal', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  installPipPreview(h.window);
+  let focused = true;
+  pip.pipDoc.hasFocus = () => focused;
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    h.panel.tick();
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    const doc = pip.pipDoc;
+    const root = doc.getElementById('af-pip');
+    const controls = doc.getElementById('af-pip-controls');
+    assert.ok(root.classList.contains('win-focus'), 'a focused PiP window shows the controls');
+    assert.equal(h.panel.pipPreview().focused, true);
+    assert.equal((pip.listeners.focus || []).length, 1, 'one focus listener is attached');
+    assert.equal((pip.listeners.blur || []).length, 1, 'one blur listener is attached');
+
+    focused = false;
+    pip.emit('blur');
+    assert.ok(!root.classList.contains('win-focus'), 'losing the PiP window focus hides the controls');
+    assert.equal(h.panel.pipPreview().focused, false, 'the panel reports the unfocused PiP window');
+    assert.equal(controls.parentNode, root, 'controls stay in place for hover and keyboard reveal');
+
+    focused = true;
+    pip.emit('focus');
+    assert.ok(root.classList.contains('win-focus'), 'focusing the PiP window shows the controls again');
+
+    focused = false;
+    pip.emit('blur');
+    h.panel.tick();
+    assert.ok(!root.classList.contains('win-focus'), 'a render tick keeps the unfocused state');
+    focused = true;
+    h.panel.tick();
+    assert.ok(root.classList.contains('win-focus'), 'a render tick follows a focus change too');
+  } finally {
     pip.close();
     closePanel(h);
   }
@@ -3093,7 +3163,9 @@ test('PiP live view reports slow PiP and the paused reason in the chip and overl
     assert.ok(shade.classList.contains('show'));
     assert.match(shade.textContent, /Paused/);
     assert.match(shade.textContent, /Paused: user/);
-    assert.equal(doc.getElementById('af-pip-pause').textContent, 'Resume');
+    const pauseBtn = doc.getElementById('af-pip-pause');
+    assert.equal(pauseBtn.getAttribute('aria-label'), 'Resume');
+    assert.equal(pauseBtn.getAttribute('data-icon'), 'play');
   } finally {
     pip.close();
     closePanel(h);
@@ -3200,7 +3272,8 @@ test('PiP chip and fallback card show run time, rate and last catch; fallback ke
     assert.equal(h.panel.pipPreview().frozen, false, 'fallback never shows frozen');
     pauseBtn.click();
     assert.equal(h.panel.state().phase, 'paused');
-    assert.equal(pauseBtn.textContent, 'Resume');
+    assert.equal(pauseBtn.getAttribute('aria-label'), 'Resume');
+    assert.equal(pauseBtn.getAttribute('data-icon'), 'play');
     assert.equal(doc.getElementById('af-pip-phase').textContent, 'Phase: paused · user');
     pauseBtn.click();
     assert.equal(h.panel.state().phase, 'running');

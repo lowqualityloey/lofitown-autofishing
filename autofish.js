@@ -4600,6 +4600,11 @@
   const PIP_CARD_PAD = 16;
   const PIP_SCENE_CACHE_MS = 500;
   const PIP_CANVAS_MIN_AREA = 160 * 120;
+  const PIP_CAM_TAU_MS = 140;     // focus-camera easing time constant: a jump settles in ~0.4 s
+  const PIP_CAM_DEAD_X = 16;      // board px the crop absorbs without panning (prompt bob, dial jitter)
+  const PIP_CAM_DEAD_Y = 14;
+  const PIP_CAM_DEAD_W = 8;       // board px of crop-width change that does not zoom
+  const PIP_CAM_CARD_DEAD = 4;    // while framing a catch card the crop stays tight to its padded box
 
   /** @type {any} */
   let pipPreview = null;
@@ -4824,8 +4829,9 @@
     }
     const target = pipFocusTarget(scene);
     const focus = target.focus;
-    const focusX = (scene.ui.left - scene.board.left + focus.fx * scene.ui.w) / scene.board.w;
-    const focusY = (scene.ui.top - scene.board.top + focus.fy * scene.ui.h) / scene.board.h;
+    const wantX = (scene.ui.left - scene.board.left + focus.fx * scene.ui.w) / scene.board.w;
+    const wantY = (scene.ui.top - scene.board.top + focus.fy * scene.ui.h) / scene.board.h;
+    let focusX = wantX, focusY = wantY;
     /** @type {{ x: number, y: number, w: number, h: number }} */
     let crop;
     /** @type {{ x: number, y: number, w: number, h: number }} */
@@ -4834,8 +4840,38 @@
       crop = { x: 0, y: 0, w: scene.board.w, h: scene.board.h };
       dest = pipFitRect(scene.board.w, scene.board.h, dw, dh);
     } else {
-      crop = pipFocusCrop(scene.board.w, scene.board.h, dw, dh, focusX, focusY, target.fit ? target.fit.w : 0, target.fit ? target.fit.h : 0);
+      // Focus camera: ease the crop rectangle itself toward the target crop with dead zones on
+      // position and width. Prompt bob and dial jitter inside the dead zone never move the view;
+      // a catch card opening or closing glides over several frames instead of snapping.
+      const want = pipFocusCrop(scene.board.w, scene.board.h, dw, dh, wantX, wantY,
+        target.fit ? target.fit.w : 0, target.fit ? target.fit.h : 0);
+      const aspect = dw / dh;
+      const maxW = Math.min(scene.board.w, scene.board.h * aspect);
+      let cam = pv.cam;
+      if (!cam) {
+        cam = pv.cam = { x: want.x, y: want.y, w: want.w, at: t };
+      } else {
+        const dt = Math.max(0, Math.min(250, t - (cam.at || t)));
+        cam.at = t;
+        const k = dt > 0 ? 1 - Math.exp(-dt / PIP_CAM_TAU_MS) : 0;
+        const deadX = target.fit ? PIP_CAM_CARD_DEAD : PIP_CAM_DEAD_X;
+        const deadY = target.fit ? PIP_CAM_CARD_DEAD : PIP_CAM_DEAD_Y;
+        const deadW = target.fit ? PIP_CAM_CARD_DEAD : PIP_CAM_DEAD_W;
+        if (Math.abs(want.x - cam.x) > deadX) cam.x += (want.x - cam.x) * k;
+        if (Math.abs(want.y - cam.y) > deadY) cam.y += (want.y - cam.y) * k;
+        if (Math.abs(want.w - cam.w) > deadW) cam.w += (want.w - cam.w) * k;
+      }
+      // A canvas resize can change the preview aspect between frames: keep the eased crop
+      // inside the board at the new aspect instead of showing a strip past the board edge.
+      if (cam.w > maxW) cam.w = maxW;
+      crop = { x: cam.x, y: cam.y, w: cam.w, h: cam.w / aspect };
+      if (crop.x < 0) { crop.x = 0; cam.x = 0; }
+      else if (crop.x + crop.w > scene.board.w) { crop.x = scene.board.w - crop.w; cam.x = crop.x; }
+      if (crop.y < 0) { crop.y = 0; cam.y = 0; }
+      else if (crop.y + crop.h > scene.board.h) { crop.y = scene.board.h - crop.h; cam.y = crop.y; }
       dest = { x: 0, y: 0, w: dw, h: dh };
+      focusX = (crop.x + crop.w / 2) / scene.board.w;
+      focusY = (crop.y + crop.h / 2) / scene.board.h;
     }
     let drew = 0;
     let err = '';
@@ -4901,7 +4937,7 @@
         canvas: canvas, ctx: ctx, mode: mode,
         frames: 0, draws: 0, skipped: 0, empty: 0, ready: false,
         lastAt: null, lastError: '', lastCrop: null, lastDest: null, lastBoard: null,
-        lastLayers: 0, lastFocus: null, scene: null, sceneAt: 0,
+        lastLayers: 0, lastFocus: null, scene: null, sceneAt: 0, cam: null,
       };
       pipPreviewMode = mode;
       F._pipTick = pipTick;
@@ -4926,7 +4962,7 @@
 
   F.setPipPreviewMode = function (mode) {
     pipPreviewMode = pipNormalMode(mode);
-    if (pipPreview) pipPreview.mode = pipPreviewMode;
+    if (pipPreview) { pipPreview.mode = pipPreviewMode; pipPreview.cam = null; }
     return pipPreviewMode;
   };
 
@@ -4940,7 +4976,7 @@
   F.pipPreviewStats = function () {
     const pv = pipPreview;
     if (!pv) {
-      return { active: false, mode: pipPreviewMode, ready: false, attached: !!F._postRender, frames: 0, draws: 0, skipped: 0, empty: 0, layers: 0, lastAt: null, lastError: '', crop: null, dest: null, board: null, focus: null };
+      return { active: false, mode: pipPreviewMode, ready: false, attached: !!F._postRender, frames: 0, draws: 0, skipped: 0, empty: 0, layers: 0, lastAt: null, lastError: '', crop: null, dest: null, board: null, focus: null, cam: null };
     }
     return {
       active: true, mode: pv.mode, ready: !!pv.ready, attached: !!F._postRender,
@@ -4950,6 +4986,7 @@
       dest: pv.lastDest ? Object.assign({}, pv.lastDest) : null,
       board: pv.lastBoard ? Object.assign({}, pv.lastBoard) : null,
       focus: pv.lastFocus ? Object.assign({}, pv.lastFocus) : null,
+      cam: pv.cam ? { x: +pv.cam.x.toFixed(1), y: +pv.cam.y.toFixed(1), w: +pv.cam.w.toFixed(1) } : null,
       target: { w: Number(pv.canvas.width) || 0, h: Number(pv.canvas.height) || 0 },
       fpsCap: PIP_PREVIEW_FPS,
     };

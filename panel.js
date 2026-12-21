@@ -1086,6 +1086,67 @@
     pipCanvasH = bh;
   }
 
+  /** True when the PiP window itself has focus; the game tab then has none. */
+  function pipWindowFocused(win) {
+    try {
+      var d = win && !win.closed ? win.document : null;
+      return !!(d && typeof d.hasFocus === 'function' && d.hasFocus());
+    } catch (e) { return false; }
+  }
+
+  /** Focus/blur on the PiP window re-render the root class that reveals the controls. */
+  function hookPipFocus(win) {
+    if (!pipEls || !win) return;
+    try {
+      pipEls.focusHandler = function () {
+        if (pipWin && !pipWin.closed) renderPip();
+      };
+      win.addEventListener('focus', pipEls.focusHandler);
+      win.addEventListener('blur', pipEls.focusHandler);
+    } catch (e) {}
+  }
+
+  function unhookPipFocus(win) {
+    if (!pipEls) return;
+    if (pipEls.focusHandler && win && typeof win.removeEventListener === 'function') {
+      try {
+        win.removeEventListener('focus', pipEls.focusHandler);
+        win.removeEventListener('blur', pipEls.focusHandler);
+      } catch (e) {}
+    }
+    pipEls.focusHandler = null;
+  }
+
+  /** Filled 24x24 glyphs for the icon-only PiP buttons (plain SVG paths, no dependency). */
+  var PIP_ICONS = {
+    full: 'M3 3h7v2.4H5.4V10H3V3zm11 0h7v7h-2.4V5.4H14V3zM3 14h2.4v4.6H10V21H3v-7zm15.6 0H21v7h-7v-2.4h4.6V14z',
+    focus: 'M3 3h7v2.4H5.4V10H3V3zm11 0h7v7h-2.4V5.4H14V3zM3 14h2.4v4.6H10V21H3v-7zm15.6 0H21v7h-7v-2.4h4.6V14zM12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6zm0 2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z',
+    pause: 'M7 5h3.4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm6.6 0H17a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-3.4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
+    play: 'M8.2 5.1v13.8a1 1 0 0 0 1.52.85l11-6.9a1 1 0 0 0 0-1.7l-11-6.9a1 1 0 0 0-1.52.85z',
+    stop: 'M7.4 5h9.2A2.4 2.4 0 0 1 19 7.4v9.2a2.4 2.4 0 0 1-2.4 2.4H7.4A2.4 2.4 0 0 1 5 16.6V7.4A2.4 2.4 0 0 1 7.4 5z',
+    reload: 'M17.6 6.4A8 8 0 1 0 19.9 14h-2.2A6 6 0 1 1 12 6c1.6 0 3.1.65 4.2 1.75L13 11h7V4l-2.4 2.4z',
+  };
+
+  /** Swap the button's filled icon when needed and keep its accessible name and tooltip. */
+  function setPipButtonIcon(btn, kind, label, title) {
+    if (!btn) return;
+    if (btn.getAttribute('data-icon') !== kind) {
+      var doc = btn.ownerDocument || document;
+      while (btn.firstChild) btn.removeChild(btn.firstChild);
+      var svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('focusable', 'false');
+      var path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', PIP_ICONS[kind] || PIP_ICONS.stop);
+      svg.appendChild(path);
+      btn.appendChild(svg);
+      btn.setAttribute('data-icon', kind);
+    }
+    if (label && btn.getAttribute('aria-label') !== label) btn.setAttribute('aria-label', label);
+    if (title && btn.title !== title) btn.title = title;
+  }
+
   function unhookPipResize(win) {
     if (!pipEls) return;
     if (pipEls.resizeHandler && win && typeof win.removeEventListener === 'function') {
@@ -1130,6 +1191,7 @@
   }
 
   function releasePipPreview(win) {
+    unhookPipFocus(win);
     unhookPipResize(win);
     pipPreviewAttached = false;
     pipFallback = false;
@@ -1226,25 +1288,24 @@
     if (pipEls.chipLast.style.color !== lastColor) pipEls.chipLast.style.color = lastColor;
     if (pipEls.cardLast.style.color !== lastColor) pipEls.cardLast.style.color = lastColor;
 
-    var viewLabel = pipMode === 'full' ? 'Focus view' : 'Full view';
-    if (pipEls.viewToggle.textContent !== viewLabel) pipEls.viewToggle.textContent = viewLabel;
-    var viewTitle = pipMode === 'full' ? 'Switch to the action crop around the dial and prompt' : 'Switch to the full lofi.town view';
-    if (pipEls.viewToggle.title !== viewTitle) pipEls.viewToggle.title = viewTitle;
+    var fullNow = pipMode === 'full';
+    setPipButtonIcon(pipEls.viewToggle, fullNow ? 'focus' : 'full',
+      fullNow ? 'Focus view' : 'Full view',
+      fullNow ? 'Switch to the action crop around the dial and prompt' : 'Switch to the full lofi.town view');
 
-    var pauseLabel = phase === 'paused' ? 'Resume' : 'Pause';
-    if (pipEls.pauseBtn.textContent !== pauseLabel) pipEls.pauseBtn.textContent = pauseLabel;
+    var pausedNow = phase === 'paused';
     var canPause = phase === 'running' || (phase === 'paused' && !missing);
     if (pipEls.pauseBtn.disabled !== !canPause) pipEls.pauseBtn.disabled = !canPause;
     var pauseTitle = missing ? 'Reload the game tab to clear the stuck catch'
       : phase === 'running' ? 'Pause AutoFish'
       : phase === 'paused' ? 'Resume AutoFish'
       : 'Start AutoFish from the main panel first';
-    if (pipEls.pauseBtn.title !== pauseTitle) pipEls.pauseBtn.title = pauseTitle;
+    setPipButtonIcon(pipEls.pauseBtn, pausedNow ? 'play' : 'pause', pausedNow ? 'Resume' : 'Pause', pauseTitle);
 
     var canStop = phase === 'running' || phase === 'paused' || phase === 'waiting';
     if (pipEls.stopBtn.disabled !== !canStop) pipEls.stopBtn.disabled = !canStop;
     var stopTitle = canStop ? 'Stop AutoFish now' : 'Nothing is running';
-    if (pipEls.stopBtn.title !== stopTitle) pipEls.stopBtn.title = stopTitle;
+    setPipButtonIcon(pipEls.stopBtn, 'stop', 'Stop', stopTitle);
 
     var reloadWhy = pipReloadWhy(status);
     var showReload = !!reloadWhy;
@@ -1253,7 +1314,7 @@
     var reloadTitle = reloadWhy === 'result-missing'
       ? 'Reload the game page to clear the stuck catch'
       : 'Reload the game page and continue this run';
-    if (pipEls.reloadBtn.title !== reloadTitle) pipEls.reloadBtn.title = reloadTitle;
+    setPipButtonIcon(pipEls.reloadBtn, 'reload', 'Reload game', reloadTitle);
 
     var shadeTitle = '', shadeSub = '';
     if (pipFrozen) {
@@ -1282,6 +1343,8 @@
       if (pipFrozen) cls += ' is-frozen';
       if (phase === 'paused') cls += ' is-paused';
     }
+    // Controls reveal on PiP focus (class), hover and focus-within (CSS); hidden otherwise.
+    if (pipWindowFocused(pipWin)) cls += ' win-focus';
     if (pipEls.wrap.className !== cls) pipEls.wrap.className = cls;
   }
 
@@ -1324,14 +1387,15 @@
       '#af-pip.preview:not(.has-frame) #af-pip-canvas{opacity:0}',
       '#af-pip-waiting{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;color:#aab4bf;font-size:11px;font-weight:500;pointer-events:none}',
       '#af-pip.has-frame #af-pip-waiting{display:none}',
-      '#af-pip-chip{position:absolute;top:10px;left:10px;z-index:4;display:flex;flex-direction:column;gap:2px;max-width:calc(100% - 20px);box-sizing:border-box;padding:6px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(10,14,19,.72);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 10px rgba(0,0,0,.28);font-size:11px;line-height:1.3;color:#f2f6f9;pointer-events:none}',
-      '#af-pip-chip-row{display:flex;align-items:center;gap:6px;min-width:0}',
-      '.pip-dot{flex:none;width:7px;height:7px;border-radius:50%;background:#7c8794}',
-      '.pip-dot.on{background:#5ad18b;box-shadow:0 0 0 3px rgba(90,209,139,.16)}',
-      '.pip-dot.warn{background:#f2b84b;box-shadow:0 0 0 3px rgba(242,184,75,.16)}',
+      '#af-pip-chip{position:absolute;top:7px;left:7px;z-index:4;display:flex;flex-direction:column;gap:1px;max-width:calc(100% - 14px);box-sizing:border-box;padding:4px 7px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:rgba(10,14,19,.68);-webkit-backdrop-filter:blur(8px) saturate(1.15);backdrop-filter:blur(8px) saturate(1.15);box-shadow:0 2px 8px rgba(0,0,0,.22);text-shadow:0 1px 1px rgba(0,0,0,.5);font-size:11px;line-height:1.22;color:#f2f6f9;pointer-events:none;transition:background .16s ease}',
+      '#af-pip:hover #af-pip-chip{background:rgba(10,14,19,.8)}',
+      '#af-pip-chip-row{display:flex;align-items:center;gap:5px;min-width:0}',
+      '.pip-dot{flex:none;width:6px;height:6px;border-radius:50%;background:#7c8794}',
+      '.pip-dot.on{background:#5ad18b;box-shadow:0 0 0 2px rgba(90,209,139,.18)}',
+      '.pip-dot.warn{background:#f2b84b;box-shadow:0 0 0 2px rgba(242,184,75,.18)}',
       '#af-pip-chip-phase{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '#af-pip-chip-catches{color:#aab4bf;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '#af-pip-chip-catches::before{content:"·";margin-right:6px;color:#7c8794}',
+      '#af-pip-chip-catches::before{content:"·";margin-right:4px;color:#7c8794}',
       '#af-pip-chip-meta,#af-pip-chip-last{color:#aab4bf;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '#af-pip-chip-meta:empty,#af-pip-chip-last:empty{display:none}',
       '#af-pip-shade{position:absolute;inset:0;z-index:3;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(8,12,16,.38);pointer-events:none;text-align:center}',
@@ -1339,18 +1403,24 @@
       '.af-pip-shade-box{padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(10,14,19,.8);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.3)}',
       '.af-pip-shade-title{font-size:17px;font-weight:700;color:#f2f6f9}',
       '.af-pip-shade-sub{margin-top:2px;font-size:11px;font-weight:500;color:#c2ccd6}',
-      '#af-pip-controls{position:absolute;right:10px;bottom:10px;z-index:7;display:flex;align-items:center;gap:6px;opacity:1;pointer-events:auto}',
+      '#af-pip-controls{position:absolute;right:8px;bottom:8px;z-index:7;display:flex;align-items:center;gap:6px;opacity:0;transform:translateY(4px);pointer-events:none;transition:opacity .16s ease,transform .16s ease}',
+      '#af-pip.win-focus #af-pip-controls,#af-pip:hover #af-pip-controls,#af-pip:focus-within #af-pip-controls{opacity:1;transform:none;pointer-events:auto}',
       '#af-pip.fallback #af-pip-view-toggle{display:none}',
-      '#af-pip-controls button{appearance:none;-webkit-appearance:none;border:1px solid rgba(255,255,255,.16);border-radius:8px;padding:6px 10px;background:rgba(10,14,19,.82);color:#eef3f7;font:600 11px/1.2 ui-sans-serif,system-ui,-apple-system,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 2px 10px rgba(0,0,0,.25)}',
-      '#af-pip-controls button:hover:not(:disabled){background:rgba(26,34,43,.92);border-color:rgba(255,255,255,.28)}',
-      '#af-pip-controls button:focus-visible{outline:2px solid #5ad18b;outline-offset:1px}',
-      '#af-pip-controls button:disabled{opacity:.45;cursor:default}',
+      '#af-pip-controls button{appearance:none;-webkit-appearance:none;width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.2);border-radius:50%;background:rgba(12,17,23,.5);color:#f4f7fa;cursor:pointer;-webkit-backdrop-filter:blur(10px) saturate(1.2);backdrop-filter:blur(10px) saturate(1.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 10px rgba(0,0,0,.28);transition:background .14s ease,border-color .14s ease,transform .14s ease}',
+      '#af-pip-controls button[hidden]{display:none}',
+      '#af-pip-controls button svg{width:15px;height:15px;display:block;fill:currentColor;pointer-events:none}',
+      '#af-pip-controls button:hover:not(:disabled){background:rgba(34,44,56,.74);border-color:rgba(255,255,255,.36);transform:translateY(-1px)}',
+      '#af-pip-controls button:active:not(:disabled){transform:scale(.94)}',
+      '#af-pip-controls button:focus-visible{outline:2px solid #5ad18b;outline-offset:2px}',
+      '#af-pip-controls button:disabled{opacity:.38;cursor:default}',
+      '#af-pip-reload{color:#ffd98a;background:rgba(46,34,12,.55);border-color:rgba(242,184,75,.45)}',
+      '#af-pip-reload:hover:not(:disabled){background:rgba(72,52,18,.74);border-color:rgba(242,184,75,.7)}',
       '#af-pip-toast{position:absolute;left:50%;bottom:44px;z-index:5;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;padding:5px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.08);background:rgba(10,14,19,.78);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);text-align:center;pointer-events:none;opacity:1;transition:opacity .5s ease}',
       '#af-pip.toast-hide #af-pip-toast{opacity:0;visibility:hidden;transition:opacity .5s ease,visibility 0s linear .5s}',
       '#af-pip:hover #af-pip-toast{opacity:0}',
       '.af-pip-toast-note{font-size:11px;font-weight:600;color:#5ad18b}',
       '.af-pip-toast-sub{font-size:11px;font-weight:500;color:#aab4bf}',
-      '@media (prefers-reduced-motion:reduce){#af-pip-toast{transition:none}}'
+      '@media (prefers-reduced-motion:reduce){#af-pip-toast,#af-pip-chip,#af-pip-controls,#af-pip-controls button{transition:none}}'
     ].join('');
     (d.head || d.documentElement).appendChild(style);
     function mk(tag, id, cls, text) {
@@ -1386,21 +1456,21 @@
     var chipLast = mk('div', 'af-pip-chip-last');
     chip.append(chipRow, chipMeta, chipLast);
     var controls = mk('div', 'af-pip-controls');
-    var viewToggle = mk('button', 'af-pip-view-toggle', null, 'Full view');
+    var viewToggle = mk('button', 'af-pip-view-toggle');
     viewToggle.type = 'button';
-    viewToggle.title = 'Switch to the full lofi.town view';
-    var pauseBtn = mk('button', 'af-pip-pause', null, 'Pause');
+    var pauseBtn = mk('button', 'af-pip-pause');
     pauseBtn.type = 'button';
-    pauseBtn.title = 'Pause AutoFish';
-    var stopBtn = mk('button', 'af-pip-stop', null, 'Stop');
+    var stopBtn = mk('button', 'af-pip-stop');
     stopBtn.type = 'button';
-    stopBtn.title = 'Stop AutoFish now';
-    var reloadBtn = mk('button', 'af-pip-reload', null, 'Reload game');
+    var reloadBtn = mk('button', 'af-pip-reload');
     reloadBtn.type = 'button';
-    reloadBtn.title = 'Reload the game page and continue this run';
     reloadBtn.hidden = true;
     reloadBtn.disabled = true;
     controls.append(viewToggle, pauseBtn, stopBtn, reloadBtn);
+    setPipButtonIcon(viewToggle, 'full', 'Full view', 'Switch to the full lofi.town view');
+    setPipButtonIcon(pauseBtn, 'pause', 'Pause', 'Pause AutoFish');
+    setPipButtonIcon(stopBtn, 'stop', 'Stop', 'Stop AutoFish now');
+    setPipButtonIcon(reloadBtn, 'reload', 'Reload game', 'Reload the game page and continue this run');
     var toast = mk('div', 'af-pip-toast');
     var toastNote = mk('div', null, 'af-pip-toast-note', 'Keep this window open');
     var toastSub = mk('div', null, 'af-pip-toast-sub', 'Stays on when you return to the game tab');
@@ -1424,8 +1494,9 @@
       chipMeta: chipMeta, chipLast: chipLast,
       viewToggle: viewToggle, pauseBtn: pauseBtn, stopBtn: stopBtn, reloadBtn: reloadBtn,
       toast: toast, phase: phase, catches: catches, cardMeta: cardMeta, cardLast: cardLast,
-      note: note, sub: sub, resizeHandler: null, resizeObserver: null,
+      note: note, sub: sub, resizeHandler: null, resizeObserver: null, focusHandler: null,
     };
+    hookPipFocus(win);
 
     viewToggle.addEventListener('click', function () {
       if (pipFallback || !pipPreviewAttached) return;
@@ -10781,6 +10852,7 @@
       } catch (e) { st = null; }
       return {
         open: !!(pipWin && !pipWin.closed),
+        focused: !!(pipWin && !pipWin.closed && pipWindowFocused(pipWin)),
         mode: pipMode,
         fallback: pipFallback,
         attached: pipPreviewAttached,
