@@ -14575,6 +14575,8 @@ const SPECIES = [
   /** @type {number | null} */
   var tickTimer = null;
   /** @type {number | null} */
+  var tickStartRaf = null;    // pending first-tick frame; see startTickLoop()
+  /** @type {number | null} */
   var placeTimer = null;
   var heartbeatAt = 0;
   var autoReloadAt = 0;       // a repair reload owns the next heartbeat; see writeHeartbeat()
@@ -24595,6 +24597,7 @@ const SPECIES = [
       last: +tickPerf.last.toFixed(2),
       paints: panelPaints,
       skips: panelSkips,
+      ring: tickPerf.ring.map(function (v) { return +v.toFixed(2); }),
       phases: phases,
       renderPhases: renderPhases
     };
@@ -25189,7 +25192,6 @@ const SPECIES = [
     refreshTrophyCounts();
     if (!BASE) setTimeout(function () { checkForUpdate(false); }, 1500);
 
-    tickTimer = setInterval(tick, TICK_MS);
     guardTimer = setInterval(health, TICK_GUARD_MS);
     placeTimer = setInterval(place, 250);
     window.addEventListener('resize', place);
@@ -25279,9 +25281,10 @@ const SPECIES = [
       return { lastTickAt: lastTickAt, tickErrors: tickErrors, lastTickError: lastTickError, zombieRevives: zombieRevives, lastBlindReload: lastBlindReload };
     };
     // Render the mounted state once before the 1 Hz loop starts. Mounting is not a tick: this
-    // shows the restored panel without waiting a full second and keeps the one-time boot render
-    // out of tickPerf's first sample, so each 20-tick window measures the running panel's own
-    // tick + paint work. A failure is recorded like any other paint error.
+    // shows the restored panel without waiting a full second and, together with the frame wait
+    // below, keeps the one-time boot render and its paint out of tickPerf's first sample, so each
+    // 20-tick window measures the running panel's own tick + paint work. A failure is recorded
+    // like any other paint error.
     try {
       var mountStatus = fish() && fish().status ? fish().status() : null;
       preStatus = mountStatus;
@@ -25292,7 +25295,11 @@ const SPECIES = [
     } finally {
       preStatus = null;
     }
-    tick();
+    // Start the measured loop on the animation frame after the boot render, so the browser has
+    // painted that frame before the first tick (and its paint) is recorded. unmount() cancels a
+    // pending frame; startTickLoop() refuses to start when pageHiding is already set.
+    if (typeof requestAnimationFrame === 'function') tickStartRaf = requestAnimationFrame(startTickLoop);
+    else startTickLoop();
     if (interruptedNotice === 'session resumed after the reload') {
       showTempBanner(interruptedNotice, 'success', 8000);
     }
@@ -25366,6 +25373,14 @@ const SPECIES = [
     }, 2000);
   }
 
+  /** First tick and the 1 Hz timer, started on the animation frame after the boot render. */
+  function startTickLoop() {
+    tickStartRaf = null;
+    if (pageHiding) return;
+    tick();
+    tickTimer = setInterval(tick, TICK_MS);
+  }
+
   function unmount() {
     pageHiding = true;
     disposePip();
@@ -25376,6 +25391,10 @@ const SPECIES = [
     cardViewAnim = null;
     clearPromptMask();
     if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
+    if (tickStartRaf != null) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(tickStartRaf);
+      tickStartRaf = null;
+    }
     if (tickTimer) clearInterval(tickTimer);
     if (guardTimer) clearInterval(guardTimer);
     if (placeTimer) clearInterval(placeTimer);

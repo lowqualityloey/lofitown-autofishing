@@ -441,6 +441,7 @@ test('the panel keeps one clock parser and exposes tick attribution', () => {
   assert.ok(src.includes('if (tickPerf.ring.length > 240) tickPerf.ring.shift();'), 'the tick ring stays bounded');
   assert.ok(src.includes('tickPerf.phases.render = (tickPerf.phases.render || 0) +'), 'actual paint time is attributed');
   assert.ok(src.includes('paints: panelPaints') && src.includes('skips: panelSkips'), 'paint and skip counts are exposed');
+  assert.ok(src.includes('ring: tickPerf.ring.map(function (v) { return +v.toFixed(2); }),'), 'the ordered ring samples are exposed as a rounded copy');
 });
 
 test('panelSignature follows the displayed minute text, not raw millisecond counters', () => {
@@ -499,8 +500,13 @@ test('panelSignature follows the displayed minute text, not raw millisecond coun
 
 test('the mount render runs before the tick loop and a paint shares one perf report', () => {
   const boot = src.indexOf('lastPanelSig = panelSignature(mountStatus);');
-  const firstTick = src.indexOf('    tick();\n    if (interruptedNotice === \'session resumed after the reload\')');
-  assert.ok(boot > 0 && firstTick > boot, 'mount renders the initial state before the first tick');
+  const startFrame = src.indexOf('tickStartRaf = requestAnimationFrame(startTickLoop);');
+  assert.ok(boot > 0 && startFrame > boot, 'mount renders the initial state before the first tick frame is queued');
+  assert.ok(src.indexOf('function startTickLoop() {') > 0, 'the measured tick loop starts in its own function');
+  assert.ok(src.includes('if (tickStartRaf != null) {') && src.includes('cancelAnimationFrame(tickStartRaf)'), 'unmount cancels a pending first-tick frame');
+  const mountStart = src.indexOf('function mountInner(');
+  const mountEnd = src.indexOf('function startTickLoop()');
+  assert.ok(!src.slice(mountStart, mountEnd > mountStart ? mountEnd : src.length).includes('tickTimer = setInterval(tick, TICK_MS)'), 'mount does not start the 1 Hz timer before the boot frame');
   const perfStart = src.indexOf('function renderPerf() {');
   assert.ok(perfStart > 0);
   assert.match(src.slice(perfStart), /p = sharedPaintPerf\(\);/, 'renderPerf shares the paint perf report');

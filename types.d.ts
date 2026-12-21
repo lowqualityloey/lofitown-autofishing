@@ -665,6 +665,7 @@ interface Rect {
       last: number;
       paints: number;
       skips: number;
+      ring?: number[];
       phases: Record<string, { totalMs: number; avgMs: number | null; share: number }>;
     };
     [key: string]: unknown;

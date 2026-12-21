@@ -1094,6 +1094,20 @@ async function waitPanelReady(session) {
 }
 
 async function remountPanel(session, panelSrc) {
+  // Clear only the test tab's own storm counter before the remount. The panel's cap
+  // (3 auto-continues per 10 minutes, sessionStorage autofish.reloads.v1) is kept as is;
+  // earlier failed A2 attempts would otherwise stop the run in a later window.
+  const storm = JSON.parse(await evalValue(session, `(() => {
+    const key = 'autofish.reloads.v1';
+    try {
+      const s = window.sessionStorage;
+      const raw = s ? s.getItem(key) : null;
+      if (s) s.removeItem(key);
+      return JSON.stringify({ key, hadValue: raw != null, cleared: !!(s && s.getItem(key) == null) });
+    } catch (e) {
+      return JSON.stringify({ key, hadValue: false, cleared: false, error: String(e && e.message || e) });
+    }
+  })()`));
   const before = JSON.parse(await evalValue(session, `JSON.stringify({
     catchCount: window.__fish && window.__fish.status ? window.__fish.status().catchCount : null,
     running: !!(window.__fish && window.__fish.status && window.__fish.status().running),
@@ -1121,7 +1135,8 @@ async function remountPanel(session, panelSrc) {
     phase: window.__panel && window.__panel.state ? window.__panel.state().phase : null
   })`));
   return { before, mountMs, mounted: after.mounted, callsAtMount: after.calls, afterMountStatus: after,
-    continued: cont.found, continueButton: cont.text, srcChars: panelSrc.length };
+    continued: cont.found, continueButton: cont.text, srcChars: panelSrc.length,
+    stormCleared: storm.cleared === true, storm };
 }
 
 async function collectA2Window(session, opts) {
@@ -1315,6 +1330,7 @@ async function cmdW1A2(args) {
         }
         const attemptRow = {
           window: w, attempt, accepted: reasons.length === 0, reasons,
+          stormCleared: remount.stormCleared === true,
           wall: record.wall || null, calls: values && values.tickPerf.calls,
           p95: values && values.tickPerf.p95, focus: values && values.focus,
           visibility: values && values.visibility,

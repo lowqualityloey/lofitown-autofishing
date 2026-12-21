@@ -118,7 +118,7 @@ function exportDiagObj() {
 
 function tickPerfObj(calls, paints, skips) {
   return {
-    calls, p50: 1.1, p95: 3.1, worst: 3.4, last: 1.2, paints, skips,
+    calls, p50: 1.1, p95: 3.1, worst: 3.4, last: 1.2, paints, skips, ring: [3.4, 1.1, 1.2],
     phases: {
       focus: { totalMs: 0.2, avgMs: 0.01, share: 0.002 }, heal: { totalMs: 0.2, avgMs: 0.01, share: 0.002 },
       status: { totalMs: 1.2, avgMs: 0.06, share: 0.012 }, dispatch: { totalMs: 1.2, avgMs: 0.06, share: 0.012 },
@@ -474,6 +474,9 @@ function handleEvaluate(s, state) {
     state.panelMounted = true; state.panelPhase = 'running'; state.calls = 0; state.diagExpanded = false;
     return { result: { type: 'boolean', value: true } };
   }
+  if (s.includes("autofish.reloads.v1") && s.includes('removeItem')) {
+    return { result: { type: 'string', value: JSON.stringify({ key: 'autofish.reloads.v1', hadValue: true, cleared: true }) } };
+  }
   if (s.includes('P.unmount') && s.includes('#autofish-panel')) {
     state.panelMounted = false; state.calls = 0; state.diagExpanded = false;
     return { result: { type: 'boolean', value: true } };
@@ -788,6 +791,8 @@ runTest('live-evidence w1-idle and w1-a2 run end to end against the CDP stub', a
       assert.equal(win.exportDiag.pipActive, false);
       assert.deepEqual(Object.keys(win.tickPerf.renderPhases).sort(), ['banner', 'controls', 'diag', 'layout', 'log', 'perf', 'receipt', 'status']);
       assert.equal(win.ui.summary.perfboxes[0].ariaExpanded, 'true');
+      assert.equal(win.remount.stormCleared, true, 'the remount cleared the test tab storm key');
+      assert.deepEqual(win.remount.storm, { key: 'autofish.reloads.v1', hadValue: true, cleared: true });
     }
     const all = JSON.parse(fs.readFileSync(prefix + '-a2-all.json', 'utf8'));
     for (const key of ['harness', 'capturedAt', 'version', 'build', 'url', 'requested', 'viewportOverride', 'panelSrc', 'overlayStrip', 'attempts', 'windows', 'checks', 'file']) {

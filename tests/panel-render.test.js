@@ -166,6 +166,12 @@ async function mountPanel(options = {}) {
   try {
     Object.defineProperty(window, 'innerWidth', { value: options.width || LIGHTBOX_W, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: options.height || LIGHTBOX_H, configurable: true });
+    if (options.manualRaf) {
+      // Capture animation-frame callbacks so a test can control when the boot frame runs.
+      window.__rafQueue = [];
+      window.requestAnimationFrame = (cb) => { window.__rafQueue.push(cb); return window.__rafQueue.length; };
+      window.cancelAnimationFrame = (id) => { window.__rafQueue[id - 1] = null; };
+    }
 
     window.alert = () => {};
     window.confirm = () => false;
@@ -1626,8 +1632,12 @@ test('Detector health unavailable, null, throwing and health-error fallbacks ret
 test('tickPerf attributes every tick phase with bounded samples', async () => {
   const h = await mountPanel();
   try {
+    await waitFor(() => h.panel.tickPerf().calls > 0, 'the first tick after the boot frame', 2000);
     const report = h.panel.tickPerf();
     assert.ok(report.calls > 0, 'the initial mount tick is counted');
+    assert.ok(Array.isArray(report.ring) && report.ring.length === Math.min(report.calls, 240), 'the ordered ring is reported with at most 240 samples');
+    assert.ok(report.ring.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0), 'ring samples are finite non-negative numbers');
+    assert.equal(report.ring[0], report.last, 'the newest sample is last in the ring');
     assert.deepEqual(Object.keys(report.phases).sort(), ['diag', 'dispatch', 'focus', 'heal', 'heartbeat', 'render', 'stall', 'status']);
     assert.ok(report.p50 != null && report.p95 != null && report.worst >= 0, 'percentiles and worst are measured');
     for (const [name, phase] of Object.entries(report.phases)) {
@@ -1644,6 +1654,29 @@ test('tickPerf attributes every tick phase with bounded samples', async () => {
     }
   } finally {
     closePanel(h);
+  }
+});
+
+test('the first tick starts after the boot frame, and unmount before it starts nothing', async () => {
+  const h = await mountPanel({ manualRaf: true });
+  try {
+    await waitFor(() => h.panel.mounted, 'the panel to finish mounting');
+    assert.equal(h.panel.tickPerf().calls, 0, 'no tick runs before the boot frame');
+    assert.ok(h.window.__rafQueue.filter(Boolean).length >= 1, 'the boot frame callback is queued');
+    for (const cb of h.window.__rafQueue.slice()) { if (cb) cb(performance.now()); }
+    assert.equal(h.panel.tickPerf().calls, 1, 'exactly the first tick ran from the boot frame');
+  } finally {
+    closePanel(h);
+  }
+  const h2 = await mountPanel({ manualRaf: true });
+  try {
+    await waitFor(() => h2.panel.mounted, 'the second panel to finish mounting');
+    assert.equal(h2.panel.tickPerf().calls, 0, 'no tick before the frame');
+    h2.panel.unmount();
+    for (const cb of h2.window.__rafQueue.slice()) { if (cb) cb(performance.now()); }
+    assert.equal(h2.panel.tickPerf().calls, 0, 'unmount cancels the pending first-tick frame');
+  } finally {
+    closePanel(h2);
   }
 });
 

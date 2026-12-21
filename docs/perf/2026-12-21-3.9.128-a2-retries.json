@@ -1,0 +1,120 @@
+{
+  "harness": "live-evidence/1",
+  "capturedAt": "2026-12-21T06:53:45.233Z",
+  "item": "W1-A2",
+  "prefix": "docs/perf/2026-12-21-3.9.128",
+  "attempts": [
+    {
+      "window": 1,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "stormCleared": true,
+      "wall": "2026-12-21T06:52:27.240Z",
+      "calls": 20,
+      "p95": 3,
+      "focus": true,
+      "visibility": "visible",
+      "focusFalsePolls": 0,
+      "tickErrors": 0,
+      "overlay": 0,
+      "diagExpanded": true,
+      "remountContinued": false,
+      "remountRunning": true
+    },
+    {
+      "window": 2,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "stormCleared": true,
+      "wall": "2026-12-21T06:52:47.171Z",
+      "calls": 20,
+      "p95": 2,
+      "focus": true,
+      "visibility": "visible",
+      "focusFalsePolls": 0,
+      "tickErrors": 0,
+      "overlay": 0,
+      "diagExpanded": true,
+      "remountContinued": false,
+      "remountRunning": true
+    },
+    {
+      "window": 3,
+      "attempt": 1,
+      "accepted": false,
+      "reasons": [
+        "focus-or-visibility-lost-during-window"
+      ],
+      "stormCleared": true,
+      "wall": "2026-12-21T06:53:07.155Z",
+      "calls": 20,
+      "p95": 2.7,
+      "focus": true,
+      "visibility": "visible",
+      "focusFalsePolls": 7,
+      "tickErrors": 0,
+      "overlay": 0,
+      "diagExpanded": true,
+      "remountContinued": false,
+      "remountRunning": true
+    },
+    {
+      "window": 3,
+      "attempt": 2,
+      "accepted": true,
+      "reasons": [],
+      "stormCleared": true,
+      "wall": "2026-12-21T06:53:27.161Z",
+      "calls": 20,
+      "p95": 1.8,
+      "focus": true,
+      "visibility": "visible",
+      "focusFalsePolls": 0,
+      "tickErrors": 0,
+      "overlay": 0,
+      "diagExpanded": true,
+      "remountContinued": false,
+      "remountRunning": true
+    }
+  ],
+  "acceptedWindows": [
+    {
+      "window": 1,
+      "file": "docs/perf/2026-12-21-3.9.128-a2-tick-window-1.json"
+    },
+    {
+      "window": 2,
+      "file": "docs/perf/2026-12-21-3.9.128-a2-tick-window-2.json"
+    },
+    {
+      "window": 3,
+      "file": "docs/perf/2026-12-21-3.9.128-a2-tick-window-3.json"
+    }
+  ],
+  "totalAttempts": 4,
+  "rejectedAttempts": [
+    {
+      "window": 3,
+      "attempt": 1,
+      "accepted": false,
+      "reasons": [
+        "focus-or-visibility-lost-during-window"
+      ],
+      "stormCleared": true,
+      "wall": "2026-12-21T06:53:07.155Z",
+      "calls": 20,
+      "p95": 2.7,
+      "focus": true,
+      "visibility": "visible",
+      "focusFalsePolls": 7,
+      "tickErrors": 0,
+      "overlay": 0,
+      "diagExpanded": true,
+      "remountContinued": false,
+      "remountRunning": true
+    }
+  ],
+  "file": "docs/perf/2026-12-21-3.9.128-a2-retries.json"
+}
