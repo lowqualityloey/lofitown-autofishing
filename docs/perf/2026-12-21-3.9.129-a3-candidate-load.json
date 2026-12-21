@@ -1,0 +1,118 @@
+{
+  "harness": "live-evidence/1",
+  "item": "W1-A3-candidate-load",
+  "capturedAt": "2026-12-21T12:07:07.619Z",
+  "version": "3.9.129",
+  "dist": {
+    "path": "dist/autofish.user.js",
+    "bytes": 1225494,
+    "headerVersion": "3.9.129"
+  },
+  "before": {
+    "at": "2026-12-21T12:07:06.618Z",
+    "version": "3.9.128",
+    "mounted": true,
+    "running": true,
+    "paused": false,
+    "startedAt": 1797849817749,
+    "phase": "running",
+    "live": {
+      "startedAt": 1797849817749,
+      "phase": "running",
+      "mode": "flow",
+      "minutes": 80,
+      "fishingMs": 4792109,
+      "catches": 106,
+      "catchCount": 106,
+      "todayMs": 3912278,
+      "tabId": "tab-e8da693daa2138f7",
+      "at": 1797854807461
+    },
+    "pipActive": false,
+    "guard": {
+      "lastTickAt": 1797854826465,
+      "tickErrors": 0,
+      "lastTickError": "",
+      "zombieRevives": 0,
+      "lastBlindReload": {
+        "at": 1797816344705,
+        "why": "detector-blind",
+        "outcome": "reloaded",
+        "phase": "running",
+        "pauseReason": null,
+        "blindMs": 183866,
+        "sinceBubbleMs": 188857,
+        "sinceDialMs": 196941,
+        "tickErrors": 0,
+        "lastTickError": null,
+        "retries": 1
+      }
+    },
+    "focus": false,
+    "visibility": "visible",
+    "viewport": {
+      "w": 1170,
+      "h": 874,
+      "dpr": 1
+    }
+  },
+  "after": {
+    "at": "2026-12-21T12:07:07.619Z",
+    "version": "3.9.129",
+    "mounted": true,
+    "running": true,
+    "paused": false,
+    "startedAt": 1797849817749,
+    "phase": "running",
+    "live": {
+      "startedAt": 1797849817749,
+      "phase": "running",
+      "mode": "flow",
+      "minutes": 80,
+      "fishingMs": 4792322,
+      "catches": 106,
+      "catchCount": 106,
+      "todayMs": 3928493,
+      "tabId": "tab-e8da693daa2138f7",
+      "at": 1797854827202
+    },
+    "pipActive": false,
+    "guard": {
+      "lastTickAt": 1797854827198,
+      "tickErrors": 0,
+      "lastTickError": "",
+      "zombieRevives": 0,
+      "lastBlindReload": {
+        "at": 1797816344705,
+        "why": "detector-blind",
+        "outcome": "reloaded",
+        "phase": "running",
+        "pauseReason": null,
+        "blindMs": 183866,
+        "sinceBubbleMs": 188857,
+        "sinceDialMs": 196941,
+        "tickErrors": 0,
+        "lastTickError": null,
+        "retries": 1
+      }
+    },
+    "focus": false,
+    "visibility": "visible",
+    "viewport": {
+      "w": 1170,
+      "h": 874,
+      "dpr": 1
+    }
+  },
+  "storm": {
+    "key": "autofish.reloads.v1",
+    "hadValue": true,
+    "cleared": true
+  },
+  "injectedVersion": "3.9.129",
+  "mountMs": 828,
+  "continued": false,
+  "running": true,
+  "liveStartPreserved": true,
+  "srcChars": 1224930
+}

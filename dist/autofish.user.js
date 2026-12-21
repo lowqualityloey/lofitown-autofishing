@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.128
+// @version      3.9.129
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -6651,7 +6651,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.128" };
+  const F = { version: "3.9.129" };
   const now = () => performance.now();
   const PIP_MIN_FPS = 15;
   const PIP_FPS_WINDOW_MS = 5000;
@@ -7019,6 +7019,7 @@ const SPECIES = [
   /** A window resize or fullscreen transition can replace the surface underneath us. Re-resolve it
    * instead of carrying a cached world canvas into the next scan. */
   function resetSurface() {
+    invalidateReadFrame();
     surfaces();
     uiAdopted = false; uiCheckAt = 0; uiBlank = 0; F.altHit = null; snapAt = 0;
     F.lastBubble = null; F.lastBubbleAt = 0; F.bubblePixelMissAt = 0; F.lastCardRect = null;
@@ -7052,7 +7053,7 @@ const SPECIES = [
     return false;
   }
 
-  /** Last detector rect read, reused only by display reports (see canvasDprForReport). */
+  /** Last frame read (live uiFrame() or cached readUIFrame()), reused by display reports. */
   /** @type {{ left: number, top: number, w: number, h: number, cw: number, ch: number } | null} */
   let uiFrameCache = null;
   let uiFrameCacheAt = -Infinity;
@@ -7063,6 +7064,58 @@ const SPECIES = [
     const f = { left: r.left, top: r.top, w: r.width, h: r.height, cw: uiCanvas.width, ch: uiCanvas.height };
     uiFrameCache = f; uiFrameCacheAt = now();
     return f;
+  }
+  /**
+   * Detector frame cache. readUI runs through uiCssSize() several times a second, and calling
+   * getBoundingClientRect() there forced a style/layout read on every grab (0.25-0.28 ms per
+   * lockDial call, ~10 ms/s overall in the 2026-12-21 profiles). The canvas CSS size only changes
+   * on a viewport, fullscreen or canvas resize, so cache the box and invalidate on those events,
+   * a ResizeObserver on the canvas, and on use when the canvas or backing store changes.
+   */
+  /** @type {{ canvas: HTMLCanvasElement, left: number, top: number, w: number, h: number, cw: number, ch: number } | null} */
+  let readFrame = null;
+  /** @type {any} */
+  let readFrameObs = null;
+  /** @type {HTMLCanvasElement | null} */
+  let readFrameObserved = null;
+  let readFrameWatched = false;
+  function invalidateReadFrame() { readFrame = null; }
+  function watchReadFrameResize() {
+    if (readFrameWatched) return;
+    readFrameWatched = true;
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('resize', invalidateReadFrame);
+      if (window.visualViewport && window.visualViewport.addEventListener) {
+        window.visualViewport.addEventListener('resize', invalidateReadFrame);
+      }
+    }
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('fullscreenchange', invalidateReadFrame);
+    }
+  }
+  function observeReadFrame(canvas) {
+    if (readFrameObserved === canvas) return;
+    readFrameObserved = canvas;
+    if (readFrameObs) { try { readFrameObs.disconnect(); } catch (e) {} }
+    if (typeof ResizeObserver !== 'function' || !canvas) return;
+    if (!readFrameObs) {
+      try { readFrameObs = new ResizeObserver(invalidateReadFrame); } catch (e) { readFrameObs = null; return; }
+    }
+    try { readFrameObs.observe(canvas, { box: 'border-box' }); }
+    catch (e) { try { readFrameObs.observe(canvas); } catch (e2) {} }
+  }
+  /** The cached UI canvas frame for detector reads; uiFrame() stays live at DOM boundaries. */
+  function readUIFrame() {
+    if (!uiCanvas || !uiCanvas.width || !uiCanvas.getBoundingClientRect) { readFrame = null; return null; }
+    watchReadFrameResize();
+    const f = readFrame;
+    if (f && f.canvas === uiCanvas && f.cw === uiCanvas.width && f.ch === uiCanvas.height &&
+        uiCanvas.isConnected !== false) return f;
+    const r = uiCanvas.getBoundingClientRect();
+    const next = { canvas: uiCanvas, left: r.left, top: r.top, w: r.width, h: r.height, cw: uiCanvas.width, ch: uiCanvas.height };
+    readFrame = next; uiFrameCache = next; uiFrameCacheAt = now();
+    observeReadFrame(uiCanvas);
+    return next;
   }
   /** Backing-store ratio from one frame read: the live canvas ratio, else devicePixelRatio. */
   function dprForFrame(f) {
@@ -7083,7 +7136,7 @@ const SPECIES = [
   let uiCssCache = null;
   let uiCssCacheAt = -Infinity;
   function uiCssSize() {
-    const f = uiFrame();
+    const f = readUIFrame();
     const dpr = dprForFrame(f);
     /** @type {{ w: number, h: number, sx: number, sy: number } | null} */
     let size = null;
@@ -8814,8 +8867,8 @@ const SPECIES = [
    * paint never forces a synchronous layout for a printed value. Live reads keep using canvasDpr().
    */
   function canvasDprForReport() {
-    const f = uiFrameCache;
-    if (f && f.w > 0 && f.cw > 0 && now() - uiFrameCacheAt <= 1500) return dprForFrame(f);
+    const f = readFrame || (now() - uiFrameCacheAt <= 1500 ? uiFrameCache : null);
+    if (f && f.w > 0 && f.cw > 0) return dprForFrame(f);
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1;
     return isFinite(dpr) && dpr > 0 ? Math.max(0.5, Math.min(4, dpr)) : 1;
   }

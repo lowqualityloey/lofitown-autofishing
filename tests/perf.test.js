@@ -1061,6 +1061,95 @@ test('diagnostic CSS size reads reuse the detector cache without forcing a layou
   assert.equal(reads, 1);
 });
 
+test('the detector CSS size caches the canvas frame and invalidates it on every resize source', () => {
+  const cacheStart = CORE.indexOf('let readFrame = null;');
+  const cacheEnd = CORE.indexOf('\n  }', CORE.indexOf('function readUIFrame() {')) + 4;
+  const cssStart = CORE.indexOf('function uiCssSize() {');
+  const cssEnd = CORE.indexOf('\n  }', cssStart) + 4;
+  assert.ok(cacheStart > 0 && cacheEnd > cacheStart && cssStart > 0 && cssEnd > cssStart, 'the frame cache and uiCssSize exist');
+  assert.match(fnBody('function uiFrame()'), /getBoundingClientRect\(\)/, 'uiFrame() stays the live boundary read');
+  const cssFn = CORE.slice(cssStart, cssEnd);
+  assert.match(cssFn, /const f = readUIFrame\(\);/, 'uiCssSize uses the cached detector frame');
+  assert.doesNotMatch(cssFn, /\buiFrame\(\)/, 'uiCssSize must not force a live rect read per readUI');
+
+  let clock = 1000;
+  const handlers = { win: {}, doc: {}, vv: {} };
+  const observers = [];
+  class FakeRO {
+    constructor(cb) { this.cb = cb; this.observed = []; this.disconnects = 0; observers.push(this); }
+    observe(el) { this.observed.push(el); }
+    disconnect() { this.disconnects++; }
+  }
+  const win = {
+    devicePixelRatio: 1,
+    visualViewport: { addEventListener: (type, fn) => { handlers.vv[type] = fn; } },
+    addEventListener: (type, fn) => { handlers.win[type] = fn; },
+  };
+  const doc = { addEventListener: (type, fn) => { handlers.doc[type] = fn; } };
+  const sandbox = {
+    window: win, document: doc, ResizeObserver: FakeRO,
+    now: () => clock,
+    dprForFrame: (f) => f.cw / f.w,
+    detectorRead: (w, h) => ({ w: Math.round(w), h: Math.round(h) }),
+    uiCanvas: null,
+  };
+  vm.runInNewContext(
+    'let uiFrameCache = null, uiFrameCacheAt = -Infinity;\n' +
+    CORE.slice(cacheStart, cacheEnd) + '\n' + cssFn +
+    '\nthis.readUIFrame = readUIFrame; this.uiCssSize = uiCssSize; this.invalidateReadFrame = invalidateReadFrame;',
+    sandbox
+  );
+  let rect = { left: 0, top: 0, width: 1170, height: 874 };
+  let reads = 0;
+  const canvas = { width: 1170, height: 874, isConnected: true, getBoundingClientRect: () => { reads++; return rect; } };
+  sandbox.uiCanvas = canvas;
+
+  assert.equal(sandbox.uiCssSize().w, 1170, 'the first detector read uses the live rect');
+  assert.equal(reads, 1);
+  for (let i = 0; i < 4; i++) sandbox.uiCssSize();
+  assert.equal(reads, 1, 'repeated detector reads reuse the cached CSS frame');
+  assert.equal(observers.length, 1, 'one ResizeObserver watches the canvas');
+  assert.deepEqual(observers[0].observed, [canvas]);
+  assert.equal(typeof handlers.win.resize, 'function', 'window resize invalidates');
+  assert.equal(typeof handlers.doc.fullscreenchange, 'function', 'fullscreen change invalidates');
+  assert.equal(typeof handlers.vv.resize, 'function', 'visual viewport resize invalidates');
+
+  rect = { left: 0, top: 0, width: 1000, height: 700 };
+  handlers.win.resize();
+  assert.equal(sandbox.uiCssSize().w, 1000, 'a window resize refreshes the CSS frame');
+  assert.equal(reads, 2);
+  rect = { left: 0, top: 0, width: 1280, height: 720 };
+  handlers.doc.fullscreenchange();
+  assert.equal(sandbox.readUIFrame().w, 1280, 'a fullscreen change refreshes the CSS frame');
+  assert.equal(reads, 3);
+  rect = { left: 0, top: 0, width: 900, height: 600 };
+  handlers.vv.resize();
+  assert.equal(sandbox.readUIFrame().w, 900, 'a visual viewport resize refreshes the CSS frame');
+  assert.equal(reads, 4);
+  rect = { left: 0, top: 0, width: 800, height: 500 };
+  observers[0].cb([]);
+  const afterRo = sandbox.uiCssSize();
+  assert.equal(reads, 5, 'a ResizeObserver notification refreshes the CSS frame');
+  assert.equal(afterRo.w, 800);
+  assert.equal(afterRo.sx, 1170 / 800, 'the backing-store ratio follows the new CSS box');
+
+  canvas.width = 1600;
+  assert.equal(sandbox.readUIFrame().cw, 1600, 'a backing-store change refreshes without an event');
+  assert.equal(reads, 6);
+
+  const canvas2 = { width: 900, height: 600, isConnected: true, getBoundingClientRect: () => { reads++; return { left: 0, top: 0, width: 900, height: 600 }; } };
+  sandbox.uiCanvas = canvas2;
+  assert.equal(sandbox.readUIFrame().w, 900, 'a canvas swap reads the new surface');
+  assert.equal(reads, 7);
+  assert.ok(observers[0].disconnects >= 1, 'the old canvas observation is dropped');
+  assert.ok(observers[0].observed.includes(canvas2), 'the new canvas is observed');
+  sandbox.readUIFrame();
+  assert.equal(reads, 7, 'the swapped canvas is cached too');
+  canvas2.isConnected = false;
+  sandbox.readUIFrame();
+  assert.equal(reads, 8, 'a disconnected canvas is never served from cache');
+});
+
 test('idle prompt scans back off, and only the idle path is throttled', () => {
   assert.match(CORE, /bubbleIdleMs: 50/);
   assert.match(CORE, /bubbleDeepIdleMs: 200/);

@@ -1,0 +1,408 @@
+{
+  "harness": "live-evidence/1",
+  "capturedAt": "2026-12-21T12:14:52.083Z",
+  "item": "W1-A3",
+  "note": null,
+  "version": "3.9.129",
+  "build": {
+    "pageVersion": "3.9.129",
+    "localDist": {
+      "path": "dist/autofish.user.js",
+      "bytes": 1225494,
+      "sha256": "d01531c71a80c0cb3858407cdcac50ea42870337417ed3e33a0019222fe8c0d5",
+      "headerVersion": "3.9.129"
+    },
+    "matches": true,
+    "control": null
+  },
+  "control": {
+    "tag": "v3.9.93",
+    "version": "3.9.93",
+    "bytes": 400134,
+    "sha256": "65ac6987a03dc25628e741b58b855d30da3c804262b54a39fc19387bc5eb3d79",
+    "modules": {
+      "src/diagnostics.js": {
+        "bytes": 14705,
+        "sha256": "5308921d991106b3ae5f4487e51862d9af62e275db9eda0ca7fffdf71449634e"
+      },
+      "src/ledger.js": {
+        "bytes": 23996,
+        "sha256": "295ed755917230d664db72e49fd49aa7b1f27e7ab6b6de35478637fcf6f02104"
+      },
+      "src/vision.js": {
+        "bytes": 16410,
+        "sha256": "10296071942dc796b5530b85c16e4c8fb5b8cc645ab8ac8f730ad01e286a497a"
+      },
+      "src/timing.js": {
+        "bytes": 43780,
+        "sha256": "45172e7446f8c33011f3d0a85d3bccab164eb0efe371d2e3009ad97b29811b49"
+      },
+      "src/loop.js": {
+        "bytes": 36125,
+        "sha256": "1908ceda5f0d7aa241497c0a950b83277eab949546b35c79ad23c64e4ca5a0c4"
+      },
+      "src/missions.js": {
+        "bytes": 7170,
+        "sha256": "a4b0d39ab67ac7d50307ebaaff1b7b274d57c7673a769221610c1719f1d9e7db"
+      },
+      "src/gift.js": {
+        "bytes": 24103,
+        "sha256": "3206ba104a60a78903d29935a0c85b4d98ea3e5a200d16ce20dcb240b83d0139"
+      },
+      "src/trophystar.js": {
+        "bytes": 20711,
+        "sha256": "10d11316fdbac3551eec08a0a35af485c84d038306380d153b47624a747c89d4"
+      },
+      "autofish.js": {
+        "bytes": 213126,
+        "sha256": "f2c0849b79f2ef2dbc5a27d1983cfe1a9b3d004e7e6f97543b694d22dbaeade0"
+      }
+    }
+  },
+  "design": {
+    "rule": "option-b",
+    "windowSecondsRequested": 20,
+    "minWindowsPerSide": 2,
+    "maxWindowsPerSide": 6,
+    "minPromptEpisodesPerSide": 3,
+    "retries": 2,
+    "viewport": {
+      "w": 1170,
+      "h": 874,
+      "dpr": 1
+    },
+    "stoppedReason": "min-windows-and-episodes-reached",
+    "liveStartedAt": 1797849817749
+  },
+  "files": {
+    "candidate": [
+      "docs/perf/2026-12-21-3.9.129-a3-candidate-window-1.json",
+      "docs/perf/2026-12-21-3.9.129-a3-candidate-window-2.json"
+    ],
+    "control": [
+      "docs/perf/2026-12-21-3.9.129-a3-control-3.9.93-window-1.json",
+      "docs/perf/2026-12-21-3.9.129-a3-control-3.9.93-window-2.json"
+    ],
+    "restore": "docs/perf/2026-12-21-3.9.129-a3-control-restore.json",
+    "restores": [
+      "docs/perf/2026-12-21-3.9.129-a3-control-restore-1.json",
+      "docs/perf/2026-12-21-3.9.129-a3-control-restore-2.json"
+    ]
+  },
+  "windowOrder": [
+    {
+      "side": "candidate",
+      "round": 1,
+      "attempt": 1,
+      "file": "docs/perf/2026-12-21-3.9.129-a3-candidate-window-1.json",
+      "seconds": 20.002,
+      "findBubbleMsPerSec": 41.88,
+      "snapshotMsPerSec": 24.05,
+      "p95": 7.1,
+      "promptEpisodes": 1
+    },
+    {
+      "side": "control",
+      "round": 1,
+      "attempt": 1,
+      "file": "docs/perf/2026-12-21-3.9.129-a3-control-3.9.93-window-1.json",
+      "seconds": 20.004,
+      "findBubbleMsPerSec": 91.4,
+      "snapshotMsPerSec": 49.21,
+      "p95": 7.2,
+      "promptEpisodes": 0
+    },
+    {
+      "side": "candidate",
+      "round": 2,
+      "attempt": 1,
+      "file": "docs/perf/2026-12-21-3.9.129-a3-candidate-window-2.json",
+      "seconds": 20.003,
+      "findBubbleMsPerSec": 43.2,
+      "snapshotMsPerSec": 20.77,
+      "p95": 7.1,
+      "promptEpisodes": 2
+    },
+    {
+      "side": "control",
+      "round": 2,
+      "attempt": 1,
+      "file": "docs/perf/2026-12-21-3.9.129-a3-control-3.9.93-window-2.json",
+      "seconds": 20.008,
+      "findBubbleMsPerSec": 94.73,
+      "snapshotMsPerSec": 44.54,
+      "p95": 7.3,
+      "promptEpisodes": 3
+    }
+  ],
+  "attempts": [
+    {
+      "side": "candidate",
+      "round": 1,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "file": "docs/perf/2026-12-21-3.9.129-a3-candidate-window-1.json",
+      "seconds": 20.002,
+      "p95": 7.1,
+      "error": null
+    },
+    {
+      "side": "control",
+      "round": 1,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "file": "docs/perf/2026-12-21-3.9.129-a3-control-3.9.93-window-1.json",
+      "seconds": 20.004,
+      "p95": 7.2,
+      "error": null
+    },
+    {
+      "side": "candidate",
+      "round": 2,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "file": "docs/perf/2026-12-21-3.9.129-a3-candidate-window-2.json",
+      "seconds": 20.003,
+      "p95": 7.1,
+      "error": null
+    },
+    {
+      "side": "control",
+      "round": 2,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "file": "docs/perf/2026-12-21-3.9.129-a3-control-3.9.93-window-2.json",
+      "seconds": 20.008,
+      "p95": 7.3,
+      "error": null
+    }
+  ],
+  "rejected": [],
+  "comparison": {
+    "candidateMsPerCall": 2.3218,
+    "controlMsPerCall": 0.677,
+    "lowerPct": -242.95,
+    "controlThresholdPct": 40,
+    "callsPerSec": {
+      "candidate": 18.32,
+      "control": 137.46
+    },
+    "candidateFindBubbleMsPerSec": 42.54,
+    "controlFindBubbleMsPerSec": 93.06,
+    "findBubbleMsPerSecLowerPct": 54.29,
+    "candidateSnapshotMsPerSec": 22.41,
+    "controlSnapshotMsPerSec": 46.88,
+    "snapshotMsPerSecLowerPct": 52.2,
+    "candidateLockDialMsPerSec": 23.59,
+    "controlLockDialMsPerSec": 21.3,
+    "candidatePixelReadbacksPerSec": {
+      "fullRes": 40.59,
+      "snapshot": 6.62,
+      "total": 47.21
+    },
+    "controlPixelReadbacksPerSec": {
+      "fullRes": 57.23,
+      "snapshot": null,
+      "total": null
+    },
+    "candidateBubbleScanRealReadsPerSec": 6.62,
+    "controlBubbleScanRealReadsPerSec": null,
+    "candidatePromptDetection": {
+      "method": "pooled over accepted windows (game CAST!/REEL! sprite vs first non-null findBubble return)",
+      "complete": true,
+      "episodes": 3,
+      "detected": 3,
+      "missed": 0,
+      "missedPromptRate": 0,
+      "latencyMs": {
+        "samples": 3,
+        "p50": 294.2,
+        "p95": 400.5,
+        "worst": 400.5
+      }
+    },
+    "controlPromptDetection": {
+      "method": "pooled over accepted windows (game CAST!/REEL! sprite vs first non-null findBubble return)",
+      "complete": true,
+      "episodes": 3,
+      "detected": 3,
+      "missed": 0,
+      "missedPromptRate": 0,
+      "latencyMs": {
+        "samples": 3,
+        "p50": 471.7,
+        "p95": 510.8,
+        "worst": 510.8
+      }
+    },
+    "candidateBubbleScanDelta": {
+      "finds": 477,
+      "snapshotCalls": 220,
+      "throttleExits": 256,
+      "pixelReuse": 210,
+      "checkedScans": 267,
+      "altProbes": 99,
+      "altDenseRejects": 70,
+      "gateHits": 125,
+      "boxMisses": 125,
+      "reasons": {
+        "cast": 31,
+        "reel": 16,
+        "box": 0,
+        "band": 0,
+        "alt": 0,
+        "anywhere": 0,
+        "miss": 430
+      },
+      "cacheHits": 358,
+      "realReads": 265
+    },
+    "controlBubbleScanDelta": null,
+    "candidateSnapshotDelta": {
+      "cacheHits": 358,
+      "realReads": 265
+    },
+    "controlSnapshotDelta": null,
+    "candidateReadbackDelta": {
+      "calls": 1624,
+      "gl": 1624,
+      "canvas2d": 0
+    },
+    "controlReadbackDelta": {
+      "calls": 2290,
+      "gl": 2290,
+      "canvas2d": 0
+    },
+    "candidatePerfRates": {
+      "snapshot": {
+        "callsPerSec": 15,
+        "msPerCall": 1.83,
+        "msPerSec": 27.5,
+        "share": 0.027
+      },
+      "findBubble": {
+        "callsPerSec": 19.6,
+        "msPerCall": 2.19,
+        "msPerSec": 42.9,
+        "share": 0.043
+      },
+      "lockDial": {
+        "callsPerSec": 6.9,
+        "msPerCall": 3.47,
+        "msPerSec": 23.7,
+        "share": 0.024
+      },
+      "sample": {
+        "callsPerSec": 20.5,
+        "msPerCall": 1.96,
+        "msPerSec": 40.2,
+        "share": 0.04
+      },
+      "findCatch": {
+        "callsPerSec": 17.7,
+        "msPerCall": 0.24,
+        "msPerSec": 4.3,
+        "share": 0.004
+      }
+    },
+    "controlPerfRates": {
+      "snapshot": {
+        "callsPerSec": 28.3,
+        "msPerCall": 1.92,
+        "msPerSec": 54.3,
+        "share": 0.054
+      },
+      "findBubble": {
+        "callsPerSec": 136.4,
+        "msPerCall": 0.69,
+        "msPerSec": 94.6,
+        "share": 0.095
+      },
+      "lockDial": {
+        "callsPerSec": 5.8,
+        "msPerCall": 3.67,
+        "msPerSec": 21.3,
+        "share": 0.021
+      },
+      "sample": {
+        "callsPerSec": 39.7,
+        "msPerCall": 1.86,
+        "msPerSec": 73.9,
+        "share": 0.074
+      },
+      "findCatch": {
+        "callsPerSec": 26.5,
+        "msPerCall": 0.27,
+        "msPerSec": 7,
+        "share": 0.007
+      }
+    },
+    "windowsPerSide": {
+      "candidate": 2,
+      "control": 2
+    }
+  },
+  "checks": {
+    "sameLiveRun": true,
+    "candidateFocusedBeforeAndAfter": true,
+    "candidatePipOff": true,
+    "controlFocusedBeforeAndAfter": true,
+    "controlPipOff": true,
+    "restoreRunning": true,
+    "gateLower40": false,
+    "gateFindBubbleMsPerSec40": true,
+    "gateSnapshotMsPerSec40": true,
+    "gateReadbacksNotHigher": true,
+    "gatePromptParity": true,
+    "gateQualityDemonstrated": true,
+    "gateMinWindowsPerSide": true,
+    "gateLockDialWithin20": true
+  },
+  "candidateFocusMonitor": {
+    "refocusCount": 0,
+    "focusFalsePolls": 0,
+    "visibilityBadPolls": 0,
+    "perWindow": [
+      {
+        "round": 1,
+        "refocusCount": 0,
+        "focusFalsePolls": 0,
+        "visibilityBadPolls": 0,
+        "refocusEvents": []
+      },
+      {
+        "round": 2,
+        "refocusCount": 0,
+        "focusFalsePolls": 0,
+        "visibilityBadPolls": 0,
+        "refocusEvents": []
+      }
+    ]
+  },
+  "controlFocusMonitor": {
+    "refocusCount": 0,
+    "focusFalsePolls": 0,
+    "visibilityBadPolls": 0,
+    "perWindow": [
+      {
+        "round": 1,
+        "refocusCount": 0,
+        "focusFalsePolls": 0,
+        "visibilityBadPolls": 0,
+        "refocusEvents": []
+      },
+      {
+        "round": 2,
+        "refocusCount": 0,
+        "focusFalsePolls": 0,
+        "visibilityBadPolls": 0,
+        "refocusEvents": []
+      }
+    ]
+  },
+  "file": "docs/perf/2026-12-21-3.9.129-a3-compare.json"
+}
