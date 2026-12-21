@@ -53,7 +53,7 @@
 
 ## Commit evidence
 
-Local commits were created on 2026-12-21 on `main` without push, version bump or tag. Exact SHAs are recorded in the docs follow-up commit (a commit cannot contain its own SHA):
+Local commits were created on 2026-12-21 on `main` without push, version bump or tag (tags `v3.9.120`..`v3.9.128` unchanged); a docs-only follow-up commit records these SHAs (two-commit pattern):
 
-- W1 runtime-performance follow-up: `perf(panel,autofish): ...` (includes W1-only rebuilt `dist/autofish.user.js` and `docs/perf/2026-12-21-3.9.128-w1-idle.json`).
-- PiP UI polish + focus camera: `feat(pip): ...` (includes this record, spec, review report, docs and the final rebuilt `dist/autofish.user.js`).
+- `c2039774d48638b221c83c326eee37e20fdb289b` — `perf(panel,autofish): cut cold-mount and Diagnostics tick cost`: W1 runtime-performance follow-up (W1 source hunks + guard tests + W1-only rebuilt `dist/autofish.user.js` 1,215,238 bytes / `06bcae4a…` + `docs/perf/2026-12-21-3.9.128-w1-idle.json`). Verified in a detached W1-only worktree: full suite 1142 tests (1140 pass, 0 fail, 2 skipped), typecheck 0, build byte-identical to the recorded W1 idle `localDist` (`06bcae4a…`); the staged index tree matched that worktree tree.
+- `fe9372632fc7a2a4cf5c519f320863efd2cfd513` — `feat(pip): auto-hide controls, glass icons and steady camera` (milestone trailer `HeyLoey-Milestone: …`): PiP slice (`panel.js`, `autofish.js`, matching tests, README/AUTOFISH/STATE/docs index, spec, this record, review report and the final rebuilt `dist/autofish.user.js` 1,221,785 bytes / `ad63c146…`). Full suite 1144 tests (1143 pass, 1 skipped, 0 fail), typecheck 0, doctor 0; staged tree checked, staged-index secret scan, filename scan and probe scan clean.

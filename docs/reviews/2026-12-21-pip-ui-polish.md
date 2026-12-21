@@ -4,6 +4,7 @@
 ## Review Record Metadata
 - **Review ID [Required]**: `REVIEW-2026-12-21-pip-ui-polish`
 - **Review Status [Required]**: complete
+- **Committed Locally**: `fe9372632fc7a2a4cf5c519f320863efd2cfd513` (2026-12-21 PiP slice) on top of the W1 follow-up `c2039774d48638b221c83c326eee37e20fdb289b`; not pushed
 - **Resolved Diff Reference [Required]**: working-tree diff against `d54c2df` (`git diff HEAD`, 10 tracked files at first pass +780/-179, plus scoped untracked `docs/specs/2026-12-21-pip-ui-polish.md` and `docs/tasks/TASK-2026-12-21-pip-ui-polish.md`). The same files also carried the earlier uncommitted W1 performance follow-up; those hunks were inspected only to split the commits and are not scored here.
 
 ## Executive Summary
@@ -29,7 +30,7 @@
 | Live PiP CDP probe | injected first-pass build | focus/blur update `win-focus` in 58/46 ms; forced `:hover` and `:focus-within` reveal controls on an unfocused window; Reload stays hidden; guard clean | live browser | executed this review |
 | Live chip contrast | N/A | `not measured` in browser; computed from the CSS alpha and text colours (see IMPORTANT finding) | contrast | computed |
 
-Post-fix author checks (historical for this report): focused `tests/pip.test.js tests/panel.test.js tests/panel-render.test.js` 219/219, full `node --test` 1144 tests (1143 pass, 1 skipped, 0 fail), `npm run typecheck` 0, `node build-userscript.js` 1,221,785 bytes / `ad63c146…`, live CDP check on the final injected build, `tests/docs.test.js` 4/4 and `check-doctor.sh` 0.
+Post-fix author checks (run before the commit; PiP slice committed as `fe93726`): focused `tests/pip.test.js tests/panel.test.js tests/panel-render.test.js` 219/219, full `node --test` 1144 tests (1143 pass, 1 skipped, 0 fail), `npm run typecheck` 0, `node build-userscript.js` 1,221,785 bytes / `ad63c146…`, live CDP check on the final injected build, `tests/docs.test.js` 4/4 and `check-doctor.sh` 0.
 
 ## Claims & Docs Reconciliation
 - **Task Record / PR Claims**: one discrepancy found — the task record said hover reveal was checked only by CSS guard; the live probe verified hover and `:focus-within` reveal, and the record was updated. First-pass build and test numbers in the spec/task were refreshed to the post-fix values.

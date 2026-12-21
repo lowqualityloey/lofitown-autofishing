@@ -1,6 +1,6 @@
 # SPEC-2026-12-21 — PiP UI polish: auto-hide controls, compact glass chip, filled icon buttons, steady focus camera (L2)
 
-- **Status**: IMPLEMENTED (2026-12-21); local commits only, version stays 3.9.128; awaiting owner review. Not pushed, tagged or released.
+- **Status**: IMPLEMENTED (2026-12-21); local commits `c203977` (W1 follow-up) and `fe93726` (PiP slice), not pushed; version stays 3.9.128; awaiting owner review. Not tagged or released.
 - **Ceremony**: L2 (Controlled). Runtime changes in `panel.js` (PiP window CSS/DOM/behaviour) and `autofish.js` (PiP preview focus camera); focused tests, rebuilt `dist/autofish.user.js`, docs and current-behaviour README copy. A release is L3 and needs separate owner approval.
 - **Task record**: `docs/tasks/TASK-2026-12-21-pip-ui-polish.md`
 - **Review**: [REVIEW-2026-12-21-pip-ui-polish](../reviews/2026-12-21-pip-ui-polish.md#REVIEW-2026-12-21-pip-ui-polish)
