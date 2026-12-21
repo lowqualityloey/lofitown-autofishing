@@ -5,14 +5,14 @@
 - **Ceremony Level**: 2 (Controlled) — approved A3 gate Option B; harness/compare, live evidence, review note and docs only, no runtime or detector change; any release is L3 and needs separate owner approval.
 - **Specification**: `docs/specs/2026-12-21-a3-gate-option-b.md`
 - **Execution Scope**: `scripts/live-evidence.js` (Option B windows/pooling/checks, restore-on-abort, panel PiP probe, viewport guard), `tests/live-evidence.test.js`, `docs/specs/2026-12-21-a3-gate-option-b.md`, `docs/tasks/TASK-2026-12-21-a3-gate-option-b.md`, live-gate/A2/closeout records, `docs/README.md`, `docs/STATE.md`, live evidence `docs/perf/2026-12-21-3.9.128-a3-*`, screenshot `docs/images/live/2026-12-21/2026-12-21-3.9.128-w1-a3-restored.*`, review `docs/reviews/2026-12-21-3.9.128-a3-option-b.md`; no runtime, detector, threshold, cache, profiler or version change
-- **Execution State**: A3 Option B APPROVED 2026-12-21; harness/compare validated (focused 9/9, docs 4/4, doctor 0), restore-on-abort + fresh-eyes fixes; live alternating capture 2026-12-21 (3 windows/side): C1/C2/C3/C5 pass, C4 FAIL (lockDial +26.0%); review written; W1 NOT PASSED; version stays 3.9.128; uncommitted.
-- **Next Action**: Owner review of the A3 Option B live capture and review note (C1/C2/C3/C5 pass; C4 FAIL lockDial +26.0%), then decide the next A3 step; do not tune the gate, bump 3.9.128, move tags v3.9.120..v3.9.128, commit or push without owner instruction; W1 stays NOT PASSED; W2 held under D2.
-- **Mapped `pk:tasks` Status**: in progress — A3 Option B live capture done (C1/C2/C3/C5 pass; C4 lockDial +26.0% fail); review note written; W1 not passed; awaiting owner review
-- **Active Task Pointer**: `TASK-2026-12-21-a3-gate-option-b`
+- **Execution State**: A3 Option B APPROVED 2026-12-21; harness/compare validated (focused 9/9, docs 4/4, doctor 0), restore-on-abort + fresh-eyes fixes; live alternating capture 2026-12-21 (3 windows/side): C1/C2/C3/C5 pass, C4 FAIL (lockDial +26.0%); review written; committed `24336e1` (2026-12-21); 3.9.129 re-capture PASSED C1–C5; W1 overall awaits owner acceptance; 3.9.129 release approved, publication in progress.
+- **Next Action**: Committed `24336e1`; A3 Option B passes on the 3.9.129 build and the 3.9.129 release is approved (publication in progress). Do not move tags v3.9.120..v3.9.128; W1 overall awaits owner acceptance; W2 held under D2; two waivers carried to 3.9.130, not passed.
+- **Mapped `pk:tasks` Status**: completed — committed `24336e1`; A3 Option B harness/compare and capture records done (3.9.128 capture C4 FAIL; 3.9.129 re-capture PASSED C1–C5); W1 overall awaits owner acceptance; W2 not passed
+- **Active Task Pointer**: `TASK-2026-12-21-3.9.129-release` (this task committed `24336e1`)
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Start Time**: 2026-12-21
-- **Current Revision**: 3.9.128 published plus local commits `c203977`, `fe93726`, `8e3cf07`, `dded05a`; A3 Option B approved; W1 A2 accepted; W1 A3 Option B capture measured FAIL on C4; W1 NOT PASSED; W2 not passed; waivers carried to 3.9.129.
+- **Current Revision**: 3.9.129 approved release candidate (commits `24336e1` A3 harness/capture, `cfb6f3d` readUI frame cache; base published 3.9.128 tag `v3.9.128` → `0e16663`); A3 Option B 3.9.128 capture FAIL C4, 3.9.129 re-capture PASSED C1–C5; W1 overall awaits owner acceptance; W2 not passed; two waivers carried to 3.9.130.
 - **Related**: approved spec `docs/specs/2026-12-21-a3-gate-option-b.md`; review `docs/reviews/2026-12-21-3.9.128-a3-option-b.md`; live gates `docs/tasks/TASK-2026-12-20-3.9.128-live-gates.md` / `docs/specs/2026-12-20-3.9.128-live-gates.md`; closeout `docs/specs/2026-12-18-3.9.125-live-gates-closeout.md` (D3 superseded); accepted A2 capture `docs/tasks/TASK-2026-12-21-w1-a2-outlier-fix.md`; baseline `docs/perf/2026-12-20-3.9.127-a3-*`; historical review `docs/reviews/2026-12-20-3.9.128-live-gates.md` (not edited).
 
 ## Owner instruction (2026-12-21)
@@ -86,10 +86,10 @@ Follow-up (2026-12-21): "Before the live A3 capture, make the harness restore th
 
 ## 7. Status and close-out
 
-- Uncommitted working-tree changes on top of `dded05a` (no push, no version bump; version 3.9.128; tag `v3.9.128` → `0e16663` unchanged). D3 superseded only for future A3 runs; historical 3.9.127/3.9.128 evidence and the 2026-12-20 review are untouched. W2 stays held under D2.
+- Harness/compare and capture records committed as `24336e1` on top of `dded05a`, then included in 3.9.129 (readUI frame cache commit `cfb6f3d`); tag `v3.9.128` → `0e16663` unchanged. D3 superseded only for future A3 runs; historical 3.9.127/3.9.128 evidence and the 2026-12-20 review are untouched. W2 stays held under D2.
 - A3 Option B live capture completed 2026-12-21 and reviewed in `docs/reviews/2026-12-21-3.9.128-a3-option-b.md`: C1/C2/C3/C5 pass, C4 fails (`lockDial` 33.73 vs 26.77 ms/s, +26.0% vs ±20%). W1 `speed-calibration-matrix` remains **NOT PASSED** (A2 stands; A3 measured fail on C4). No gate, threshold, tuning, runtime, detector, cache or profiler change; the owner decides the next A3 step.
 
 ## 8. Re-capture on 3.9.129 candidate (2026-12-21)
 
 - Follow-up under `TASK-2026-12-21-readui-frame-cache`: the owner ordered the readUI CSS frame cache (resize invalidation) as a next-version task without changing this gate or thresholds, then an Option B re-run. Candidate 3.9.129 vs control v3.9.93, 2 accepted windows/side, 0 rejected, clean 60 s profile: C1 PASS (findBubble 54.29% lower, snapshot 52.20% lower), C2 PASS (fullRes 40.59 vs 57.23/s), C3 PASS (3 vs 3 episodes, missed 0/0, p95 400.5 vs 510.8 ms), C4 PASS (`lockDial` +10.75% within ±20%; `grab` 2.35 ms/call vs 7.30 on the 3.9.128 rerun), C5 PASS (8.22% share, 0 focus losses), C6 info only; all gate and environment checks true. Review `docs/reviews/2026-12-21-3.9.129-a3-option-b.md`; evidence `docs/perf/2026-12-21-3.9.129-a3-*`.
-- Outcome: **A3 Option B PASSED on candidate 3.9.129**; W1 overall awaits owner acceptance (idle PASS; A2 accepted on the 3.9.128 chain; A3 passes on the 3.9.129 candidate); W2 unchanged; no gate/threshold/tuning change; version 3.9.129 candidate, uncommitted.
+- Outcome: **A3 Option B PASSED on candidate 3.9.129**; W1 overall awaits owner acceptance (idle PASS; A2 accepted on the 3.9.128 chain; A3 passes on the 3.9.129 candidate); W2 unchanged; no gate/threshold/tuning change; version 3.9.129 committed `cfb6f3d`; 3.9.129 release approved, publication in progress.

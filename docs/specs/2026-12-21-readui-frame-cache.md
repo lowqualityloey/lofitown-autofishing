@@ -1,6 +1,6 @@
 # SPEC-2026-12-21 — 3.9.129 readUI frame cache: stop forcing layout on every detector read (L2)
 
-- **Status**: **IMPLEMENTED AND VALIDATED 2026-12-21 — awaiting owner review.** Next-version candidate 3.9.129 (uncommitted, not released); A3 Option B re-capture on 3.9.129 **PASSED C1–C5** with the gate and thresholds unchanged; W1 overall awaits owner acceptance; W2 unchanged.
+- **Status**: **IMPLEMENTED, VALIDATED AND COMMITTED `cfb6f3d` (2026-12-21); APPROVED FOR 3.9.129 RELEASE (publication in progress).** A3 Option B re-capture on 3.9.129 **PASSED C1–C5** with the gate and thresholds unchanged; W1 overall awaits owner acceptance; W2 unchanged.
 - **Ceremony Level**: 2 (Controlled) — runtime read-path cache in `autofish.js`, focused tests, version bump to 3.9.129, rebuilt dist, live A3 Option B capture, review note and docs; any release, tag or push is L3 and needs separate owner approval.
 - **Task Record**: `docs/tasks/TASK-2026-12-21-readui-frame-cache.md`
 - **Review**: `docs/reviews/2026-12-21-3.9.129-a3-option-b.md`

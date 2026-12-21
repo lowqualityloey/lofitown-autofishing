@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.128 · published 2026-12-20 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.129 · approved release candidate 2026-12-21 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.128
-tag: v3.9.128
-commit: 0e166636bf12d9f3aed5240d604aa9ddab842a6c
-status: published
-asset_size_bytes: 1211864
-asset_sha256: c509343f92a387e82459de004804fdae2390c985423aa4b135dbf77e5d1e6256
+version: 3.9.129
+tag: v3.9.129
+commit: cfb6f3da995093bf28126f2ce403958022018ca9
+status: approved
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not supported and is not claimed; browser support is Chrome/Edge only. The Firefox live gate was retired as not supported on 2026-12-18 (D1 Option B; never called passed); the [3.9.120 measured fail](docs/reviews/2026-12-17-firefox-live-3.9.120.md) stays historical.
@@ -64,11 +64,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.128`) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.129`) or this browser-console command:
 
 ```js
 __fish.version
-// "3.9.128"
+// "3.9.129"
 ```
 
 ### Nothing happened?
@@ -87,7 +87,9 @@ __fish.version
 
 ## Status
 
-**Published release: 3.9.128, 2026-12-20.** Tag `v3.9.128` → `0e16663`; CI `50673363271` green; source `20:05:54Z`, mirror `20:06:33Z`, both **1,211,864 bytes / `c509343f…`**; `release.js --check` 0; fresh-profile PASS 13.6 s (version 3.9.128, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.128. Ships the authorized W1 runtime performance repair candidate: A2 displayed-timer `panelSignature` semantics, guarded unchanged DOM writes, Diagnostics report caching/refresh, reduced layout work and explicit-invalidation `profileOpen` scan cache; A3 real-work counters, `profileOpen` scan cache and dense-surface early reject while keeping `nextBubbleAt`, thresholds, calibration, 40–90 ms throttle, 200 ms pixel-miss reuse, 66 ms snapshot cache and `tickPerf` accounting/percentile unchanged. Build **1,211,864 bytes / `c509343f…`** twice (two consecutive builds byte-identical); full suite **1140/1140**; typecheck 0; docs 4/4; doctor 0. Live evidence on the repaired candidate (`ea493f0c…`, same runtime source, 3.9.127 version stamp): W1 idle **PASS**; A2 **NOT PASSED** (2 of 3 fresh windows accepted, p95 18.4 / 7.7 ms > 4 ms gate; window 3 failed `run-not-running` after the reload storm cap); A3 same-scene comparison and clean 60 s profile **not rerun** on the repaired candidate (published 3.9.127 baseline remained measured fail). No new W2 session ran. Both carried owner live gates (`speed-calibration-matrix`, `field-watch-runbook`) are **waived, not passed** in the 3.9.128 manifest, deferred to **3.9.129**. Details: [docs/releases/3.9.128.md](docs/releases/3.9.128.md).
+**Approved release candidate: 3.9.129, 2026-12-21.** Publication in progress. Ships the readUI CSS frame cache (cached detector CSS frame with resize/RO/canvas invalidation) and the A3 Option B harness/capture records. Build **1,225,494 bytes / `d01531c7…`** twice; full suite **1149/1149**; typecheck 0; docs 4/4; doctor 0. Live A3 Option B re-capture on 3.9.129 **PASSED C1–C5** (2 windows/side, 0 rejected; lockDial +10.75%, clean 60 s profile 8.22%). W1 overall awaits owner acceptance; W2 unchanged. Both carried owner live gates (`speed-calibration-matrix`, `field-watch-runbook`) are **waived, not passed** in the 3.9.129 manifest, deferred to **3.9.130**. Details: [docs/releases/3.9.129.md](docs/releases/3.9.129.md).
+
+**Prior release: 3.9.128, 2026-12-20.** Tag `v3.9.128` → `0e16663`; CI `50673363271` green; source `20:05:54Z`, mirror `20:06:33Z`, both **1,211,864 bytes / `c509343f…`**; `release.js --check` 0; fresh-profile PASS 13.6 s (version 3.9.128, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.128. Ships the authorized W1 runtime performance repair candidate: A2 displayed-timer `panelSignature` semantics, guarded unchanged DOM writes, Diagnostics report caching/refresh, reduced layout work and explicit-invalidation `profileOpen` scan cache; A3 real-work counters, `profileOpen` scan cache and dense-surface early reject while keeping `nextBubbleAt`, thresholds, calibration, 40–90 ms throttle, 200 ms pixel-miss reuse, 66 ms snapshot cache and `tickPerf` accounting/percentile unchanged. Build **1,211,864 bytes / `c509343f…`** twice (two consecutive builds byte-identical); full suite **1140/1140**; typecheck 0; docs 4/4; doctor 0. Live evidence on the repaired candidate (`ea493f0c…`, same runtime source, 3.9.127 version stamp): W1 idle **PASS**; A2 **NOT PASSED** (2 of 3 fresh windows accepted, p95 18.4 / 7.7 ms > 4 ms gate; window 3 failed `run-not-running` after the reload storm cap); A3 same-scene comparison and clean 60 s profile **not rerun** on the repaired candidate (published 3.9.127 baseline remained measured fail). No new W2 session ran. Both carried owner live gates (`speed-calibration-matrix`, `field-watch-runbook`) are **waived, not passed** in the 3.9.128 manifest, deferred to **3.9.129**. Details: [docs/releases/3.9.128.md](docs/releases/3.9.128.md).
 
 **Prior release: 3.9.127, 2026-12-20.** Tag `v3.9.127` → `7041b54`; CI `50637552044` green; source `14:30:42Z`, mirror `14:31:05Z`, both **1,205,676 bytes / `c33d0548…`**; `release.js --check` 0; fresh-profile install/panel **PASS in 12.8 s** (version 3.9.127, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.127. Build **1,205,676 bytes / `c33d0548…`** twice; version stamp 3.9.127; full suite passed (1136 pass, 1 skipped); typecheck 0; docs 4/4; doctor 0. Ships three changes: the PiP control/status truth slice (always-visible controls in preview and fallback, Reload game on stuck holds, richer chip and fallback facts, 5 s frozen-preview warning; commit `cb2e419`), a 250-card rolling 24h trophy cap (commit `fa91133`), and the Billy Bass animated-card capture fix (skip the 180 ms steady hold, allow the flagged fallback at the 2500 ms settle cap; commit `ae40889`). No live checks ran for 3.9.127. Two carried owner live gates (speed/calibration matrix, field-watch runbook) are waived in the **3.9.127** manifest, deferred to **3.9.128**, and **not passed**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.127). Details: [docs/releases/3.9.127.md](docs/releases/3.9.127.md).
 
