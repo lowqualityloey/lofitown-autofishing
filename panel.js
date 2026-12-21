@@ -2453,7 +2453,8 @@
         bannerTimer = null;
         if (banner === msg) {
           clearBannerState();
-          markPanelDirty();
+          // Expiry is not urgent: the next 1 Hz tick sees the cleared banner in its signature
+          // and paints it once, instead of adding a second rAF paint inside the same tick.
         }
       }, ttlMs);
     }
@@ -8112,15 +8113,18 @@
   }
 
   /** Read-only health projection, null-safe when a console-only/older core has no API. */
-  function detectorHealthNow() {
+  function detectorHealthNow(perfReport) {
     try {
       var f = fish();
       if (!f || typeof f.detectorHealth !== 'function') return null;
-      return f.detectorHealth({
+      /** @type {Record<string, any>} */
+      var o = {
         phase: state && state.phase,
         pauseReason: state && state.pauseReason,
         pauseMs: state && state.blindPauseMs,
-      });
+      };
+      if (perfReport && typeof perfReport === 'object') o.perf = perfReport;
+      return f.detectorHealth(o);
     } catch (e) { return null; }
   }
 
@@ -8190,6 +8194,23 @@
       receipt: diagMemo.receiptFormats,
       json: diagMemo.jsonFormats,
     };
+  }
+  // One F.perf() snapshot per paint: renderPerf() fetches it on a perfKey miss and
+  // renderDetectorHealth() reuses it, so a tick that rebuilds both reports sorts the frame gaps
+  // once instead of twice. Cache-hit paints fetch nothing.
+  var paintPerfFetched = false;
+  /** @type {any} */
+  var paintPerfReport = null;
+  function resetPaintPerf() {
+    paintPerfFetched = false;
+    paintPerfReport = null;
+  }
+  function sharedPaintPerf() {
+    if (!paintPerfFetched) {
+      paintPerfFetched = true;
+      try { paintPerfReport = fish().perf(); } catch (e) { paintPerfReport = null; }
+    }
+    return paintPerfReport;
   }
   function setDomText(el, text) {
     if (el && el.textContent !== text) el.textContent = text;
@@ -8293,7 +8314,7 @@
       m.sourceFish === f && m.sourceHealthFn === f.detectorHealth && m.sourceKeyFn === f.healthKey) {
       h = m.sourceReport;
     } else {
-      h = detectorHealthNow();
+      h = detectorHealthNow(paintPerfReport);
       // Keep the old retry-every-paint behavior for null/unavailable fallbacks: only a real
       // report is cached, so a health-module or API failure can recover without an input change.
       if (cheapKey != null && h && h.state !== 'unavailable') {
@@ -8429,7 +8450,7 @@
       p = m.sourcePerf;
     } else {
       try { a = (f && f.accuracy) ? f.accuracy() : null; } catch (e) { a = null; }
-      try { p = fish().perf(); } catch (e) { p = null; }
+      p = sharedPaintPerf();
       // A failed perf/accuracy read is retried next paint, exactly like the uncached path.
       if (perfKey != null && p && a) {
         m.sourceKeyValid = true;
@@ -9378,6 +9399,7 @@
 
   function render() {
     if (!ui.card) return;
+    resetPaintPerf();
     try { renderMissions(); } catch (e) { /* display-only; a game UI change reads as no quests */ }
     var phase = state.phase;
     /** @type {FishStatus | null} */
@@ -10805,6 +10827,20 @@
     window.__panel.guard = function () {
       return { lastTickAt: lastTickAt, tickErrors: tickErrors, lastTickError: lastTickError, zombieRevives: zombieRevives, lastBlindReload: lastBlindReload };
     };
+    // Render the mounted state once before the 1 Hz loop starts. Mounting is not a tick: this
+    // shows the restored panel without waiting a full second and keeps the one-time boot render
+    // out of tickPerf's first sample, so each 20-tick window measures the running panel's own
+    // tick + paint work. A failure is recorded like any other paint error.
+    try {
+      var mountStatus = fish() && fish().status ? fish().status() : null;
+      preStatus = mountStatus;
+      render();
+      lastPanelSig = panelSignature(mountStatus);
+    } catch (e) {
+      noteTickError('mount paint', e);
+    } finally {
+      preStatus = null;
+    }
     tick();
     if (interruptedNotice === 'session resumed after the reload') {
       showTempBanner(interruptedNotice, 'success', 8000);

@@ -372,13 +372,13 @@ test('the frame report is on the panel, because a browser may take no console at
   assert.ok(src.includes('perfBox.append(perfLine, accLine, accMore, perfMore, perfRate, diagHold, diagStall, diagGift, diagTravel, diagPos, diagBlind, perfJson)'), 'the block is built in the card, with the last hold, stall, gift, travel and repair evidence above the JSON');
   const fn = src.slice(src.indexOf('function renderPerf('), src.indexOf('function render()'));
   assert.ok(fn.length > 0, 'renderPerf exists');
-  assert.ok(fn.includes('fish().perf()'), 'the numbers are perf()\'s, not re-derived counters');
+  assert.ok(fn.includes('sharedPaintPerf()'), 'the numbers are the paint\'s shared perf() snapshot, not re-derived counters');
   assert.ok(fn.includes('p.p50') && fn.includes('p.p95') && fn.includes('p.worst'), 'the frame percentiles are shown');
   assert.ok(fn.includes("'per second: scan '"), 'each detector prints its share of wall time');
   assert.ok(fn.includes('Math.round(r[key].msPerSec)'), 'shares are whole ms, so the line cannot grow past the card');
   assert.ok(fn.includes('ui.perfRate.textContent') && fn.includes("'dial '"), 'the dial and catch shares take their own line');
   assert.ok(fn.includes("share('lockDial')"), 'the dial search is one of them');
-  assert.ok(fn.includes('catch (e) { p = null; }'), 'a missing perf() must not take the panel down');
+  assert.ok(src.includes('try { paintPerfReport = fish().perf(); } catch (e) { paintPerfReport = null; }'), 'a missing perf() must not take the panel down');
   assert.ok(fn.includes('byWidth'), 'the rare-dial width report is on the panel');
   assert.ok(fn.includes("'Caught '"), 'the attempt accuracy line is shown');
   assert.ok(fn.includes("' presses landed'"), 'the acc line carries the accepted-press wedge rate');
@@ -495,6 +495,23 @@ test('panelSignature follows the displayed minute text, not raw millisecond coun
   assert.doesNotMatch(sigFn, /state\.fishingMs|state\.todayMs/, 'signature does not read raw timer counters');
   assert.match(src, /var leftText = leftTextNow\(\);/, 'render uses the shared left formatter');
   assert.match(src, /var todayText = todayTextNow\(\);/, 'render uses the shared today formatter');
+});
+
+test('the mount render runs before the tick loop and a paint shares one perf report', () => {
+  const boot = src.indexOf('lastPanelSig = panelSignature(mountStatus);');
+  const firstTick = src.indexOf('    tick();\n    if (interruptedNotice === \'session resumed after the reload\')');
+  assert.ok(boot > 0 && firstTick > boot, 'mount renders the initial state before the first tick');
+  const perfStart = src.indexOf('function renderPerf() {');
+  assert.ok(perfStart > 0);
+  assert.match(src.slice(perfStart), /p = sharedPaintPerf\(\);/, 'renderPerf shares the paint perf report');
+  const healthStart = src.indexOf('function renderDetectorHealth() {');
+  assert.match(src.slice(healthStart, perfStart), /h = detectorHealthNow\(paintPerfReport\);/,
+    'renderDetectorHealth reuses the paint perf report when one was fetched');
+  assert.match(src, /if \(perfReport && typeof perfReport === 'object'\) o\.perf = perfReport;/,
+    'detectorHealthNow forwards the shared report');
+  assert.match(src, /resetPaintPerf\(\);\n\s+try \{ renderMissions\(\); \}/, 'each paint resets the shared report');
+  assert.match(src, /clearBannerState\(\);\n\s+\/\/ Expiry is not urgent/,
+    'an expiring temp banner clears without queuing a second rAF paint');
 });
 
 test('guarded DOM writes are no-ops when unchanged and apply immediately when changed', () => {

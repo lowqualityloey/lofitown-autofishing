@@ -1491,20 +1491,77 @@ test('Diagnostics rows and the chip doctor check their cheap key before any expe
   const healthStart = PANEL.indexOf('function renderDetectorHealth() {');
   assert.ok(healthStart >= 0);
   const healthKey = PANEL.indexOf('f.healthKey({', healthStart);
-  const healthNow = PANEL.indexOf('h = detectorHealthNow();', healthStart);
+  const healthNow = PANEL.indexOf('h = detectorHealthNow(', healthStart);
   assert.ok(healthKey > healthStart && healthKey < healthNow, 'renderDetectorHealth asks healthKey before detectorHealthNow');
   const perfStart = PANEL.indexOf('function renderPerf() {');
   assert.ok(perfStart >= 0);
   const perfKey = PANEL.indexOf('var pk = f.perfKey();', perfStart);
   const accuracy = PANEL.indexOf('f.accuracy()', perfStart);
-  const perfCall = PANEL.indexOf('fish().perf()', perfStart);
+  const perfCall = PANEL.indexOf('sharedPaintPerf()', perfStart);
   assert.ok(perfKey > perfStart && perfKey < accuracy && perfKey < perfCall,
-    'renderPerf asks perfKey before accuracy and perf');
+    'renderPerf asks perfKey before accuracy and the shared perf snapshot');
   const chipStart = PANEL.indexOf('var fdoc = null;');
   assert.ok(chipStart >= 0);
   const chipKey = PANEL.indexOf('fdoc.healthKey({', chipStart);
   const chipDoctor = PANEL.indexOf('fdoc.doctor()', chipStart);
   assert.ok(chipKey > chipStart && chipKey < chipDoctor, 'the chip doctor calls healthKey before doctor');
+});
+
+test('a paint shares one F.perf() snapshot between renderPerf and renderDetectorHealth', async () => {
+  const h = await mountPanel();
+  try {
+    const baseStatus = h.window.__fish.status();
+    let reads = 0;
+    h.window.__fish.status = () => Object.assign({}, baseStatus, {
+      running: true,
+      stats: Object.assign({}, baseStatus.stats, { bubbles: ++reads }),
+    });
+    let perfKey = 'p1', healthKey = 'h1';
+    let perfCalls = 0, accuracyCalls = 0;
+    const sharedReport = { frames: 12, fps: 60, p50: 16, p95: 17, worst: 18, rates: {} };
+    const seenPerf = [];
+    h.window.__fish.perfKey = () => perfKey;
+    h.window.__fish.healthKey = () => healthKey;
+    h.window.__fish.perf = () => { perfCalls++; return sharedReport; };
+    h.window.__fish.accuracy = () => { accuracyCalls++; return { attempts: 0, presses: 0 }; };
+    h.window.__fish.doctor = () => null;
+    h.window.__fish.detectorHealth = (opts) => {
+      seenPerf.push(opts && opts.perf);
+      return {
+        state: 'healthy', channels: {
+          prompt: { state: 'ok' }, dial: { state: 'ok' }, card: { state: 'ok' },
+          readback: { state: 'ok', ui: { path: 'gl' }, snapshot: { path: 'gl' } },
+        },
+        findings: [], silenceMs: 1000, viewScale: 3,
+      };
+    };
+    let paints = h.panel.tickPerf().paints;
+    h.panel.dispatch({ type: 'config', patch: { mode: 'flow' } });
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    await waitFor(() => h.panel.tickPerf().paints > paints, 'the shared-report paint', 6000);
+    assert.equal(perfCalls, 1, 'both Diagnostics reports share one F.perf() snapshot');
+    assert.equal(accuracyCalls, 1, 'accuracy is read once');
+    assert.equal(seenPerf[seenPerf.length - 1], sharedReport, 'renderDetectorHealth received the shared report');
+
+    // A health-only key change must not fetch a panel perf report for the health row.
+    healthKey = 'h2';
+    paints = h.panel.tickPerf().paints;
+    h.panel.dispatch({ type: 'tick', at: Date.now(), visible: true, catches: 0, errors: 0, todayMs: 0 });
+    await waitFor(() => h.panel.tickPerf().paints > paints, 'the health-only paint', 6000);
+    assert.equal(perfCalls, 1, 'health-only change does not call the panel F.perf()');
+    assert.equal(seenPerf[seenPerf.length - 1], undefined, 'health-only rebuild falls back to the core snapshot');
+
+    // A perf-only key change does not rebuild the health row.
+    const seenBefore = seenPerf.length;
+    perfKey = 'p2';
+    paints = h.panel.tickPerf().paints;
+    h.panel.dispatch({ type: 'tick', at: Date.now(), visible: true, catches: 0, errors: 0, todayMs: 0 });
+    await waitFor(() => h.panel.tickPerf().paints > paints, 'the perf-only paint', 6000);
+    assert.equal(perfCalls, 2, 'the perf row fetches its own report on a perf-key change');
+    assert.equal(seenPerf.length, seenBefore, 'the health row reused its cached report');
+  } finally {
+    closePanel(h);
+  }
 });
 
 test('Detector health unavailable, null, throwing and health-error fallbacks retry on every paint', async () => {

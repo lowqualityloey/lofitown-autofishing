@@ -7052,11 +7052,26 @@ const SPECIES = [
     return false;
   }
 
+  /** Last detector rect read, reused only by display reports (see canvasDprForReport). */
+  /** @type {{ left: number, top: number, w: number, h: number, cw: number, ch: number } | null} */
+  let uiFrameCache = null;
+  let uiFrameCacheAt = -Infinity;
   /** The UI canvas's CSS box, so a canvas pixel can become a CSS pixel at the DOM boundary. */
   function uiFrame() {
     if (!uiCanvas || !uiCanvas.width || !uiCanvas.getBoundingClientRect) return null;
     const r = uiCanvas.getBoundingClientRect();
-    return { left: r.left, top: r.top, w: r.width, h: r.height, cw: uiCanvas.width, ch: uiCanvas.height };
+    const f = { left: r.left, top: r.top, w: r.width, h: r.height, cw: uiCanvas.width, ch: uiCanvas.height };
+    uiFrameCache = f; uiFrameCacheAt = now();
+    return f;
+  }
+  /** Backing-store ratio from one frame read: the live canvas ratio, else devicePixelRatio. */
+  function dprForFrame(f) {
+    if (f && f.w > 0 && f.cw > 0) {
+      const s = f.cw / f.w;
+      if (isFinite(s) && s > 0) return Math.max(0.5, Math.min(4, s));
+    }
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1;
+    return isFinite(dpr) && dpr > 0 ? Math.max(0.5, Math.min(4, dpr)) : 1;
   }
 
   /**
@@ -7069,7 +7084,7 @@ const SPECIES = [
   let uiCssCacheAt = -Infinity;
   function uiCssSize() {
     const f = uiFrame();
-    const dpr = canvasDpr();
+    const dpr = dprForFrame(f);
     /** @type {{ w: number, h: number, sx: number, sy: number } | null} */
     let size = null;
     if (f && f.w > 0 && f.h > 0 && f.cw > 0 && f.ch > 0) {
@@ -8790,11 +8805,17 @@ const SPECIES = [
    * wide centre rect. The dial cannot trip this: it covers well under the 45% threshold.
    */
   function canvasDpr() {
-    const f = uiFrame();
-    if (f && f.w > 0 && f.cw > 0) {
-      const s = f.cw / f.w;
-      if (isFinite(s) && s > 0) return Math.max(0.5, Math.min(4, s));
-    }
+    return dprForFrame(uiFrame());
+  }
+
+  /**
+   * Display-only backing-store ratio for reports (F.perf). It reuses the last detector rect read
+   * for up to 1.5 s and otherwise falls back to devicePixelRatio, so a report read inside a panel
+   * paint never forces a synchronous layout for a printed value. Live reads keep using canvasDpr().
+   */
+  function canvasDprForReport() {
+    const f = uiFrameCache;
+    if (f && f.w > 0 && f.cw > 0 && now() - uiFrameCacheAt <= 1500) return dprForFrame(f);
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1;
     return isFinite(dpr) && dpr > 0 ? Math.max(0.5, Math.min(4, dpr)) : 1;
   }
@@ -12239,9 +12260,32 @@ const SPECIES = [
     };
   }
 
+  /**
+   * Counters the doctor reads, as a cheap perf-shaped snapshot: no gap sort, no rates, no layout.
+   * Shared by F.healthKey()'s doctor projection and F.doctor() so a panel tick does not build the
+   * whole perf report twice only to classify the run.
+   */
+  function cheapPerfReport(t) {
+    const endT = (F.running || !perf.stoppedAt) ? t : perf.stoppedAt;
+    const uptime = perf.startedAt ? endT - perf.startedAt : 0;
+    const allocRate = uptime ? +(perf.allocMB / (uptime / 1000)).toFixed(2) : null;
+    let ltIn = 0;
+    for (const e of perf.ltRing) if (e && t - e.t <= 10000) ltIn++;
+    const ltMaxMs = Math.round(perf.ltMax || 0);
+    let worst = 0;
+    for (const g of perf.gaps) if (g > worst) worst = g;
+    const worstMs = worst ? +worst.toFixed(1) : 0;
+    return {
+      snapshot: { gl: perf.snapGL || 0, canvas2d: perf.snap2d || 0 },
+      readback: { canvas2d: perf.read2d || 0, allocMBPerSec: allocRate },
+      longtasks: { inLast10s: ltIn, maxMs: ltMaxMs },
+      worst: worstMs,
+    };
+  }
+
   F.doctor = function (perfReport) {
-    const p = perfReport || F.perf();
     const t = now();
+    const p = perfReport || cheapPerfReport(t);
     return doctor(doctorInputs(p, t));
   };
 
@@ -12367,21 +12411,7 @@ const SPECIES = [
       if (typeof detectorHealthApi.inputKey !== 'function') return null;
       const o = opts || {};
       const t = now();
-      const endT = (F.running || !perf.stoppedAt) ? t : perf.stoppedAt;
-      const uptime = perf.startedAt ? endT - perf.startedAt : 0;
-      const allocRate = uptime ? +(perf.allocMB / (uptime / 1000)).toFixed(2) : null;
-      let ltIn = 0;
-      for (const e of perf.ltRing) if (e && t - e.t <= 10000) ltIn++;
-      const ltMaxMs = Math.round(perf.ltMax || 0);
-      let worst = 0;
-      for (const g of perf.gaps) if (g > worst) worst = g;
-      const worstMs = worst ? +worst.toFixed(1) : 0;
-      const pCheap = {
-        snapshot: { gl: perf.snapGL || 0, canvas2d: perf.snap2d || 0 },
-        readback: { canvas2d: perf.read2d || 0, allocMBPerSec: allocRate },
-        longtasks: { inLast10s: ltIn, maxMs: ltMaxMs },
-        worst: worstMs,
-      };
+      const pCheap = cheapPerfReport(t);
       const css = (typeof uiCssSizeForReport === 'function' ? uiCssSizeForReport()
         : (typeof uiCssSize === 'function' ? uiCssSize() : null));
       const rbUI = readbackStatus(css && (css.sx !== 1 || css.sy !== 1) ? scaledHealth : glHealth,
@@ -12428,7 +12458,9 @@ const SPECIES = [
     try {
       const o = opts || {};
       const t = now();
-      const p = F.perf();
+      // A caller that already holds a current perf report can pass it in o.perf so one paint
+      // sorts the frame gaps once; a missing or non-object report falls back to a fresh read.
+      const p = (o.perf && typeof o.perf === 'object') ? o.perf : F.perf();
       // Reuse the one perf snapshot: doctor() would otherwise read the same counters again.
       const d = F.doctor(p);
       const rb = (p && p.readback && p.readback.health) || {};
@@ -12967,7 +12999,8 @@ const SPECIES = [
       /** @type {number | null} */ let worst = null;
       const gaps = perf.gaps || [];
       if (hasFrames && gaps.length) {
-        const sorted = gaps.slice().sort((a, b) => a - b);
+        // Numeric typed-array sort: no comparator callback per frame gap during a panel paint.
+        const sorted = Float64Array.from(gaps).sort();
         const q = (p) => +sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))].toFixed(1);
         let sum = 0;
         for (let i = 0; i < sorted.length; i++) sum += sorted[i];
@@ -12997,7 +13030,7 @@ const SPECIES = [
    * larger, which is a browser fact, not a bug in the detector.
    */
   F.perf = function () {
-    const gaps = perf.gaps.slice().sort((a, b) => a - b);
+    const gaps = Float64Array.from(perf.gaps).sort();
     const q = (p) => gaps.length ? +gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))].toFixed(1) : null;
     const sum = gaps.reduce((s, v) => s + v, 0);
     // Measuring after a stop is normal (stop, then read the report): freeze at the stop.
@@ -13035,7 +13068,7 @@ const SPECIES = [
         allocMB: +perf.allocMB.toFixed(2),
         allocMBPerSec: uptime ? +(perf.allocMB / (uptime / 1000)).toFixed(2) : null,
         bufferMB: glBuf ? +(glBuf.byteLength / 1048576).toFixed(2) : 0,
-        readScale: +readScaleFor(canvasDpr()).toFixed(3),
+        readScale: +readScaleFor(typeof canvasDprForReport === 'function' ? canvasDprForReport() : canvasDpr()).toFixed(3),
         detector: rbCss ? { w: rbCss.w, h: rbCss.h } : null,
         // Which path is actually serving each read, why it is off, and how long until a probe.
         // The counters above say how often a path was used; this says whether it can be used.
@@ -16762,7 +16795,8 @@ const SPECIES = [
         bannerTimer = null;
         if (banner === msg) {
           clearBannerState();
-          markPanelDirty();
+          // Expiry is not urgent: the next 1 Hz tick sees the cleared banner in its signature
+          // and paints it once, instead of adding a second rAF paint inside the same tick.
         }
       }, ttlMs);
     }
@@ -22421,15 +22455,18 @@ const SPECIES = [
   }
 
   /** Read-only health projection, null-safe when a console-only/older core has no API. */
-  function detectorHealthNow() {
+  function detectorHealthNow(perfReport) {
     try {
       var f = fish();
       if (!f || typeof f.detectorHealth !== 'function') return null;
-      return f.detectorHealth({
+      /** @type {Record<string, any>} */
+      var o = {
         phase: state && state.phase,
         pauseReason: state && state.pauseReason,
         pauseMs: state && state.blindPauseMs,
-      });
+      };
+      if (perfReport && typeof perfReport === 'object') o.perf = perfReport;
+      return f.detectorHealth(o);
     } catch (e) { return null; }
   }
 
@@ -22499,6 +22536,23 @@ const SPECIES = [
       receipt: diagMemo.receiptFormats,
       json: diagMemo.jsonFormats,
     };
+  }
+  // One F.perf() snapshot per paint: renderPerf() fetches it on a perfKey miss and
+  // renderDetectorHealth() reuses it, so a tick that rebuilds both reports sorts the frame gaps
+  // once instead of twice. Cache-hit paints fetch nothing.
+  var paintPerfFetched = false;
+  /** @type {any} */
+  var paintPerfReport = null;
+  function resetPaintPerf() {
+    paintPerfFetched = false;
+    paintPerfReport = null;
+  }
+  function sharedPaintPerf() {
+    if (!paintPerfFetched) {
+      paintPerfFetched = true;
+      try { paintPerfReport = fish().perf(); } catch (e) { paintPerfReport = null; }
+    }
+    return paintPerfReport;
   }
   function setDomText(el, text) {
     if (el && el.textContent !== text) el.textContent = text;
@@ -22602,7 +22656,7 @@ const SPECIES = [
       m.sourceFish === f && m.sourceHealthFn === f.detectorHealth && m.sourceKeyFn === f.healthKey) {
       h = m.sourceReport;
     } else {
-      h = detectorHealthNow();
+      h = detectorHealthNow(paintPerfReport);
       // Keep the old retry-every-paint behavior for null/unavailable fallbacks: only a real
       // report is cached, so a health-module or API failure can recover without an input change.
       if (cheapKey != null && h && h.state !== 'unavailable') {
@@ -22738,7 +22792,7 @@ const SPECIES = [
       p = m.sourcePerf;
     } else {
       try { a = (f && f.accuracy) ? f.accuracy() : null; } catch (e) { a = null; }
-      try { p = fish().perf(); } catch (e) { p = null; }
+      p = sharedPaintPerf();
       // A failed perf/accuracy read is retried next paint, exactly like the uncached path.
       if (perfKey != null && p && a) {
         m.sourceKeyValid = true;
@@ -23687,6 +23741,7 @@ const SPECIES = [
 
   function render() {
     if (!ui.card) return;
+    resetPaintPerf();
     try { renderMissions(); } catch (e) { /* display-only; a game UI change reads as no quests */ }
     var phase = state.phase;
     /** @type {FishStatus | null} */
@@ -25114,6 +25169,20 @@ const SPECIES = [
     window.__panel.guard = function () {
       return { lastTickAt: lastTickAt, tickErrors: tickErrors, lastTickError: lastTickError, zombieRevives: zombieRevives, lastBlindReload: lastBlindReload };
     };
+    // Render the mounted state once before the 1 Hz loop starts. Mounting is not a tick: this
+    // shows the restored panel without waiting a full second and keeps the one-time boot render
+    // out of tickPerf's first sample, so each 20-tick window measures the running panel's own
+    // tick + paint work. A failure is recorded like any other paint error.
+    try {
+      var mountStatus = fish() && fish().status ? fish().status() : null;
+      preStatus = mountStatus;
+      render();
+      lastPanelSig = panelSignature(mountStatus);
+    } catch (e) {
+      noteTickError('mount paint', e);
+    } finally {
+      preStatus = null;
+    }
     tick();
     if (interruptedNotice === 'session resumed after the reload') {
       showTempBanner(interruptedNotice, 'success', 8000);
