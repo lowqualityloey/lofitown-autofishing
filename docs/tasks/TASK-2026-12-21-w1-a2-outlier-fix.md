@@ -1,20 +1,20 @@
 # TASK-2026-12-21 — W1 A2 outlier fix: ring readout, storm-key clear, boot frame before tick loop (L2)
 
 - **Task ID**: `TASK-2026-12-21-w1-a2-outlier-fix`
-- **Status**: COMMITTED LOCALLY (2026-12-21) — local commit `8e3cf07` (not pushed); version stays 3.9.128; tag `v3.9.128` unchanged; awaits owner review.
+- **Status**: **ACCEPTED BY OWNER (2026-12-21) — the 2026-12-21 live A2 capture passes W1 A2 on the 3.9.128 candidate chain.** Committed locally (`8e3cf07`, docs SHA follow-up `dded05a`; not pushed); version stays 3.9.128; tag `v3.9.128` unchanged; W1 gate overall NOT PASSED pending A3 under approved Option B.
 - **Ceremony Level**: 2 (Controlled) for the A2 steps 1–3; A3 Option B gate draft is PROPOSED only; any release is L3 and needs separate owner approval.
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-21-w1-a2-outlier-fix.md`
 - **Execution Scope**: `panel.js`, `scripts/live-evidence.js`, `types.d.ts`, three test files, rebuilt `dist/autofish.user.js`, A2 spec/task pair, A3 Option B draft, `docs/STATE.md`, `docs/README.md`, new live evidence; PiP slice stays committed (`fe93726`).
-- **Execution State**: A2 steps 1–3 implemented and validated 2026-12-21; committed locally as `8e3cf07` (not pushed), version 3.9.128; awaits owner review; focused 267/267, full 1145 (1144 pass, 1 skipped), typecheck 0, build 1,222,772 / `d90cd654…`, docs 4/4, doctor 0; live A2 3/3 p95 3.0/2.0/1.8 ms; steady 240 p50 1.1 / p95 2.1; W1 idle live not rerun; A3 Option B PROPOSED
-- **Mapped `pk:tasks` Status**: in progress (local commit `8e3cf07`, not pushed); awaiting owner review and the A3 gate decision
-- **Active Task Pointer**: `TASK-2026-12-21-w1-a2-outlier-fix` (local commit `8e3cf07`)
+- **Execution State**: A2 steps 1–3 implemented and validated 2026-12-21; local commits `8e3cf07` and `dded05a` (not pushed), version 3.9.128; **2026-12-21 live A2 capture accepted by owner as passing W1 A2 on the 3.9.128 candidate chain**; focused 267/267, full 1145 (1144 pass, 1 skipped), typecheck 0, build 1,222,772 / `d90cd654…`, docs 4/4, doctor 0; live A2 3/3 p95 3.0/2.0/1.8 ms; steady 240 p50 1.1 / p95 2.1; W1 idle live not rerun; W1 overall NOT PASSED pending A3 Option B (approved 2026-12-21)
+- **Mapped `pk:tasks` Status**: done — 2026-12-21 live A2 capture accepted by owner as passing W1 A2 on the 3.9.128 candidate chain; W1 gate overall not passed pending A3 Option B
+- **Active Task Pointer**: None (A2 accepted; current active task is `TASK-2026-12-21-a3-gate-option-b`)
 - **Start Time**: 2026-12-21
-- **Next Action**: Owner review of the A2 steps 1–3 diff, live A2 capture and A3 Option B draft; do not push, bump the version or move tags v3.9.120..v3.9.128; W1 A2/A3 not passed until accepted.
-- **Current Revision**: 3.9.128 published plus local commits `c203977`, `fe93726`, `8e3cf07`; W1 A2/A3 not passed; waivers carried to 3.9.129.
-- **Related**: W1 repair `docs/tasks/TASK-2026-12-20-3.9.128-w1-perf-repair.md`; W1 runtime spec `docs/specs/2026-12-20-3.9.128-w1-perf-repair.md`; live gates `docs/tasks/TASK-2026-12-20-3.9.128-live-gates.md`; A3 gate draft `docs/specs/2026-12-21-a3-gate-option-b.md` (PROPOSED only).
+- **Next Action**: No further A2 work; A3 Option B harness/compare and live capture continue under `TASK-2026-12-21-a3-gate-option-b`; do not push, bump the version or move tags v3.9.120..v3.9.128; W1 overall not passed until A3 passes.
+- **Current Revision**: 3.9.128 published plus local commits `c203977`, `fe93726`, `8e3cf07`, `dded05a`; W1 A2 accepted 2026-12-21; A3 Option B approved; W1 not passed; waivers carried to 3.9.129.
+- **Related**: W1 repair `docs/tasks/TASK-2026-12-20-3.9.128-w1-perf-repair.md`; W1 runtime spec `docs/specs/2026-12-20-3.9.128-w1-perf-repair.md`; live gates `docs/tasks/TASK-2026-12-20-3.9.128-live-gates.md`; A3 gate spec `docs/specs/2026-12-21-a3-gate-option-b.md` (APPROVED 2026-12-21; harness/compare under `TASK-2026-12-21-a3-gate-option-b`).
 
 ## 1. Scope
 
@@ -80,3 +80,8 @@ Implement A2 steps 1–3 (no version bump, no push, no gate/threshold/accounting
 - A3 Option B draft is proposed only: no A3 runtime, harness gate, threshold or evidence change; the 3.9.127 `ms/call` fail stays historical. Owner decision requested in that spec §5.
 - W1 A2/A3 gates stay **not passed** in the live-gate records until the owner accepts the capture; W2 stays held under D2.
 - Step 4 (Diagnostics-open paint) is not in this task (§5). No follow-up code is required by the ring evidence.
+
+## 7. Owner acceptance (2026-12-21)
+
+- The owner accepted the 2026-12-21 live A2 capture as passing W1 A2 on the 3.9.128 candidate chain. The live-gate records (`docs/tasks/TASK-2026-12-20-3.9.128-live-gates.md`, `docs/specs/2026-12-20-3.9.128-live-gates.md`) and the closeout D3 note record the acceptance; the 3.9.127 measured A2 fail stays historical and the 2026-12-20 review is not edited.
+- W1 `speed-calibration-matrix` remains **NOT PASSED** pending A3 under the owner-approved Option B (`docs/specs/2026-12-21-a3-gate-option-b.md`); W2 stays held under D2. The A3 harness/compare work started under `TASK-2026-12-21-a3-gate-option-b`. No version bump, tag move or push.

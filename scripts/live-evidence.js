@@ -69,7 +69,7 @@ function parseArgs(argv) {
   const valueFlags = new Set([
     'cdp', 'match', 'date', 'out', 'prefix', 'label', 'item', 'note', 'panel',
     'view', 'dpr', 'ticks', 'windows', 'retries', 'seconds', 'interval', 'controlTag',
-    'profileSeconds', 'proves'
+    'profileSeconds', 'proves', 'minWindows', 'maxWindows', 'minEpisodes'
   ]);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -98,13 +98,14 @@ function usage() {
     'W1 measurements (these remount or inject the measured build; owner tab must be focused):',
     '  w1-idle --out FILE            two idle ticks: calls advance, paints and render stay flat',
     '  w1-a2 --prefix PATH           three fresh 20-tick A2 windows + -a2-all/-a2-retries JSON',
-    '  w1-a3 --prefix PATH           candidate vs v3.9.93 20 s windows, restore, 60 s profile',
+    '  w1-a3 --prefix PATH           Option B: alternating candidate/control 20 s windows, restores, 60 s profile',
     '',
     'Common flags: --cdp http://127.0.0.1:9110 (or ws://...), --match app.lofi.town, --front',
     '              --date YYYY-MM-DD, --label TEXT, --item ID, --note TEXT, --proves TEXT',
     'Watch flags:  --seconds 60, --interval 500',
     'W1 flags: --panel panel.js, --view 1170x874, --dpr 1, --ticks 20, --windows 3, --retries 2,',
-    '          --profile-seconds 60, --control-tag v3.9.93, --allow-panel-mismatch, --set-viewport'
+    '          --profile-seconds 60, --control-tag v3.9.93, --min-windows 2, --max-windows 6 (cap 6),',
+    '          --min-episodes 3 (floor 3), --allow-panel-mismatch, --set-viewport'
   ].join('\n');
 }
 
@@ -1093,11 +1094,11 @@ async function waitPanelReady(session) {
   return cont;
 }
 
-async function remountPanel(session, panelSrc) {
-  // Clear only the test tab's own storm counter before the remount. The panel's cap
-  // (3 auto-continues per 10 minutes, sessionStorage autofish.reloads.v1) is kept as is;
-  // earlier failed A2 attempts would otherwise stop the run in a later window.
-  const storm = JSON.parse(await evalValue(session, `(() => {
+/** Clear only the test tab's own storm counter (3 auto-continues per 10 minutes,
+ * sessionStorage autofish.reloads.v1); the panel's cap in panel.js is kept as is. Used before
+ * A2 remounts and A3 candidate restores so earlier attempts do not stop the run later. */
+async function clearStormKey(session) {
+  return JSON.parse(await evalValue(session, `(() => {
     const key = 'autofish.reloads.v1';
     try {
       const s = window.sessionStorage;
@@ -1108,6 +1109,11 @@ async function remountPanel(session, panelSrc) {
       return JSON.stringify({ key, hadValue: false, cleared: false, error: String(e && e.message || e) });
     }
   })()`));
+}
+
+async function remountPanel(session, panelSrc) {
+  // Clear only the test tab's own storm counter before the remount; the panel's cap is unchanged.
+  const storm = await clearStormKey(session);
   const before = JSON.parse(await evalValue(session, `JSON.stringify({
     catchCount: window.__fish && window.__fish.status ? window.__fish.status().catchCount : null,
     running: !!(window.__fish && window.__fish.status && window.__fish.status().running),
@@ -1547,6 +1553,7 @@ const A3_WINDOW_BODY = (seconds) => `
     missed: truth.missed,
     missedPromptRate: truth.episodes ? +(truth.missed / truth.episodes).toFixed(4) : null,
     latencyMs: { samples: truthLat.length, p50: truthPct(0.5), p95: truthPct(0.95), worst: truthLat.length ? +truthLat[truthLat.length - 1].toFixed(2) : null },
+    latencySamplesMs: truth.latencies.map((v) => +v.toFixed(2)),
   };
   const sorted = gaps.slice().sort((a, b) => a - b);
   const pct = (p) => sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1))] : 0;
@@ -1565,15 +1572,24 @@ const A3_WINDOW_BODY = (seconds) => `
   const ps = window.__panel && window.__panel.state ? window.__panel.state() : null;
   const guard = window.__panel && window.__panel.guard ? window.__panel.guard() : null;
   const exportDiag = (() => { try { return F.exportDiag ? F.exportDiag() : null; } catch (e) { return null; } })();
+  // v3.9.93 has no F.exportDiag; the mounted panel's pipActive() stays valid across core injection.
+  const panelPipActive = (() => {
+    try {
+      const P = window.__panel;
+      return P && typeof P.pipActive === 'function' ? !!P.pipActive() : null;
+    } catch (e) { return null; }
+  })();
   const live = (() => { try { return JSON.parse(localStorage.getItem('autofish.live')); } catch (e) { return null; } })();
   const pickPerf = (p) => p ? {
     snapshot: p.snapshot, snapshotPhases: p.snapshotPhases, readback: p.readback, bubbleScan: p.bubbleScan, rates: p.rates,
+    lockPhases: p.lockPhases, scanCompiled: p.scanCompiled, uptimeMs: p.uptimeMs,
     fps: p.fps, p50: p.p50, p95: p.p95, worst: p.worst
   } : null;
   const beforeP = pickPerf(snapStart), afterP = pickPerf(perfAfter);
-  const deltaSnap = beforeP && afterP && beforeP.snapshot && afterP.snapshot ? {
-    cacheHits: (afterP.snapshot.cacheHits || 0) - (beforeP.snapshot.cacheHits || 0),
-    realReads: (afterP.snapshot.realReads || 0) - (beforeP.snapshot.realReads || 0)
+  const snapCounters = (p) => !!(p && p.snapshot && typeof p.snapshot.cacheHits === 'number' && typeof p.snapshot.realReads === 'number');
+  const deltaSnap = snapCounters(beforeP) && snapCounters(afterP) ? {
+    cacheHits: afterP.snapshot.cacheHits - beforeP.snapshot.cacheHits,
+    realReads: afterP.snapshot.realReads - beforeP.snapshot.realReads
   } : null;
   const numDelta = (a, b, key) => (a && b && typeof a[key] === 'number' && typeof b[key] === 'number') ? b[key] - a[key] : null;
   const deltaScan = beforeP && afterP && beforeP.bubbleScan && afterP.bubbleScan ? {
@@ -1587,8 +1603,8 @@ const A3_WINDOW_BODY = (seconds) => `
     gateHits: numDelta(beforeP.bubbleScan, afterP.bubbleScan, 'gateHits'),
     boxMisses: numDelta(beforeP.bubbleScan, afterP.bubbleScan, 'boxMisses'),
     reasons: Object.fromEntries(Object.keys(afterP.bubbleScan.reasons || {}).map((k) => [k, (afterP.bubbleScan.reasons[k] || 0) - ((beforeP.bubbleScan.reasons || {})[k] || 0)])),
-    cacheHits: beforeP.snapshot && afterP.snapshot ? (afterP.snapshot.cacheHits || 0) - (beforeP.snapshot.cacheHits || 0) : null,
-    realReads: beforeP.snapshot && afterP.snapshot ? (afterP.snapshot.realReads || 0) - (beforeP.snapshot.realReads || 0) : null
+    cacheHits: deltaSnap ? deltaSnap.cacheHits : null,
+    realReads: deltaSnap ? deltaSnap.realReads : null
   } : null;
   const deltaReadback = beforeP && afterP && beforeP.readback && afterP.readback ? {
     calls: numDelta(beforeP.readback, afterP.readback, 'calls'),
@@ -1613,16 +1629,219 @@ const A3_WINDOW_BODY = (seconds) => `
     readback: afterP && afterP.readback || null, bubbleScan: afterP && afterP.bubbleScan || null,
     snapshotDelta: deltaSnap, bubbleScanDelta: deltaScan, readbackDelta: deltaReadback,
     pixelReadbacksPerSec, promptDetection, perfRates: afterP && afterP.rates || null,
-    status: st, panelState: ps, guard, exportDiag, live,
+    status: st, panelState: ps, guard, exportDiag, panelPipActive, live,
     overlay: document.querySelectorAll('browseros-agent-overlay').length,
     canvases: Array.from(document.querySelectorAll('canvas')).map((c) => { const r = c.getBoundingClientRect(); return { w: c.width, h: c.height, cssW: +r.width.toFixed(1), cssH: +r.height.toFixed(1) }; })
   });
 `;
 
+/** Sum of the windowed snapshot phases in ms, or null when a phase counter is absent. */
+function snapshotPhasesTotalMs(perf) {
+  const sp = perf && perf.snapshotPhases;
+  if (!sp) return null;
+  let total = 0;
+  for (const key of ['draw', 'upload', 'read', 'compare']) {
+    const ms = sp[key] && sp[key].ms;
+    if (typeof ms !== 'number' || !Number.isFinite(ms)) return null;
+    total += ms;
+  }
+  return total;
+}
+
+/** Per-window Option B metrics: 20 s table ms/s and the snapshotPhases delta ms/s. */
+function a3WindowMetrics(win) {
+  const seconds = Number(win && win.seconds);
+  const okSec = Number.isFinite(seconds) && seconds > 0;
+  const fb = win && win.table && win.table.findBubble;
+  const fbMs = fb && typeof fb.ms === 'number' && Number.isFinite(fb.ms) ? fb.ms : null;
+  const findBubbleMsPerSec = okSec && fbMs != null ? round(fbMs / seconds, 2) : null;
+  const before = snapshotPhasesTotalMs(win && win.perfBefore);
+  const after = snapshotPhasesTotalMs(win && win.perfAfter);
+  const snapshotPhasesDeltaMs = okSec && before != null && after != null ? round(after - before, 2) : null;
+  const snapshotMsPerSec = okSec && snapshotPhasesDeltaMs != null ? round(snapshotPhasesDeltaMs / seconds, 2) : null;
+  return { seconds: okSec ? seconds : null, findBubbleMsPerSec, snapshotMsPerSec, snapshotPhasesDeltaMs };
+}
+
+function a3Percentile(sorted, p) {
+  if (!sorted.length) return null;
+  return +sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * p) - 1))].toFixed(2);
+}
+
+/** Pooled prompt detection across accepted windows; latency p95 comes from raw per-episode samples. */
+function poolPromptDetection(windows) {
+  let episodes = 0, detected = 0, missed = 0;
+  const lat = [];
+  let complete = true;
+  for (const w of windows || []) {
+    const pd = w && w.promptDetection;
+    if (!pd) { complete = false; continue; }
+    episodes += Number(pd.episodes) || 0;
+    detected += Number(pd.detected) || 0;
+    missed += Number(pd.missed) || 0;
+    if (Array.isArray(pd.latencySamplesMs)) {
+      for (const v of pd.latencySamplesMs) if (typeof v === 'number' && Number.isFinite(v)) lat.push(v);
+    }
+  }
+  const sorted = lat.slice().sort((a, b) => a - b);
+  return {
+    method: 'pooled over accepted windows (game CAST!/REEL! sprite vs first non-null findBubble return)',
+    complete,
+    episodes, detected, missed,
+    missedPromptRate: episodes ? round(missed / episodes, 4) : null,
+    latencyMs: {
+      samples: sorted.length,
+      p50: a3Percentile(sorted, 0.5),
+      p95: a3Percentile(sorted, 0.95),
+      worst: sorted.length ? +sorted[sorted.length - 1].toFixed(2) : null
+    }
+  };
+}
+
+function sumA3Delta(windows, key) {
+  const rows = (windows || []).map((w) => w && w[key]);
+  if (!rows.length || rows.some((r) => !r)) return null;
+  const out = {};
+  const keys = Array.from(new Set(rows.flatMap((r) => Object.keys(r))));
+  for (const k of keys) {
+    if (k === 'reasons') {
+      const reasons = {};
+      const rkeys = Array.from(new Set(rows.flatMap((r) => Object.keys(r.reasons || {}))));
+      for (const rk of rkeys) reasons[rk] = rows.reduce((s, r) => s + (Number(r.reasons && r.reasons[rk]) || 0), 0);
+      out.reasons = reasons;
+    } else if (rows.every((r) => typeof r[k] === 'number')) {
+      out[k] = rows.reduce((s, r) => s + r[k], 0);
+    }
+  }
+  return out;
+}
+
+/** Pooled Option B metrics for one side across its accepted windows. */
+function poolA3Side(windows) {
+  const list = (windows || []).filter(Boolean);
+  const n = list.length;
+  const seconds = round(list.reduce((s, w) => s + (Number(w.seconds) > 0 ? Number(w.seconds) : 0), 0), 3);
+  const fbMs = list.reduce((s, w) => s + (Number(w.table && w.table.findBubble && w.table.findBubble.ms) || 0), 0);
+  const fbCalls = list.reduce((s, w) => s + (Number(w.table && w.table.findBubble && w.table.findBubble.calls) || 0), 0);
+  const lockMs = list.reduce((s, w) => s + (Number(w.table && w.table.lockDial && w.table.lockDial.ms) || 0), 0);
+  const metrics = list.map((w) => a3WindowMetrics(w));
+  const snapDelta = n && metrics.every((m) => m.snapshotPhasesDeltaMs != null) ? metrics.reduce((s, m) => s + m.snapshotPhasesDeltaMs, 0) : null;
+  const readbackCalls = n && list.every((w) => w.readbackDelta && typeof w.readbackDelta.calls === 'number') ? list.reduce((s, w) => s + w.readbackDelta.calls, 0) : null;
+  const realReads = n && list.every((w) => w.snapshotDelta && typeof w.snapshotDelta.realReads === 'number') ? list.reduce((s, w) => s + w.snapshotDelta.realReads, 0) : null;
+  const scanRealReads = n && list.every((w) => w.bubbleScanDelta && typeof w.bubbleScanDelta.realReads === 'number') ? list.reduce((s, w) => s + w.bubbleScanDelta.realReads, 0) : null;
+  const fullRes = readbackCalls != null && seconds > 0 ? round(readbackCalls / seconds, 2) : null;
+  const snapshotReads = realReads != null && seconds > 0 ? round(realReads / seconds, 2) : null;
+  const bubbleScanReads = scanRealReads != null && seconds > 0 ? round(scanRealReads / seconds, 2) : null;
+  return {
+    windows: n,
+    seconds,
+    findBubbleMsPerSec: seconds > 0 ? round(fbMs / seconds, 2) : null,
+    findBubbleMs: round(fbMs, 2),
+    findBubbleCalls: fbCalls,
+    findBubbleCallsPerSec: seconds > 0 ? round(fbCalls / seconds, 2) : null,
+    findBubbleMsPerCall: fbCalls > 0 ? round(fbMs / fbCalls, 4) : null,
+    snapshotMsPerSec: snapDelta != null && seconds > 0 ? round(snapDelta / seconds, 2) : null,
+    snapshotPhasesDeltaMs: snapDelta != null ? round(snapDelta, 2) : null,
+    lockDialMsPerSec: seconds > 0 ? round(lockMs / seconds, 2) : null,
+    pixelReadbacksPerSec: {
+      fullRes,
+      snapshot: snapshotReads,
+      total: fullRes != null && snapshotReads != null ? round(fullRes + snapshotReads, 2) : null
+    },
+    bubbleScanRealReadsPerSec: bubbleScanReads,
+    promptDetection: poolPromptDetection(list)
+  };
+}
+
+function a3LowerPct(cand, ctrl) {
+  return typeof cand === 'number' && typeof ctrl === 'number' && ctrl > 0 ? round((1 - cand / ctrl) * 100, 2) : null;
+}
+
+/** Option B gate checks over the pooled sides (C1-C4; C5 is the 60 s profile). */
+function a3GateChecks(cand, ctrl, opts = {}) {
+  // Option B floors: at least 2 accepted windows and 3 prompt episodes per side.
+  const minWindows = Math.max(2, Number(opts.minWindows || 2) || 2);
+  const minEpisodes = Math.max(3, Number(opts.minEpisodes || 3) || 3);
+  const fbLowerPct = a3LowerPct(cand.findBubbleMsPerSec, ctrl.findBubbleMsPerSec);
+  const snapLowerPct = a3LowerPct(cand.snapshotMsPerSec, ctrl.snapshotMsPerSec);
+  const msPerCallLowerPct = a3LowerPct(cand.findBubbleMsPerCall, ctrl.findBubbleMsPerCall);
+  const cpd = cand.promptDetection || {};
+  const kpd = ctrl.promptDetection || {};
+  const qualityDemonstrated = !!(cpd.complete && kpd.complete && cpd.episodes >= minEpisodes && kpd.episodes >= minEpisodes);
+  const promptParity = !!(qualityDemonstrated &&
+    cpd.missedPromptRate != null && kpd.missedPromptRate != null &&
+    cpd.latencyMs && kpd.latencyMs && cpd.latencyMs.p95 != null && kpd.latencyMs.p95 != null &&
+    cpd.missedPromptRate <= kpd.missedPromptRate + 0.02 &&
+    cpd.latencyMs.p95 <= kpd.latencyMs.p95 + 90);
+  const readbacksNotHigher = !!(cand.pixelReadbacksPerSec.fullRes != null && ctrl.pixelReadbacksPerSec.fullRes != null &&
+    cand.pixelReadbacksPerSec.fullRes <= ctrl.pixelReadbacksPerSec.fullRes);
+  const lockDialWithin20 = !!(cand.lockDialMsPerSec != null && ctrl.lockDialMsPerSec != null && ctrl.lockDialMsPerSec > 0 &&
+    cand.lockDialMsPerSec >= ctrl.lockDialMsPerSec * 0.8 && cand.lockDialMsPerSec <= ctrl.lockDialMsPerSec * 1.2);
+  return {
+    gateLower40: msPerCallLowerPct != null && msPerCallLowerPct >= 40,
+    gateFindBubbleMsPerSec40: fbLowerPct != null && fbLowerPct >= 40,
+    gateSnapshotMsPerSec40: snapLowerPct != null && snapLowerPct >= 40,
+    gateReadbacksNotHigher: readbacksNotHigher,
+    gatePromptParity: promptParity,
+    gateQualityDemonstrated: qualityDemonstrated,
+    gateMinWindowsPerSide: (cand.windows || 0) >= minWindows && (ctrl.windows || 0) >= minWindows,
+    gateLockDialWithin20: lockDialWithin20
+  };
+}
+
+/** PiP is off when no probe reports it on and the panel probe (or exportDiag fallback) says off. */
+function a3PipOff(win) {
+  if (!win) return false;
+  if (win.panelPipActive === true) return false;
+  if (win.exportDiag && win.exportDiag.pipActive === true) return false;
+  if (win.panelPipActive === false) return true;
+  return !!(win.exportDiag && win.exportDiag.pipActive === false);
+}
+
+/** Rejection reasons for one A3 window; empty means accepted. */
+function a3WindowRejectReasons(win, opts) {
+  const reasons = [];
+  if (!win) return ['no-window'];
+  if (win.version !== opts.expectedVersion) reasons.push('version-' + win.version + '-not-' + opts.expectedVersion);
+  const pre = win.preFocus || {};
+  if (pre.focus !== true) reasons.push('focus-false-at-start');
+  if (pre.visibility !== 'visible') reasons.push('visibility-' + pre.visibility + '-at-start');
+  if (win.focus !== true) reasons.push('focus-false-at-end');
+  if (win.visibility !== 'visible') reasons.push('visibility-' + win.visibility + '-at-end');
+  const fm = win.focusMonitor || {};
+  if ((fm.focusFalsePolls || 0) > 0 || (fm.visibilityBadPolls || 0) > 0) reasons.push('focus-or-visibility-lost-during-window');
+  if (!a3PipOff(win)) reasons.push('pip-not-off');
+  if (!(win.guard && win.guard.tickErrors === 0)) reasons.push('tick-errors');
+  if (win.overlay !== 0) reasons.push('overlay-' + win.overlay);
+  if (!(win.status && win.status.running)) reasons.push('run-not-running');
+  if (win.status && win.status.paused) reasons.push('run-paused');
+  if (opts.viewport && !(win.viewport && win.viewport.w === opts.viewport.w && win.viewport.h === opts.viewport.h && win.viewport.dpr === opts.viewport.dpr)) reasons.push('viewport-mismatch');
+  if (opts.liveStartAt != null) {
+    if (!(win.live && win.live.startedAt === opts.liveStartAt)) reasons.push('live-run-changed');
+  } else if (!(win.live && win.live.startedAt != null)) {
+    reasons.push('live-run-missing');
+  }
+  if (!(win.table && win.table.findBubble && typeof win.table.findBubble.ms === 'number')) reasons.push('missing-findBubble-table');
+  const metrics = a3WindowMetrics(win);
+  if (metrics.seconds == null) reasons.push('missing-seconds');
+  if (metrics.snapshotMsPerSec == null) reasons.push('missing-snapshot-phases');
+  return reasons;
+}
+
 async function runMonitoredWindow(session, seconds) {
   /** @type {any} */
   const state = { done: false, refocusCount: 0, focusFalsePolls: 0, visibilityBadPolls: 0, events: [] };
-  const promise = evalJsonAsync(session, A3_WINDOW_BODY(seconds)).finally(() => { state.done = true; });
+  /** @type {any} */
+  let failure = null;
+  // Catch the rejection inside then: a failed window must not surface as an unhandled rejection
+  // while the focus monitor sleeps, or the caller could never restore the candidate.
+  const promise = evalJsonAsync(session, A3_WINDOW_BODY(seconds)).then((values) => {
+    state.done = true;
+    return values;
+  }, (e) => {
+    state.done = true;
+    failure = e;
+    return null;
+  });
   while (!state.done) {
     await sleep(150);
     if (state.done) break;
@@ -1642,6 +1861,7 @@ async function runMonitoredWindow(session, seconds) {
     } catch (e) { /* window may have just ended */ }
   }
   const values = await promise;
+  if (failure) throw failure;
   return Object.assign(values, {
     focusMonitor: {
       refocusCount: state.refocusCount,
@@ -1921,10 +2141,22 @@ async function cmdW1A3(args) {
   const prefix = args.prefix || path.join('docs', 'perf', date + '-' + build.packageVersion);
   const controlTag = args.controlTag || 'v3.9.93';
   const seconds = Math.max(2, Number(args.seconds || 20));
+  const minWindows = Math.min(6, Math.max(2, Number(args.minWindows || 2) || 2));
+  const maxWindows = Math.min(6, Math.max(minWindows, Number(args.maxWindows || 6) || 6));
+  const minEpisodes = Math.max(3, Number(args.minEpisodes || 3) || 3);
+  const maxRetries = Math.max(0, Number(args.retries || 2));
+  const wantW = args.view ? Number(String(args.view).split('x')[0]) : 1170;
+  const wantH = args.view ? Number(String(args.view).split('x')[1]) : 874;
+  const wantDpr = Number(args.dpr || 1);
   const session = await openSession(args);
   let overlay = { before: 0, after: 0, installed: false };
   try {
     const pageBase = await captureSnapshot(session, { ax: false });
+    const viewportBase = pageBase.viewport || null;
+    if (!viewportBase || viewportBase.w !== wantW || viewportBase.h !== wantH || viewportBase.dpr !== wantDpr) {
+      throw new Error('viewport is ' + (viewportBase ? viewportBase.w + 'x' + viewportBase.h + ' dpr ' + viewportBase.dpr : 'missing') +
+        ', expected ' + wantW + 'x' + wantH + ' dpr ' + wantDpr + ' for A3 Option B; resize the window, then rerun w1-a3');
+    }
     if (pageBase.version !== build.packageVersion && !args.allowPanelMismatch) {
       throw new Error('page version ' + pageBase.version + ' does not match package.json ' + build.packageVersion + '; install the matching candidate build first');
     }
@@ -1937,117 +2169,297 @@ async function cmdW1A3(args) {
     if (args.front) await bringToFront(session);
     overlay = await ensureOverlayStrip(session);
     await sleep(500);
-    process.stdout.write('[w1-a3] candidate window ' + seconds + ' s\n');
-    const cand = await runMonitoredWindow(session, seconds);
-    const candidate = Object.assign({
-      harness: HARNESS, item: 'W1-A3-candidate', version: cand.version,
-      build: buildCompare(cand.version, build), url: session.targetUrl, userAgent: pageBase.userAgent,
-      windowSecsRequested: seconds, preFocus: { focus: pageBase.focus, visibility: pageBase.visibility },
-      overlayStrip: overlay, file: null
-    }, cand);
-    candidate.file = rel(prefix + '-a3-candidate-window.json');
-    writeJson(prefix + '-a3-candidate-window.json', candidate);
-    process.stdout.write('[w1-a3] candidate findBubble ' + candidate.table.findBubble.msPerCall + ' ms/call\n');
 
-    process.stdout.write('[w1-a3] injecting control core ' + controlTag + '\n');
-    const controlInjected = await injectControlCore(session, controlSrc, controlVersion);
-    if (!controlInjected.after.running) {
-      throw new Error('control ' + controlTag + ' core did not reach running: ' + JSON.stringify(controlInjected.after));
-    }
-    if (args.front) await bringToFront(session);
-    await sleep(800);
-    const ctrl = await runMonitoredWindow(session, seconds);
-    const control = Object.assign({
-      harness: HARNESS, item: 'W1-A3-control-' + controlTag, version: ctrl.version,
-      build: buildCompare(ctrl.version, build),
-      control: controlInfo, url: session.targetUrl, userAgent: pageBase.userAgent,
-      windowSecsRequested: seconds, overlayStrip: overlay,
-      source: { control: controlInfo },
-      injected: { before: controlInjected.before, started: controlInjected.start.started,
-        after: controlInjected.after,
-        liveStartedAtBefore: controlInjected.liveBefore && controlInjected.liveBefore.startedAt || null,
-        liveStartedAtAfter: controlInjected.after.live && controlInjected.after.live.startedAt || null },
-      candidateLivePreserved: !!(controlInjected.liveBefore && controlInjected.after.live && controlInjected.liveBefore.startedAt === controlInjected.after.live.startedAt),
-      file: null
-    }, ctrl);
-    control.file = rel(prefix + '-a3-control-3.9.93-window.json');
-    writeJson(prefix + '-a3-control-3.9.93-window.json', control);
-    process.stdout.write('[w1-a3] control findBubble ' + control.table.findBubble.msPerCall + ' ms/call\n');
+    let liveStartAt = pageBase.live && pageBase.live.startedAt != null ? pageBase.live.startedAt : null;
+    /** @type {any[]} */ const candidateWindows = [];
+    /** @type {any[]} */ const controlWindows = [];
+    /** @type {any[]} */ const controlInjects = [];
+    /** @type {any[]} */ const restores = [];
+    /** @type {any[]} */ const attempts = [];
+    /** @type {any[]} */ const rejected = [];
+    /** @type {any[]} */ const windowOrder = [];
+    /** @type {string | null} */ let stoppedReason = null;
 
-    process.stdout.write('[w1-a3] restoring candidate from local dist/autofish.user.js\n');
-    const restoreStart = JSON.parse(await evalValue(session, "JSON.stringify((()=>{try{return JSON.parse(localStorage.getItem('autofish.live'))}catch(e){return null}})())"));
-    let restoreInjected;
-    try {
-      restoreInjected = await injectDist(session, candidateSrc, build.packageVersion);
-    } catch (e) {
-      throw new Error('candidate restore failed: ' + (e && e.message || e) + ' — reload the game page and reinstall the candidate before continuing');
-    }
-    if (args.front) await bringToFront(session);
-    await sleep(500);
-    if (!restoreInjected.after.running) {
-      throw new Error('candidate restored but the run is not running; set Continue after reload to Auto/Ask and continue the run, then rerun w1-a3');
-    }
-    const restoreGuard = await captureSnapshot(session, { ax: false });
-    const restore = {
-      harness: HARNESS, item: 'W1-A3-restore', capturedAt: stamp(), version: restoreGuard.version,
-      build: buildCompare(restoreGuard.version, build), url: session.targetUrl,
-      mountMs: restoreInjected.mountMs, continued: restoreInjected.continued, continueButton: restoreInjected.continueButton,
-      running: restoreInjected.after.running, paused: restoreInjected.after.paused,
-      startedAtBefore: restoreStart && restoreStart.startedAt || null,
-      startedAtAfter: restoreInjected.after.live && restoreInjected.after.live.startedAt || null,
-      liveStartPreserved: !!(restoreStart && restoreInjected.after.live && restoreStart.startedAt === restoreInjected.after.live.startedAt),
-      status: restoreGuard.status, panelState: restoreGuard.panelState, guard: restoreGuard.guard,
-      exportDiag: restoreGuard.exportDiag, live: restoreGuard.live,
-      lastExternalReload: restoreGuard.lastExternalReload, healthState: restoreGuard.healthState,
-      panelMounted: restoreGuard.panelMounted, focus: restoreGuard.focus, visibility: restoreGuard.visibility,
-      file: null
+    /**
+     * Restore the candidate build from local dist. Runs after each control window and again from
+     * the abort path when control injection or the control window throws.
+     * @param {number} round
+     * @param {{ abort?: string | null, file?: string }} [opts]
+     */
+    const writeRestore = async (round, opts = {}) => {
+      const abort = opts.abort || null;
+      const restorePath = opts.file || (prefix + '-a3-control-restore-' + round + '.json');
+      process.stdout.write('[w1-a3] restoring candidate from local dist/autofish.user.js (' +
+        (abort ? 'after abort: ' + abort : 'round ' + round) + ')\n');
+      const restoreStart = JSON.parse(await evalValue(session, "JSON.stringify((()=>{try{return JSON.parse(localStorage.getItem('autofish.live'))}catch(e){return null}})())"));
+      const storm = await clearStormKey(session);
+      let restoreInjected;
+      try {
+        restoreInjected = await injectDist(session, candidateSrc, build.packageVersion);
+      } catch (e) {
+        throw new Error('candidate restore failed: ' + (e && e.message || e) + ' — reload the game page and reinstall the candidate before continuing');
+      }
+      if (args.front) await bringToFront(session);
+      await sleep(500);
+      if (!restoreInjected.after.running) {
+        throw new Error('candidate restored but the run is not running; set Continue after reload to Auto/Ask and continue the run, then rerun w1-a3');
+      }
+      const restoreGuard = await captureSnapshot(session, { ax: false });
+      const restore = {
+        harness: HARNESS, item: 'W1-A3-restore', round, capturedAt: stamp(), version: restoreGuard.version,
+        build: buildCompare(restoreGuard.version, build), url: session.targetUrl,
+        mountMs: restoreInjected.mountMs, continued: restoreInjected.continued, continueButton: restoreInjected.continueButton,
+        running: restoreInjected.after.running, paused: restoreInjected.after.paused,
+        startedAtBefore: restoreStart && restoreStart.startedAt || null,
+        startedAtAfter: restoreInjected.after.live && restoreInjected.after.live.startedAt || null,
+        liveStartPreserved: !!(restoreStart && restoreInjected.after.live && restoreStart.startedAt === restoreInjected.after.live.startedAt),
+        stormCleared: storm.cleared === true, storm, abort,
+        status: restoreGuard.status, panelState: restoreGuard.panelState, guard: restoreGuard.guard,
+        exportDiag: restoreGuard.exportDiag, live: restoreGuard.live,
+        lastExternalReload: restoreGuard.lastExternalReload, healthState: restoreGuard.healthState,
+        panelMounted: restoreGuard.panelMounted, focus: restoreGuard.focus, visibility: restoreGuard.visibility,
+        file: null
+      };
+      restore.file = rel(restorePath);
+      writeJson(restorePath, restore);
+      return restore;
     };
-    restore.file = rel(prefix + '-a3-control-restore.json');
-    writeJson(prefix + '-a3-control-restore.json', restore);
+
+    /** Best-effort candidate restore on abort; never throws so the original error is kept. */
+    const abortRestore = async (round, reason) => {
+      const abortPath = prefix + '-a3-control-restore-abort.json';
+      try {
+        const restore = await writeRestore(round, { abort: reason, file: abortPath });
+        process.stdout.write('[w1-a3] candidate restored after abort: ' + restore.file + '\n');
+        return restore;
+      } catch (e) {
+        const message = String(e && e.message || e);
+        process.stderr.write('[w1-a3] ABORT RESTORE FAILED: ' + message +
+          ' — the live tab may not be back on the candidate; reload the game page and reinstall the candidate\n');
+        const record = {
+          harness: HARNESS, item: 'W1-A3-restore-abort', round, capturedAt: stamp(),
+          abort: reason || null, restoreFailed: true, error: message, file: null
+        };
+        record.file = rel(abortPath);
+        try { writeJson(abortPath, record); }
+        catch (we) { process.stderr.write('[w1-a3] could not write abort restore record: ' + String(we && we.message || we) + '\n'); }
+        return null;
+      }
+    };
+
+    const runWindow = async (side, round, expectedVersion, controlInjected) => {
+      const basePath = side === 'candidate' ? prefix + '-a3-candidate-window-' + round : prefix + '-a3-control-' + controlVersion + '-window-' + round;
+      const item = side === 'candidate' ? 'W1-A3-candidate' : 'W1-A3-control-' + controlTag;
+      for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+        if (args.front) await bringToFront(session);
+        /** @type {any} */ let raw = null;
+        /** @type {string | null} */ let error = null;
+        try { raw = await runMonitoredWindow(session, seconds); } catch (e) { error = String(e && e.message || e); }
+        const reasons = [];
+        if (error) reasons.push('error:' + error);
+        if (!raw) reasons.push('no-window');
+        const reject = raw ? a3WindowRejectReasons(raw, { expectedVersion, viewport: viewportBase, liveStartAt }) : [];
+        const allReasons = Array.from(new Set(reasons.concat(reject)));
+        const row = {
+          side, round, attempt, accepted: allReasons.length === 0, reasons: allReasons,
+          file: null, seconds: raw && raw.seconds, p95: raw && raw.raf && raw.raf.p95, error: error || null
+        };
+        if (allReasons.length) {
+          const failPath = basePath + '-attempt' + attempt + '-failed.json';
+          row.file = rel(failPath);
+          writeJson(failPath, Object.assign({
+            harness: HARNESS, item, round, attempt, accepted: false, rejectionReasons: allReasons, error: error || null
+          }, raw || {}, { file: row.file }));
+          attempts.push(row);
+          rejected.push(row);
+          process.stdout.write('[w1-a3] ' + side + ' round ' + round + ' attempt ' + attempt + ' rejected: ' + allReasons.join(', ') + '\n');
+          if (attempt === maxRetries + 1) {
+            throw new Error('A3 ' + side + ' window round ' + round + ' rejected after ' + attempt + ' attempts: ' + allReasons.join(', '));
+          }
+          await sleep(400);
+          continue;
+        }
+        if (liveStartAt == null && raw.live && raw.live.startedAt != null) liveStartAt = raw.live.startedAt;
+        const metrics = a3WindowMetrics(raw);
+        const meta = {
+          harness: HARNESS, item, round, attempt, version: raw.version,
+          build: buildCompare(raw.version, build), url: session.targetUrl, userAgent: pageBase.userAgent,
+          windowSecsRequested: seconds, overlayStrip: overlay,
+          findBubbleMsPerSec: metrics.findBubbleMsPerSec, snapshotMsPerSec: metrics.snapshotMsPerSec,
+          file: null
+        };
+        if (side === 'control' && controlInjected) {
+          Object.assign(meta, {
+            control: controlInfo, source: { control: controlInfo },
+            injected: {
+              before: controlInjected.before, started: controlInjected.start.started,
+              after: controlInjected.after,
+              liveStartedAtBefore: controlInjected.liveBefore && controlInjected.liveBefore.startedAt || null,
+              liveStartedAtAfter: controlInjected.after.live && controlInjected.after.live.startedAt || null
+            },
+            candidateLivePreserved: !!(controlInjected.liveBefore && controlInjected.after.live && controlInjected.liveBefore.startedAt === controlInjected.after.live.startedAt)
+          });
+        }
+        const record = Object.assign(meta, raw);
+        record.round = round;
+        record.attempt = attempt;
+        const recordPath = basePath + '.json';
+        record.file = rel(recordPath);
+        writeJson(recordPath, record);
+        row.file = record.file;
+        attempts.push(row);
+        windowOrder.push({
+          side, round, attempt, file: record.file, seconds: record.seconds,
+          findBubbleMsPerSec: record.findBubbleMsPerSec, snapshotMsPerSec: record.snapshotMsPerSec,
+          p95: record.raf && record.raf.p95, promptEpisodes: record.promptDetection && record.promptDetection.episodes
+        });
+        process.stdout.write('[w1-a3] ' + side + ' round ' + round + ' accepted: findBubble ' + record.findBubbleMsPerSec + ' ms/s, snapshot ' + record.snapshotMsPerSec + ' ms/s\n');
+        return record;
+      }
+      throw new Error('A3 ' + side + ' window round ' + round + ' produced no window');
+    };
+
+    for (let round = 1; round <= maxWindows; round++) {
+      const cand = await runWindow('candidate', round, build.packageVersion, null);
+      candidateWindows.push(cand);
+
+      // From control injection until the candidate restore succeeds the tab may run the control
+      // core; any abort in this span must restore the candidate before the error propagates.
+      try {
+        process.stdout.write('[w1-a3] injecting control core ' + controlTag + ' (round ' + round + ')\n');
+        const controlInjected = await injectControlCore(session, controlSrc, controlVersion);
+        controlInjects.push(controlInjected);
+        if (!controlInjected.after.running) {
+          throw new Error('control ' + controlTag + ' core did not reach running: ' + JSON.stringify(controlInjected.after));
+        }
+        if (args.front) await bringToFront(session);
+        await sleep(800);
+        const ctrl = await runWindow('control', round, controlVersion, controlInjected);
+        controlWindows.push(ctrl);
+
+        const restore = await writeRestore(round);
+        restores.push(restore);
+      } catch (e) {
+        const reason = String(e && e.message || e);
+        process.stdout.write('[w1-a3] abort during control round ' + round + ': ' + reason + '; restoring candidate\n');
+        await abortRestore(round, reason);
+        throw e;
+      }
+
+      const candPoolNow = poolA3Side(candidateWindows);
+      const ctrlPoolNow = poolA3Side(controlWindows);
+      const candEpisodes = candPoolNow.promptDetection.episodes;
+      const ctrlEpisodes = ctrlPoolNow.promptDetection.episodes;
+      if (round >= minWindows && candEpisodes >= minEpisodes && ctrlEpisodes >= minEpisodes) {
+        stoppedReason = 'min-windows-and-episodes-reached';
+        break;
+      }
+      if (round >= maxWindows) {
+        stoppedReason = 'max-windows-reached';
+        break;
+      }
+    }
+
+    const last = restores[restores.length - 1];
+    const finalRestorePath = prefix + '-a3-control-restore.json';
+    const finalRestore = Object.assign({}, last, { file: rel(finalRestorePath) });
+    writeJson(finalRestorePath, finalRestore);
+
+    const candPool = poolA3Side(candidateWindows);
+    const ctrlPool = poolA3Side(controlWindows);
+    const gateChecks = a3GateChecks(candPool, ctrlPool, { minWindows, minEpisodes });
+    const candidateMsPerCall = candPool.findBubbleMsPerCall;
+    const controlMsPerCall = ctrlPool.findBubbleMsPerCall;
     const comparison = {
-      candidateMsPerCall: candidate.table.findBubble.msPerCall,
-      controlMsPerCall: control.table.findBubble.msPerCall,
-      lowerPct: control.table.findBubble.msPerCall ? round((1 - candidate.table.findBubble.msPerCall / control.table.findBubble.msPerCall) * 100, 2) : null,
+      candidateMsPerCall,
+      controlMsPerCall,
+      lowerPct: a3LowerPct(candidateMsPerCall, controlMsPerCall),
       controlThresholdPct: 40,
-      callsPerSec: { candidate: candidate.table.findBubble.callsPerSec, control: control.table.findBubble.callsPerSec },
-      candidateBubbleScanDelta: candidate.bubbleScanDelta,
-      controlBubbleScanDelta: control.bubbleScanDelta,
-      candidateSnapshotDelta: candidate.snapshotDelta,
-      controlSnapshotDelta: control.snapshotDelta,
-      candidateReadbackDelta: candidate.readbackDelta || null,
-      controlReadbackDelta: control.readbackDelta || null,
-      candidatePixelReadbacksPerSec: candidate.pixelReadbacksPerSec || null,
-      controlPixelReadbacksPerSec: control.pixelReadbacksPerSec || null,
-      candidatePromptDetection: candidate.promptDetection || null,
-      controlPromptDetection: control.promptDetection || null,
-      candidatePerfRates: candidate.perfRates,
-      controlPerfRates: control.perfRates
+      callsPerSec: { candidate: candPool.findBubbleCallsPerSec, control: ctrlPool.findBubbleCallsPerSec },
+      candidateFindBubbleMsPerSec: candPool.findBubbleMsPerSec,
+      controlFindBubbleMsPerSec: ctrlPool.findBubbleMsPerSec,
+      findBubbleMsPerSecLowerPct: a3LowerPct(candPool.findBubbleMsPerSec, ctrlPool.findBubbleMsPerSec),
+      candidateSnapshotMsPerSec: candPool.snapshotMsPerSec,
+      controlSnapshotMsPerSec: ctrlPool.snapshotMsPerSec,
+      snapshotMsPerSecLowerPct: a3LowerPct(candPool.snapshotMsPerSec, ctrlPool.snapshotMsPerSec),
+      candidateLockDialMsPerSec: candPool.lockDialMsPerSec,
+      controlLockDialMsPerSec: ctrlPool.lockDialMsPerSec,
+      candidatePixelReadbacksPerSec: candPool.pixelReadbacksPerSec,
+      controlPixelReadbacksPerSec: ctrlPool.pixelReadbacksPerSec,
+      candidateBubbleScanRealReadsPerSec: candPool.bubbleScanRealReadsPerSec,
+      controlBubbleScanRealReadsPerSec: ctrlPool.bubbleScanRealReadsPerSec,
+      candidatePromptDetection: candPool.promptDetection,
+      controlPromptDetection: ctrlPool.promptDetection,
+      candidateBubbleScanDelta: sumA3Delta(candidateWindows, 'bubbleScanDelta'),
+      controlBubbleScanDelta: sumA3Delta(controlWindows, 'bubbleScanDelta'),
+      candidateSnapshotDelta: sumA3Delta(candidateWindows, 'snapshotDelta'),
+      controlSnapshotDelta: sumA3Delta(controlWindows, 'snapshotDelta'),
+      candidateReadbackDelta: sumA3Delta(candidateWindows, 'readbackDelta'),
+      controlReadbackDelta: sumA3Delta(controlWindows, 'readbackDelta'),
+      candidatePerfRates: candidateWindows.length ? candidateWindows[candidateWindows.length - 1].perfRates : null,
+      controlPerfRates: controlWindows.length ? controlWindows[controlWindows.length - 1].perfRates : null,
+      windowsPerSide: { candidate: candidateWindows.length, control: controlWindows.length }
     };
+    const allWindows = candidateWindows.concat(controlWindows);
+    const liveBaseline = liveStartAt;
+    const windowsSameRun = liveBaseline != null && allWindows.length > 0 && allWindows.every((w) => w.live && w.live.startedAt === liveBaseline);
+    const controlsSameRun = controlInjects.length === controlWindows.length && controlInjects.every((c) =>
+      c.liveBefore && c.after.live && c.liveBefore.startedAt === liveBaseline && c.after.live.startedAt === liveBaseline);
+    const restoresSameRun = restores.length > 0 && restores.every((r) => r.liveStartPreserved && r.startedAtBefore === liveBaseline && r.startedAtAfter === liveBaseline);
+    const focusClean = (w) => !!(w.preFocus && w.preFocus.focus && w.focus && w.preFocus.visibility === 'visible' && w.visibility === 'visible' &&
+      w.focusMonitor && w.focusMonitor.focusFalsePolls === 0 && w.focusMonitor.visibilityBadPolls === 0);
+    const mergeMonitor = (windows) => ({
+      refocusCount: windows.reduce((s, w) => s + ((w.focusMonitor && w.focusMonitor.refocusCount) || 0), 0),
+      focusFalsePolls: windows.reduce((s, w) => s + ((w.focusMonitor && w.focusMonitor.focusFalsePolls) || 0), 0),
+      visibilityBadPolls: windows.reduce((s, w) => s + ((w.focusMonitor && w.focusMonitor.visibilityBadPolls) || 0), 0),
+      perWindow: windows.map((w) => Object.assign({ round: w.round }, w.focusMonitor || {}))
+    });
     const compare = {
       harness: HARNESS, capturedAt: stamp(), item: 'W1-A3',
       note: args.note || null, version: build.packageVersion,
       build: buildCompare(build.packageVersion, build), control: controlInfo,
-      files: { candidate: candidate.file, control: control.file, restore: restore.file },
-      comparison,
-      checks: {
-        sameLiveRun: !!(candidate.live && control.live && candidate.live.startedAt === control.live.startedAt &&
-          restore.live && restore.live.startedAt === candidate.live.startedAt),
-        candidateFocusedBeforeAndAfter: !!(candidate.preFocus.focus && candidate.focus && candidate.preFocus.visibility === 'visible' && candidate.visibility === 'visible'),
-        candidatePipOff: !!(candidate.exportDiag && candidate.exportDiag.pipActive === false),
-        controlFocusedBeforeAndAfter: !!(control.preFocus.focus && control.focus && control.preFocus.visibility === 'visible' && control.visibility === 'visible'),
-        restoreRunning: !!(restore.running && restore.panelMounted && restore.version === build.packageVersion && restore.exportDiag && restore.exportDiag.pipActive === false),
-        gateLower40: comparison.lowerPct != null && comparison.lowerPct >= 40
+      design: {
+        rule: 'option-b', windowSecondsRequested: seconds, minWindowsPerSide: minWindows,
+        maxWindowsPerSide: maxWindows, minPromptEpisodesPerSide: minEpisodes, retries: maxRetries,
+        viewport: { w: wantW, h: wantH, dpr: wantDpr },
+        stoppedReason, liveStartedAt: liveBaseline
       },
-      candidateFocusMonitor: candidate.focusMonitor,
-      controlFocusMonitor: control.focusMonitor,
+      files: {
+        candidate: candidateWindows.map((w) => w.file),
+        control: controlWindows.map((w) => w.file),
+        restore: finalRestore.file,
+        restores: restores.map((r) => r.file)
+      },
+      windowOrder,
+      attempts,
+      rejected,
+      comparison,
+      checks: Object.assign({
+        sameLiveRun: !!(windowsSameRun && controlsSameRun && restoresSameRun),
+        candidateFocusedBeforeAndAfter: candidateWindows.length > 0 && candidateWindows.every(focusClean),
+        candidatePipOff: candidateWindows.length > 0 && candidateWindows.every(a3PipOff),
+        controlFocusedBeforeAndAfter: controlWindows.length > 0 && controlWindows.every(focusClean),
+        controlPipOff: controlWindows.length > 0 && controlWindows.every(a3PipOff),
+        restoreRunning: restores.length > 0 && restores.every((r) => r.running && r.panelMounted && r.version === build.packageVersion && a3PipOff(r))
+      }, gateChecks),
+      candidateFocusMonitor: mergeMonitor(candidateWindows),
+      controlFocusMonitor: mergeMonitor(controlWindows),
       file: null
     };
     compare.file = rel(prefix + '-a3-compare.json');
     writeJson(prefix + '-a3-compare.json', compare);
     process.stdout.write(JSON.stringify({
-      compare: compare.file, candidate: candidate.file, control: control.file, restore: restore.file,
-      validation: { candidateRaw: candidate.file, controlRaw: control.file },
-      lowerPct: comparison.lowerPct
+      compare: compare.file,
+      candidate: candidateWindows.map((w) => w.file),
+      control: controlWindows.map((w) => w.file),
+      restore: finalRestore.file,
+      restores: restores.map((r) => r.file),
+      windowsPerSide: { candidate: candidateWindows.length, control: controlWindows.length },
+      stoppedReason,
+      checks: compare.checks,
+      lowerPct: comparison.lowerPct,
+      findBubbleMsPerSecLowerPct: comparison.findBubbleMsPerSecLowerPct,
+      snapshotMsPerSecLowerPct: comparison.snapshotMsPerSecLowerPct
     }, null, 2) + '\n');
 
     const profileSeconds = Math.max(5, Number(args.profileSeconds || 60));
@@ -2092,5 +2504,6 @@ if (require.main === module) {
 
 module.exports = {
   HARNESS, parseArgs, summarizeProfile, sha256, updateSha256Sums, buildControlCore,
-  DETECTOR_NAMES, pngSize
+  DETECTOR_NAMES, pngSize, a3WindowMetrics, poolPromptDetection, poolA3Side, a3GateChecks,
+  sumA3Delta, a3WindowRejectReasons
 };

@@ -83,6 +83,8 @@ function newStubState() {
     startedAt: 1797473489438,
     diagExpanded: false,
     calls: 4,
+    failControlInject: false,
+    failControlWindow: false,
     live: {
       startedAt: 1797473489438, phase: 'running', mode: 'flow', minutes: 10, fishingMs: 600000,
       catches: 12, catchCount: 12, todayMs: 1800000, pauseReason: null, tabId: 'tab-stub', returnSpot: 'vivid-swamp-marlins-rear', at: Date.now()
@@ -157,7 +159,13 @@ function perfObj() {
       finds: 500, snapshotCalls: 400, bandHits: 0, bandMisses: 300, rotations: 250, fallbackGated: 50,
       throttleExits: 25, pixelReuse: 100, checkedScans: 400, altProbes: 20, altDenseRejects: 18, gateHits: 6, boxMisses: 2,
       reasons: { cast: 50, reel: 30, box: 0, band: 0, alt: 0, anywhere: 0, miss: 400 }
-    }
+    },
+    lockPhases: {
+      memoTries: 140, memo: { ms: 0, msPerCall: 0, pct: 0, hits: 0, skipped: 140, cold: 140 },
+      grab: { ms: 210, msPerCall: 1.5, pct: 75 }, mask: { ms: 14, msPerCall: 0.1, pct: 5 },
+      scan: { ms: 42, msPerCall: 0.3, pct: 15 }, refine: { ms: 14, msPerCall: 0.1, pct: 5 }
+    },
+    scanCompiled: true
   };
 }
 
@@ -260,23 +268,39 @@ function a3Window(state) {
   const now = new Date().toISOString();
   const control = state.version === '3.9.93';
   const perf = perfObj();
+  const before = perfObj();
+  before.snapshotPhases = control
+    ? { samples: 900, draw: { ms: 50, msPerCall: 0.05 }, upload: { ms: 50, msPerCall: 0.05 }, read: { ms: 900, msPerCall: 1 }, compare: { ms: 1, msPerCall: 0 } }
+    : { samples: 900, draw: { ms: 70, msPerCall: 0.07 }, upload: { ms: 70, msPerCall: 0.07 }, read: { ms: 1460, msPerCall: 1.6 }, compare: { ms: 1, msPerCall: 0 } };
+  if (control) {
+    before.snapshot = { gl: 34, canvas2d: 0 };
+    perf.snapshot = { gl: 399, canvas2d: 0 };
+    before.readback = Object.assign({}, perf.readback, { calls: 57, gl: 57 });
+  }
+  const promptBase = { method: 'game FishingManager CAST!/REEL! sprite visible vs first non-null findBubble return', episodes: 2, detected: 2, missed: 0, missedPromptRate: 0 };
   return {
     wall: now, capturedAt: now, seconds: 20, version: state.version, viewport: { w: 1170, h: 874, dpr: 1 },
     preFocus: { focus: true, visibility: 'visible' }, focus: true, visibility: 'visible',
+    focusMonitor: { pollCount: 200, focusFalsePolls: 0, refocusCount: 0, visibilityBadPolls: 0, events: [] },
     table: {
       findBubble: { calls: control ? 300 : 200, ms: control ? 300 : 100, callsPerSec: control ? 15 : 10, msPerCall: control ? 1 : 0.5, msPerSec: control ? 15 : 5, share: 0.02, worstMs: 2 },
       findCatch: { calls: 180, ms: 36, callsPerSec: 9, msPerCall: 0.2, msPerSec: 1.8, share: 0.002, worstMs: 0.5 },
       lockDial: { calls: 140, ms: 280, callsPerSec: 7, msPerCall: 2, msPerSec: 14, share: 0.02, worstMs: 5 },
       sample: { calls: 240, ms: 360, callsPerSec: 12, msPerCall: 1.5, msPerSec: 18, share: 0.02, worstMs: 4 }
     },
-    raf: { frames: 2800, fps: 140, p50: 7, p95: 11, worst: 30, over33: 0, over50: 0, over120: 0 },
-    perfBefore: perf, perfAfter: perf, snapshot: perf.snapshot, snapshotPhases: perf.snapshotPhases,
-    readback: perf.readback, bubbleScan: perf.bubbleScan, snapshotDelta: { cacheHits: 200, realReads: 50 },
+    raf: { frames: 2800, fps: 140, p50: 7, p95: control ? 12 : 11, worst: 30, over33: 0, over50: 0, over120: 0 },
+    perfBefore: before, perfAfter: perf, snapshot: perf.snapshot, snapshotPhases: perf.snapshotPhases,
+    readback: perf.readback, bubbleScan: perf.bubbleScan,
+    snapshotDelta: control ? null : { cacheHits: 200, realReads: 50 },
     bubbleScanDelta: control ? null : { finds: 120, snapshotCalls: 100, throttleExits: 5, pixelReuse: 20, checkedScans: 100, altProbes: 6, altDenseRejects: 6, gateHits: 3, boxMisses: 1, reasons: { cast: 10, reel: 5, box: 0, band: 0, alt: 0, anywhere: 0, miss: 100 }, cacheHits: 200, realReads: 50 },
-    readbackDelta: { calls: 80, gl: 80, canvas2d: 0 }, pixelReadbacksPerSec: { fullRes: 4, snapshot: 2.5, total: 6.5 },
-    promptDetection: { method: 'game FishingManager CAST!/REEL! sprite visible vs first non-null findBubble return', episodes: 4, detected: 4, missed: 0, missedPromptRate: 0, latencyMs: { samples: 4, p50: 20, p95: 60, worst: 60 } },
+    readbackDelta: { calls: 80, gl: 80, canvas2d: 0 },
+    pixelReadbacksPerSec: control ? { fullRes: 4, snapshot: null, total: null } : { fullRes: 4, snapshot: 2.5, total: 6.5 },
+    promptDetection: Object.assign(promptBase, control
+      ? { latencyMs: { samples: 2, p50: 16, p95: 28, worst: 28 }, latencySamplesMs: [16, 28] }
+      : { latencyMs: { samples: 2, p50: 12, p95: 24, worst: 24 }, latencySamplesMs: [12, 24] }),
     perfRates: perf.rates, status: statusObj(state), panelState: panelStateObj(state), guard: guardObj(),
-    exportDiag: exportDiagObj(), live: state.live, overlay: 0, canvases: [{ w: 1170, h: 874, cssW: 1170, cssH: 874 }]
+    exportDiag: control ? null : exportDiagObj(), panelPipActive: false,
+    live: state.live, overlay: 0, canvases: [{ w: 1170, h: 874, cssW: 1170, cssH: 874 }]
   };
 }
 
@@ -362,6 +386,10 @@ function handleEvaluate(s, state) {
   // that collide with the smaller evaluate handlers, so detect them first.
   const injected = s.match(/const F = \{ version: ['"]([^'"]+)['"] \}/);
   if (injected && s.length > 1000) {
+    if (injected[1] === '3.9.93' && state.failControlInject) {
+      state.failControlInject = false;
+      return { exceptionDetails: { text: 'stub control injection failure' } };
+    }
     state.version = injected[1]; state.panelMounted = true; state.panelPhase = 'running'; state.running = true; state.paused = false; state.calls = 4;
     return { result: { type: 'undefined' } };
   }
@@ -373,6 +401,9 @@ function handleEvaluate(s, state) {
     return { result: { type: 'string', value: JSON.stringify(screenshotPage(state)) } };
   }
   if (s.includes("const rows = ['findBubble', 'findCatch', 'lockDial', 'sample'];")) {
+    if (state.failControlWindow && state.version === '3.9.93') {
+      return { exceptionDetails: { text: 'stub control window failure' } };
+    }
     return { result: { type: 'string', value: JSON.stringify(a3Window(state)) } };
   }
   if (s.includes('focusLostDuring') && s.includes('tickPerf: tp')) {
@@ -625,6 +656,11 @@ runTest('live-evidence parses the documented W1/W2 flags and screenshot proof fl
   const a3 = evidence.parseArgs(['w1-a3', '--prefix', 'docs/perf/x', '--profile-seconds', '60', '--control-tag', 'v3.9.93']);
   assert.equal(a3.profileSeconds, '60');
   assert.equal(a3.controlTag, 'v3.9.93');
+  const a3b = evidence.parseArgs(['w1-a3', '--min-windows', '2', '--max-windows', '6', '--min-episodes', '3', '--retries', '2']);
+  assert.equal(a3b.minWindows, '2');
+  assert.equal(a3b.maxWindows, '6');
+  assert.equal(a3b.minEpisodes, '3');
+  assert.equal(a3b.retries, '2');
   assert.throws(() => evidence.parseArgs(['snapshot', '--out']), /needs a value/);
 });
 
@@ -659,6 +695,124 @@ runTest('live-evidence profile summary reports detector self-share and clean foc
   }));
   assert.equal(lossy.clean, false);
   assert.equal(lossy.focusGapsZero, false);
+});
+
+runTest('live-evidence A3 window pickPerf keeps lockPhases, scanCompiled and uptimeMs', () => {
+  const src = fs.readFileSync(SCRIPT, 'utf8');
+  const m = src.match(/const pickPerf = \(p\) => p \? \{[\s\S]*?\} : null;/);
+  assert.ok(m, 'A3 window body contains pickPerf');
+  const pickPerf = new Function('return (' + m[0].slice('const pickPerf = '.length).replace(/;$/, '') + ');')();
+  const perf = {
+    snapshot: { cacheHits: 1 }, snapshotPhases: { samples: 1 }, readback: { calls: 1 }, bubbleScan: { finds: 1 }, rates: { lockDial: {} },
+    lockPhases: { memoTries: 4, grab: { ms: 2, msPerCall: 0.5, pct: 50 }, scan: { ms: 2, msPerCall: 0.5, pct: 50 } },
+    scanCompiled: true, uptimeMs: 12345,
+    fps: 140, p50: 7, p95: 12, worst: 30, frames: 99, longtasks: { total: 0 }
+  };
+  const picked = pickPerf(perf);
+  assert.deepEqual(picked.lockPhases, perf.lockPhases);
+  assert.equal(picked.scanCompiled, true);
+  assert.equal(picked.uptimeMs, 12345);
+  assert.equal('frames' in picked, false);
+  assert.equal('longtasks' in picked, false);
+  assert.equal(pickPerf(null), null);
+});
+
+runTest('live-evidence Option B helpers compute per-window ms/s, pool sides, and guard n/a counters', () => {
+  const phases = (draw, upload, read) => ({ samples: 900, draw: { ms: draw }, upload: { ms: upload }, read: { ms: read }, compare: { ms: 1 } });
+  const mk = (over = {}) => Object.assign({
+    seconds: 20,
+    table: { findBubble: { ms: 100, calls: 200 }, lockDial: { ms: 280 } },
+    perfBefore: { snapshotPhases: phases(70, 70, 1460) },
+    perfAfter: { snapshotPhases: phases(100, 100, 2000) },
+    readbackDelta: { calls: 80, gl: 80, canvas2d: 0 },
+    snapshotDelta: { cacheHits: 200, realReads: 50 },
+    bubbleScanDelta: { finds: 10, cacheHits: 200, realReads: 50, reasons: { cast: 2 } },
+    promptDetection: { episodes: 2, detected: 2, missed: 0, missedPromptRate: 0, latencySamplesMs: [12, 24] }
+  }, over);
+  // Candidate phases go 1601 -> 2201 ms (delta 600 ms = 30 ms/s); control 1001 -> 2201 (1200 ms = 60 ms/s).
+  const candWin = mk();
+  const ctrlWin = mk({
+    table: { findBubble: { ms: 300, calls: 300 }, lockDial: { ms: 280 } },
+    perfBefore: { snapshotPhases: phases(50, 50, 900) }, perfAfter: { snapshotPhases: phases(100, 100, 2000) },
+    snapshotDelta: null, bubbleScanDelta: null,
+    promptDetection: { episodes: 2, detected: 2, missed: 0, missedPromptRate: 0, latencySamplesMs: [16, 28] }
+  });
+  const m = evidence.a3WindowMetrics(candWin);
+  assert.equal(m.findBubbleMsPerSec, 5);
+  assert.equal(m.snapshotMsPerSec, 30);
+  assert.equal(evidence.a3WindowMetrics(ctrlWin).snapshotMsPerSec, 60);
+  const cand = evidence.poolA3Side([candWin, candWin]);
+  const ctrl = evidence.poolA3Side([ctrlWin, ctrlWin]);
+  assert.equal(cand.windows, 2);
+  assert.equal(cand.seconds, 40);
+  assert.equal(cand.findBubbleMsPerSec, 5);
+  assert.equal(cand.findBubbleMsPerCall, 0.5);
+  assert.equal(cand.snapshotMsPerSec, 30);
+  assert.equal(cand.lockDialMsPerSec, 14);
+  assert.deepEqual(cand.pixelReadbacksPerSec, { fullRes: 4, snapshot: 2.5, total: 6.5 });
+  assert.deepEqual(ctrl.pixelReadbacksPerSec, { fullRes: 4, snapshot: null, total: null });
+  assert.equal(ctrl.snapshotMsPerSec, 60);
+  assert.equal(ctrl.bubbleScanRealReadsPerSec, null);
+  assert.equal(cand.bubbleScanRealReadsPerSec, 2.5);
+  assert.equal(cand.promptDetection.episodes, 4);
+  assert.equal(cand.promptDetection.latencyMs.samples, 4);
+  assert.equal(cand.promptDetection.latencyMs.p50, 12);
+  assert.equal(cand.promptDetection.latencyMs.p95, 24);
+  assert.equal(ctrl.promptDetection.latencyMs.p95, 28);
+  assert.deepEqual(evidence.sumA3Delta([candWin, candWin], 'snapshotDelta'), { cacheHits: 400, realReads: 100 });
+  assert.equal(evidence.sumA3Delta([ctrlWin, ctrlWin], 'snapshotDelta'), null);
+  assert.deepEqual(evidence.sumA3Delta([candWin, candWin], 'bubbleScanDelta'), { finds: 20, cacheHits: 400, realReads: 100, reasons: { cast: 4 } });
+  const chk = evidence.a3GateChecks(cand, ctrl, { minWindows: 2, minEpisodes: 3 });
+  for (const key of ['gateLower40', 'gateFindBubbleMsPerSec40', 'gateSnapshotMsPerSec40', 'gateReadbacksNotHigher', 'gatePromptParity', 'gateQualityDemonstrated', 'gateMinWindowsPerSide', 'gateLockDialWithin20']) {
+    assert.equal(chk[key], true, key);
+  }
+  const clone = (obj) => JSON.parse(JSON.stringify(obj));
+  const lowEp = clone(cand); lowEp.promptDetection.episodes = 2;
+  assert.equal(evidence.a3GateChecks(lowEp, ctrl, { minWindows: 2, minEpisodes: 3 }).gateQualityDemonstrated, false);
+  assert.equal(evidence.a3GateChecks(lowEp, ctrl, { minWindows: 2, minEpisodes: 3 }).gatePromptParity, false);
+  const notDemo = evidence.a3GateChecks(lowEp, ctrl, { minWindows: 2, minEpisodes: 3 });
+  assert.equal(notDemo.gateQualityDemonstrated, false);
+  // Floors cannot be lowered below 2 windows and 3 episodes per side.
+  assert.equal(evidence.a3GateChecks(lowEp, ctrl, { minWindows: 2, minEpisodes: 1 }).gateQualityDemonstrated, false);
+  const oneWin = evidence.poolA3Side([candWin]);
+  assert.equal(evidence.a3GateChecks(oneWin, ctrl, { minWindows: 1, minEpisodes: 1 }).gateMinWindowsPerSide, false);
+  const badMiss = clone(cand); badMiss.promptDetection.missedPromptRate = ctrl.promptDetection.missedPromptRate + 0.0201;
+  assert.equal(evidence.a3GateChecks(badMiss, ctrl).gatePromptParity, false);
+  const edgeMiss = clone(cand); edgeMiss.promptDetection.missedPromptRate = ctrl.promptDetection.missedPromptRate + 0.02;
+  assert.equal(evidence.a3GateChecks(edgeMiss, ctrl).gatePromptParity, true);
+  const badLat = clone(cand); badLat.promptDetection.latencyMs.p95 = ctrl.promptDetection.latencyMs.p95 + 90.01;
+  assert.equal(evidence.a3GateChecks(badLat, ctrl).gatePromptParity, false);
+  const edgeLat = clone(cand); edgeLat.promptDetection.latencyMs.p95 = ctrl.promptDetection.latencyMs.p95 + 90;
+  assert.equal(evidence.a3GateChecks(edgeLat, ctrl).gatePromptParity, true);
+  const slow = clone(cand); slow.findBubbleMsPerSec = 9.01;
+  assert.equal(evidence.a3GateChecks(slow, ctrl).gateFindBubbleMsPerSec40, false);
+  const snapSlow = clone(cand); snapSlow.snapshotMsPerSec = 36.01;
+  assert.equal(evidence.a3GateChecks(snapSlow, ctrl).gateSnapshotMsPerSec40, false);
+  const rbHigh = clone(cand); rbHigh.pixelReadbacksPerSec.fullRes = 4.01;
+  assert.equal(evidence.a3GateChecks(rbHigh, ctrl).gateReadbacksNotHigher, false);
+  const lockOff = clone(cand); lockOff.lockDialMsPerSec = 17;
+  assert.equal(evidence.a3GateChecks(lockOff, ctrl).gateLockDialWithin20, false);
+  const noPhases = evidence.poolA3Side([mk({ perfBefore: null, perfAfter: null })]);
+  assert.equal(noPhases.snapshotMsPerSec, null);
+  assert.equal(evidence.a3GateChecks(noPhases, ctrl).gateSnapshotMsPerSec40, false);
+  const noReadbacks = evidence.poolA3Side([mk({ snapshotDelta: null })]);
+  assert.deepEqual(noReadbacks.pixelReadbacksPerSec, { fullRes: 4, snapshot: null, total: null });
+  const opts = { expectedVersion: PKG_VERSION, viewport: { w: 1170, h: 874, dpr: 1 }, liveStartAt: 1000 };
+  const okWin = Object.assign(mk({}), {
+    version: PKG_VERSION, preFocus: { focus: true, visibility: 'visible' }, focus: true, visibility: 'visible',
+    focusMonitor: { focusFalsePolls: 0, visibilityBadPolls: 0 }, exportDiag: { pipActive: false },
+    guard: { tickErrors: 0 }, overlay: 0, status: { running: true, paused: false }, viewport: { w: 1170, h: 874, dpr: 1 }, live: { startedAt: 1000 }
+  });
+  assert.deepEqual(evidence.a3WindowRejectReasons(okWin, opts), []);
+  // Control v3.9.93 has no exportDiag; the panel PiP probe keeps the PiP-off check valid.
+  assert.deepEqual(evidence.a3WindowRejectReasons(Object.assign({}, okWin, { exportDiag: null, panelPipActive: false }), opts), []);
+  assert.ok(evidence.a3WindowRejectReasons(Object.assign({}, okWin, { exportDiag: null, panelPipActive: true }), opts).includes('pip-not-off'));
+  assert.ok(evidence.a3WindowRejectReasons(Object.assign({}, okWin, { exportDiag: null, panelPipActive: null }), opts).includes('pip-not-off'));
+  assert.ok(evidence.a3WindowRejectReasons(Object.assign({}, okWin, { focus: false }), opts).includes('focus-false-at-end'));
+  assert.ok(evidence.a3WindowRejectReasons(Object.assign({}, okWin, { live: { startedAt: 2 } }), opts).includes('live-run-changed'));
+  assert.ok(evidence.a3WindowRejectReasons(Object.assign({}, okWin, { status: { running: false, paused: false } }), opts).includes('run-not-running'));
+  assert.ok(evidence.a3WindowRejectReasons(Object.assign({}, okWin, { snapshotDelta: null }), { expectedVersion: PKG_VERSION }).includes('missing-snapshot-phases') === false);
+  assert.ok(evidence.a3WindowRejectReasons(Object.assign({}, okWin, { perfBefore: null, perfAfter: null }), opts).includes('missing-snapshot-phases'));
 });
 
 runTest('live-evidence reads PNG dimensions and writes sha256sum -c format over PNGs only', () => {
@@ -817,50 +971,134 @@ runTest('live-evidence w1-idle and w1-a2 run end to end against the CDP stub', a
   });
 });
 
-runTest('live-evidence w1-a3 runs compare, restore and profile end to end against the CDP stub', async () => {
+runTest('live-evidence w1-a3 runs Option B alternating windows, pooled compare, restores and profile end to end against the CDP stub', async () => {
   await withStub(async (stub, dir) => {
     const prefix = path.join(dir, 'a3');
-    const result = await runCli(['w1-a3', '--cdp', stub.url, '--front', '--seconds', '2', '--profile-seconds', '5', '--control-tag', 'v3.9.93', '--prefix', prefix], 30000);
+    // Out-of-range flags must clamp to the Option B floors/cap: 2 windows min, 6 max, 3 episodes min.
+    const result = await runCli(['w1-a3', '--cdp', stub.url, '--front', '--view', '1170x874', '--dpr', '1', '--seconds', '2', '--profile-seconds', '5', '--control-tag', 'v3.9.93', '--prefix', prefix, '--min-windows', '1', '--max-windows', '9', '--min-episodes', '1', '--retries', '2'], 45000);
     assert.equal(result.code, 0, result.stderr);
-    const cand = JSON.parse(fs.readFileSync(prefix + '-a3-candidate-window.json', 'utf8'));
-    const ctrl = JSON.parse(fs.readFileSync(prefix + '-a3-control-3.9.93-window.json', 'utf8'));
+    assert.equal(stub.state.version, PKG_VERSION, 'candidate restored after the last control round');
+    const cand1 = JSON.parse(fs.readFileSync(prefix + '-a3-candidate-window-1.json', 'utf8'));
+    const cand2 = JSON.parse(fs.readFileSync(prefix + '-a3-candidate-window-2.json', 'utf8'));
+    const ctrl1 = JSON.parse(fs.readFileSync(prefix + '-a3-control-3.9.93-window-1.json', 'utf8'));
+    const ctrl2 = JSON.parse(fs.readFileSync(prefix + '-a3-control-3.9.93-window-2.json', 'utf8'));
     const compare = JSON.parse(fs.readFileSync(prefix + '-a3-compare.json', 'utf8'));
+    const restore1 = JSON.parse(fs.readFileSync(prefix + '-a3-control-restore-1.json', 'utf8'));
+    const restore2 = JSON.parse(fs.readFileSync(prefix + '-a3-control-restore-2.json', 'utf8'));
     const restore = JSON.parse(fs.readFileSync(prefix + '-a3-control-restore.json', 'utf8'));
     const profile = JSON.parse(fs.readFileSync(prefix + '-a3-profile-5s.json', 'utf8'));
     const rawProfile = JSON.parse(fs.readFileSync(prefix + '-a3-profile-raw.json', 'utf8'));
-    for (const key of ['version', 'build', 'url', 'userAgent', 'windowSecsRequested', 'seconds', 'wall', 'capturedAt', 'preFocus', 'focus', 'visibility', 'table', 'raf', 'perfBefore', 'perfAfter', 'snapshot', 'snapshotPhases', 'readback', 'bubbleScan', 'snapshotDelta', 'bubbleScanDelta', 'readbackDelta', 'pixelReadbacksPerSec', 'promptDetection', 'perfRates', 'status', 'panelState', 'guard', 'exportDiag', 'live', 'overlay', 'canvases', 'focusMonitor', 'file']) {
+    assert.equal(fs.existsSync(prefix + '-a3-candidate-window-3.json'), false);
+    assert.equal(fs.existsSync(prefix + '-a3-control-3.9.93-window-3.json'), false);
+    assert.deepEqual(compare.windowOrder.map((w) => w.side + w.round), ['candidate1', 'control1', 'candidate2', 'control2']);
+    assert.equal(compare.design.rule, 'option-b');
+    assert.equal(compare.design.stoppedReason, 'min-windows-and-episodes-reached');
+    assert.equal(compare.design.windowSecondsRequested, 2);
+    assert.equal(compare.design.minWindowsPerSide, 2);
+    assert.equal(compare.design.maxWindowsPerSide, 6);
+    assert.equal(compare.design.minPromptEpisodesPerSide, 3);
+    assert.equal(compare.rejected.length, 0);
+    const cand = cand1;
+    const ctrl = ctrl1;
+    for (const key of ['version', 'build', 'url', 'userAgent', 'windowSecsRequested', 'seconds', 'wall', 'capturedAt', 'preFocus', 'focus', 'visibility', 'table', 'raf', 'perfBefore', 'perfAfter', 'snapshot', 'snapshotPhases', 'readback', 'bubbleScan', 'snapshotDelta', 'bubbleScanDelta', 'readbackDelta', 'pixelReadbacksPerSec', 'promptDetection', 'perfRates', 'status', 'panelState', 'guard', 'exportDiag', 'panelPipActive', 'live', 'overlay', 'canvases', 'focusMonitor', 'file', 'round', 'attempt', 'findBubbleMsPerSec', 'snapshotMsPerSec']) {
       assert.ok(key in cand, 'candidate window missing ' + key);
     }
-    for (const key of ['version', 'build', 'control', 'source', 'url', 'userAgent', 'windowSecsRequested', 'seconds', 'wall', 'capturedAt', 'preFocus', 'focus', 'visibility', 'table', 'raf', 'perfBefore', 'perfAfter', 'snapshot', 'snapshotPhases', 'readback', 'bubbleScan', 'snapshotDelta', 'bubbleScanDelta', 'readbackDelta', 'pixelReadbacksPerSec', 'promptDetection', 'perfRates', 'status', 'panelState', 'guard', 'exportDiag', 'live', 'overlay', 'canvases', 'focusMonitor', 'candidateLivePreserved', 'injected', 'file']) {
+    for (const key of ['version', 'build', 'control', 'source', 'url', 'userAgent', 'windowSecsRequested', 'seconds', 'wall', 'capturedAt', 'preFocus', 'focus', 'visibility', 'table', 'raf', 'perfBefore', 'perfAfter', 'snapshot', 'snapshotPhases', 'readback', 'bubbleScan', 'snapshotDelta', 'bubbleScanDelta', 'readbackDelta', 'pixelReadbacksPerSec', 'promptDetection', 'perfRates', 'status', 'panelState', 'guard', 'exportDiag', 'panelPipActive', 'live', 'overlay', 'canvases', 'focusMonitor', 'candidateLivePreserved', 'injected', 'file', 'round', 'attempt', 'findBubbleMsPerSec', 'snapshotMsPerSec']) {
       assert.ok(key in ctrl, 'control window missing ' + key);
     }
+    assert.equal(cand.panelPipActive, false);
+    assert.equal(ctrl.exportDiag, null);
+    assert.equal(ctrl.panelPipActive, false);
+    for (const w of [cand, ctrl]) {
+      for (const snap of [w.perfBefore, w.perfAfter]) {
+        assert.equal(snap.uptimeMs, 600000);
+        assert.equal(snap.scanCompiled, true);
+        assert.equal(snap.lockPhases.grab.msPerCall, 1.5);
+        assert.equal(snap.lockPhases.scan.msPerCall, 0.3);
+      }
+    }
+    assert.equal(cand.round, 1);
+    assert.equal(cand.attempt, 1);
+    assert.equal(cand.findBubbleMsPerSec, 5);
+    assert.equal(cand.snapshotMsPerSec, 30);
     assert.equal(cand.promptDetection.missedPromptRate, 0);
-    assert.equal(cand.promptDetection.latencyMs.samples, 4);
+    assert.equal(cand.promptDetection.latencyMs.samples, 2);
+    assert.deepEqual(cand.promptDetection.latencySamplesMs, [12, 24]);
     assert.equal(cand.pixelReadbacksPerSec.total, 6.5);
     assert.equal(cand.bubbleScanDelta.altDenseRejects, 6);
     assert.equal(cand.version, PKG_VERSION);
     assert.equal(ctrl.version, '3.9.93');
     assert.equal(ctrl.control.bytes, 400134);
     assert.equal(ctrl.control.sha256, '65ac6987a03dc25628e741b58b855d30da3c804262b54a39fc19387bc5eb3d79');
-    assert.equal(cand.table.findBubble.msPerCall, 0.5);
     assert.equal(ctrl.table.findBubble.msPerCall, 1);
-    for (const key of ['comparison', 'checks', 'files', 'candidateFocusMonitor', 'controlFocusMonitor', 'file']) {
+    assert.equal(ctrl.findBubbleMsPerSec, 15);
+    assert.equal(ctrl.snapshotMsPerSec, 60);
+    assert.equal(ctrl.snapshotDelta, null);
+    assert.equal(ctrl.pixelReadbacksPerSec.snapshot, null);
+    assert.equal(ctrl.bubbleScanDelta, null);
+    assert.equal(cand2.version, PKG_VERSION);
+    assert.equal(ctrl2.version, '3.9.93');
+    assert.equal(cand2.round, 2);
+    assert.equal(ctrl2.round, 2);
+    for (const key of ['comparison', 'checks', 'files', 'candidateFocusMonitor', 'controlFocusMonitor', 'windowOrder', 'attempts', 'rejected', 'design', 'file']) {
       assert.ok(key in compare, 'compare missing ' + key);
     }
-    assert.equal(compare.comparison.lowerPct, 50);
+    assert.deepEqual(compare.files.candidate, [cand1.file, cand2.file]);
+    assert.deepEqual(compare.files.control, [ctrl1.file, ctrl2.file]);
+    assert.deepEqual(compare.files.restores, [restore1.file, restore2.file]);
+    assert.equal(compare.files.restore, restore.file);
     assert.equal(compare.comparison.candidateMsPerCall, 0.5);
     assert.equal(compare.comparison.controlMsPerCall, 1);
+    assert.equal(compare.comparison.lowerPct, 50);
+    assert.equal(compare.comparison.candidateFindBubbleMsPerSec, 5);
+    assert.equal(compare.comparison.controlFindBubbleMsPerSec, 15);
+    assert.equal(compare.comparison.findBubbleMsPerSecLowerPct, 66.67);
+    assert.equal(compare.comparison.candidateBubbleScanRealReadsPerSec, 2.5);
+    assert.equal(compare.comparison.controlBubbleScanRealReadsPerSec, null);
+    assert.equal(compare.design.viewport.w, 1170);
+    assert.equal(compare.design.viewport.dpr, 1);
+    assert.equal(compare.comparison.candidateSnapshotMsPerSec, 30);
+    assert.equal(compare.comparison.controlSnapshotMsPerSec, 60);
+    assert.equal(compare.comparison.snapshotMsPerSecLowerPct, 50);
+    assert.equal(compare.comparison.candidateLockDialMsPerSec, 14);
+    assert.equal(compare.comparison.controlLockDialMsPerSec, 14);
+    assert.deepEqual(compare.comparison.candidatePixelReadbacksPerSec, { fullRes: 4, snapshot: 2.5, total: 6.5 });
+    assert.deepEqual(compare.comparison.controlPixelReadbacksPerSec, { fullRes: 4, snapshot: null, total: null });
+    assert.deepEqual(compare.comparison.candidateSnapshotDelta, { cacheHits: 400, realReads: 100 });
+    assert.equal(compare.comparison.controlSnapshotDelta, null);
+    assert.equal(compare.comparison.controlBubbleScanDelta, null);
+    assert.equal(compare.comparison.candidateBubbleScanDelta.altDenseRejects, 12);
+    assert.equal(compare.comparison.candidatePromptDetection.episodes, 4);
+    assert.equal(compare.comparison.controlPromptDetection.episodes, 4);
     assert.equal(compare.comparison.candidatePromptDetection.missedPromptRate, 0);
-    assert.equal(compare.comparison.candidatePixelReadbacksPerSec.total, 6.5);
+    assert.equal(compare.comparison.candidatePromptDetection.latencyMs.samples, 4);
+    assert.equal(compare.comparison.candidatePromptDetection.latencyMs.p95, 24);
+    assert.equal(compare.comparison.controlPromptDetection.latencyMs.p95, 28);
+    assert.deepEqual(compare.comparison.windowsPerSide, { candidate: 2, control: 2 });
     assert.equal(compare.checks.sameLiveRun, true);
-    assert.equal(compare.checks.gateLower40, true);
+    assert.equal(compare.checks.candidateFocusedBeforeAndAfter, true);
+    assert.equal(compare.checks.candidatePipOff, true);
+    assert.equal(compare.checks.controlFocusedBeforeAndAfter, true);
+    assert.equal(compare.checks.controlPipOff, true);
     assert.equal(compare.checks.restoreRunning, true);
-    for (const key of ['version', 'build', 'mountMs', 'continued', 'running', 'paused', 'startedAtBefore', 'startedAtAfter', 'liveStartPreserved', 'status', 'panelState', 'guard', 'exportDiag', 'live', 'lastExternalReload', 'healthState', 'panelMounted', 'focus', 'visibility', 'file']) {
+    assert.equal(compare.checks.gateLower40, true);
+    assert.equal(compare.checks.gateFindBubbleMsPerSec40, true);
+    assert.equal(compare.checks.gateSnapshotMsPerSec40, true);
+    assert.equal(compare.checks.gateReadbacksNotHigher, true);
+    assert.equal(compare.checks.gatePromptParity, true);
+    assert.equal(compare.checks.gateQualityDemonstrated, true);
+    assert.equal(compare.checks.gateMinWindowsPerSide, true);
+    assert.equal(compare.checks.gateLockDialWithin20, true);
+    for (const key of ['version', 'build', 'mountMs', 'continued', 'running', 'paused', 'startedAtBefore', 'startedAtAfter', 'liveStartPreserved', 'status', 'panelState', 'guard', 'exportDiag', 'live', 'lastExternalReload', 'healthState', 'panelMounted', 'focus', 'visibility', 'file', 'round', 'storm', 'stormCleared']) {
       assert.ok(key in restore, 'restore missing ' + key);
     }
     assert.equal(restore.version, PKG_VERSION);
     assert.equal(restore.running, true);
     assert.equal(restore.liveStartPreserved, true);
+    assert.equal(restore.stormCleared, true);
+    assert.equal(restore1.stormCleared, true);
+    assert.equal(restore2.stormCleared, true);
+    assert.equal(restore.round, 2);
     for (const key of ['version', 'build', 'url', 'viewport', 'samplingIntervalUs', 'samples', 'totalSelfMs', 'detectorReSelfMs', 'detectorReShareOfSamples', 'detectorBudgetShare', 'withinDetectorBudget15', 'detectorFunctions', 'userscriptFunctions', 'urls', 'topFunctions', 'pre', 'post', 'focusCheck', 'focusGapsZero', 'clean', 'rawProfileFile', 'rawProfileBytes', 'file']) {
       assert.ok(key in profile, 'profile missing ' + key);
     }
@@ -870,6 +1108,53 @@ runTest('live-evidence w1-a3 runs compare, restore and profile end to end agains
     assert.equal(profile.withinDetectorBudget15, true);
     assert.equal(profile.samples, 3000);
     for (const key of ['profile', 'focusCheck', 'version', 'harness']) assert.ok(key in rawProfile, 'raw profile missing ' + key);
+
+    const badView = await runCli(['w1-a3', '--cdp', stub.url, '--view', '1000x800', '--dpr', '1', '--prefix', path.join(dir, 'a3-view')]);
+    assert.equal(badView.code, 1);
+    assert.match(badView.stderr, /viewport is 1170x874 dpr 1, expected 1000x800 dpr 1/);
+  });
+});
+
+runTest('live-evidence w1-a3 restores the candidate when control injection or the control window aborts', async () => {
+  await withStub(async (stub, dir) => {
+    const baseArgs = ['w1-a3', '--cdp', stub.url, '--front', '--view', '1170x874', '--dpr', '1', '--seconds', '2', '--profile-seconds', '5', '--min-windows', '2', '--max-windows', '2', '--min-episodes', '3'];
+
+    // Control injection throws after the candidate window: the tab must go back to the candidate.
+    const prefix1 = path.join(dir, 'a3-abort-inject');
+    stub.state.failControlInject = true;
+    const injectFail = await runCli(baseArgs.concat(['--prefix', prefix1, '--retries', '0']), 45000);
+    assert.equal(injectFail.code, 1);
+    assert.match(injectFail.stderr, /control core injection failed: stub control injection failure/);
+    assert.equal(stub.state.version, PKG_VERSION, 'candidate restored after control injection failure');
+    const abort1 = JSON.parse(fs.readFileSync(prefix1 + '-a3-control-restore-abort.json', 'utf8'));
+    assert.equal(abort1.version, PKG_VERSION);
+    assert.equal(abort1.running, true);
+    assert.equal(abort1.round, 1);
+    assert.match(String(abort1.abort), /control core injection failed: stub control injection failure/);
+    assert.equal(abort1.stormCleared, true);
+    assert.equal(abort1.liveStartPreserved, true);
+    assert.equal(fs.existsSync(prefix1 + '-a3-compare.json'), false);
+    assert.equal(fs.existsSync(prefix1 + '-a3-profile-5s.json'), false);
+    assert.equal(JSON.parse(fs.readFileSync(prefix1 + '-a3-candidate-window-1.json', 'utf8')).version, PKG_VERSION);
+
+    // The control window throws on every attempt (retries exhausted): the tab must go back to the candidate.
+    const prefix2 = path.join(dir, 'a3-abort-window');
+    stub.state.failControlWindow = true;
+    const winFail = await runCli(baseArgs.concat(['--prefix', prefix2, '--retries', '1']), 45000);
+    assert.equal(winFail.code, 1);
+    assert.match(winFail.stderr, /A3 control window round 1 rejected after 2 attempts: error:stub control window failure/);
+    assert.equal(stub.state.version, PKG_VERSION, 'candidate restored after control window abort');
+    const abort2 = JSON.parse(fs.readFileSync(prefix2 + '-a3-control-restore-abort.json', 'utf8'));
+    assert.equal(abort2.version, PKG_VERSION);
+    assert.equal(abort2.running, true);
+    assert.equal(abort2.round, 1);
+    assert.match(String(abort2.abort), /control window round 1 rejected after 2 attempts/);
+    assert.equal(abort2.stormCleared, true);
+    assert.equal(abort2.liveStartPreserved, true);
+    assert.equal(fs.existsSync(prefix2 + '-a3-compare.json'), false);
+    const failed = JSON.parse(fs.readFileSync(prefix2 + '-a3-control-3.9.93-window-1-attempt1-failed.json', 'utf8'));
+    assert.equal(failed.accepted, false);
+    assert.deepEqual(failed.rejectionReasons, ['error:stub control window failure', 'no-window']);
   });
 });
 

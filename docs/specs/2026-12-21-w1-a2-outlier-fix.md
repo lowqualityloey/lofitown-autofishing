@@ -1,9 +1,9 @@
 # SPEC-2026-12-21 — W1 A2 outlier fix: ring readout, storm-key clear, boot frame before tick loop (L2)
 
-- **Status**: IMPLEMENTED AND LOCALLY VALIDATED (2026-12-21); local commit `8e3cf07`, not pushed; no version bump. Awaiting owner review. Validation results: `docs/tasks/TASK-2026-12-21-w1-a2-outlier-fix.md` §4 (focused 267/267, full 1145/1144 pass 1 skipped, typecheck 0, build 1,222,772 / `d90cd654…`, docs 4/4, doctor 0, live A2 3/3 windows p95 3.0/2.0/1.8 ms, ring saved, storm cleared, steady 240 p50 1.1 / p95 2.1; W1 idle live not rerun on the active run).
-- **Ceremony**: L2 (Controlled). Touches the panel boot order (`panel.js`), the read-only tick report, the live-evidence harness (`scripts/live-evidence.js`), tests and docs. No gate, threshold, percentile or `tickPerf` accounting change. W1 A2/A3 live gates stay **not passed** until a capture passes them.
+- **Status**: **ACCEPTED BY OWNER (2026-12-21) — the 2026-12-21 live A2 capture passes W1 A2 on the 3.9.128 candidate chain.** Implemented and locally validated; local commit `8e3cf07`, not pushed; no version bump. W1 `speed-calibration-matrix` overall stays **NOT PASSED** pending A3 under the approved Option B (`docs/specs/2026-12-21-a3-gate-option-b.md`). Validation results: `docs/tasks/TASK-2026-12-21-w1-a2-outlier-fix.md` §4 (focused 267/267, full 1145/1144 pass 1 skipped, typecheck 0, build 1,222,772 / `d90cd654…`, docs 4/4, doctor 0, live A2 3/3 windows p95 3.0/2.0/1.8 ms, ring saved, storm cleared, steady 240 p50 1.1 / p95 2.1; W1 idle live not rerun on the active run).
+- **Ceremony**: L2 (Controlled). Touches the panel boot order (`panel.js`), the read-only tick report, the live-evidence harness (`scripts/live-evidence.js`), tests and docs. No gate, threshold, percentile or `tickPerf` accounting change. W1 A2 live capture accepted 2026-12-21; W1 gate overall stays **not passed** pending A3 under approved Option B.
 - **Task record**: `docs/tasks/TASK-2026-12-21-w1-a2-outlier-fix.md`
-- **Related**: W1 repair spec `docs/specs/2026-12-20-3.9.128-w1-perf-repair.md`; live gates `docs/specs/2026-12-18-3.9.125-live-gates-closeout.md` (A2 gate rule unchanged); 3.9.128 A2 evidence `docs/perf/2026-12-20-3.9.128-a2-*`; analysis and the separate A3 gate draft `docs/specs/2026-12-21-a3-gate-option-b.md` (proposed, not applied).
+- **Related**: W1 repair spec `docs/specs/2026-12-20-3.9.128-w1-perf-repair.md`; live gates `docs/specs/2026-12-18-3.9.125-live-gates-closeout.md` (A2 gate rule unchanged); 3.9.128 A2 evidence `docs/perf/2026-12-20-3.9.128-a2-*`; analysis and the separate A3 gate spec `docs/specs/2026-12-21-a3-gate-option-b.md` (approved 2026-12-21, harness/compare in progress).
 - **Owner request (2026-12-21)**: "Implement the A2 steps 1–3 in a new task record with the validation I listed, and draft the separate A3 gate Option B spec for my approval."
 
 ## 1. Problem
@@ -33,7 +33,7 @@
 - **AC-2** `remountPanel()` clears `sessionStorage['autofish.reloads.v1']` and records `stormCleared` + `storm`; the stub test proves the clear and the record; the storm-cap code in `panel.js` is unchanged.
 - **AC-3** The first tick and the 1 Hz timer start only after the boot frame; a manual-rAF harness test shows 0 calls before the frame, ≥ 1 call after it, and 0 calls plus no timer when unmounted before the frame.
 - **AC-4** Focused tests, `npm run typecheck`, one build (`node build-userscript.js`), full `node --test`, `tests/docs.test.js`, `check-doctor.sh` and `git diff --check` pass.
-- **AC-5** Live A2 capture on the live tab: 3 accepted windows at 1170×874 DPR 1, Diagnostics open, focused/visible, PiP off, guard 0, overlay 0, with `ring` saved in each window JSON under `docs/perf/2026-12-21-3.9.128-a2-*`; record p50/p95, the outlier sample positions from the ring, run still running after each window, and screenshots of the panel with Diagnostics open and closed. Window 3 must not be rejected by the storm cap.
+- **AC-5 — ACCEPTED 2026-12-21** Live A2 capture on the live tab: 3 accepted windows at 1170×874 DPR 1, Diagnostics open, focused/visible, PiP off, guard 0, overlay 0, with `ring` saved in each window JSON under `docs/perf/2026-12-21-3.9.128-a2-*`; record p50/p95, the outlier sample positions from the ring, run still running after each window, and screenshots of the panel with Diagnostics open and closed. Window 3 must not be rejected by the storm cap. **Owner accepted the 2026-12-21 live capture as passing W1 A2 on the 3.9.128 candidate chain (§6).**
 - **AC-6** Docs: this spec, the task record with validation results, `docs/README.md` rows for the new spec/task and the A3 Option B spec draft, and `docs/STATE.md` updated within the state guard.
 
 ## 5. Verification commands
@@ -46,3 +46,8 @@
 - `bash .promptkit/scripts/check-doctor.sh`
 - `git diff --check`
 - Live A2: `node scripts/live-evidence.js w1-a2 --front --view 1170x874 --dpr 1 --windows 3 --ticks 20 --retries 2 --prefix docs/perf/2026-12-21-3.9.128` (after closing PiP; page version 3.9.128 must match `package.json`).
+
+## 6. Owner acceptance (2026-12-21)
+
+- The owner accepted the 2026-12-21 live A2 capture (3/3 accepted windows, p95 3.0 / 2.0 / 1.8 ms, ring saved, storm clear recorded, run still running) as passing **W1 A2** on the 3.9.128 candidate chain. The 3.9.127 measured A2 fail stays historical. Live W1 idle was not rerun on the active run; idle is covered by the panel-render test and the steady 240-sample read (p50 1.1 / p95 2.1 ms, guard 0).
+- W1 `speed-calibration-matrix` overall remains **NOT PASSED** until A3 passes under the approved Option B (`docs/specs/2026-12-21-a3-gate-option-b.md`). W2 stays held under D2. No version bump, tag move or push.

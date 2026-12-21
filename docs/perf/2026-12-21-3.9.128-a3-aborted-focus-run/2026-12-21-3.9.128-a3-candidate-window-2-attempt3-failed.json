@@ -1,0 +1,934 @@
+{
+  "harness": "live-evidence/1",
+  "item": "W1-A3-candidate",
+  "round": 2,
+  "attempt": 3,
+  "accepted": false,
+  "rejectionReasons": [
+    "focus-or-visibility-lost-during-window"
+  ],
+  "error": null,
+  "wall": "2026-12-21T10:47:26.406Z",
+  "capturedAt": "2026-12-21T10:47:46.408Z",
+  "seconds": 20,
+  "version": "3.9.128",
+  "viewport": {
+    "w": 1170,
+    "h": 874,
+    "dpr": 1
+  },
+  "preFocus": {
+    "focus": true,
+    "visibility": "visible"
+  },
+  "focus": true,
+  "visibility": "visible",
+  "table": {
+    "findBubble": {
+      "calls": 414,
+      "ms": 811.3,
+      "callsPerSec": 20.7,
+      "msPerCall": 1.9597,
+      "msPerSec": 40.56,
+      "share": 0.0406,
+      "worstMs": 31.1
+    },
+    "findCatch": {
+      "calls": 488,
+      "ms": 126.5,
+      "callsPerSec": 24.4,
+      "msPerCall": 0.2592,
+      "msPerSec": 6.32,
+      "share": 0.0063,
+      "worstMs": 7.3
+    },
+    "lockDial": {
+      "calls": 136,
+      "ms": 603.2,
+      "callsPerSec": 6.8,
+      "msPerCall": 4.4353,
+      "msPerSec": 30.16,
+      "share": 0.0302,
+      "worstMs": 35
+    },
+    "sample": {
+      "calls": 409,
+      "ms": 746.1,
+      "callsPerSec": 20.45,
+      "msPerCall": 1.8242,
+      "msPerSec": 37.3,
+      "share": 0.0373,
+      "worstMs": 11.6
+    }
+  },
+  "raf": {
+    "frames": 2776,
+    "fps": 138.8,
+    "p50": 7,
+    "p95": 7.2,
+    "worst": 41.8,
+    "over33": 5,
+    "over50": 1,
+    "over120": 0
+  },
+  "perfBefore": {
+    "snapshot": {
+      "gl": 277,
+      "canvas2d": 0,
+      "cacheHits": 406,
+      "realReads": 277
+    },
+    "snapshotPhases": {
+      "samples": 277,
+      "draw": {
+        "ms": 44.4,
+        "msPerCall": 0.16
+      },
+      "upload": {
+        "ms": 38.6,
+        "msPerCall": 0.14
+      },
+      "read": {
+        "ms": 1371,
+        "msPerCall": 4.95
+      },
+      "compare": {
+        "ms": 2.6,
+        "msPerCall": 0.01
+      }
+    },
+    "readback": {
+      "calls": 1001,
+      "gl": 1001,
+      "canvas2d": 0,
+      "mb": 196.2,
+      "allocMB": 1.33,
+      "allocMBPerSec": 0.03,
+      "bufferMB": 0.6,
+      "readScale": 1,
+      "detector": {
+        "w": 1170,
+        "h": 874
+      },
+      "health": {
+        "ui": {
+          "path": "gl",
+          "reason": null,
+          "retryInMs": null,
+          "fails": 0,
+          "recoveries": 0,
+          "permanent": false
+        },
+        "snapshot": {
+          "path": "gl",
+          "reason": null,
+          "retryInMs": null,
+          "fails": 0,
+          "recoveries": 0,
+          "permanent": false
+        }
+      }
+    },
+    "bubbleScan": {
+      "finds": 430,
+      "throttleExits": 158,
+      "pixelReuse": 158,
+      "checkedScans": 272,
+      "altProbes": 132,
+      "altDenseRejects": 90,
+      "gateHits": 97,
+      "boxMisses": 97,
+      "snapshotCalls": 226,
+      "bandHits": 0,
+      "bandMisses": 194,
+      "rotations": 176,
+      "fallbackGated": 50,
+      "reasons": {
+        "cast": 16,
+        "reel": 30,
+        "box": 0,
+        "band": 0,
+        "alt": 0,
+        "anywhere": 0,
+        "miss": 384
+      }
+    },
+    "rates": {
+      "snapshot": {
+        "callsPerSec": 15.4,
+        "msPerCall": 2.9,
+        "msPerSec": 44.7,
+        "share": 0.045
+      },
+      "findBubble": {
+        "callsPerSec": 13.3,
+        "msPerCall": 4.78,
+        "msPerSec": 63.6,
+        "share": 0.064
+      },
+      "lockDial": {
+        "callsPerSec": 7.3,
+        "msPerCall": 5.34,
+        "msPerSec": 39.1,
+        "share": 0.039
+      },
+      "sample": {
+        "callsPerSec": 7.8,
+        "msPerCall": 3.96,
+        "msPerSec": 31.1,
+        "share": 0.031
+      },
+      "findCatch": {
+        "callsPerSec": 6.9,
+        "msPerCall": 0.5,
+        "msPerSec": 3.5,
+        "share": 0.003
+      }
+    },
+    "fps": 142.2,
+    "p50": 7,
+    "p95": 9.6,
+    "worst": 24.5
+  },
+  "perfAfter": {
+    "snapshot": {
+      "gl": 404,
+      "canvas2d": 0,
+      "cacheHits": 596,
+      "realReads": 404
+    },
+    "snapshotPhases": {
+      "samples": 404,
+      "draw": {
+        "ms": 58.2,
+        "msPerCall": 0.14
+      },
+      "upload": {
+        "ms": 50.6,
+        "msPerCall": 0.13
+      },
+      "read": {
+        "ms": 1766.4,
+        "msPerCall": 4.37
+      },
+      "compare": {
+        "ms": 2.6,
+        "msPerCall": 0.01
+      }
+    },
+    "readback": {
+      "calls": 1783,
+      "gl": 1783,
+      "canvas2d": 0,
+      "mb": 351.5,
+      "allocMB": 2.64,
+      "allocMBPerSec": 0.04,
+      "bufferMB": 1.31,
+      "readScale": 1,
+      "detector": {
+        "w": 1170,
+        "h": 874
+      },
+      "health": {
+        "ui": {
+          "path": "gl",
+          "reason": null,
+          "retryInMs": null,
+          "fails": 0,
+          "recoveries": 0,
+          "permanent": false
+        },
+        "snapshot": {
+          "path": "gl",
+          "reason": null,
+          "retryInMs": null,
+          "fails": 0,
+          "recoveries": 0,
+          "permanent": false
+        }
+      }
+    },
+    "bubbleScan": {
+      "finds": 672,
+      "throttleExits": 330,
+      "pixelReuse": 260,
+      "checkedScans": 412,
+      "altProbes": 179,
+      "altDenseRejects": 124,
+      "gateHits": 154,
+      "boxMisses": 154,
+      "snapshotCalls": 334,
+      "bandHits": 0,
+      "bandMisses": 278,
+      "rotations": 240,
+      "fallbackGated": 94,
+      "reasons": {
+        "cast": 32,
+        "reel": 46,
+        "box": 0,
+        "band": 0,
+        "alt": 0,
+        "anywhere": 0,
+        "miss": 594
+      }
+    },
+    "rates": {
+      "snapshot": {
+        "callsPerSec": 15.6,
+        "msPerCall": 2.53,
+        "msPerSec": 39.4,
+        "share": 0.039
+      },
+      "findBubble": {
+        "callsPerSec": 15.6,
+        "msPerCall": 3.61,
+        "msPerSec": 56.4,
+        "share": 0.056
+      },
+      "lockDial": {
+        "callsPerSec": 7.2,
+        "msPerCall": 5.07,
+        "msPerSec": 36.3,
+        "share": 0.036
+      },
+      "sample": {
+        "callsPerSec": 11.8,
+        "msPerCall": 2.8,
+        "msPerSec": 33,
+        "share": 0.033
+      },
+      "findCatch": {
+        "callsPerSec": 12.4,
+        "msPerCall": 0.35,
+        "msPerSec": 4.3,
+        "share": 0.004
+      }
+    },
+    "fps": 135.9,
+    "p50": 7,
+    "p95": 12.5,
+    "worst": 41.6
+  },
+  "snapshot": {
+    "gl": 404,
+    "canvas2d": 0,
+    "cacheHits": 596,
+    "realReads": 404
+  },
+  "snapshotPhases": {
+    "samples": 404,
+    "draw": {
+      "ms": 58.2,
+      "msPerCall": 0.14
+    },
+    "upload": {
+      "ms": 50.6,
+      "msPerCall": 0.13
+    },
+    "read": {
+      "ms": 1766.4,
+      "msPerCall": 4.37
+    },
+    "compare": {
+      "ms": 2.6,
+      "msPerCall": 0.01
+    }
+  },
+  "readback": {
+    "calls": 1783,
+    "gl": 1783,
+    "canvas2d": 0,
+    "mb": 351.5,
+    "allocMB": 2.64,
+    "allocMBPerSec": 0.04,
+    "bufferMB": 1.31,
+    "readScale": 1,
+    "detector": {
+      "w": 1170,
+      "h": 874
+    },
+    "health": {
+      "ui": {
+        "path": "gl",
+        "reason": null,
+        "retryInMs": null,
+        "fails": 0,
+        "recoveries": 0,
+        "permanent": false
+      },
+      "snapshot": {
+        "path": "gl",
+        "reason": null,
+        "retryInMs": null,
+        "fails": 0,
+        "recoveries": 0,
+        "permanent": false
+      }
+    }
+  },
+  "bubbleScan": {
+    "finds": 672,
+    "throttleExits": 330,
+    "pixelReuse": 260,
+    "checkedScans": 412,
+    "altProbes": 179,
+    "altDenseRejects": 124,
+    "gateHits": 154,
+    "boxMisses": 154,
+    "snapshotCalls": 334,
+    "bandHits": 0,
+    "bandMisses": 278,
+    "rotations": 240,
+    "fallbackGated": 94,
+    "reasons": {
+      "cast": 32,
+      "reel": 46,
+      "box": 0,
+      "band": 0,
+      "alt": 0,
+      "anywhere": 0,
+      "miss": 594
+    }
+  },
+  "snapshotDelta": {
+    "cacheHits": 190,
+    "realReads": 127
+  },
+  "bubbleScanDelta": {
+    "finds": 242,
+    "snapshotCalls": 108,
+    "throttleExits": 172,
+    "pixelReuse": 102,
+    "checkedScans": 140,
+    "altProbes": 47,
+    "altDenseRejects": 34,
+    "gateHits": 57,
+    "boxMisses": 57,
+    "reasons": {
+      "cast": 16,
+      "reel": 16,
+      "box": 0,
+      "band": 0,
+      "alt": 0,
+      "anywhere": 0,
+      "miss": 210
+    },
+    "cacheHits": 190,
+    "realReads": 127
+  },
+  "readbackDelta": {
+    "calls": 782,
+    "gl": 782,
+    "canvas2d": 0
+  },
+  "pixelReadbacksPerSec": {
+    "fullRes": 39.1,
+    "snapshot": 6.35,
+    "total": 45.45
+  },
+  "promptDetection": {
+    "method": "game FishingManager CAST!/REEL! sprite visible vs first non-null findBubble return",
+    "episodes": 2,
+    "detected": 2,
+    "missed": 0,
+    "missedPromptRate": 0,
+    "latencyMs": {
+      "samples": 2,
+      "p50": 317.5,
+      "p95": 368.5,
+      "worst": 368.5
+    },
+    "latencySamplesMs": [
+      368.5,
+      317.5
+    ]
+  },
+  "perfRates": {
+    "snapshot": {
+      "callsPerSec": 15.6,
+      "msPerCall": 2.53,
+      "msPerSec": 39.4,
+      "share": 0.039
+    },
+    "findBubble": {
+      "callsPerSec": 15.6,
+      "msPerCall": 3.61,
+      "msPerSec": 56.4,
+      "share": 0.056
+    },
+    "lockDial": {
+      "callsPerSec": 7.2,
+      "msPerCall": 5.07,
+      "msPerSec": 36.3,
+      "share": 0.036
+    },
+    "sample": {
+      "callsPerSec": 11.8,
+      "msPerCall": 2.8,
+      "msPerSec": 33,
+      "share": 0.033
+    },
+    "findCatch": {
+      "callsPerSec": 12.4,
+      "msPerCall": 0.35,
+      "msPerSec": 4.3,
+      "share": 0.004
+    }
+  },
+  "status": {
+    "running": true,
+    "paused": false,
+    "stalled": false,
+    "postRender": true,
+    "lastTickAgoMs": 4,
+    "runAgeMs": 64218,
+    "catchCount": 2,
+    "visible": true,
+    "hidden": false,
+    "pipActive": false,
+    "pipSlow": false,
+    "geo": null,
+    "hint": {
+      "x": 585,
+      "y": 342.5
+    },
+    "pxScale": 1,
+    "viewScale": 3,
+    "needsSeat": false,
+    "typing": false,
+    "resultMissing": false,
+    "resultMissingAt": null,
+    "resultMissingWallAt": null,
+    "resultMissingAttempt": null,
+    "lastResultMissing": null,
+    "inPlaceRecover": true,
+    "inPlaceUnlockAttempt": null,
+    "lastInPlaceUnlock": null,
+    "playerBlocked": false,
+    "profileOpen": false,
+    "gift": {
+      "open": false,
+      "stage": "none",
+      "tries": 0,
+      "blocked": false,
+      "reason": null,
+      "blockedMs": 0,
+      "retries": 0,
+      "escaped": false,
+      "escapeReason": null,
+      "dialog": null,
+      "prompt": null,
+      "boxPoint": null
+    },
+    "giftOpen": false,
+    "giftBlocked": false,
+    "giftEscaped": false,
+    "travel": null,
+    "traveling": false,
+    "lastBubbleCause": {
+      "tap": true,
+      "space": false,
+      "glyph": true,
+      "at": 307425.19999999925
+    },
+    "lastDialCause": {
+      "tap": true,
+      "space": false,
+      "unknown": false,
+      "at": 298847.80000000075,
+      "dialAt": 299446,
+      "kind": "tap"
+    },
+    "lastAttemptLoss": null,
+    "sinceBubbleMs": 7206,
+    "sinceDialMs": 15185,
+    "stats": {
+      "bubbles": 9,
+      "dials": 2,
+      "presses": 11,
+      "dialsClosed": 2,
+      "hits": 2,
+      "misses": 0,
+      "noPress": 0,
+      "stalled": 0,
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "wins": 2,
+      "losses": 0,
+      "skipped": 0,
+      "ghosts": 0,
+      "frames": 8410,
+      "errors": 0,
+      "cards": 2,
+      "catchSeq": 2,
+      "shapeHits": 48,
+      "cardTextFallbacks": 37,
+      "castRetries": 7,
+      "stalls": 0,
+      "pressAccepted": 11,
+      "pressRejected": 0,
+      "textGaps": 0,
+      "resultMissing": 0,
+      "firstPressHeld": 1,
+      "firstPressForced": 1,
+      "firstPressHeldForced": 1,
+      "holdPassesMax": 0.24305555555555555,
+      "locksDisarmed": 0,
+      "seatVerified": 0,
+      "seatProbes": 0,
+      "pressVerdicts": {
+        "observed": {
+          "accepted": 9,
+          "rejected": 0
+        },
+        "assumed": {
+          "accepted": 0,
+          "rejected": 0
+        },
+        "timing": {
+          "accepted": 2,
+          "rejected": 0
+        }
+      },
+      "cardWaits": 46
+    },
+    "accuracy": {
+      "attempts": 2,
+      "caught": 2,
+      "lost": 0,
+      "presses": 11,
+      "shapeHits": 48,
+      "pressAccepted": 11,
+      "pressRejected": 0,
+      "firstPressHeld": 1,
+      "firstPressForced": 1,
+      "firstPressHeldForced": 1,
+      "pressAcceptRate": 1,
+      "pressVerdicts": {
+        "observed": {
+          "accepted": 9,
+          "rejected": 0,
+          "total": 9,
+          "rate": 1
+        },
+        "assumed": {
+          "accepted": 0,
+          "rejected": 0,
+          "total": 0,
+          "rate": null
+        },
+        "timing": {
+          "accepted": 2,
+          "rejected": 0,
+          "total": 2,
+          "rate": 1
+        }
+      },
+      "pressAcceptRateObserved": 1,
+      "openAttempt": null,
+      "byWidth": [
+        {
+          "band": "narrow",
+          "attempts": 1,
+          "caught": 1,
+          "lost": 0,
+          "presses": 6,
+          "accepted": 6,
+          "rejected": 0,
+          "pressHitRate": 1,
+          "dialHits": 1,
+          "dialMisses": 0,
+          "dialHitRate": 1,
+          "pressesPerAttempt": 6,
+          "catchRate": 1
+        },
+        {
+          "band": "mid",
+          "attempts": 1,
+          "caught": 1,
+          "lost": 0,
+          "presses": 5,
+          "accepted": 5,
+          "rejected": 0,
+          "pressHitRate": 1,
+          "dialHits": 1,
+          "dialMisses": 0,
+          "dialHitRate": 1,
+          "pressesPerAttempt": 5,
+          "catchRate": 1
+        }
+      ]
+    },
+    "pressesThisDial": 0,
+    "pendingMs": null,
+    "ledger": {
+      "total": 6529,
+      "species": 110,
+      "shiny": 7
+    },
+    "logTail": [
+      {
+        "t": 305581,
+        "msg": "catch card by text",
+        "species": "Marlin",
+        "rarity": null,
+        "cx": 562,
+        "cy": 385,
+        "w": 331,
+        "h": 401
+      },
+      {
+        "t": 305588,
+        "msg": "catch card by text",
+        "species": "Marlin",
+        "rarity": null,
+        "cx": 562,
+        "cy": 385,
+        "w": 331,
+        "h": 401
+      },
+      {
+        "t": 305589,
+        "msg": "catch logged",
+        "species": "Marlin",
+        "rarity": "Epic",
+        "derived": true,
+        "shiny": false,
+        "quality": "Decent",
+        "weight": "356kg",
+        "value": "$158"
+      },
+      {
+        "t": 305591,
+        "msg": "attempt caught",
+        "n": 2,
+        "ms": 6143,
+        "presses": 6,
+        "dials": 1,
+        "skipped": 0,
+        "arm": null,
+        "band": "fast",
+        "width": 50,
+        "widthBand": "narrow",
+        "why": null,
+        "lossDiag": null,
+        "species": "Marlin",
+        "rarity": "Epic"
+      },
+      {
+        "t": 305671,
+        "msg": "catch card dismissed",
+        "via": "text",
+        "frac": 1,
+        "log": "logged"
+      },
+      {
+        "t": 306497,
+        "msg": "bubble",
+        "cx": 585,
+        "cy": 295.9044225,
+        "hint": 348.9044225,
+        "rung": 1,
+        "via": "cast-ui",
+        "tap": false,
+        "space": false,
+        "confirmed": false,
+        "glyph": true,
+        "gdark": null,
+        "gsoft": null
+      },
+      {
+        "t": 307427,
+        "msg": "bubble",
+        "cx": 585,
+        "cy": 289.5,
+        "hint": 342.5,
+        "rung": 2,
+        "via": "cast-ui",
+        "tap": true,
+        "space": false,
+        "confirmed": true,
+        "glyph": true,
+        "gdark": null,
+        "gsoft": null
+      },
+      {
+        "t": 312433,
+        "msg": "cast retry",
+        "consumed": false,
+        "tries": 1,
+        "seatHold": false
+      }
+    ]
+  },
+  "panelState": {
+    "mode": "flow",
+    "phase": "running",
+    "durationMs": 3600000,
+    "cooldownMs": 1800000,
+    "dailyCapMs": 14400000,
+    "hiddenStopMs": 120000,
+    "chain": false,
+    "window": {
+      "on": false,
+      "start": "21:00",
+      "stop": "23:00"
+    },
+    "fishingMs": 217567,
+    "todayMs": 56051078,
+    "carriedMs": 153413,
+    "dayStartMs": 1797764400000,
+    "startedAt": 1797849817749,
+    "lastTickAt": 1797850066329,
+    "pauseReason": null,
+    "pausedAt": null,
+    "hiddenSince": null,
+    "visibleSince": null,
+    "retryAt": null,
+    "retries": 0,
+    "seatOverrideUntil": null,
+    "giftSince": null,
+    "resultSince": null,
+    "stallSince": null,
+    "stallExhausted": false,
+    "cooldownUntil": null,
+    "lastCatchAt": 1797850058338,
+    "catchCount": 7,
+    "baseCatchCount": 5,
+    "errWindowAt": null,
+    "errCount": 0,
+    "errTotal": 0,
+    "stopReason": null,
+    "stalled": false,
+    "blindPauseMs": 0,
+    "blindPauseAt": null,
+    "blindBubbleMs": 7127,
+    "blindDialMs": 15106,
+    "blindHiddenPause": false
+  },
+  "guard": {
+    "lastTickAt": 1797850066328,
+    "tickErrors": 0,
+    "lastTickError": "",
+    "zombieRevives": 0,
+    "lastBlindReload": {
+      "at": 1797816344705,
+      "why": "detector-blind",
+      "outcome": "reloaded",
+      "phase": "running",
+      "pauseReason": null,
+      "blindMs": 183866,
+      "sinceBubbleMs": 188857,
+      "sinceDialMs": 196941,
+      "tickErrors": 0,
+      "lastTickError": null,
+      "retries": 1
+    }
+  },
+  "exportDiag": {
+    "guard": {
+      "revives": 0,
+      "windowRevives": 0,
+      "tickErrors": 0,
+      "lastTickError": "",
+      "doctor": "waiting-bite",
+      "tickAgoMs": 80
+    },
+    "blind": {
+      "phase": "running",
+      "pauseReason": null,
+      "running": true,
+      "stalled": false,
+      "visible": true,
+      "fishingVisible": true,
+      "pipActive": false,
+      "pipSlow": false,
+      "sinceBubbleMs": 7206,
+      "sinceDialMs": 15186,
+      "startedAt": 1797849817749,
+      "runAgeMs": 64218,
+      "pauseMs": 0,
+      "now": 1797850066408,
+      "silenceMs": 7206,
+      "warning": false
+    },
+    "stall": null,
+    "gift": {
+      "open": false,
+      "blocked": false,
+      "stage": "none",
+      "reason": null,
+      "blockedMs": 0,
+      "retries": 0,
+      "escaped": false,
+      "escapeReason": null,
+      "dialog": null,
+      "controls": []
+    },
+    "travel": null,
+    "blindReload": {
+      "at": 1797816344705,
+      "why": "detector-blind",
+      "outcome": "reloaded",
+      "phase": "running",
+      "pauseReason": null,
+      "blindMs": 183866,
+      "sinceBubbleMs": 188857,
+      "sinceDialMs": 196941,
+      "tickErrors": 0,
+      "lastTickError": null,
+      "retries": 1
+    },
+    "pipActive": false,
+    "pipSlow": false
+  },
+  "panelPipActive": false,
+  "live": {
+    "startedAt": 1797849817749,
+    "phase": "running",
+    "mode": "flow",
+    "minutes": 4,
+    "fishingMs": 214567,
+    "catches": 7,
+    "catchCount": 7,
+    "todayMs": 56112232,
+    "tabId": "tab-e8da693daa2138f7",
+    "at": 1797850063329
+  },
+  "overlay": 0,
+  "canvases": [
+    {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874
+    },
+    {
+      "w": 1170,
+      "h": 874,
+      "cssW": 1170,
+      "cssH": 874
+    }
+  ],
+  "focusMonitor": {
+    "refocusCount": 3,
+    "focusFalsePolls": 3,
+    "visibilityBadPolls": 0,
+    "refocusEvents": [
+      {
+        "atWall": "2026-12-21T10:47:41.968Z",
+        "restored": true
+      },
+      {
+        "atWall": "2026-12-21T10:47:42.889Z",
+        "restored": true
+      },
+      {
+        "atWall": "2026-12-21T10:47:44.924Z",
+        "restored": true
+      }
+    ]
+  },
+  "file": "docs/perf/2026-12-21-3.9.128-a3-candidate-window-2-attempt3-failed.json"
+}

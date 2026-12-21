@@ -1,0 +1,496 @@
+{
+  "harness": "live-evidence/1",
+  "capturedAt": "2026-12-21T11:44:22.349Z",
+  "item": "W1-A3",
+  "note": null,
+  "version": "3.9.128",
+  "build": {
+    "pageVersion": "3.9.128",
+    "localDist": {
+      "path": "dist/autofish.user.js",
+      "bytes": 1222772,
+      "sha256": "d90cd6544c7523956e0f8e8e8495f3d367c9c0efa8533252d5cac47fc041fb7e",
+      "headerVersion": "3.9.128"
+    },
+    "matches": true,
+    "control": null
+  },
+  "control": {
+    "tag": "v3.9.93",
+    "version": "3.9.93",
+    "bytes": 400134,
+    "sha256": "65ac6987a03dc25628e741b58b855d30da3c804262b54a39fc19387bc5eb3d79",
+    "modules": {
+      "src/diagnostics.js": {
+        "bytes": 14705,
+        "sha256": "5308921d991106b3ae5f4487e51862d9af62e275db9eda0ca7fffdf71449634e"
+      },
+      "src/ledger.js": {
+        "bytes": 23996,
+        "sha256": "295ed755917230d664db72e49fd49aa7b1f27e7ab6b6de35478637fcf6f02104"
+      },
+      "src/vision.js": {
+        "bytes": 16410,
+        "sha256": "10296071942dc796b5530b85c16e4c8fb5b8cc645ab8ac8f730ad01e286a497a"
+      },
+      "src/timing.js": {
+        "bytes": 43780,
+        "sha256": "45172e7446f8c33011f3d0a85d3bccab164eb0efe371d2e3009ad97b29811b49"
+      },
+      "src/loop.js": {
+        "bytes": 36125,
+        "sha256": "1908ceda5f0d7aa241497c0a950b83277eab949546b35c79ad23c64e4ca5a0c4"
+      },
+      "src/missions.js": {
+        "bytes": 7170,
+        "sha256": "a4b0d39ab67ac7d50307ebaaff1b7b274d57c7673a769221610c1719f1d9e7db"
+      },
+      "src/gift.js": {
+        "bytes": 24103,
+        "sha256": "3206ba104a60a78903d29935a0c85b4d98ea3e5a200d16ce20dcb240b83d0139"
+      },
+      "src/trophystar.js": {
+        "bytes": 20711,
+        "sha256": "10d11316fdbac3551eec08a0a35af485c84d038306380d153b47624a747c89d4"
+      },
+      "autofish.js": {
+        "bytes": 213126,
+        "sha256": "f2c0849b79f2ef2dbc5a27d1983cfe1a9b3d004e7e6f97543b694d22dbaeade0"
+      }
+    }
+  },
+  "design": {
+    "rule": "option-b",
+    "windowSecondsRequested": 20,
+    "minWindowsPerSide": 2,
+    "maxWindowsPerSide": 6,
+    "minPromptEpisodesPerSide": 3,
+    "retries": 2,
+    "viewport": {
+      "w": 1170,
+      "h": 874,
+      "dpr": 1
+    },
+    "stoppedReason": "min-windows-and-episodes-reached",
+    "liveStartedAt": 1797849817749
+  },
+  "files": {
+    "candidate": [
+      "docs/perf/2026-12-21-3.9.128-rerun-a3-candidate-window-1.json",
+      "docs/perf/2026-12-21-3.9.128-rerun-a3-candidate-window-2.json",
+      "docs/perf/2026-12-21-3.9.128-rerun-a3-candidate-window-3.json"
+    ],
+    "control": [
+      "docs/perf/2026-12-21-3.9.128-rerun-a3-control-3.9.93-window-1.json",
+      "docs/perf/2026-12-21-3.9.128-rerun-a3-control-3.9.93-window-2.json",
+      "docs/perf/2026-12-21-3.9.128-rerun-a3-control-3.9.93-window-3.json"
+    ],
+    "restore": "docs/perf/2026-12-21-3.9.128-rerun-a3-control-restore.json",
+    "restores": [
+      "docs/perf/2026-12-21-3.9.128-rerun-a3-control-restore-1.json",
+      "docs/perf/2026-12-21-3.9.128-rerun-a3-control-restore-2.json",
+      "docs/perf/2026-12-21-3.9.128-rerun-a3-control-restore-3.json"
+    ]
+  },
+  "windowOrder": [
+    {
+      "side": "candidate",
+      "round": 1,
+      "attempt": 1,
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-candidate-window-1.json",
+      "seconds": 20.003,
+      "findBubbleMsPerSec": 75.03,
+      "snapshotMsPerSec": 47.82,
+      "p95": 7.3,
+      "promptEpisodes": 1
+    },
+    {
+      "side": "control",
+      "round": 1,
+      "attempt": 1,
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-control-3.9.93-window-1.json",
+      "seconds": 20.001,
+      "findBubbleMsPerSec": 174.83,
+      "snapshotMsPerSec": 107.86,
+      "p95": 14.1,
+      "promptEpisodes": 2
+    },
+    {
+      "side": "candidate",
+      "round": 2,
+      "attempt": 1,
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-candidate-window-2.json",
+      "seconds": 20.001,
+      "findBubbleMsPerSec": 72.6,
+      "snapshotMsPerSec": 41.58,
+      "p95": 13.8,
+      "promptEpisodes": 0
+    },
+    {
+      "side": "control",
+      "round": 2,
+      "attempt": 1,
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-control-3.9.93-window-2.json",
+      "seconds": 20.093,
+      "findBubbleMsPerSec": 179.17,
+      "snapshotMsPerSec": 115.96,
+      "p95": 14,
+      "promptEpisodes": 0
+    },
+    {
+      "side": "candidate",
+      "round": 3,
+      "attempt": 2,
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-candidate-window-3.json",
+      "seconds": 20.002,
+      "findBubbleMsPerSec": 89.51,
+      "snapshotMsPerSec": 62.98,
+      "p95": 20.9,
+      "promptEpisodes": 2
+    },
+    {
+      "side": "control",
+      "round": 3,
+      "attempt": 1,
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-control-3.9.93-window-3.json",
+      "seconds": 20.008,
+      "findBubbleMsPerSec": 238.7,
+      "snapshotMsPerSec": 125.63,
+      "p95": 28,
+      "promptEpisodes": 2
+    }
+  ],
+  "attempts": [
+    {
+      "side": "candidate",
+      "round": 1,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-candidate-window-1.json",
+      "seconds": 20.003,
+      "p95": 7.3,
+      "error": null
+    },
+    {
+      "side": "control",
+      "round": 1,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-control-3.9.93-window-1.json",
+      "seconds": 20.001,
+      "p95": 14.1,
+      "error": null
+    },
+    {
+      "side": "candidate",
+      "round": 2,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-candidate-window-2.json",
+      "seconds": 20.001,
+      "p95": 13.8,
+      "error": null
+    },
+    {
+      "side": "control",
+      "round": 2,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-control-3.9.93-window-2.json",
+      "seconds": 20.093,
+      "p95": 14,
+      "error": null
+    },
+    {
+      "side": "candidate",
+      "round": 3,
+      "attempt": 1,
+      "accepted": false,
+      "reasons": [
+        "focus-or-visibility-lost-during-window"
+      ],
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-candidate-window-3-attempt1-failed.json",
+      "seconds": 20,
+      "p95": 14.1,
+      "error": null
+    },
+    {
+      "side": "candidate",
+      "round": 3,
+      "attempt": 2,
+      "accepted": true,
+      "reasons": [],
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-candidate-window-3.json",
+      "seconds": 20.002,
+      "p95": 20.9,
+      "error": null
+    },
+    {
+      "side": "control",
+      "round": 3,
+      "attempt": 1,
+      "accepted": true,
+      "reasons": [],
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-control-3.9.93-window-3.json",
+      "seconds": 20.008,
+      "p95": 28,
+      "error": null
+    }
+  ],
+  "rejected": [
+    {
+      "side": "candidate",
+      "round": 3,
+      "attempt": 1,
+      "accepted": false,
+      "reasons": [
+        "focus-or-visibility-lost-during-window"
+      ],
+      "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-candidate-window-3-attempt1-failed.json",
+      "seconds": 20,
+      "p95": 14.1,
+      "error": null
+    }
+  ],
+  "comparison": {
+    "candidateMsPerCall": 6.2742,
+    "controlMsPerCall": 1.7561,
+    "lowerPct": -257.28,
+    "controlThresholdPct": 40,
+    "callsPerSec": {
+      "candidate": 12.6,
+      "control": 112.49
+    },
+    "candidateFindBubbleMsPerSec": 79.05,
+    "controlFindBubbleMsPerSec": 197.54,
+    "findBubbleMsPerSecLowerPct": 59.98,
+    "candidateSnapshotMsPerSec": 50.79,
+    "controlSnapshotMsPerSec": 116.48,
+    "snapshotMsPerSecLowerPct": 56.4,
+    "candidateLockDialMsPerSec": 62.74,
+    "controlLockDialMsPerSec": 42.86,
+    "candidatePixelReadbacksPerSec": {
+      "fullRes": 22.35,
+      "snapshot": 6.23,
+      "total": 28.58
+    },
+    "controlPixelReadbacksPerSec": {
+      "fullRes": 45.32,
+      "snapshot": null,
+      "total": null
+    },
+    "candidateBubbleScanRealReadsPerSec": 6.23,
+    "controlBubbleScanRealReadsPerSec": null,
+    "candidatePromptDetection": {
+      "method": "pooled over accepted windows (game CAST!/REEL! sprite vs first non-null findBubble return)",
+      "complete": true,
+      "episodes": 3,
+      "detected": 3,
+      "missed": 0,
+      "missedPromptRate": 0,
+      "latencyMs": {
+        "samples": 3,
+        "p50": 312.2,
+        "p95": 348.3,
+        "worst": 348.3
+      }
+    },
+    "controlPromptDetection": {
+      "method": "pooled over accepted windows (game CAST!/REEL! sprite vs first non-null findBubble return)",
+      "complete": true,
+      "episodes": 4,
+      "detected": 4,
+      "missed": 0,
+      "missedPromptRate": 0,
+      "latencyMs": {
+        "samples": 4,
+        "p50": 501.2,
+        "p95": 622.7,
+        "worst": 622.7
+      }
+    },
+    "candidateBubbleScanDelta": {
+      "finds": 513,
+      "snapshotCalls": 307,
+      "throttleExits": 243,
+      "pixelReuse": 145,
+      "checkedScans": 368,
+      "altProbes": 178,
+      "altDenseRejects": 120,
+      "gateHits": 132,
+      "boxMisses": 132,
+      "reasons": {
+        "cast": 46,
+        "reel": 15,
+        "box": 0,
+        "band": 0,
+        "alt": 0,
+        "anywhere": 0,
+        "miss": 452
+      },
+      "cacheHits": 559,
+      "realReads": 374
+    },
+    "controlBubbleScanDelta": null,
+    "candidateSnapshotDelta": {
+      "cacheHits": 559,
+      "realReads": 374
+    },
+    "controlSnapshotDelta": null,
+    "candidateReadbackDelta": {
+      "calls": 1341,
+      "gl": 1341,
+      "canvas2d": 0
+    },
+    "controlReadbackDelta": {
+      "calls": 2724,
+      "gl": 2724,
+      "canvas2d": 0
+    },
+    "candidatePerfRates": {
+      "snapshot": {
+        "callsPerSec": 14.5,
+        "msPerCall": 4.63,
+        "msPerSec": 67.1,
+        "share": 0.067
+      },
+      "findBubble": {
+        "callsPerSec": 17.3,
+        "msPerCall": 5.11,
+        "msPerSec": 88.5,
+        "share": 0.088
+      },
+      "lockDial": {
+        "callsPerSec": 6.3,
+        "msPerCall": 9.81,
+        "msPerSec": 61.5,
+        "share": 0.061
+      },
+      "sample": {
+        "callsPerSec": 23.7,
+        "msPerCall": 2.99,
+        "msPerSec": 70.6,
+        "share": 0.071
+      },
+      "findCatch": {
+        "callsPerSec": 16.1,
+        "msPerCall": 0.78,
+        "msPerSec": 12.6,
+        "share": 0.013
+      }
+    },
+    "controlPerfRates": {
+      "snapshot": {
+        "callsPerSec": 26.8,
+        "msPerCall": 5.69,
+        "msPerSec": 152.7,
+        "share": 0.153
+      },
+      "findBubble": {
+        "callsPerSec": 97.2,
+        "msPerCall": 2.48,
+        "msPerSec": 240.8,
+        "share": 0.241
+      },
+      "lockDial": {
+        "callsPerSec": 5.8,
+        "msPerCall": 7.98,
+        "msPerSec": 46.7,
+        "share": 0.047
+      },
+      "sample": {
+        "callsPerSec": 18.1,
+        "msPerCall": 4.87,
+        "msPerSec": 88,
+        "share": 0.088
+      },
+      "findCatch": {
+        "callsPerSec": 11.8,
+        "msPerCall": 0.83,
+        "msPerSec": 9.8,
+        "share": 0.01
+      }
+    },
+    "windowsPerSide": {
+      "candidate": 3,
+      "control": 3
+    }
+  },
+  "checks": {
+    "sameLiveRun": true,
+    "candidateFocusedBeforeAndAfter": true,
+    "candidatePipOff": true,
+    "controlFocusedBeforeAndAfter": true,
+    "controlPipOff": true,
+    "restoreRunning": true,
+    "gateLower40": false,
+    "gateFindBubbleMsPerSec40": true,
+    "gateSnapshotMsPerSec40": true,
+    "gateReadbacksNotHigher": true,
+    "gatePromptParity": true,
+    "gateQualityDemonstrated": true,
+    "gateMinWindowsPerSide": true,
+    "gateLockDialWithin20": false
+  },
+  "candidateFocusMonitor": {
+    "refocusCount": 0,
+    "focusFalsePolls": 0,
+    "visibilityBadPolls": 0,
+    "perWindow": [
+      {
+        "round": 1,
+        "refocusCount": 0,
+        "focusFalsePolls": 0,
+        "visibilityBadPolls": 0,
+        "refocusEvents": []
+      },
+      {
+        "round": 2,
+        "refocusCount": 0,
+        "focusFalsePolls": 0,
+        "visibilityBadPolls": 0,
+        "refocusEvents": []
+      },
+      {
+        "round": 3,
+        "refocusCount": 0,
+        "focusFalsePolls": 0,
+        "visibilityBadPolls": 0,
+        "refocusEvents": []
+      }
+    ]
+  },
+  "controlFocusMonitor": {
+    "refocusCount": 0,
+    "focusFalsePolls": 0,
+    "visibilityBadPolls": 0,
+    "perWindow": [
+      {
+        "round": 1,
+        "refocusCount": 0,
+        "focusFalsePolls": 0,
+        "visibilityBadPolls": 0,
+        "refocusEvents": []
+      },
+      {
+        "round": 2,
+        "refocusCount": 0,
+        "focusFalsePolls": 0,
+        "visibilityBadPolls": 0,
+        "refocusEvents": []
+      },
+      {
+        "round": 3,
+        "refocusCount": 0,
+        "focusFalsePolls": 0,
+        "visibilityBadPolls": 0,
+        "refocusEvents": []
+      }
+    ]
+  },
+  "file": "docs/perf/2026-12-21-3.9.128-rerun-a3-compare.json"
+}
