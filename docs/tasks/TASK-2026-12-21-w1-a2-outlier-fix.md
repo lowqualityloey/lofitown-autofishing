@@ -1,19 +1,19 @@
 # TASK-2026-12-21 — W1 A2 outlier fix: ring readout, storm-key clear, boot frame before tick loop (L2)
 
 - **Task ID**: `TASK-2026-12-21-w1-a2-outlier-fix`
-- **Status**: COMMITTED LOCALLY (2026-12-21) — local commit (not pushed; exact SHA recorded in the docs follow-up commit); version stays 3.9.128; tag `v3.9.128` unchanged; awaits owner review.
+- **Status**: COMMITTED LOCALLY (2026-12-21) — local commit `8e3cf07` (not pushed); version stays 3.9.128; tag `v3.9.128` unchanged; awaits owner review.
 - **Ceremony Level**: 2 (Controlled) for the A2 steps 1–3; A3 Option B gate draft is PROPOSED only; any release is L3 and needs separate owner approval.
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-21-w1-a2-outlier-fix.md`
 - **Execution Scope**: `panel.js`, `scripts/live-evidence.js`, `types.d.ts`, three test files, rebuilt `dist/autofish.user.js`, A2 spec/task pair, A3 Option B draft, `docs/STATE.md`, `docs/README.md`, new live evidence; PiP slice stays committed (`fe93726`).
-- **Execution State**: A2 steps 1–3 implemented and validated 2026-12-21; committed locally (not pushed), version 3.9.128; awaits owner review; focused 267/267, full 1145 (1144 pass, 1 skipped), typecheck 0, build 1,222,772 / `d90cd654…`, docs 4/4, doctor 0; live A2 3/3 p95 3.0/2.0/1.8 ms; steady 240 p50 1.1 / p95 2.1; W1 idle live not rerun; A3 Option B PROPOSED
-- **Mapped `pk:tasks` Status**: in progress (local commit, not pushed; SHA in docs follow-up); awaiting owner review and the A3 gate decision
-- **Active Task Pointer**: `TASK-2026-12-21-w1-a2-outlier-fix` (local commit)
+- **Execution State**: A2 steps 1–3 implemented and validated 2026-12-21; committed locally as `8e3cf07` (not pushed), version 3.9.128; awaits owner review; focused 267/267, full 1145 (1144 pass, 1 skipped), typecheck 0, build 1,222,772 / `d90cd654…`, docs 4/4, doctor 0; live A2 3/3 p95 3.0/2.0/1.8 ms; steady 240 p50 1.1 / p95 2.1; W1 idle live not rerun; A3 Option B PROPOSED
+- **Mapped `pk:tasks` Status**: in progress (local commit `8e3cf07`, not pushed); awaiting owner review and the A3 gate decision
+- **Active Task Pointer**: `TASK-2026-12-21-w1-a2-outlier-fix` (local commit `8e3cf07`)
 - **Start Time**: 2026-12-21
 - **Next Action**: Owner review of the A2 steps 1–3 diff, live A2 capture and A3 Option B draft; do not push, bump the version or move tags v3.9.120..v3.9.128; W1 A2/A3 not passed until accepted.
-- **Current Revision**: 3.9.128 published plus local commits `c203977`, `fe93726` and the local A2 outlier fix; W1 A2/A3 not passed; waivers carried to 3.9.129.
+- **Current Revision**: 3.9.128 published plus local commits `c203977`, `fe93726`, `8e3cf07`; W1 A2/A3 not passed; waivers carried to 3.9.129.
 - **Related**: W1 repair `docs/tasks/TASK-2026-12-20-3.9.128-w1-perf-repair.md`; W1 runtime spec `docs/specs/2026-12-20-3.9.128-w1-perf-repair.md`; live gates `docs/tasks/TASK-2026-12-20-3.9.128-live-gates.md`; A3 gate draft `docs/specs/2026-12-21-a3-gate-option-b.md` (PROPOSED only).
 
 ## 1. Scope
@@ -73,8 +73,8 @@ Implement A2 steps 1–3 (no version bump, no push, no gate/threshold/accounting
 
 ## 6. Review and close-out
 
-- Committed locally (not pushed); no version bump, no tag move. The commit holds code, tests, rebuilt dist, docs (new spec/task/A3 draft, README rows, STATE + archive flush) and the new evidence files. Awaiting owner review of the diff, the live A2 capture and the separate A3 Option B gate draft (`docs/specs/2026-12-21-a3-gate-option-b.md`).
-- Commit evidence: the fix commit is local (`fix(panel,evidence): close W1 A2 outliers with ring readout and boot frame`); the docs-only follow-up commit records its exact SHA (a commit cannot contain its own SHA) and updates the task record, spec, README and STATE from "local commit" to the SHA. Both are local only: nothing pushed, version 3.9.128, tag `v3.9.128` unchanged.
+- Committed locally as `8e3cf07` (not pushed); no version bump, no tag move. The commit holds code, tests, rebuilt dist, docs (new spec/task/A3 draft, README rows, STATE + archive flush) and the new evidence files. Awaiting owner review of the diff, the live A2 capture and the separate A3 Option B gate draft (`docs/specs/2026-12-21-a3-gate-option-b.md`).
+- Commit evidence: `8e3cf07f13463b3d0271c54db6f1e60de30c34d6` — `fix(panel,evidence): close W1 A2 outliers with ring readout and boot frame` — holds code, tests, rebuilt dist, docs (spec, this record, A3 draft, README, STATE + archive flush) and the new evidence files. The docs-only follow-up commit records this SHA in the task record, spec, README and STATE (a commit cannot contain its own SHA). Both are local only: nothing pushed, version 3.9.128, tag `v3.9.128` unchanged.
 - Fresh-eyes review fixes in this record: added the shared 3A fields so `docs-drift` reads 10/10; corrected the doctor row (docs-drift plus the state-freshness numbers) and the steady-read call range; clarified the post-run Diagnostics state and the steady-read `pipActive` caveat. A3 Option B draft: fixed the snapshot row label, the episode window count, and the snapshot ms/s and control readback-counter sources.
 - STATE stayed under the guard after the archive flush found no eligible rows: bounded compaction left it at 5,896/6,000 tokens at the wording-fix check (WARN near guard, headroom 104; the SHA follow-up keeps it under 6,000 — see §4 Doctor); no history was invented or dropped beyond the archive file.
 - A3 Option B draft is proposed only: no A3 runtime, harness gate, threshold or evidence change; the 3.9.127 `ms/call` fail stays historical. Owner decision requested in that spec §5.
