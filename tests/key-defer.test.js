@@ -41,6 +41,7 @@ function harness() {
       }
     },
     setTimeout(fn) { timers.push(fn); return timers.length; },
+    F: {}, now: () => 1234,
   };
   vm.runInNewContext(SOURCE + '\nthis.space = space;', sandbox);
   return { space: sandbox.space, events, timers };

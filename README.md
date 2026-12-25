@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.129 · published 2026-12-21 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.129 · published 2026-12-21 · 3.9.130 candidate (unreleased) · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.129
-tag: v3.9.129
-commit: 01aeac5304325d254ccb53f7435d3c3d5050a241
-status: published
-asset_size_bytes: 1225494
-asset_sha256: d01531c71a80c0cb3858407cdcac50ea42870337417ed3e33a0019222fe8c0d5
+version: 3.9.130
+tag: v3.9.130
+commit: f05bf369885d9744de47d150feed205bc8175f04
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not supported and is not claimed; browser support is Chrome/Edge only. The Firefox live gate was retired as not supported on 2026-12-18 (D1 Option B; never called passed); the [3.9.120 measured fail](docs/reviews/2026-12-17-firefox-live-3.9.120.md) stays historical.

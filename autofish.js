@@ -2053,6 +2053,125 @@
     return fm || null;
   }
 
+  /* ------------------------------------------------- card node probe ---- */
+  /**
+   * The catch card from `showFishResultQueue` is a direct child of the game's UI container with
+   * `zIndex === 11` and a pointer cursor: its first child is the card AnimatedSprite, and its text
+   * nodes join after ~1083 ms. This probe is an optional presence and lifetime hint for that
+   * node. It never changes the captured pixels or the capture frame.
+   *
+   * It climbs from `FishingManager.castUI.container` through its ancestors and looks for that
+   * direct child. The container that held the card is cached on `F.cardNodeRoot` and revalidated
+   * against the live chain on every call, so a rebuilt or replaced scene is walked again and
+   * starts a fresh window timeline. `available` means the chain was readable; `everSeen` turns
+   * true only when the node and a strict pixel card were present on the same tick (`pixelCard`
+   * true), and stays true for the session. Until then the existing pixel gates stay in charge.
+   * @param {boolean} [pixelCard] True when this tick's strict pixel card read passed.
+   * @returns {{ available: boolean, everSeen: boolean, present: boolean, animFrame: number, childCount: number, firstSeenAt: number, lastSeenAt: number, goneAt: number }}
+   */
+  function cardNodeState(pixelCard) {
+    const time = (/** @type {any} */ v) => (v == null ? 0 : v);
+    const envelope = (/** @type {boolean} */ available, /** @type {any} */ node) => ({
+      available: available,
+      everSeen: F.cardNodeEverSeen === true,
+      present: !!node,
+      animFrame: node ? cardNodeAnimFrame(node) : -1,
+      childCount: node && node.children ? node.children.length : 0,
+      firstSeenAt: time(F.cardNodeFirstAt),
+      lastSeenAt: time(F.cardNodeLastAt),
+      goneAt: time(F.cardNodeGoneAt),
+    });
+    try {
+      const t = now();
+      const game = castGame();
+      if (!game) return envelope(false, null);
+      const fm = fishingManager(game);
+      const c = fm && fm.castUI && fm.castUI.container;
+      if (!c) return envelope(false, null);
+      const chain = [];
+      for (let p = c.parent, n = 0; p && n < 64; n++) { chain.push(p); p = p.parent; }
+      if (!chain.length) return envelope(false, null);
+
+      // Search the cached container first while it is alive and still an ancestor of the cast
+      // container, then the remaining ancestors from the nearest one upward.
+      const cached = F.cardNodeRoot;
+      const cachedOk = !!(cached && !cached.destroyed && chain.indexOf(cached) >= 0);
+      const order = [];
+      if (cachedOk) order.push(cached);
+      for (let i = 0; i < chain.length; i++) if (chain[i] !== cached) order.push(chain[i]);
+      // The first readable candidate is the fallback root while no card node is on screen; the
+      // candidate that holds the card node wins.
+      /** @type {any} */
+      let root = null;
+      /** @type {any} */
+      let node = null;
+      for (let i = 0; i < order.length; i++) {
+        const anc = order[i];
+        if (!anc || anc.destroyed || !anc.children) continue;
+        if (!root) root = anc;
+        node = cardNodeChild(anc);
+        if (node) { root = anc; break; }
+      }
+      if (!root) return envelope(false, null);
+      if (F.cardNodeRoot !== root) {
+        resetCardNodeWindow();
+        F.cardNodeRoot = root;
+      }
+      // Timeline fields hold null while unset, so a sighting at time zero is a real time.
+      if (node) {
+        if (F.cardNodeFirstAt == null) F.cardNodeFirstAt = t;
+        F.cardNodeLastAt = t;
+        F.cardNodeGoneAt = null;
+        if (pixelCard === true) F.cardNodeEverSeen = true;
+        return envelope(true, node);
+      }
+      if (F.cardNodeLastAt != null && F.cardNodeGoneAt == null) F.cardNodeGoneAt = t;
+      return envelope(true, null);
+    } catch (e) {
+      return envelope(false, null);
+    }
+  }
+
+  /**
+   * The direct child of `anc` that looks like the game's catch card, or null.
+   * @param {any} anc
+   * @returns {any}
+   */
+  function cardNodeChild(anc) {
+    const kids = anc && anc.children;
+    if (!kids) return null;
+    for (let i = 0; i < kids.length; i++) {
+      const ch = kids[i];
+      if (!ch || ch.destroyed || ch.visible === false) continue;
+      if (ch.parent && ch.parent !== anc) continue;
+      if (Number(ch.zIndex) !== 11 || ch.cursor !== 'pointer') continue;
+      return ch;
+    }
+    return null;
+  }
+
+  /**
+   * The card AnimatedSprite frame, or -1 when no numeric frame is readable.
+   * @param {any} node
+   * @returns {number}
+   */
+  function cardNodeAnimFrame(node) {
+    if (node && typeof node.currentFrame === 'number') return node.currentFrame;
+    const kids = (node && node.children) || [];
+    for (let i = 0; i < kids.length; i++) {
+      if (kids[i] && typeof kids[i].currentFrame === 'number') return kids[i].currentFrame;
+    }
+    return -1;
+  }
+
+  /** Zero the current card-pending window timeline; `everSeen` stays session-scoped. */
+  function resetCardNodeWindow() {
+    F.cardNodeFirstAt = null;
+    F.cardNodeLastAt = null;
+    F.cardNodeGoneAt = null;
+  }
+  /* --------------------------------------------- end card node probe ---- */
+
   function castPromptBubble() {
     try {
       const game = castGame();
@@ -2594,11 +2713,16 @@
   function pickSettledCardSurface(box, settle) {
     const inner = innerCardBox(box, 0.6);
     if (!inner) return null;
+    // A WebGL readback returns the shared glBuf; keep an owned copy so the steady check and the
+    // diagnostic ink still see this frame after any later canvas read overwrites the buffer.
+    const own = (r) => r && r.d ? { d: new Uint8ClampedArray(r.d), w: r.w, h: r.h, x: r.x, y: r.y } : r;
     if (uiCanvas) {
-      const uiRaw = readUIDevice(inner.x, inner.y, inner.w, inner.h);
+      const uiRaw = own(readUIDevice(inner.x, inner.y, inner.w, inner.h));
+      F.lastCardInnerRaw = uiRaw;
       return isCardSettled(uiRaw, settle) ? { surface: uiCanvas, raw: uiRaw } : null;
     }
-    const gameRaw = gameCanvas ? readCanvasPixels(gameCanvas, inner.x, inner.y, inner.w, inner.h) : null;
+    const gameRaw = own(gameCanvas ? readCanvasPixels(gameCanvas, inner.x, inner.y, inner.w, inner.h) : null);
+    F.lastCardInnerRaw = gameRaw;
     return isCardSettled(gameRaw, settle) ? { surface: gameCanvas, raw: gameRaw } : null;
   }
 
@@ -2640,48 +2764,77 @@
    */
   function captureCardBlob(card, targetCanvas, cb, opts) {
     const o = opts || {};
+    const slot = o.slot || null;
     const c = targetCanvas || uiCanvas;
-    if (!c || typeof document === 'undefined' || !card) return cb(null, 'no-canvas-or-card');
-    const base = (o.box && o.box.w && o.box.h) ? o.box : (F.lastCardRect || cardBox(c.width, c.height));
+    if (!card || typeof document === 'undefined') return cb(null, 'no-canvas-or-card');
+    // One source frame per encode: the stored slot pixels when a trophy frame was sampled, or
+    // one live canvas read taken once into the same frame shape. Everything after this crops the
+    // frame in memory, so a dismissed card or a redrawn overlay cannot change the stored PNG.
+    /** @type {{ d: any, w: number, h: number, ox: number, oy: number, canvasW: number, canvasH: number } | null} */
+    let frame = null;
+    let snapshotAgeMs = 0;
+    if (slot && slot.raw && slot.raw.d && slot.raw.w && slot.raw.h && slot.box) {
+      frame = {
+        d: slot.raw.d, w: slot.raw.w, h: slot.raw.h,
+        ox: slot.box.x, oy: slot.box.y,
+        canvasW: slot.canvasW || (slot.box.x + slot.box.w),
+        canvasH: slot.canvasH || (slot.box.y + slot.box.h),
+      };
+      snapshotAgeMs = Math.max(0, Math.round(now() - (slot.at || 0)));
+    } else {
+      if (!c) return cb(null, 'no-canvas-or-card');
+      const full = readCanvasPixels(c, 0, 0, c.width, c.height);
+      if (!full || !full.d || !full.w || !full.h) return cb(null, 'no-canvas-or-card');
+      frame = { d: full.d, w: full.w, h: full.h, ox: 0, oy: 0, canvasW: c.width, canvasH: c.height };
+    }
+    const frameSource = slot ? 'snapshot' : 'live';
+    const crop = (/** @type {{ x: number, y: number, w: number, h: number }} */ box) => {
+      const x0 = Math.max(frame.ox, Math.round(box.x));
+      const y0 = Math.max(frame.oy, Math.round(box.y));
+      const x1 = Math.min(frame.ox + frame.w, Math.round(box.x + box.w));
+      const y1 = Math.min(frame.oy + frame.h, Math.round(box.y + box.h));
+      const w = x1 - x0, h = y1 - y0;
+      if (w <= 0 || h <= 0) return null;
+      const sx = x0 - frame.ox, sy = y0 - frame.oy;
+      const d = new Uint8ClampedArray(w * h * 4);
+      for (let row = 0; row < h; row++) {
+        const from = ((sy + row) * frame.w + sx) * 4;
+        d.set(frame.d.subarray(from, from + w * 4), row * w * 4);
+      }
+      return { d: d, w: w, h: h, x: x0, y: y0 };
+    };
+    const base = (o.box && o.box.w && o.box.h) ? o.box : (F.lastCardRect || cardBox(frame.canvasW, frame.canvasH));
     const settle = o.settle || null;
     const gateFrac = o.gateFrac != null ? o.gateFrac : 0.6;
     const allowFallback = !!o.allowFallback;
     const inner = innerCardBox(base, gateFrac);
-    const innerRaw = inner ? readCanvasPixels(c, inner.x, inner.y, inner.w, inner.h) : null;
+    const innerRaw = inner ? crop(inner) : null;
     const innerMetrics = innerRaw ? cardInkMetrics(innerRaw) : null;
     const settled = !!innerMetrics && isCardSettled(innerRaw, settle);
     if (!settled && !(allowFallback && isCardFramePlausible(innerMetrics))) return cb(null, 'inner-not-settled');
     const fallback = !settled;
     // Large legendary/secret art can reach beyond the default 30% side / 36% top headroom.
-    // Grow the read in bounded steps until no opaque content reaches its source edge; transparent
-    // scrim padding must not count. If the four standard steps still touch an edge, one final
-    // bounded step grows to the canvas edge so visible overflow art is not lost to a fixed cap.
-    const spread = base.w > 0 && base.h > 0 ? Math.max(
-      base.x / base.w - 0.30,
-      (c.width - base.x - base.w) / base.w - 0.30,
-      base.y / base.h - 0.36,
-      (c.height - base.y - base.h) / base.h - 0.26
-    ) : 0;
-    const canvasExtra = isFinite(spread) && spread > 0.65
-      ? (Math.round(spread * 100) + 2) / 100
-      : 0;
-    const growth = canvasExtra > 0.65 ? [0, 0.20, 0.40, 0.65, canvasExtra] : [0, 0.20, 0.40, 0.65];
+    // Grow in bounded steps until no opaque content reaches its source edge; transparent scrim
+    // padding must not count. If the four standard steps still touch an edge, one final bounded
+    // step grows to the canvas edge so visible overflow art is not lost to a fixed cap. The same
+    // ladder sizes the stored slot crop.
+    const growth = trophyGrowth(base, frame.canvasW, frame.canvasH);
     /** @type {{ clean: any, r: any, box: any, extra: number, clipped: boolean } | null} */
     let chosen = null;
     let lastBox = '';
     for (let i = 0; i < growth.length; i++) {
-      const box = padCardBox(base, c.width, c.height, growth[i]) || base;
+      const box = padCardBox(base, frame.canvasW, frame.canvasH, growth[i]) || base;
       const key = box.x + ',' + box.y + ',' + box.w + ',' + box.h;
       if (key === lastBox) break;
       lastBox = key;
-      const r = readCanvasPixels(c, box.x, box.y, box.w, box.h);
+      const r = crop(box);
       if (!r || !r.d || !r.w || !r.h) continue;
       const clean = stripCardScrim(r, { pad: 8 });
       if (!clean || !clean.d || !clean.w || !clean.h) continue;
       const clipped = captureCropTouchesEdge(clean, r.w, r.h);
       chosen = { clean: clean, r: r, box: box, extra: growth[i], clipped: clipped };
       if (!clipped) break;
-      if (box.x <= 0 && box.y <= 0 && box.x + box.w >= c.width && box.y + box.h >= c.height) break;
+      if (box.x <= 0 && box.y <= 0 && box.x + box.w >= frame.canvasW && box.y + box.h >= frame.canvasH) break;
     }
     if (!chosen) return cb(null, 'scrim-strip');
     // Keep the largest visible crop. If opaque art still reaches the crop edge after growing to
@@ -2697,7 +2850,7 @@
       const fw = Math.round(base.w);
       const fh = Math.round(base.h);
       const frameFits = fw > 0 && fh > 0 && fx >= margin && fy >= margin &&
-        fx + fw <= c.width - margin && fy + fh <= c.height - margin;
+        fx + fw <= frame.canvasW - margin && fy + fh <= frame.canvasH - margin;
       if (frameFits) artClipped = true;
       else clipped = true;
     }
@@ -2742,6 +2895,8 @@
             encoded: { w: frame.w, h: frame.h, x: frame.x, y: frame.y },
             fallback: fallback ? 'inner-not-settled' : null,
             settled: !fallback,
+            frameSource: frameSource,
+            snapshotAgeMs: snapshotAgeMs,
             scrubbed: true,
             scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
@@ -2782,6 +2937,157 @@
     return isDarkCaptureRarity(rarity) ? { minCream: 0.02 } : undefined;
   }
 
+  /* ------------------------------------------------- trophy capture helpers ---- */
+  const TROPHY_SLOT_GAP_MS = 143; // ≥ 1000/7 ms, so the sampler stays at or below 7 Hz
+  const TROPHY_DIAG_MAX = 10;
+
+  /** The bounded padded-box growth ladder shared by the slot sampler and the encoder. */
+  function trophyGrowth(base, cw, ch) {
+    const spread = base.w > 0 && base.h > 0 ? Math.max(
+      base.x / base.w - 0.30,
+      (cw - base.x - base.w) / base.w - 0.30,
+      base.y / base.h - 0.36,
+      (ch - base.y - base.h) / base.h - 0.26
+    ) : 0;
+    const canvasExtra = isFinite(spread) && spread > 0.65
+      ? (Math.round(spread * 100) + 2) / 100
+      : 0;
+    return canvasExtra > 0.65 ? [0, 0.20, 0.40, 0.65, canvasExtra] : [0, 0.20, 0.40, 0.65];
+  }
+
+  /** The largest padded card box the growth ladder can use. */
+  function trophyPadBox(base, cw, ch) {
+    const growth = trophyGrowth(base, cw, ch);
+    return padCardBox(base, cw, ch, growth[growth.length - 1]) || base;
+  }
+
+  function frameHasPixels(raw) {
+    const d = raw && raw.d;
+    if (!d) return false;
+    for (let i = 3; i < d.length; i += 4) if (d[i] !== 0) return true;
+    return false;
+  }
+
+  /** The one trophy frame slot, or null. */
+  function trophyFrame() {
+    return F.trophySlot || null;
+  }
+
+  /** Drop the slot, the passive actor listener and the card-node window; called at every exit. */
+  function clearTrophyFrame() {
+    F.trophySlot = null;
+    F.cardNodeFirstAt = null; F.cardNodeLastAt = null; F.cardNodeGoneAt = null;
+    closeInputWindow();
+  }
+
+  /**
+   * Sample one full padded crop into the single slot. Called only after trophy text parses,
+   * at most every 143 ms (≤ 7 Hz); an all-zero readback is dropped so the last good sample stays.
+   * The pixels are copied out of the readback buffer: the WebGL path reuses one shared glBuf.
+   */
+  function sampleTrophyFrame(at, base, ref, settled, nodePresent) {
+    if (!ref || !base || !ref.width || !ref.height) return trophyFrame();
+    if (F.trophySlot && at - F.trophySlot.at < TROPHY_SLOT_GAP_MS) return F.trophySlot;
+    const box = trophyPadBox(base, ref.width, ref.height);
+    const read = readCanvasPixels(ref, box.x, box.y, box.w, box.h);
+    if (!read || !read.d || !read.w || !read.h || !frameHasPixels(read)) return trophyFrame();
+    const raw = { d: new Uint8ClampedArray(read.d), w: read.w, h: read.h, x: read.x, y: read.y };
+    F.trophySlot = {
+      raw: raw, box: box, canvasW: ref.width, canvasH: ref.height,
+      at: at, settled: !!settled, nodePresent: !!nodePresent,
+    };
+    return F.trophySlot;
+  }
+
+  /** Is a prompt on screen right now? A diagnostic field only; never stored as an error. */
+  function trophyPromptState() {
+    let promptVisible = false;
+    try { promptVisible = !!(castPromptBubble() || reelPromptBubble()); } catch (e) {}
+    return { promptVisible: promptVisible, surfaceAtEnd: promptVisible ? 'prompt' : null };
+  }
+
+  function trophySnapshotDiag() {
+    const s = F.trophySlot;
+    if (!s) return { present: false, at: 0, settled: false, nodePresent: false, source: null, ageMs: null };
+    return {
+      present: true, at: s.at, settled: !!s.settled, nodePresent: !!s.nodePresent,
+      source: 'snapshot', ageMs: Math.max(0, Math.round(now() - s.at)),
+    };
+  }
+
+  /**
+   * One builder for every capture-path diagnostic: the ring entry and the common event payload
+   * read the same collected fields, so timeout, capture-failed and ring records cannot drift.
+   * Callers add event-only fields (for example `elapsedMs` or `promptVisible`) to `event`.
+   */
+  function trophyDiagBuild(phase, reason, info, ink, node, mismatch) {
+    const probe = node || cardNodeState(false);
+    const prompt = trophyPromptState();
+    const entry = {
+      t: Math.round(now()),
+      species: (info && info.species) || null,
+      rarity: (info && info.rarity) || null,
+      reason: reason || null,
+      phase: phase,
+      surfaceAtEnd: prompt.surfaceAtEnd,
+      ink: ink || null,
+      snapshot: trophySnapshotDiag(),
+      cardNode: {
+        available: !!probe.available,
+        validated: !!(probe.available && probe.everSeen),
+        everSeen: !!probe.everSeen,
+        firstSeenAt: probe.firstSeenAt || 0,
+        lastSeenAt: probe.lastSeenAt || 0,
+        goneAt: probe.goneAt || 0,
+        animFrame: probe.animFrame,
+        childCount: probe.childCount,
+        mismatch: !!mismatch,
+      },
+      inputs: inputEvidence(),
+      promptVisible: prompt.promptVisible,
+    };
+    const event = {
+      species: entry.species, rarity: entry.rarity, reason: entry.reason,
+      surfaceAtEnd: entry.surfaceAtEnd, ink: entry.ink,
+      snapshot: entry.snapshot, cardNode: entry.cardNode, inputs: entry.inputs,
+    };
+    return { entry: entry, event: event };
+  }
+
+  /** Push one entry into the bounded ring (max 10) and return it. */
+  function pushTrophyDiag(entry) {
+    const ring = F.trophyDiagRing || (F.trophyDiagRing = []);
+    ring.push(entry);
+    if (ring.length > TROPHY_DIAG_MAX) ring.shift();
+    return entry;
+  }
+
+  /** The trophy diagnostics ring, oldest first (at most 10 entries). */
+  function exportDiag() {
+    return (F.trophyDiagRing || []).slice();
+  }
+
+  /**
+   * Pre-text loss: a card node was seen during the pending catch and the attempt ended without
+   * parsed text. Write one diagnostics entry and leave a reference for the attempt-loss log;
+   * no trophy record exists, so no captureError is created.
+   */
+  function noteAttemptLostDiag() {
+    /** @type {any} */
+    let node = null;
+    try { node = cardNodeState(false); } catch (e) { node = null; }
+    if (F.cardNodeFirstAt != null || F.cardNodeLastAt != null) {
+      const entry = trophyDiagBuild('pre-text', 'card-dismissed-before-settle', null, null, node || undefined, false).entry;
+      pushTrophyDiag(entry);
+      F.lastTrophyDiag = { t: entry.t, reason: entry.reason, phase: entry.phase };
+    } else {
+      F.lastTrophyDiag = null;
+    }
+    clearTrophyFrame();
+    return F.lastTrophyDiag;
+  }
+  /* --------------------------------------------- end trophy capture helpers ---- */
+
   F.recordCatch = function (card) {
     const rec = F.parseCatch();
     if (!rec) return 'pending';
@@ -2801,6 +3107,14 @@
     /** @type {{ x: number, y: number, w: number, h: number } | null} */
     let trophyBox = null;
     let settleTimedOut = false; // the 2500 ms cap ended the wait, not a steady frame
+    /** @type {any} */
+    let captureSlot = trophyFrame();
+    let nodeGoneValidated = false;
+    /** @type {string | null} */
+    let earlyReason = null;
+    let cardNodeMismatch = false;
+    /** @type {boolean | null} */
+    let cardNodeSeen = null;
     if (isTrophyCatch({ rarity: info.rarity, shiny: info.shiny, golden: info.golden })) {
       const settleMs = F.opts && F.opts.trophySettleMs != null ? F.opts.trophySettleMs : 2500;
       const animMs = F.opts && F.opts.trophyAnimMs != null ? F.opts.trophyAnimMs : 450;
@@ -2808,9 +3122,59 @@
       trophyBox = F.lastCardRect || (ref ? cardBox(ref.width, ref.height) : null);
       const at = now();
       if (!F.trophyWaitAt) F.trophyWaitAt = at;
+      // Card-node probe: an optional presence hint. `validated` means the node matched a strict
+      // pixel card once this session. The window timeline says whether it was seen for this card.
+      let probe = cardNodeState(false);
+      let validated = !!(probe && probe.available && probe.everSeen);
+      const nodePresent = !!(probe && probe.present);
+      const windowSeen = F.cardNodeFirstAt != null;
+      F.lastCardInnerRaw = null;
       const picked = pickSettledCardSurface(trophyBox, settleOpts);
       cardSurface = picked ? picked.surface : null;
-      if (cardSurface) {
+      if (picked && probe && probe.available && probe.present) {
+        probe = cardNodeState(true);
+        validated = !!(probe && probe.available && probe.everSeen);
+      }
+      cardNodeSeen = probe && probe.available ? validated : null;
+      // Strict card pixels while the validated probe says the node is absent are a probe/card
+      // mismatch: fail closed and keep the pixel ink for diagnostics.
+      if (validated && !nodePresent && picked) {
+        cardNodeMismatch = true;
+        cardSurface = null;
+        captureSlot = null; // mismatch fails closed even when an earlier tick stored a slot
+        F.trophySlot = null;
+      }
+      // One-slot sampling starts only after trophy text parses. A validated node present samples a
+      // plausible frame; a validated node absent samples nothing; else only a settled frame.
+      if (trophyBox && ref) {
+        const innerRaw = F.lastCardInnerRaw && F.lastCardInnerRaw.d ? F.lastCardInnerRaw : null;
+        const innerInk = innerRaw ? cardInkMetrics(innerRaw) : null;
+        const plausible = !!innerInk && isCardFramePlausible(innerInk);
+        if (validated ? (nodePresent && plausible) : !!picked) {
+          captureSlot = sampleTrophyFrame(at, trophyBox, ref, !!picked, nodePresent) || captureSlot;
+        }
+      }
+      if (validated && !nodePresent) {
+        // Validated probe and node absent: no snapshot is accepted. A node seen in this window
+        // ended the card, so end the wait now; a node never seen waits out the cap.
+        const usable = captureSlot && (captureSlot.nodePresent || captureSlot.settled) ? captureSlot : null;
+        nodeGoneValidated = true;
+        if (usable) {
+          cardSurface = ref;
+          if (!usable.settled) settleTimedOut = true; // flagged fallback only; strict when settled
+        } else if (windowSeen) {
+          captureSlot = null;
+          cardSurface = null;
+          earlyReason = 'card-dismissed-before-settle';
+        } else if (at - F.trophyWaitAt < settleMs) {
+          nodeGoneValidated = false;
+          return 'trophy-wait';
+        } else {
+          captureSlot = null;
+          cardSurface = null;
+          earlyReason = 'no-card-frame';
+        }
+      } else if (cardSurface) {
         if (!F.trophySettledAt) F.trophySettledAt = at;
         // A dark Secret card can pass the 2% cream gate while its reveal is still scaling it up.
         // The gate reads colour shares only, so require two nearly identical frames at least
@@ -2837,11 +3201,14 @@
         // dark Secret card (low cream) from a white flash or a mid-flip frame.
         const inner = innerCardBox(trophyBox, 0.6);
         const raw = ref && inner ? readCanvasPixels(ref, inner.x, inner.y, inner.w, inner.h) : null;
-        L('trophy settle timeout', {
-          species: rec.species, rarity: info.rarity, elapsedMs: Math.round(at - F.trophyWaitAt),
-          ink: raw ? cardInkMetrics(raw) : null,
-        });
+        const diag = trophyDiagBuild('settle-timeout', 'inner-not-settled', { species: rec.species, rarity: info.rarity }, raw ? cardInkMetrics(raw) : null, probe, cardNodeMismatch);
+        pushTrophyDiag(diag.entry);
+        L('trophy settle timeout', Object.assign(diag.event, { elapsedMs: Math.round(at - F.trophyWaitAt) }));
       }
+    } else {
+      // A non-trophy catch has no capture exit; drop the card-node window so a later loss cannot
+      // report this catch's timeline as its own pre-text diagnostic.
+      F.cardNodeFirstAt = null; F.cardNodeLastAt = null; F.cardNodeGoneAt = null;
     }
     resetTrophyWait();
     clearResultMissing('catch card');
@@ -2902,7 +3269,15 @@
         trophyCardHeld = false;
         resetTrophyWait();
         const why = blob ? null : (reason || 'no-png');
-        if (!blob) L('trophy capture failed', { species: row.species, rarity: row.rarity, reason: why });
+        /** @type {any} */
+        let diagNode = null;
+        try { diagNode = cardNodeState(false); } catch (e) { diagNode = null; }
+        const diagInk = F.lastCardInnerRaw && F.lastCardInnerRaw.d ? cardInkMetrics(F.lastCardInnerRaw) : null;
+        const diag = trophyDiagBuild('capture', why, { species: row.species, rarity: row.rarity }, diagInk, diagNode || undefined, cardNodeMismatch);
+        const entry = diag.entry;
+        pushTrophyDiag(entry);
+        if (meta) { meta.cardNodeSeen = cardNodeSeen; meta.cardNodeMismatch = cardNodeMismatch; }
+        if (!blob) L('trophy capture failed', Object.assign(diag.event, { promptVisible: entry.promptVisible }));
         else if (meta && meta.clipped) L('trophy capture edge-clipped', {
           species: row.species, rarity: row.rarity, extra: meta.extra, source: meta.source,
           box: meta.box, crop: meta.crop, output: meta.output
@@ -2916,18 +3291,35 @@
         if (deferredTap && card && card.cx != null && card.cy != null) {
           try { tap(card.cx, card.cy); } catch (e) {}
         }
+        clearTrophyFrame();
       };
       /** @param {number} attempt */
       const runCapture = (attempt) => {
+        if (!cardSurface && !captureSlot) {
+          finish(null, earlyReason || 'no-card-frame', null);
+          return;
+        }
         // When the settle cap ran out the card never settled in time, so the first attempt may
         // store a plausible frame as a flagged late fallback. A later retry keeps that fallback.
         const lateFallback = settleTimedOut || attempt > 0;
+        let goneNow = nodeGoneValidated;
         try {
-          captureCardBlob(card, cardSurface, (blob, reason, meta) => {
+          const p = cardNodeState(false);
+          if (p && p.available && p.everSeen && !p.present) goneNow = true;
+        } catch (e) {}
+        const nodeReason = earlyReason || (F.cardNodeFirstAt != null ? 'card-dismissed-before-settle' : 'no-card-frame');
+        try {
+          captureCardBlob(card, cardSurface || uiCanvas || gameCanvas, (blob, reason, meta) => {
+            // A gone validated node has no usable frame: only a gate miss maps to the node reason;
+            // encoder reasons from a slot/canvas frame pass through.
+            if (!blob && reason === 'inner-not-settled' && goneNow) {
+              finish(null, nodeReason, meta);
+              return;
+            }
             // Any card can still be finishing its reveal at the settle deadline. A gate miss gets
             // one short retry on the same card box, with a larger gate sample; the retry also
             // accepts a flagged late fallback, so a second gate miss still leaves a PNG.
-            if (!blob && shouldRetryCapture(reason, attempt)) {
+            if (!blob && shouldRetryCapture(reason, attempt) && !goneNow) {
               // A live catch card is dismissed on the frame after recordCatch returns 'logged',
               // and a WebGL readback is only valid inside the renderer's post-render tick. Hold
               // the card and let the loop run the one retry on the first rendered frame at or
@@ -2951,7 +3343,7 @@
             }
             finish(blob, reason, meta);
           }, {
-            settle: settleOpts, box: trophyBox,
+            settle: settleOpts, box: trophyBox, slot: captureSlot,
             allowFallback: lateFallback, gateFrac: lateFallback ? 0.78 : 0.6
           });
         } catch (e) {
@@ -3544,6 +3936,7 @@
     F.cardWait = null;
     resetTrophyWait();
     F.textCardAt = 0;
+    closeInputWindow();
   }
 
   /* ------------------------- in-place recovery of a latched catch --------- */
@@ -3653,6 +4046,7 @@
     };
     el.dispatchEvent(new PointerEvent('pointerover', Object.assign({}, b, { buttons: 0 })));
     el.dispatchEvent(new PointerEvent('pointermove', Object.assign({}, b, { buttons: 0 })));
+    noteAutoInput('tap');
     el.dispatchEvent(new PointerEvent('pointerdown', Object.assign({}, b, { buttons: 1, pressure: 0.5 })));
     el.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, b, { buttons: 0, pressure: 0 })));
     return true;
@@ -3693,9 +4087,79 @@
         } catch (e) { /* the target can disappear during a reload */ }
       }
     };
+    noteAutoInput('space');
     try { setTimeout(fire, 0); } catch (e) { fire(); }
     return true;
   }
+
+  /* ------------------------------------------------- actor input evidence ---- */
+  /**
+   * Who touched the page while a catch card was pending? AutoFish's own tap()/space() calls
+   * record their timestamps; one passive capture listener records only `event.isTrusted`, the
+   * event type and the time for pointerdown and Space keydown. No key values, text or other
+   * payload is stored. The window opens when a pending catch starts (openInputWindow resets the
+   * four timestamps) and closes when the card is logged or lost, the trophy frame clears, or the
+   * session stops; recorded times stay readable for diagnostics after the window closes.
+   */
+  function inputEvidence() {
+    return {
+      lastTapAt: F.inputLastTapAt || 0,
+      lastSpaceAt: F.inputLastSpaceAt || 0,
+      trustedPointerAt: F.trustedPointerAt || 0,
+      trustedSpaceAt: F.trustedSpaceAt || 0,
+    };
+  }
+
+  function noteAutoInput(kind) {
+    if (kind === 'tap') F.inputLastTapAt = now();
+    else if (kind === 'space') F.inputLastSpaceAt = now();
+  }
+
+  function onTrustedPointer(ev) {
+    try {
+      if (!ev || ev.isTrusted !== true) return;
+      if (F.inputWindowOpen) F.trustedPointerAt = now();
+    } catch (e) {}
+  }
+
+  function onTrustedKey(ev) {
+    try {
+      if (!ev || ev.isTrusted !== true) return;
+      const isSpace = ev.code === 'Space' || ev.key === ' ' || ev.keyCode === 32 || ev.which === 32;
+      if (!isSpace) return;
+      if (F.inputWindowOpen) F.trustedSpaceAt = now();
+    } catch (e) {}
+  }
+
+  /** Open the card-pending actor window: reset the four times and attach the passive listener. */
+  function openInputWindow() {
+    F.inputLastTapAt = 0;
+    F.inputLastSpaceAt = 0;
+    F.trustedPointerAt = 0;
+    F.trustedSpaceAt = 0;
+    resetCardNodeWindow();
+    F.inputWindowOpen = true;
+    if (F.inputListenerOn) return;
+    if (typeof window === 'undefined' || !window.addEventListener) return;
+    try {
+      window.addEventListener('pointerdown', onTrustedPointer, { capture: true, passive: true });
+      window.addEventListener('keydown', onTrustedKey, { capture: true, passive: true });
+      F.inputListenerOn = true;
+    } catch (e) {}
+  }
+
+  /** Close the window: remove the listener; recorded times stay readable for diagnostics. */
+  function closeInputWindow() {
+    F.inputWindowOpen = false;
+    if (!F.inputListenerOn) return;
+    F.inputListenerOn = false;
+    if (typeof window === 'undefined' || !window.removeEventListener) return;
+    try {
+      window.removeEventListener('pointerdown', onTrustedPointer, { capture: true });
+      window.removeEventListener('keydown', onTrustedKey, { capture: true });
+    } catch (e) {}
+  }
+  /* --------------------------------------------- end actor input evidence ---- */
 
   /**
    * D2 (TASK-2026-11-28-missions-claim-d2): press one DOM element — the only new input path.
@@ -4456,6 +4920,9 @@
       : { x: Math.round(((hintCss && hintCss.w) || window.innerWidth) / 2),
           y: Math.round(((hintCss && hintCss.h) || window.innerHeight) * 0.42) };
     F.txtAt = now(); F.cardWait = null; resetTrophyWait(); F.textCardAt = 0;       // only text drawn from here on counts
+    F.trophySlot = null; F.trophyDiagRing = []; F.lastTrophyDiag = null;
+    F.cardNodeFirstAt = null; F.cardNodeLastAt = null; F.cardNodeGoneAt = null;
+    try { closeInputWindow(); } catch (e) {}
     F.armed = true; F.lastPress = 0; F.lastDialCheck = 0; F.bad = 0; F.dialRejected = 0;
     F.pressStamp = null; F.dialBlinks = 0; F.pressWait = null; F.dialAnyAt = 0;
     F.pend = null; F.outcomes = []; F.sweep = {}; F.bands = {}; F.dialLastPress = null;
@@ -4502,6 +4969,8 @@
     F.inPlaceUnlockBusy = false;
 
     clearPendingWin();
+    F.trophySlot = null;
+    try { closeInputWindow(); } catch (e) {}
     F.pressWait = null;
     if (F.attempt) { L('attempt abandoned', { n: F.attempt.n, presses: F.attempt.presses }); F.attempt = null; }
     if (F._raf) cancelAnimationFrame(F._raf);
@@ -5501,6 +5970,8 @@
       clearPendingWin();
       F.txtAt = now();
     },
+    openInputWindow,
+    scanCardNode: () => { try { cardNodeState(false); } catch (e) {} },
     startAttempt,
     resolveAttempt,
     sameDial,
@@ -5592,15 +6063,17 @@
     saveRunRow(a);
     F.attempts.push(a);
     while (F.attempts.length > 200) F.attempts.shift();
+    const lostDiag = verdict === 'lost' && typeof noteAttemptLostDiag === 'function' ? noteAttemptLostDiag() : null;
     L(verdict === 'caught' ? 'attempt caught' : 'attempt lost', {
       n: a.n, ms: a.ms, presses: a.presses, dials: a.dials, skipped: a.skipped,
       arm: a.arm, band, width: a.avgWidth, widthBand: a.widthBand, why: a.why,
       lossDiag: a.lossDiag || null,
+      trophyDiag: lostDiag,
       species: a.species || null, rarity: a.rarity || null,
     });
     // A lost fish must stay attributable after the 8-entry tail expires: the reason, the
     // attempt number, and the dial score persist on status until the next loss (or start).
-    if (verdict === 'lost') F.lastAttemptLoss = { n: a.n, why: a.why, ms: a.ms, dials: a.dials, presses: a.presses, dialHits: a.dialHits, dialMisses: a.dialMisses, avgWidth: a.avgWidth, lossDiag: a.lossDiag || null, at: t };
+    if (verdict === 'lost') F.lastAttemptLoss = { n: a.n, why: a.why, ms: a.ms, dials: a.dials, presses: a.presses, dialHits: a.dialHits, dialMisses: a.dialMisses, avgWidth: a.avgWidth, lossDiag: a.lossDiag || null, trophyDiag: lostDiag, at: t };
     return a;
   }
 
@@ -5635,6 +6108,7 @@
         } catch (e) { return null; }
       })(),
       needsSeat: !!F.needsSeat,
+      trophyDiag: (F.trophyDiagRing || []).slice(),
       typing: !!F.typing,
       resultMissing: !!F.resultMissing,
       resultMissingAt: F.resultMissingAt || null,

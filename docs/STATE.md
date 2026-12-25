@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.129 published 2026-12-21 (tag `v3.9.129` → `01aeac5`; CI `50807856944`; source `13:11:20Z`, mirror `13:11:51Z`, both 1,225,494 / `d01531c7…`; fresh-profile PASS 13.4 s; readUI frame cache; base commit `cfb6f3d` on published 3.9.128; full 1149/1149; typecheck 0; two waivers carried to 3.9.130, not passed). Earlier summaries in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.130 candidate 2026-12-25 (unreleased; Secret trophy card capture; candidate manifest `docs/releases/3.9.130.json`; draft PR #39; base 3.9.129 published 2026-12-21; two waivers carried to 3.9.130, not passed). Earlier summaries in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.129 PUBLISHED 2026-12-21** (tag `v3.9.129` → `01aeac5`; CI `50807856944` green; source `13:11:20Z`, mirror `13:11:51Z`, both 1,225,494 / `d01531c7…`; fresh-profile PASS 13.4 s; W1 overall awaits owner acceptance; W2 not passed; §7). 2026-12-21: readUI frame cache shipped; A3 Option B re-capture PASSED C1–C5; publication record committed.
-- **Branch**: `main`; **Updated**: 2026-12-21.
-- **Engine Version**: v2.12.2 @ unknown
+- **Status**: **3.9.130 CANDIDATE 2026-12-25 (unreleased)** — Secret trophy card capture on draft PR #39; candidate manifest `docs/releases/3.9.130.json`, 3.9.129 manifest archived, version bumped, dist rebuilt 1,247,703 bytes / `d579375d…`; no tag/release/publish; live gate E1 pending, not passed; base 3.9.129 published 2026-12-21 (tag `v3.9.129` → `01aeac5`; W1 overall awaits owner acceptance; W2 not passed; §7).
+- **Branch**: `freebuff/2f987c528c6f13123a95fe12`; **Updated**: 2026-12-25.
+- **Engine Version**: v2.13.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.129
-tag: v3.9.129
-commit: 01aeac5304325d254ccb53f7435d3c3d5050a241
-status: published
-asset_size_bytes: 1225494
-asset_sha256: d01531c71a80c0cb3858407cdcac50ea42870337417ed3e33a0019222fe8c0d5
+version: 3.9.130
+tag: v3.9.130
+commit: f05bf369885d9744de47d150feed205bc8175f04
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 - **Owner live gates**: `readme-synced-species-capture` and old trophy cards passed 2026-12-16; `species-reload-live-check` passed on 3.9.120; 3.9.123 PiP and 3.9.126 in-place recovery checks passed; `firefox-live-session` retired (never called passed); W1 idle PASS; **W1 A2 PASSED** (accepted 2026-12-21; 3/3 windows p95 3.0/2.0/1.8 ms on the 3.9.128 chain); A3 Option B capture 1 FAIL C4 (+26.0%), rerun FAIL C4 (+46.4%, gap in grab); 3.9.129 frame-cache re-capture **PASSED C1–C5** (lockDial +10.75%, clean profile 8.22%; review 2026-12-21); W1 overall awaits owner acceptance; W2 not passed. Two waivers (`speed-calibration-matrix`, `field-watch-runbook`) carried to 3.9.130, not passed.
 ---
@@ -28,13 +28,15 @@ asset_sha256: d01531c71a80c0cb3858407cdcac50ea42870337417ed3e33a0019222fe8c0d5
 - [x] **A3 gate Option B** (L2; approved 2026-12-21; committed `24336e1`): `docs/specs/2026-12-21-a3-gate-option-b.md`, `docs/tasks/TASK-2026-12-21-a3-gate-option-b.md` — D3 superseded; pooled compare + control-abort restore + fresh-eyes fixes; focused 9/9; live capture 2026-12-21 (3 windows/side, 0 rejected): C1/C2/C3/C5 pass, C4 **FAIL** (lockDial 33.73 vs 26.77 ms/s, +26.0%); review `docs/reviews/2026-12-21-3.9.128-a3-option-b.md`; 3.9.129 re-capture PASSED C1–C5; W1 overall awaits owner acceptance.
 - [x] **3.9.129 readUI frame cache** (L2; 2026-12-21; committed `cfb6f3d`): `docs/specs/2026-12-21-readui-frame-cache.md`, `docs/tasks/TASK-2026-12-21-readui-frame-cache.md` — `uiCssSize` cached frame (`readUIFrame`) + resize/RO/canvas invalidation; build 1,225,494 / `d01531c7…`; live A3 Option B **PASSED C1–C5**; review `docs/reviews/2026-12-21-3.9.129-a3-option-b.md`; W1 overall awaits owner acceptance.
 - [x] **3.9.129 release** (L3; published 2026-12-21; tag `v3.9.129` → `01aeac5`; CI `50807856944`; source `13:11:20Z`, mirror `13:11:51Z`, both 1,225,494 / `d01531c7…`; fresh-profile PASS 13.4 s; release task `TASK-2026-12-21-3.9.129-release`; two waivers carried to 3.9.130, not passed).
+- [ ] **Secret trophy card capture** (L2; in progress 2026-12-25; `pk:auto --until pr`; draft PR): `docs/tasks/TASK-2026-12-25-secret-trophy-card-capture.md` — probe, actor evidence, diagnostics ring, one-slot capture, hold guard; focused tests pass; E1 live Secret gate pending; 3.9.130 candidate manifest prepared (3.9.129 manifest archived, version bumped, dist rebuilt 1,247,703 / `d579375d…`; unreleased); draft PR #39.
 
 ---
 
 ## 3. Active Working Set
 - **Target Workspace / Package**: standalone repo, plain CommonJS + browser globals
 - **Active RFC / Spec**: 3.9.129 published `docs/releases/3.9.129-publication-plan.md` / `docs/releases/3.9.129.md` (2026-12-21); readUI frame cache `docs/specs/2026-12-21-readui-frame-cache.md` (committed `cfb6f3d`); A3 Option B `docs/specs/2026-12-21-a3-gate-option-b.md` (gate unchanged; re-capture passed on 3.9.129); 3.9.128 published `docs/releases/3.9.128.md`; W1 repair `docs/specs/2026-12-20-3.9.128-w1-perf-repair.md`; A2 `docs/specs/2026-12-21-w1-a2-outlier-fix.md` (accepted).
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-21-3.9.129-release.md` (published); readUI frame cache `docs/tasks/TASK-2026-12-21-readui-frame-cache.md` (committed `cfb6f3d`); A3 Option B `docs/tasks/TASK-2026-12-21-a3-gate-option-b.md` (committed `24336e1`); A2 `docs/tasks/TASK-2026-12-21-w1-a2-outlier-fix.md` (accepted); PiP `docs/tasks/TASK-2026-12-21-pip-ui-polish.md`; live-gate record `docs/tasks/TASK-2026-12-20-3.9.128-live-gates.md`; earlier tasks in `docs/STATE-ARCHIVE.md`.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-25-secret-trophy-card-capture.md` (in progress 2026-12-25; `pk:auto --until pr`); candidate manifest `docs/releases/3.9.130.json` (unreleased);
+- **Run authorization checkpoint** (`AUTH-secret-trophy-card-capture-20261225`): owner instruction "1 Pk:auto until pr" (2026-12-25, this session) = `pk:auto --until pr`; declared boundary: draft PR ready for human review; permitted: finish frozen task, local commits, branch push, draft PR; excluded: merge, tag, release, version bump, deploy; milestone scope frozen: `TASK-2026-12-25-secret-trophy-card-capture` only; baseline HEAD `dcf26a8`; durable copy in the Task Record Authorization Checkpoints. Later owner option 1 checkpoint (`AUTH-secret-trophy-card-capture-20261225-candidate-prep`) allowed only the unreleased 3.9.130 candidate manifest, 3.9.129 archive, version bump, dist rebuild and push to the draft PR branch; merge/tag/release/publish remain excluded. `docs/tasks/TASK-2026-12-21-3.9.129-release.md` (published); readUI frame cache `docs/tasks/TASK-2026-12-21-readui-frame-cache.md` (committed `cfb6f3d`); A3 Option B `docs/tasks/TASK-2026-12-21-a3-gate-option-b.md` (committed `24336e1`); A2 `docs/tasks/TASK-2026-12-21-w1-a2-outlier-fix.md` (accepted); PiP `docs/tasks/TASK-2026-12-21-pip-ui-polish.md`; live-gate record `docs/tasks/TASK-2026-12-20-3.9.128-live-gates.md`; earlier tasks in `docs/STATE-ARCHIVE.md`.
 - **Key Source Files**: `autofish.js`, `panel.js`, `src/diagnostics.js`, `src/loop.js`, `types.d.ts`, `build-userscript.js`, `dist/autofish.user.js`, `tests/timing.test.js`, `tests/result-missing.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `docs/*`.
 - **Verification Commands (Scoped)**: `npm run typecheck`; `node --test`; `bash .promptkit/scripts/check-doctor.sh`; release: `bash scripts/validate-release-manifest.sh --root .`, `node scripts/check-release-manifest.js --mirror`, `bash .promptkit/scripts/check-doctor.sh --release`, `node scripts/release.js --check`.
 
@@ -103,10 +105,11 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 ---
 
 ## 7. Next Immediate Actions (Queued)
-1. 3.9.129 published 2026-12-21 (tag `v3.9.129` → `01aeac5`; CI `50807856944` green; source `13:11:20Z`, mirror `13:11:51Z`, both 1,225,494 / `d01531c7…`; `release.js --check` 0; fresh-profile PASS 13.4 s; `releases/latest` 3.9.129); two waivers carried to 3.9.130, **not passed**. Tags `v3.9.120`..`v3.9.129` must not move.
-2. 3.9.128 published 2026-12-20 (tag `v3.9.128` → `0e16663`; CI `50673363271` green; both 1,211,864 / `c509343f…`; fresh-profile PASS 13.6 s); its two waivers carried into 3.9.129 and now deferred to 3.9.130, **not passed**. Tags `v3.9.120`..`v3.9.128` must not move.
-3. W1 `speed-calibration-matrix` **awaits owner acceptance of the combined gate**: idle PASS; A2 **PASSED** (owner accepted 2026-12-21, p95 3.0/2.0/1.8 ms on 3.9.128 chain); A3 Option B capture 1 FAIL C4 (+26.0%), rerun FAIL C4 (+46.4%, gap in grab), **3.9.129 re-capture PASSED C1–C5** (lockDial +10.75%, clean profile 8.22%; review 2026-12-21; 3.9.127 `ms/call` fail historical). W2 field-watch **not passed** (L-09 + field-only catches pass; L-01/L-03/L-04/L-08 carried; rest re-held under D2). `firefox-live-session` retired.
-4. Published release tags, mirrors and frozen dist artifacts must not move; release history and accepted residuals are in `docs/releases/CHECKLIST.md` and §5.
+1. 3.9.130 candidate (unreleased) on draft PR #39 awaits human review: candidate manifest `docs/releases/3.9.130.json`, 3.9.129 manifest archived unchanged, version bumped, dist rebuilt 1,247,703 / `d579375d…`; local gates pass, live gate E1 pending, not passed; no merge/tag/release/publish.
+2. 3.9.129 published 2026-12-21 (tag `v3.9.129` → `01aeac5`; CI `50807856944` green; source `13:11:20Z`, mirror `13:11:51Z`, both 1,225,494 / `d01531c7…`; `release.js --check` 0; fresh-profile PASS 13.4 s; `releases/latest` 3.9.129); two waivers carried to 3.9.130, **not passed**. Tags `v3.9.120`..`v3.9.129` must not move.
+3. 3.9.128 published 2026-12-20 (tag `v3.9.128` → `0e16663`; CI `50673363271` green; both 1,211,864 / `c509343f…`; fresh-profile PASS 13.6 s); its two waivers carried into 3.9.129 and now deferred to 3.9.130, **not passed**. Tags `v3.9.120`..`v3.9.128` must not move.
+4. W1 `speed-calibration-matrix` **awaits owner acceptance of the combined gate**: idle PASS; A2 **PASSED** (owner accepted 2026-12-21, p95 3.0/2.0/1.8 ms on 3.9.128 chain); A3 Option B capture 1 FAIL C4 (+26.0%), rerun FAIL C4 (+46.4%, gap in grab), **3.9.129 re-capture PASSED C1–C5** (lockDial +10.75%, clean profile 8.22%; review 2026-12-21; 3.9.127 `ms/call` fail historical). W2 field-watch **not passed** (L-09 + field-only catches pass; L-01/L-03/L-04/L-08 carried; rest re-held under D2). `firefox-live-session` retired.
+5. Published release tags, mirrors and frozen dist artifacts must not move; release history and accepted residuals are in `docs/releases/CHECKLIST.md` and §5.
 
 ---
 
@@ -118,6 +121,7 @@ Compact record of pairing sessions (rows 2026-11-29..2026-12-06 archived in `doc
 | Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
 | :--- | :--- | :--- | :--- |
 | 2026-12-21 | Buffy | 3.9.129 readUI frame cache + A3 re-capture | Cached detector CSS frame in `uiCssSize` (`readUIFrame`; resize/fullscreen/visualViewport/ResizeObserver/canvas/backing-store invalidation; `uiFrame()` live at DOM boundaries); 3.9.129 bump/build 1,225,494 / `d01531c7…`; focused 59/59; full 1149/1149; typecheck 0; docs 4/4; doctor 0; live A3 Option B **PASSED C1–C5** (2 windows/side, 0 rejected; findBubble −54.29%, snapshot −52.20%, lockDial +10.75% within ±20%, grab 2.35 ms/call, clean 60 s profile 8.22%); review + screenshot; W1 overall awaits owner acceptance; committed `cfb6f3d`. | `autofish.js`; `tests/perf.test.js`; `package.json`; `package-lock.json`; `dist/autofish.user.js`; spec/task/review; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md`; `docs/perf/2026-12-21-3.9.129-a3-*`; `docs/images/live/2026-12-21/2026-12-21-3.9.129-w1-a3-restored.png` |
+| 2026-12-25 | Buffy | Secret trophy card capture + 3.9.130 candidate prep | `AUTH-secret-trophy-card-capture-20261225` (`pk:auto --until pr`; draft PR #39): T1–T7 code/docs, focused/full suite pass, typecheck 0; E1 pending, not passed. Owner option 1: failed 3.9.129 manifest check recorded, 3.9.130 candidate manifest, 3.9.129 manifest archived, version bump, dist rebuilt 1,247,703 / `d579375d…`; no tag/release/publish. | `autofish.js`; `src/loop.js`; `panel.js`; `types.d.ts`; `tests/`; `dist/autofish.user.js`; `package.json`; `package-lock.json`; `docs/releases/3.9.130*`; `docs/releases/archive/3.9.129.json`; task/review; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md`; `README.md` |
 | 2026-12-21 | Buffy | 3.9.129 release (published) | Released 3.9.129: readUI CSS frame cache (commit `cfb6f3d`; build 1,225,494 / `d01531c7…` twice) and A3 Option B harness/capture (commit `24336e1`); owner instruction "commit and prepare release and publish" recorded `2026-12-21T12:52:36Z`; release commit `01aeac5` tagged `v3.9.129`; CI `50807856944` green; source `13:11:20Z`, mirror `13:11:51Z`; full 1149/1149 (c=2); typecheck 0; docs 4/4; validator/manifest published; doctor 0; release.js --check 0; fresh-profile PASS 13.4 s; two waivers carried to 3.9.130, not passed. | `docs/releases/3.9.129*`; `docs/tasks/TASK-2026-12-21-3.9.129-release.md`; `README.md`; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md`; `docs/releases/CHECKLIST.md`; archived `docs/releases/archive/3.9.128.json` |
 
 ---

@@ -639,6 +639,40 @@ test('simulator 7b: a pending trophy capture retry holds the card and runs in th
   assert.equal(sim.F.stats.cards, 1);
 });
 
+test('simulator 7c: a trophy wait holds all prompt, cast-retry and dial input', () => {
+  const sim = createHarness();
+  sim.F.opts.castRetryMs = 1;
+  sim.F.startedAt = 1000;
+  sim.F.lastPress = 1000;
+  sim.F.pendingWin = { closedAt: 1000, presses: 1, verdict: 'hit' };
+  sim.F.trophyWaitAt = 1100;
+  sim.state.bubbleResult = { cx: 840, cy: 411, w: 108, h: 50, via: 'box', glyph: true, n: 1, confirmed: true };
+  sim.state.dialLockResult = { cx: 840, cy: 411, R: 96, width: 90 };
+  sim.state.dialSampleFn = () => ({ valid: true, ring: 0.95, tracked: true, t: 1450, mid: 4, delta: -4, width: 90, omega: 200 });
+
+  for (let t = 1300; t <= 1900; t += 100) sim.stepAt(t);
+  assert.equal(sim.taps.length, 0, 'no bubble tap or dial press while a trophy wait is active');
+  assert.equal(sim.spaces.length, 0, 'no cast Space while a trophy wait is active');
+  assert.equal(sim.F.geo, null, 'the dial is not locked during the hold');
+  assert.equal(sim.F.stats.castRetries, 0, 'no cast retry during the hold');
+
+  // The retry hold freezes the loop the same way: a visible prompt is not tapped.
+  sim.F.trophyWaitAt = 0;
+  sim.F.trophyRetryPending = true;
+  sim.F.trophyRetryAt = 99999;
+  sim.stepAt(2000);
+  sim.stepAt(2100);
+  assert.equal(sim.taps.length, 0, 'a prompt appearing during the retry hold is not tapped');
+  assert.equal(sim.spaces.length, 0, 'the retry hold sends no Space');
+  sim.F.trophyRetryPending = false;
+
+  // Once the wait ends, the card branch still logs the catch and dismisses the card.
+  sim.state.catchResult = { cx: 800, cy: 500, w: 320, h: 400, frac: 0.96, via: 'shape' };
+  sim.state.recordVerdict = 'logged';
+  sim.stepAt(2200);
+  assert.equal(sim.taps.length, 1, 'the card branch still dismisses a logged card');
+});
+
 test('simulator 8: text-fallback catch card rescues missed visual cards and blocks castRetry dismissal', () => {
   const sim = createHarness();
   sim.F.opts.castRetryMs = 5000;

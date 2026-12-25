@@ -20,6 +20,7 @@ node_modules/
 .clinerules/
 .opencode/
 AGENTS.md
+CLAUDE.md
 # PROMPTKIT.md is deliberately tracked: it holds the project profile and the installer preserves its custom content
 
 # local spike scratch (referenced by SPIKE.md and AUTOFISH.md, never shipped)
