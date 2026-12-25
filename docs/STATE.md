@@ -2,19 +2,19 @@
 
 <!-- Bounded projection: respect `state-guard:` thresholds in `PROMPTKIT.md`; `pk:checkpoint` archives completed history to `docs/STATE-ARCHIVE.md`. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.130 published 2026-12-25 (Secret trophy card capture; PR #39 merged `95bd361`; release commit `a895a75` tagged `v3.9.130`; CI `51820537306` green; source/mirror 1,247,703 / `d579375d…`; base 3.9.129 published 2026-12-21; three waivers deferred to 3.9.131, not passed; fresh-profile check failed to launch in sandbox, not passed). Earlier summaries in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.131 candidate 2026-12-25 (unreleased; Fish inventory + smart sell; candidate manifest `docs/releases/3.9.131.json`; draft PR #41; base 3.9.130 published 2026-12-25, manifest archived). Earlier history in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.130 PUBLISHED 2026-12-25** — Secret trophy card capture (PR #39 merged `95bd361`; release commit `a895a75` tagged `v3.9.130`, lightweight; CI `51820537306` green; source `17:19:24Z`, mirror `17:19:38Z`, both 1,247,703 bytes / `d579375d…`; stable URL HTTP 200 same bytes/hash; three waivers waived and not passed; fresh-profile check failed to launch in sandbox; §7).
-- **Branch**: `main`; **Updated**: 2026-12-25.
+- **Status**: **3.9.131 CANDIDATE 2026-12-25 (unreleased)** — Fish inventory + smart sell on draft PR #41; candidate manifest `docs/releases/3.9.131.json`, 3.9.130 manifest archived, version bumped, dist rebuilt 1,384,093 bytes / `05bc9a8e…`; PR CI manifest drift at 3.9.130 resolved by candidate prep; no tag, release or publish.
+- **Branch**: `freebuff/pull-main-and-upgrade-prompkit-os`; **Updated**: 2026-12-25.
 - **Engine Version**: v2.13.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.130
-tag: v3.9.130
-commit: a895a7533ed142d5d5d3494bd22c5a4ba23d2462
-status: published
-asset_size_bytes: 1247703
-asset_sha256: d579375d9d8061e25ae50061ff99813c587bfd93e893dc8de549f330b9021d35
+version: 3.9.131
+tag: v3.9.131
+commit: 7294a0264918490e268d24a7f4d3d97e0dd0e8fd
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 - **Owner live gates**: `readme-synced-species-capture` and old trophy cards passed 2026-12-16; `species-reload-live-check` passed on 3.9.120; 3.9.123 PiP and 3.9.126 in-place recovery checks passed; `firefox-live-session` retired (never called passed); W1 idle PASS; **W1 A2 PASSED** (accepted 2026-12-21; 3/3 windows p95 3.0/2.0/1.8 ms on the 3.9.128 chain); A3 Option B capture 1 FAIL C4 (+26.0%), rerun FAIL C4 (+46.4%, gap in grab); 3.9.129 frame-cache re-capture **PASSED C1–C5** (lockDial +10.75%, clean profile 8.22%; review 2026-12-21); W1 overall awaits owner acceptance; W2 not passed. Three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` E1 pending) deferred to 3.9.131, not passed.
 ---
@@ -108,7 +108,7 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 ---
 
 ## 7. Next Immediate Actions (Queued)
-1. 3.9.130 published 2026-12-25 (Secret trophy card capture; tag `v3.9.130` → `a895a75`; CI `51820537306` green; source `17:19:24Z`, mirror `17:19:38Z`, both 1,247,703 / `d579375d…`; stable URL HTTP 200 same bytes/hash; fresh-profile check failed to launch in sandbox, not passed); three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` E1 pending) deferred to 3.9.131, **not passed**. Do not move tags `v3.9.120`..`v3.9.130`.
+1. 3.9.131 candidate (unreleased) on draft PR #41 awaits human review: candidate manifest `docs/releases/3.9.131.json`, 3.9.130 manifest archived unchanged, version bumped, dist rebuilt 1,384,093 / `05bc9a8e…`; base 3.9.130 published 2026-12-25 (tag `v3.9.130` → `a895a75`; CI `51820537306`; 1,247,703 / `d579375d…`); three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` E1 pending) deferred to 3.9.131, **not passed**. Do not move tags `v3.9.120`..`v3.9.130`.
 2. 3.9.129 published 2026-12-21 (tag `v3.9.129` → `01aeac5`; CI `50807856944` green; source `13:11:20Z`, mirror `13:11:51Z`, both 1,225,494 / `d01531c7…`; `release.js --check` 0; fresh-profile PASS 13.4 s); tags `v3.9.120`..`v3.9.129` must not move.
 3. 3.9.128 published 2026-12-20 (tag `v3.9.128` → `0e16663`; CI `50673363271` green; both 1,211,864 / `c509343f…`; fresh-profile PASS 13.6 s); its waivers carried forward to 3.9.131, **not passed**.
 4. W1 `speed-calibration-matrix` **awaits owner acceptance of the combined gate**: idle PASS; A2 **PASSED** (owner accepted 2026-12-21, p95 3.0/2.0/1.8 ms on 3.9.128 chain); A3 Option B capture 1 FAIL C4 (+26.0%), rerun FAIL C4 (+46.4%), **3.9.129 re-capture PASSED C1–C5** (lockDial +10.75%, clean profile 8.22%; review 2026-12-21). W2 field-watch **not passed** (L-09 + field-only catches pass; L-01/L-03/L-04/L-08 carried; rest re-held under D2). `firefox-live-session` retired.

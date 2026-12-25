@@ -9,7 +9,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const WORKFLOW = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'test.yml'), 'utf8');
+// Normalize CRLF so the source regexes match on Windows checkouts too (git stores this file as LF).
+const WORKFLOW = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'test.yml'), 'utf8').replace(/\r\n/g, '\n');
 const START = WORKFLOW.indexOf('\n  release:');
 const RELEASE = START >= 0 ? WORKFLOW.slice(START) : '';
 

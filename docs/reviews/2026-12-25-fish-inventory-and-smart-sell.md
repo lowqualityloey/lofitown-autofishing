@@ -79,6 +79,25 @@ A fresh-eyes audit found three must-fix items and one honesty gap, all fixed bef
 Left as follow-up (not blocking review): pull the sheet state/render out of `panel.js` into a UMD module and
 remove duplicated helper code across the two new modules.
 
+## Candidate prep after the failing PR check (2026-12-25)
+
+PR #41 CI run `51846887776` failed the `test` job at "Manifest matches package.json and the committed build":
+the draft rebuilt dist while package.json stayed at 3.9.130, and the published 3.9.130 manifest pins the
+1,247,703 / `d579375d…` release asset. Resolved with the repo's candidate-prep pattern: 3.9.130 manifest
+archived unchanged, new `docs/releases/3.9.131.json` (`status: candidate`) and `3.9.131.md`, version bumped
+to 3.9.131, dist rebuilt **1,384,093 bytes / `05bc9a8e…`**. Local Windows-CRLF failures in
+`tests/ci-release-status.test.js`, `tests/docs.test.js` and `tests/vendor-drift.test.js` were fixed by
+normalizing CRLF before matching/hashing (no assertion weakened). No merge, tag, release or publish.
+
+**Live sheet check after candidate prep (ego lite, owner's `p1` tab):** the 3.9.131 build was injected
+into the live tab (old 3.9.130 stopped with `unmount`/`stop`); the new panel mounted (`version 3.9.131`,
+idle) and `__panel.openInventory()` opened the sheet on real data: `26,392 fish · 72 in aquarium ·
+50 on display · 14,641 kept by rules · 11,751 sellable`, rows with sprites/rarity/quality/weight/coins/
+date and Shiny/Kept badges, `Show 80 more`, disabled Move/Sell at 0 selected and the sell-screen hint.
+Filters, selection, review dialogs and a sale were not clicked live. Tampermonkey's update page
+(`v3.9.130 → v3.9.131`) is open in ego lite; its **Update** button needs one owner click to persist
+the script across reloads (the runtime panel is active now).
+
 ## Scorecard
 
 | Area | Result |

@@ -6,14 +6,14 @@
 - **Ceremony Level**: 2 (Controlled); a release is L3 and needs separate owner approval
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Status**: **IMPLEMENTED — draft PR for review (2026-12-25)**; `pk:auto --until pr` done to draft PR; no merge, tag, release, version bump (stays 3.9.130) or publish.
+- **Status**: **IMPLEMENTED — 3.9.131 CANDIDATE on draft PR #41 (2026-12-25)**; follow-up owner instruction resolved the failing PR check by candidate prep (version 3.9.131, candidate manifest, 3.9.130 manifest archived); no merge, tag, release, publish or deploy.
 - **Task Record**: this file
 - **Specification**: [docs/specs/2026-12-25-fish-inventory-and-smart-sell.md](../specs/2026-12-25-fish-inventory-and-smart-sell.md#PLAN-fish-inventory-smart-sell)
 - **Active Task Pointer**: `TASK-2026-12-25-fish-inventory-and-smart-sell` (implemented, draft PR)
 - **Review**: [docs/reviews/2026-12-25-fish-inventory-and-smart-sell.md](../reviews/2026-12-25-fish-inventory-and-smart-sell.md)
 - **Execution Scope**: `src/game-inventory.js` (new), `src/game-inventory-bridge.js` (new), `autofish.js`, `session.js`, `panel.js`, `types.d.ts`, `build-userscript.js`, `tests/game-inventory.test.js` (new), `tests/game-inventory-bridge.test.js` (new), `tests/session.test.js`, rebuilt `dist/autofish.user.js`, `README.md`, `AUTOFISH.md`, `docs/STATE.md`, `docs/README.md`, this spec/task pair and the review. Not touched: game API clients, detector, capture, ledger, fishserve, release files, `.github/workflows`.
-- **Execution State**: M1–M4 implemented; M5 live gate run within the owner's open lofi.town tab (modules injected at runtime, no reload); docs updated; committed and pushed; draft PR opened.
-- **Next Action**: owner review of the draft PR. Merge, tag, release, version bump and publish are separate owner-approved actions and were not done.
+- **Execution State**: M1–M4 implemented; M5 live gate run within the owner's open lofi.town tab (modules injected at runtime, no reload); audit follow-up fixed the bridge tab/ownership bug; PR CI `test` failure (manifest drift at 3.9.130) resolved by 3.9.131 candidate prep; installed to ego lite for owner testing; committed and pushed; draft PR #41 open.
+- **Next Action**: owner review and live test of the installed 3.9.131 candidate. Merge, tag, release and publish are separate owner-approved actions and were not done.
 - **TDD Enforcement Mode**: disabled (this Task Record owns the field; proposed, not activated)
 - **Depends on**: none for M1–M3; live lofi.town game access for the M4/M5 live gate (passed through ego lite).
 
@@ -33,6 +33,8 @@
 ego lite ("viewing, testing, installing etc."). Scope: M1–M5 implementation, tests, live read/move checks on the
 owner's tab, docs/review updates, local commits, branch push and draft PR. Excluded: merge, tag, release,
 version bump (version stays 3.9.130), publish, `.github/workflows` edits, weakening existing tests.
+
+`AUTH-fish-inventory-checks-install-20261225` (follow-up): owner instruction on 2026-12-25 — "theres failing checks investigate and resolve and then install it to ego lite so i can test it". Scope: investigate the failing PR check (`test` job failed at "Manifest matches package.json and the committed build": `MANIFEST_DRIFT|asset_size_bytes|expected=1384093|found=1247703` and `MANIFEST_DRIFT|asset_sha256|expected=1f12682d…|found=d579375d…`, because the draft rebuilt dist at 3.9.130 while the published 3.9.130 manifest pins the release asset), resolve it with the repo's candidate-prep pattern (3.9.131 candidate manifest, archive 3.9.130 manifest unchanged, bump package.json/lock to 3.9.131, rebuild dist), fix two local Windows-CRLF test failures without weakening assertions, install the built userscript into ego lite for owner testing, commit/push to the draft PR. Excluded: merge, tag, release, publish.
 
 ## Plan
 
@@ -57,9 +59,9 @@ version bump (version stays 3.9.130), publish, `.github/workflows` edits, weaken
 
 ## Acceptance checklist
 
-- [ ] AC-01 Partial: implemented (row `N fish · M in aquarium` / `Open game inventory`, opens the sheet, HUD width guard test); the panel presentation itself has no automated test and was not clicked through live.
-- [ ] AC-02 Partial: implemented (28 px sprite, name, rarity, quality, weight, coins, date, badges; two-line collapse under 620 px); panel presentation not covered by automated tests or live click-through.
-- [ ] AC-03 Partial: implemented (sort, filters, search, 500-row cap with Show more); pure filter/sort logic is tested in `game-inventory.test.js`; the panel controls themselves are not covered by automated tests.
+- [ ] AC-01 Partial: implemented (row `N fish · M in aquarium` / `Open game inventory`, opens the sheet, HUD width guard test); the live sheet opened with real data (row read `Fish inventory 26,392 fish · 7…`); no automated panel test.
+- [ ] AC-02 Partial: implemented and seen live (28 px sprite, name, rarity, quality, weight, coins, date, Shiny/Kept badges on 26,392-row data); the two-line collapse under 620 px was not checked live; no automated panel test.
+- [ ] AC-03 Partial: implemented and seen live (search, filters, sort, tabs, `Show 80 more`); the filter/sort/search controls were not clicked live; pure filter/sort logic is tested in `game-inventory.test.js`.
 - [x] AC-04 Reader returns no rows for `no-client`, `no-inventory`, `account-conflict` or `malformed`; malformed rows skipped; no fetch/token/storage write/timer in the module.
 - [x] AC-05 Quality, coins, shards, shiny exceptions and on-display membership match game formula vectors (including live Pink Canny 90); unknown species or weight shows `—` and is protected.
 - [x] AC-06 Smart-sell excludes aquarium, Shiny, Epic/Legendary/Secret/Halloween/Christmas, Pristine/Exquisite/Impressive, shards, best copy per species and unknown; includes only Common/Uncommon/Rare Fine/Decent inventory fish; each protected row names its reasons (fixture + live plan check).
@@ -95,6 +97,15 @@ version bump (version stays 3.9.130), publish, `.github/workflows` edits, weaken
   - move: Leech (`058a5f968e9f4a135bc94cb139018a01`, Common/Decent, 4 coins, unprotected) moved into the aquarium (`done`, cache `isInAquarium: true`) and back (`done`, `isInAquarium: false`, weight unchanged, aquarium back to 72, sold 0, grid left open `opened: false`).
   - Not live-tested: full panel sheet click-through (the owner's installed 3.9.130 script was not reloaded to protect their session) and a live sale from an open sell screen (none open; AutoFish never walks).
 
+## Follow-up: failing check investigation and resolution (2026-12-25)
+
+- **PR CI failure**: run `51846887776`, job `test` failed at "Manifest matches package.json and the committed build" (`node scripts/check-release-manifest.js`): `MANIFEST_DRIFT|asset_size_bytes|expected=1384093|found=1247703`, `MANIFEST_DRIFT|asset_sha256|expected=1f12682dc5d9f9866df9fbc073b44dbb9e7cb4ae9aa6fd13a09792ee13290259|found=d579375d…`. Cause: the draft rebuilt `dist/autofish.user.js` while `package.json` stayed at 3.9.130 and the published 3.9.130 manifest pins the 3.9.130 release asset (1,247,703 / `d579375d…`). `typecheck` passed; `release` skipped.
+- **Resolution**: followed the documented 3.9.130 candidate-prep precedent (`cf47daf`): moved `docs/releases/3.9.130.json` unchanged to `docs/releases/archive/3.9.130.json`; added `docs/releases/3.9.131.json` (`status: candidate`, `commit_sha` `7294a0264918490e268d24a7f4d3d97e0dd0e8fd`, asset/mirror fields empty, `waivers: []`) and `docs/releases/3.9.131.md`; bumped `package.json` and `package-lock.json` to 3.9.131; rebuilt dist **1,384,093 bytes / `05bc9a8e75f2098750401424cf4f5efa3d29f5f0fcc220ff51650990e48ed320`** (`@version 3.9.131`); projected candidate status into README.md, docs/STATE.md and the release note; indexed the release note and updated docs/README, AUTOFISH.md, this record and the review.
+- **Local Windows failures fixed (not weakened)**: `tests/ci-release-status.test.js` and `tests/docs.test.js` now normalize CRLF to LF before regex checks, and `tests/vendor-drift.test.js` hashes content with CRLF normalized to LF (git stores both validator copies with LF; `core.autocrlf` had converted one working-tree copy only). Both work on Linux LF checkouts unchanged.
+- **Checks**: `node scripts/check-release-manifest.js` → `MANIFEST_CONSISTENT|MANIFEST=docs/releases/3.9.131.json|version=3.9.131|status=candidate|asset=deferred until tagged|mirror=deferred`; validator see below; `node --test tests/docs.test.js` 4/4; `tsc --noEmit` clean; full suite result below; `git diff --check` clean.
+- **Install and live check (ego lite)**: the old 3.9.130 instance on the owner's `p1` lofi.town tab was stopped (`__panel.unmount()`, `__fish.stop('replace')`) and the built 3.9.131 script was injected into the page: new panel mounted with `version 3.9.131`, `phase: idle`. `__panel.openInventory()` opened the Fish inventory sheet on the live account: the rendered sheet showed `26,392 fish · 72 in aquarium · 50 on display · 14,641 kept by rules · 11,751 sellable`, search box, Rarity/Quality/Shiny/Shards/Kept filters, Value sort + direction, tabs `Inventory 26,392` / `Aquarium 72`, rows with sprites, rarity, quality, weight, estimated coins, caught date and Shiny/Kept badges, `Show 80 more`, rules summary, disabled `Move 0 to aquarium` / `Sell 0 selected…` and the sell-screen hint. This partly covers the live panel-sheet check (opened programmatically and seen on a window capture; filters, selection and review dialogs were not clicked live).
+- **Tampermonkey update pending**: the local build was served at `http://127.0.0.1:8742/autofish.user.js`; Tampermonkey showed its update page (`lofi.town AutoFish v3.9.131`, installed v3.9.130 → v3.9.131) in the ego lite tab `Userscript update`. Ego blocks CDP access to extension pages and OS-level clicks on the ego window did not activate the button, so the stored script is still 3.9.130 until the owner clicks **Update** in that open tab; the runtime 3.9.131 panel is active in the tab now without a reload.
+
 ## Locked invariants
 
 - No game API fetch and no auth token read; all writes go through visible game controls after a per-batch confirm.
@@ -111,4 +122,4 @@ A fresh-eyes audit of the draft PR found: (1) `openGameInventory` looked for `bu
 
 ## Transitions
 
-- PLANNED → owner approved option 1 (2026-12-25) → M1–M4 implemented → M5 live checks + docs → committed, pushed, draft PR opened → audit follow-up fixes committed (2026-12-25). Release/tag/version bump excluded; version stays 3.9.130.
+- PLANNED → owner approved option 1 (2026-12-25) → M1–M4 implemented → M5 live checks + docs → committed, pushed, draft PR opened → audit follow-up fixes committed → failing PR check resolved by 3.9.131 candidate prep and installed to ego lite (2026-12-25). Release/tag excluded; version is 3.9.131 candidate (unreleased).
