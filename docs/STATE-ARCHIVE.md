@@ -671,3 +671,19 @@ Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-17 (3.9.120 release) | not tracked | host telemetry unavailable | not measured | verification=1062 tests (1061 pass, 1 skipped), focused game-journal 18/18, typecheck 0, build 1,119,826 / `344847e8…` twice, docs 4/4, validator/manifest published, doctor `--release` MATCH, tag v3.9.120 → 6a20275, CI 49945985715 green, source 00:57:59Z, mirror 00:58:17Z, fresh-profile PASS 13.5 s, D1 cached reload live check passed on the hardened candidate, four live gates waived to 3.9.121, not passed; outcome=published |
 | 2026-12-17 (3.9.122 release) | not tracked | host telemetry unavailable | not measured | verification=1066 tests (1065 pass, 1 skipped), focused 239/239, typecheck 0, build 1,125,206 / `70d66c88…` twice, docs 4/4, validator/manifest published with three waivers, doctor `--release` MATCH, tag v3.9.122 → d2b021d, CI 49998781286 green, source 07:14:48Z, mirror 07:15:05Z, fresh-profile PASS 15.2 s, live gates waived to 3.9.123 and not passed; outcome=published |
+
+## Archived 2026-12-25
+
+Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the `state-retention:` rule in `PROMPTKIT.md` (§0). Pre-flush `docs/STATE.md`: 149 lines / 5960 tok. No row was renumbered, re-sorted or reworded.
+
+### Section 8 — Session Continuity Log
+
+| Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
+| :--- | :--- | :--- | :--- |
+| 2026-12-21 | Buffy | 3.9.129 readUI frame cache + A3 re-capture | Cached detector CSS frame in `uiCssSize` (`readUIFrame`; resize/fullscreen/visualViewport/ResizeObserver/canvas/backing-store invalidation; `uiFrame()` live at DOM boundaries); 3.9.129 bump/build 1,225,494 / `d01531c7…`; focused 59/59; full 1149/1149; typecheck 0; docs 4/4; doctor 0; live A3 Option B **PASSED C1–C5** (2 windows/side, 0 rejected; findBubble −54.29%, snapshot −52.20%, lockDial +10.75% within ±20%, grab 2.35 ms/call, clean 60 s profile 8.22%); review + screenshot; W1 overall awaits owner acceptance; committed `cfb6f3d`. | `autofish.js`; `tests/perf.test.js`; `package.json`; `package-lock.json`; `dist/autofish.user.js`; spec/task/review; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md`; `docs/perf/2026-12-21-3.9.129-a3-*`; `docs/images/live/2026-12-21/2026-12-21-3.9.129-w1-a3-restored.png` |
+
+### Section 9 — Session Spend Ledger
+
+| Session | Turns | Measured in/out | Estimated context payload | Note |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-21 (3.9.129 readUI frame cache + A3 re-capture) | not tracked | host telemetry unavailable | not measured | verification=focused perf+coords 59/59, full suite 1149/1149, typecheck 0, build 1,225,494 / `d01531c7…`, docs 4/4, doctor 0, git diff --check, live A3 Option B 2 windows/side 0 rejected C1–C5 PASS (lockDial +10.75%, clean profile 8.22%); W1 overall awaits owner acceptance; outcome=local-commit (`cfb6f3d`) |

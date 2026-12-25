@@ -24,12 +24,12 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.129 · published 2026-12-21 · 3.9.130 candidate (unreleased) · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.129 · published 2026-12-21 · 3.9.130 approved (release in progress) · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.130
 tag: v3.9.130
-commit: f05bf369885d9744de47d150feed205bc8175f04
-status: candidate
+commit: 95bd3617b61dedcdc24d3e041e2abc9e804ec761
+status: approved
 asset_size_bytes: 0
 asset_sha256:
 <!-- RELEASE-STATUS:END -->
