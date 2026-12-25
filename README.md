@@ -28,7 +28,7 @@ https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/down
 <!-- RELEASE-STATUS:START -->
 version: 3.9.130
 tag: v3.9.130
-commit: 8ff9a94a8c4a69f426f880a260f36a8b67323c75
+commit: f05bf369885d9744de47d150feed205bc8175f04
 status: candidate
 asset_size_bytes: 0
 asset_sha256:

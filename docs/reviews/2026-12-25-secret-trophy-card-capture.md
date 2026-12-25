@@ -2,7 +2,7 @@
 
 - **Task**: `TASK-2026-12-25-secret-trophy-card-capture` (spec `docs/specs/2026-12-25-secret-trophy-card-capture.md`, unchanged, digest preserved).
 - **Run**: `pk:auto --until pr`, authorization `AUTH-secret-trophy-card-capture-20261225` (owner instruction "1 Pk:auto until pr").
-- **Scope reviewed**: `autofish.js`, `src/loop.js`, `panel.js`, `types.d.ts`, tests, rebuilt `dist/autofish.user.js`, docs and Task Record against base `678fe77`.
+- **Scope reviewed**: `autofish.js`, `src/loop.js`, `panel.js`, `types.d.ts`, tests, rebuilt `dist/autofish.user.js`, docs and Task Record against base `dcf26a8`.
 
 ## Fresh-eyes audit findings and fixes
 
@@ -26,9 +26,9 @@ Follow-up (2026-12-25): the timeout event, capture-failed event and ring entry n
 
 ## Candidate prep and failed manifest check (2026-12-25, owner option 1)
 
-PR #39 CI `test` failed on commits `24cb59d` and `8ff9a94` at step "Manifest matches package.json and the committed build" (the `typecheck` job passed; `release` is skipped on pull requests). Local reproduction `node scripts/check-release-manifest.js` exited 1 with `MANIFEST_DRIFT|asset_size_bytes|expected=1247703|found=1225494` and `MANIFEST_DRIFT|asset_sha256|expected=58005c54522039ec30f132561b66548c5e4409a7ba797e3b2361348c5a2c4ca7|found=d01531c71a80c0cb3858407cdcac50ea42870337417ed3e33a0019222fe8c0d5`. Cause: the published 3.9.129 manifest pins the published 3.9.129 release asset (1,225,494 / `d01531c7…`), while the feature work rebuilt dist (1,247,703 bytes / `58005c54…`, 3.9.129 stamp) without a release bump.
+PR #39 CI `test` failed on commits `5e6eb03` and `f05bf36` (pre-rewrite SHAs `24cb59d` and `8ff9a94`; see the Task Record attribution-rewrite note) at step "Manifest matches package.json and the committed build" (the `typecheck` job passed; `release` is skipped on pull requests). Local reproduction `node scripts/check-release-manifest.js` exited 1 with `MANIFEST_DRIFT|asset_size_bytes|expected=1247703|found=1225494` and `MANIFEST_DRIFT|asset_sha256|expected=58005c54522039ec30f132561b66548c5e4409a7ba797e3b2361348c5a2c4ca7|found=d01531c71a80c0cb3858407cdcac50ea42870337417ed3e33a0019222fe8c0d5`. Cause: the published 3.9.129 manifest pins the published 3.9.129 release asset (1,225,494 / `d01531c7…`), while the feature work rebuilt dist (1,247,703 bytes / `58005c54…`, 3.9.129 stamp) without a release bump.
 
-Owner option 1 instruction: prepare the 3.9.130 candidate. The published 3.9.129 manifest moved unchanged to `docs/releases/archive/3.9.129.json`; `docs/releases/3.9.130.json` is a `candidate` schema-v2 manifest (commit `8ff9a94…`, empty asset/mirror/approval fields, no waivers); `package.json` and `package-lock.json` are bumped to 3.9.130; `dist/autofish.user.js` was rebuilt at 1,247,703 bytes / `d579375d9d8061e25ae50061ff99813c587bfd93e893dc8de549f330b9021d35` (3.9.130 stamp); `docs/releases/3.9.130.md` is the candidate release note. The published 3.9.129 note keeps its history, with the managed status block removed and its manifest link pointed at the archive. No tag, release, publish, merge or deploy occurred; live gate E1 stays pending, not passed.
+Owner option 1 instruction: prepare the 3.9.130 candidate. The published 3.9.129 manifest moved unchanged to `docs/releases/archive/3.9.129.json`; `docs/releases/3.9.130.json` is a `candidate` schema-v2 manifest (commit `f05bf36…`, empty asset/mirror/approval fields, no waivers); `package.json` and `package-lock.json` are bumped to 3.9.130; `dist/autofish.user.js` was rebuilt at 1,247,703 bytes / `d579375d9d8061e25ae50061ff99813c587bfd93e893dc8de549f330b9021d35` (3.9.130 stamp); `docs/releases/3.9.130.md` is the candidate release note. The published 3.9.129 note keeps its history, with the managed status block removed and its manifest link pointed at the archive. No tag, release, publish, merge or deploy occurred; live gate E1 stays pending, not passed.
 
 ## Verification after fixes
 
