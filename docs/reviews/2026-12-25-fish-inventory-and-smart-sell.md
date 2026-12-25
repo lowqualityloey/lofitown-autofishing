@@ -3,7 +3,7 @@
 - **Task**: `TASK-2026-12-25-fish-inventory-and-smart-sell` (L2, `pk:auto --until pr`)
 - **Spec**: `docs/specs/2026-12-25-fish-inventory-and-smart-sell.md` (approved, unchanged)
 - **Branch / PR**: `freebuff/pull-main-and-upgrade-promptkit-os` → draft PR against `main`
-- **Version**: stays 3.9.130; no release, tag, merge or publish in scope.
+- **Version**: 3.9.131 candidate (bumped from 3.9.130 in the candidate prep below); no release, tag, merge or publish in scope.
 
 ## What was built
 
@@ -42,9 +42,9 @@
 - New tests: `tests/game-inventory.test.js` 11/11, `tests/game-inventory-bridge.test.js` 15/15; session guard
   test added in `tests/session.test.js` (game inventory pauses with retryable `game-inventory`).
 - Focused suites earlier in the work: `panel`, `panel-render`, `profile-guard`, `session` 298/298.
-- `node --test` full: 1203 tests, 1201 pass, 2 fail. Both failures are pre-existing governance checks on
-  untouched files (workflow/validator CRLF drift in this Windows checkout, unrelated to this change); CI on a
-  clean LF checkout is the reference.
+- `node --test` full: first run 1203 tests, 1201 pass, 2 fail. Both failures were pre-existing governance
+  checks on untouched files (workflow/validator CRLF drift in this Windows checkout); after the CRLF
+  normalization in the candidate prep below: 1204 tests, 1204 pass, 0 fail.
 - `tsc --noEmit` clean; `node build-userscript.js` 1,384,093 bytes; `tests/docs.test.js` 4/4;
   `check-doctor.sh` exit 0 (state near-guard WARN); `git diff --check` clean.
 - Live gate (ego lite, owner's lofi.town tab, runtime-injected modules, no reload, page left open):
@@ -96,14 +96,16 @@ idle) and `__panel.openInventory()` opened the sheet on real data: `26,392 fish 
 date and Shiny/Kept badges, `Show 80 more`, disabled Move/Sell at 0 selected and the sell-screen hint.
 Filters, selection, review dialogs and a sale were not clicked live. Tampermonkey's update page
 (`v3.9.130 → v3.9.131`) is open in ego lite; its **Update** button needs one owner click to persist
-the script across reloads (the runtime panel is active now).
+the script across reloads (the runtime panel is active now). An audit of these status records found stale lines
+(full-suite failures, "version stays 3.9.130", sheet never seen live); they were reconciled in the task record,
+this review, docs/README and STATE §7 with no code change.
 
 ## Scorecard
 
 | Area | Result |
 | :--- | :--- |
-| Spec coverage AC-01..AC-13 | AC-04..06, 08, 10..13 pass in tests/live; AC-01/02/03/07/09 partial (sheet UI has no automated test and no live click-through) |
-| AC-14 (checks + live gate) | partial: checks pass except pre-existing Windows CRLF governance failures; live gate covers reader/plan/order/move/sell-gate, not the live panel sheet or a live sale |
+| Spec coverage AC-01..AC-13 | AC-04..06, 08, 10..13 pass in tests/live; AC-01/02/03 partial (sheet UI has no automated test; the 3.9.131 sheet was opened live via the panel API and seen rendered with real data; controls were not clicked by hand); AC-07/09 not clicked live |
+| AC-14 (checks + live gate) | partial: checks pass (1204/1204, validator valid, CI run `51851481832` green); live gate covers reader/plan/order/move/sell-gate and the live sheet opened via API; a live sale and hand-clicked sheet controls were not run |
 | Audit follow-up | bridge tab/ownership bug fixed with test; Move disable fixed; misleading test removed; AC ticks corrected |
 | Protected classes never preselected | pass (fixture + live plan) |
 | No fetch/token/storage in new modules | pass (source guard + tests) |
