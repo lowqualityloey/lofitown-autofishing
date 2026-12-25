@@ -1002,7 +1002,7 @@ test('a dark Secret card gets a relaxed cream gate and one bounded capture retry
   assert.match(SRC, /function shouldRetryCapture\(reason, attempt\) \{\s*return reason === 'inner-not-settled' && attempt < 1;/, 'the retry helper names the only allowed failure and attempt');
   assert.match(SRC, /const lateFallback = settleTimedOut \|\| attempt > 0;/, 'the settle cap and the retry both allow the flagged fallback');
   assert.match(SRC, /allowFallback: lateFallback, gateFrac: lateFallback \? 0\.78 : 0\.6/, 'the settle cap and retry grow the gate sample and allow the flagged fallback');
-  assert.match(SRC, /ink: raw \? cardInkMetrics\(raw\) : null/, 'the timeout records the actual ink metrics');
+  assert.match(SRC, /trophyDiagBuild\('settle-timeout', 'inner-not-settled', \{[^}]*\}, raw \? cardInkMetrics\(raw\) : null/, 'the timeout records the actual ink metrics');
   assert.match(SRC, /pickSettledCardSurface\(trophyBox, settleOpts\)/, 'the settle wait uses the same dark-card gate');
 });
 

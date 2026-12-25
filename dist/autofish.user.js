@@ -9625,11 +9625,15 @@ const SPECIES = [
     };
   }
 
-  /** One bounded diagnostics entry: reason, surface, card-node timeline, inputs, snapshot, ink. */
-  function trophyDiagEntry(phase, reason, info, ink, node, mismatch) {
+  /**
+   * One builder for every capture-path diagnostic: the ring entry and the common event payload
+   * read the same collected fields, so timeout, capture-failed and ring records cannot drift.
+   * Callers add event-only fields (for example `elapsedMs` or `promptVisible`) to `event`.
+   */
+  function trophyDiagBuild(phase, reason, info, ink, node, mismatch) {
     const probe = node || cardNodeState(false);
     const prompt = trophyPromptState();
-    return {
+    const entry = {
       t: Math.round(now()),
       species: (info && info.species) || null,
       rarity: (info && info.rarity) || null,
@@ -9652,6 +9656,12 @@ const SPECIES = [
       inputs: inputEvidence(),
       promptVisible: prompt.promptVisible,
     };
+    const event = {
+      species: entry.species, rarity: entry.rarity, reason: entry.reason,
+      surfaceAtEnd: entry.surfaceAtEnd, ink: entry.ink,
+      snapshot: entry.snapshot, cardNode: entry.cardNode, inputs: entry.inputs,
+    };
+    return { entry: entry, event: event };
   }
 
   /** Push one entry into the bounded ring (max 10) and return it. */
@@ -9677,7 +9687,7 @@ const SPECIES = [
     let node = null;
     try { node = cardNodeState(false); } catch (e) { node = null; }
     if (F.cardNodeFirstAt != null || F.cardNodeLastAt != null) {
-      const entry = trophyDiagEntry('pre-text', 'card-dismissed-before-settle', null, null, node || undefined, false);
+      const entry = trophyDiagBuild('pre-text', 'card-dismissed-before-settle', null, null, node || undefined, false).entry;
       pushTrophyDiag(entry);
       F.lastTrophyDiag = { t: entry.t, reason: entry.reason, phase: entry.phase };
     } else {
@@ -9801,13 +9811,9 @@ const SPECIES = [
         // dark Secret card (low cream) from a white flash or a mid-flip frame.
         const inner = innerCardBox(trophyBox, 0.6);
         const raw = ref && inner ? readCanvasPixels(ref, inner.x, inner.y, inner.w, inner.h) : null;
-        const tdiag = trophyDiagEntry('settle-timeout', 'inner-not-settled', { species: rec.species, rarity: info.rarity }, raw ? cardInkMetrics(raw) : null, probe, cardNodeMismatch);
-        pushTrophyDiag(tdiag);
-        L('trophy settle timeout', {
-          species: rec.species, rarity: info.rarity, reason: tdiag.reason, elapsedMs: Math.round(at - F.trophyWaitAt),
-          ink: raw ? cardInkMetrics(raw) : null,
-          surfaceAtEnd: tdiag.surfaceAtEnd, cardNode: tdiag.cardNode, inputs: tdiag.inputs, snapshot: tdiag.snapshot,
-        });
+        const diag = trophyDiagBuild('settle-timeout', 'inner-not-settled', { species: rec.species, rarity: info.rarity }, raw ? cardInkMetrics(raw) : null, probe, cardNodeMismatch);
+        pushTrophyDiag(diag.entry);
+        L('trophy settle timeout', Object.assign(diag.event, { elapsedMs: Math.round(at - F.trophyWaitAt) }));
       }
     } else {
       // A non-trophy catch has no capture exit; drop the card-node window so a later loss cannot
@@ -9877,14 +9883,11 @@ const SPECIES = [
         let diagNode = null;
         try { diagNode = cardNodeState(false); } catch (e) { diagNode = null; }
         const diagInk = F.lastCardInnerRaw && F.lastCardInnerRaw.d ? cardInkMetrics(F.lastCardInnerRaw) : null;
-        const entry = trophyDiagEntry('capture', why, { species: row.species, rarity: row.rarity }, diagInk, diagNode || undefined, cardNodeMismatch);
+        const diag = trophyDiagBuild('capture', why, { species: row.species, rarity: row.rarity }, diagInk, diagNode || undefined, cardNodeMismatch);
+        const entry = diag.entry;
         pushTrophyDiag(entry);
         if (meta) { meta.cardNodeSeen = cardNodeSeen; meta.cardNodeMismatch = cardNodeMismatch; }
-        if (!blob) L('trophy capture failed', {
-          species: row.species, rarity: row.rarity, reason: why,
-          surfaceAtEnd: entry.surfaceAtEnd, promptVisible: entry.promptVisible,
-          snapshot: entry.snapshot, cardNode: entry.cardNode, inputs: entry.inputs, ink: entry.ink,
-        });
+        if (!blob) L('trophy capture failed', Object.assign(diag.event, { promptVisible: entry.promptVisible }));
         else if (meta && meta.clipped) L('trophy capture edge-clipped', {
           species: row.species, rarity: row.rarity, extra: meta.extra, source: meta.source,
           box: meta.box, crop: meta.crop, output: meta.output

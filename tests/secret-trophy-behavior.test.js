@@ -201,7 +201,7 @@ function makeCaptureHarness(opts) {
     fishingManager: () => holder.fm,
   };
   const code = sliceOf(PROBE_START, PROBE_END) + '\n' + sliceOf(ACTOR_START, ACTOR_END) + '\n' + captureIntegrationSection() +
-    '\nthis.api = { recordCatch: F.recordCatch, openInputWindow, closeInputWindow, inputEvidence, noteAutoInput, noteAttemptLostDiag, exportDiag, pushTrophyDiag, trophyDiagEntry, sampleTrophyFrame, trophyFrame, clearTrophyFrame, trophyGrowth, trophyPadBox, cardNodeState, resetCardNodeWindow, captureCardBlob };';
+    '\nthis.api = { recordCatch: F.recordCatch, openInputWindow, closeInputWindow, inputEvidence, noteAutoInput, noteAttemptLostDiag, exportDiag, pushTrophyDiag, trophyDiagBuild, sampleTrophyFrame, trophyFrame, clearTrophyFrame, trophyGrowth, trophyPadBox, cardNodeState, resetCardNodeWindow, captureCardBlob };';
   vm.runInNewContext(code, sandbox);
 
   return {
@@ -310,11 +310,11 @@ test('the diagnostics ring is bounded, additive and carries only the contract fi
     inputEvidence: () => ({ lastTapAt: 11, lastSpaceAt: 22, trustedPointerAt: 33, trustedSpaceAt: 44 }),
     closeInputWindow: () => {}, padCardBox: (b) => b, readCanvasPixels: () => null,
   };
-  vm.runInNewContext(helpers + '\nthis.api = { trophyDiagEntry, pushTrophyDiag, exportDiag, trophySnapshotDiag };', sandbox);
+  vm.runInNewContext(helpers + '\nthis.api = { trophyDiagBuild, pushTrophyDiag, exportDiag, trophySnapshotDiag };', sandbox);
   const api = sandbox.api;
   for (let i = 0; i < 12; i++) {
     clock = 100 + i;
-    api.pushTrophyDiag(api.trophyDiagEntry('capture', i === 0 ? 'inner-not-settled' : null, { species: 'Megalodon', rarity: 'Secret' }, null, null, false));
+    api.pushTrophyDiag(api.trophyDiagBuild('capture', i === 0 ? 'inner-not-settled' : null, { species: 'Megalodon', rarity: 'Secret' }, null, null, false).entry);
   }
   const ring = api.exportDiag();
   assert.equal(ring.length, 10, 'the ring keeps at most 10 entries');
@@ -326,7 +326,7 @@ test('the diagnostics ring is bounded, additive and carries only the contract fi
 
   prompt.cast = true;
   clock = 500;
-  const e = api.trophyDiagEntry('capture', 'card-dismissed-before-settle', { species: 'Megalodon', rarity: 'Secret' }, { opaqueFrac: 0.5 }, null, true);
+  const e = api.trophyDiagBuild('capture', 'card-dismissed-before-settle', { species: 'Megalodon', rarity: 'Secret' }, { opaqueFrac: 0.5 }, null, true).entry;
   assert.deepEqual(Object.keys(e).sort(),
     ['cardNode', 'ink', 'inputs', 'phase', 'promptVisible', 'rarity', 'reason', 'snapshot', 'species', 'surfaceAtEnd', 't'],
     'the entry carries exactly the diagnostics contract');
@@ -607,11 +607,20 @@ test('an unvalidated or unavailable probe keeps the pixel gates and records the 
     assert.equal(h.F.trophyRetryAt, 3680, 'the retry waits 180 ms');
     assert.equal(typeof h.F.trophyRetryDue, 'function');
     assert.ok(h.logs.some((l) => l.msg === 'trophy settle timeout' && l.extra && l.extra.reason === 'inner-not-settled' && l.extra.cardNode && l.extra.inputs && l.extra.snapshot && 'surfaceAtEnd' in l.extra), 'the timeout event carries diagnostics and a reason');
+    const timeoutLog = h.logs.find((l) => l.msg === 'trophy settle timeout');
+    assert.deepEqual(Object.keys(timeoutLog.extra).sort(),
+      ['cardNode', 'elapsedMs', 'ink', 'inputs', 'rarity', 'reason', 'snapshot', 'species', 'surfaceAtEnd'],
+      'the timeout event keeps its exact diagnostics key set');
     h.setTime(3680);
     h.F.trophyRetryDue();
     assert.equal(h.trophies.length, 1, 'the retry delivers one failure result');
     assert.equal(h.trophies[0].blob, null, 'the measured prompt never produces a PNG');
     assert.equal(h.trophies[0].why, 'inner-not-settled', 'existing gates reject the prompt');
+    const failLog = h.logs.find((l) => l.msg === 'trophy capture failed');
+    assert.ok(failLog, 'the failed capture logs its evidence');
+    assert.deepEqual(Object.keys(failLog.extra).sort(),
+      ['cardNode', 'ink', 'inputs', 'promptVisible', 'rarity', 'reason', 'snapshot', 'species', 'surfaceAtEnd'],
+      'the capture-failed event keeps its exact diagnostics key set');
     assert.equal(h.F.trophyRetryPending, false);
     assert.equal(h.F.trophySlot, null);
     const ring = h.api.exportDiag();
