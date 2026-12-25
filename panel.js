@@ -7086,6 +7086,7 @@
     if (!invProgress || invJobCancel) return;
     invJobCancel = true;
     invRenderProgress();
+    try { if (invProgress && invProgress.card && typeof invProgress.card.focus === 'function') invProgress.card.focus(); } catch (e) {}
   }
 
   function invCloseProgress() {
@@ -12346,7 +12347,7 @@
     if (invRefreshTimer) { clearInterval(invRefreshTimer); invRefreshTimer = null; }
     invCloseReview();
     invCloseProgress();
-    invJobCancel = false;
+    invJobCancel = true;
     invSheetOpen = false;
     if (trophyLbHintTimer) { clearTimeout(trophyLbHintTimer); trophyLbHintTimer = null; }
     if (trophyLbCloseTimer) { clearTimeout(trophyLbCloseTimer); trophyLbCloseTimer = null; }

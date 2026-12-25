@@ -45,9 +45,10 @@
     batch count; after a sale the bridge waits up to 1.5 s (poll-interval steps) for the game tile list to match the cache.
 12. Batch progress and Cancel (2026-12-25 follow-up): batched runs show a progress card with `onProgress`
     events before batch 1 and after each batch, and a Cancel button checked before each batch; Cancel stops
-    after the running batch, which finishes and is verified. The review batch note now adds `You can watch
-    progress and cancel between batches.` Esc is blocked while the progress card is open; single-batch jobs
-    keep the hide-sheet flow.
+    after the running batch, which finishes and is verified. Cancel before batch 1 is a bridge-API-only path
+    (the panel enters batch 1 synchronously). A Cancel click moves focus to the progress card; Esc is blocked
+    while it is open; unmounting cancels before the next batch. The review batch note adds `You can watch
+    progress and cancel between batches.` Single-batch jobs keep the hide-sheet flow.
 
 ## Evidence
 
@@ -148,11 +149,12 @@ progress/cancel UI for long batched runs; a real 500-fish batch and the full 11,
 `onProgress` before batch 1 and after each batch and checks `shouldCancel` before each batch; batched runs
 show a `.inv-progress-card` in the sheet with Cancel, which stops after the running batch (partial result
 keeps `lastErrorCode: 'cancelled'` and the banner adds `You cancelled the rest.`; pre-first-batch cancel is
-`aborted`/`cancelled`). Review batch note adds `You can watch progress and cancel between batches.`
+`aborted`/`cancelled` on the bridge API only). Review batch note adds `You can watch progress and cancel between batches.`
 Evidence: `tests/game-inventory-bridge.test.js` 21/21 (two new progress/cancel tests + move-in cancel);
-`tests/panel-render.test.js` new progress/Cancel test; full `node --test` **1211/1211**; `tsc --noEmit` clean;
-deterministic build **1,400,326 bytes / `1f09f723…`**; docs 7/7; doctor exit 0 (state 6000 guard); manifest
-consistent; `git diff --check` clean. Live (ego lite, owner's `p1` sell screen, script-driven open-shadow test
+`tests/panel-render.test.js` 74/74 incl. three new progress/Cancel tests (batched sell, batched move with
+focus + unmount, single-batch no card; focused panel-render + bridge 95/95); full `node --test` **1213/1213**;
+`tsc --noEmit` clean; deterministic build **1,400,403 bytes / `54276de8…`**; docs 7/7; doctor exit 0 (state
+6000 guard); manifest consistent; `git diff --check` clean. Live (ego lite, owner's `p1` sell screen, script-driven open-shadow test
 copy with `MAX_JOB_IDS` forced to 1): 3 Anchovy review `Sell 3 fish for about 12 coins?` with `Runs in 3
 batches of up to 1 fish…`; Confirm showed `Selling fish…` / `Starting batch 1 of 3 · 0 of 3 fish`; Cancel
 showed `Cancelling after this batch…`, `cancelling: true`; batch 1 sold 1 Anchovy (4 coins), then stopped:
@@ -162,12 +164,19 @@ the rest.`, `lastJob` partial / `done: 1` / `failed: 2` / `batchesDone: 1` / `ba
 forced attempt hit a frozen game UI (`selection-failed`, 0 sold) and was rerun after reopening the game.
 Still not done: a real 500-fish batch, the full 11,751-pick sale and hand-clicked controls.
 
+**Audit follow-up (same day, after commit `2a33b41`):** the single audit pass found two real fixes and doc
+gaps, all fixed: a disabled Cancel button lost keyboard focus to the page body (now `invCancelJob` focuses the
+progress card, tested); `unmount` cleared the cancel flag and let the job continue (now it sets the flag so
+the job stops before the next batch, tested); the always-0/false `failed`/`cancelled` progress fields were
+dropped; docs were corrected (pre-first-batch cancel is a bridge-API-only path; focus/keyboard claim matches
+the tested behavior); two panel tests were added for a batched move and a single-batch sell.
+
 ## Scorecard
 
 | Area | Result |
 | :--- | :--- |
 | Spec coverage AC-01..AC-13 | AC-04..06, 08, 10..13 pass in tests/live; AC-01/02/03 partial (sheet UI has no automated test; sheet opened live with real data and driven by script in a test copy; controls not clicked by hand); AC-07/09 partial (review dialog exercised live by script: 11,751-pick batch note, Cancel and Confirm; Aquarium preview UI not clicked) |
-| AC-14 (checks + live gate) | partial: checks pass (1211/1211, validator valid, PR #41 CI green); live gate covers reader/plan/order/move/sell-gate, the live sheet, live sales after the batching fix (6 cheap Anchovy via script-driven test copy, 2-batch run forced), and the progress card + Cancel (1 sold then stopped after batch 1); a real 500-fish batch, the full 11,751-pick sale and hand-clicked controls were not run |
+| AC-14 (checks + live gate) | partial: checks pass (1213/1213, validator valid, PR #41 CI green); live gate covers reader/plan/order/move/sell-gate, the live sheet, live sales after the batching fix (6 cheap Anchovy via script-driven test copy, 2-batch run forced), and the progress card + Cancel (1 sold then stopped after batch 1); a real 500-fish batch, the full 11,751-pick sale and hand-clicked controls were not run |
 | Audit follow-up | bridge tab/ownership bug fixed with test; Move disable fixed; misleading test removed; AC ticks corrected; live-sell follow-up added `applyBatched`, list-lag wait and tests; audit pass fixed partial coins/cause reporting and made the lag test deterministic; batch progress/cancel follow-up added `onProgress`/`shouldCancel`, the progress card and Cancel, with bridge and panel-render tests and a live cancel run |
 | Protected classes never preselected | pass (fixture + live plan) |
 | No fetch/token/storage in new modules | pass (source guard + tests) |

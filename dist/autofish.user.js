@@ -3915,7 +3915,7 @@ const SPECIES = [
       if (!onProgress) return;
       try { onProgress(p); } catch (e) { /* progress is cosmetic and must never fail the job */ }
     };
-    report({ kind: kind, batchIndex: 0, batchCount: chunks.length, batchesDone: 0, total: total, done: 0, failed: 0, coins: 0, cancelled: false });
+    report({ kind: kind, batchIndex: 0, batchCount: chunks.length, batchesDone: 0, total: total, done: 0, coins: 0 });
     for (var c = 0; c < chunks.length; c++) {
       if (shouldCancel && shouldCancel()) {
         for (var u = c; u < chunks.length; u++) failedIds = failedIds.concat(chunks[u]);
@@ -3931,7 +3931,7 @@ const SPECIES = [
         doneIds = doneIds.concat(res.doneIds && res.doneIds.length ? res.doneIds : chunks[c]);
         batchesDone += 1;
         coins += isFiniteNumber(res.coins) ? res.coins : 0;
-        report({ kind: kind, batchIndex: c + 1, batchCount: chunks.length, batchesDone: batchesDone, total: total, done: doneIds.length, failed: 0, coins: coins, cancelled: false });
+        report({ kind: kind, batchIndex: c + 1, batchCount: chunks.length, batchesDone: batchesDone, total: total, done: doneIds.length, coins: coins });
         continue;
       }
       if (res && res.doneIds && res.doneIds.length) {
@@ -23768,6 +23768,7 @@ const SPECIES = [
     if (!invProgress || invJobCancel) return;
     invJobCancel = true;
     invRenderProgress();
+    try { if (invProgress && invProgress.card && typeof invProgress.card.focus === 'function') invProgress.card.focus(); } catch (e) {}
   }
 
   function invCloseProgress() {
@@ -29028,7 +29029,7 @@ const SPECIES = [
     if (invRefreshTimer) { clearInterval(invRefreshTimer); invRefreshTimer = null; }
     invCloseReview();
     invCloseProgress();
-    invJobCancel = false;
+    invJobCancel = true;
     invSheetOpen = false;
     if (trophyLbHintTimer) { clearTimeout(trophyLbHintTimer); trophyLbHintTimer = null; }
     if (trophyLbCloseTimer) { clearTimeout(trophyLbCloseTimer); trophyLbCloseTimer = null; }
