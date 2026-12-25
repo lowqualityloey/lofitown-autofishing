@@ -20,7 +20,9 @@ Smaller fixes from the same pass:
 - Structural test in `tests/timing.test.js` updated for the owned-copy call while keeping the uiCanvas-only intent.
 - Task Record and README corrected: focused count is 27/27 for the two Secret files, 260/260 for the eight focused files, build 1,247,593 bytes.
 
-Non-blocking notes left as-is: the capture lifecycle state lives on `F` in `autofish.js`, consistent with the rest of the file; diagnostic event payloads repeat fields from the ring entry; the behavior test file is large. None changes behavior or AC coverage.
+Non-blocking notes left as-is: the capture lifecycle state lives on `F` in `autofish.js`, consistent with the rest of the file; the behavior test file is large. None changes behavior or AC coverage.
+
+Follow-up (2026-12-25): the timeout event, capture-failed event and ring entry now share one builder, `trophyDiagBuild`, which returns the ring entry plus the common event payload. Event data is unchanged; the behavior test now pins the exact key sets of both events. `dist/autofish.user.js` is 1,247,703 bytes after this change (the 1,247,593 bytes above is the earlier committed build). Focused tests pass (260/260); one timing structural regex was updated to the builder name with its intent kept.
 
 ## Verification after fixes
 

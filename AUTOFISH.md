@@ -3710,5 +3710,5 @@ reason, surface, card-node timeline, inputs, snapshot state and ink; a pre-text 
 **Verification.** Unit and fixture tests: `tests/secret-trophy-capture.test.js`,
 `tests/secret-trophy-behavior.test.js`, migrated `tests/timing.test.js`, `tests/trophy-render.test.js`
 and `tests/key-defer.test.js`, hold guard in `tests/simulator.test.js`; full `node --test` 1177
-tests (1176 passed, 1 skipped), typecheck 0, build 1,247,593 bytes. Live next-Secret gate E1 remains
+tests (1176 passed, 1 skipped), typecheck 0, build 1,247,703 bytes. Live next-Secret gate E1 remains
 pending (no Secret occurred) and is not claimed as passed.
