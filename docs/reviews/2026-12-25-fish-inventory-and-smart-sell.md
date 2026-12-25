@@ -36,6 +36,9 @@
 9. The inventory note is folded into `playerNote` to keep the existing note chain exact.
 10. Bridge has extra local codes `bad-job`, `unknown-target`, `target-sold`, `wrong-side`, `stale-target`,
     `malformed`, `error`, `no-snapshot`, `wrong-tab` beside the spec 5.6 codes.
+11. `applyBatched` (2026-12-25 follow-up): selections over 500 ids are split into sequential jobs of up to
+    500 (total cap 50,000); the run stops at the first batch that is not `done`; the review dialog shows the
+    batch count; after a sale the bridge waits up to 25 × 60 ms for the game tile list to match the cache.
 
 ## Evidence
 
@@ -100,13 +103,36 @@ the script across reloads (the runtime panel is active now). An audit of these s
 (full-suite failures, "version stays 3.9.130", sheet never seen live); they were reconciled in the task record,
 this review, docs/README and STATE §7 with no code change.
 
+## Live-sell follow-up (2026-12-25)
+
+The owner reported `The action has no valid fish to work on.` when selling 11,751 smart-sell picks with the
+sell screen open. Live `lastJob` showed `bad-job`: `invRunJob` sent all 11,751 ids to `Bridge.apply`, whose
+single-job cap is `MAX_JOB_IDS = 500`. Fix: `Bridge.applyBatched` runs selections up to 50,000 ids as
+sequential verified jobs of ≤500 and stops at the first batch that is not `done` (reporting its code as
+`lastErrorCode`); `apply` waits up to 25 × 60 ms for the game tile list to catch up with the cache after a
+sale; selection verification polls up to 26 tries; sell `done` reports `coins`; the review dialogs show the
+batch count for selections over 500. Tests: bridge 17/17 (1,200-fish 500+500+200 run that stops on a failed
+second batch; tile-list lag after a sale); full suite 1206/1206; build **1,389,895 bytes / `9a9cc080…`**.
+
+Live check in ego lite on the owner's `p1` tab (sell screen open, 26,392 tiles), using a script-driven test
+copy with an open shadow root: the 11,751-pick review read `Sell 11751 fish for about 214,693 coins?` with
+`Runs in 24 batches of up to 500 fish. AutoFish stops if a batch does not complete.` and Cancel kept the
+selection. A 2-Anchovy sale through review and Confirm finished `done` with banner `Sold 2 fish for 8 coins.`
+(26,392 → 26,390 tiles). With batch size forced to 1 for the test copy, the first 2-batch run sold batch 1
+then failed batch 2 with `list-mismatch` because the sold tile was still listed; after the list-lag wait was
+added, the rerun sold 2 fish in 2 batches (`batchesDone: 2`, 8 coins, 26,389 → 26,387 tiles). In total 5
+cheap Anchovy (4 coins each) were sold on the owner's account. No script errors in the tested flows; one ego
+evaluate call timed out while a main-frame navigation was pending, but the page stayed on the same document
+and the sale completed. Not done: the full 11,751-pick sale, hand clicks on sheet controls, and the
+Tampermonkey Update click. AC-07 and AC-14 stay partial; the sheet UI still has no automated panel test.
+
 ## Scorecard
 
 | Area | Result |
 | :--- | :--- |
-| Spec coverage AC-01..AC-13 | AC-04..06, 08, 10..13 pass in tests/live; AC-01/02/03 partial (sheet UI has no automated test; the 3.9.131 sheet was opened live via the panel API and seen rendered with real data; controls were not clicked by hand); AC-07/09 not clicked live |
-| AC-14 (checks + live gate) | partial: checks pass (1204/1204, validator valid, CI run `51851481832` green); live gate covers reader/plan/order/move/sell-gate and the live sheet opened via API; a live sale and hand-clicked sheet controls were not run |
-| Audit follow-up | bridge tab/ownership bug fixed with test; Move disable fixed; misleading test removed; AC ticks corrected |
+| Spec coverage AC-01..AC-13 | AC-04..06, 08, 10..13 pass in tests/live; AC-01/02/03 partial (sheet UI has no automated test; sheet opened live with real data and driven by script in a test copy; controls not clicked by hand); AC-07/09 partial (review dialog exercised live by script: 11,751-pick batch note, Cancel and Confirm; Aquarium preview UI not clicked) |
+| AC-14 (checks + live gate) | partial: checks pass (1206/1206, validator valid, PR #41 CI green); live gate covers reader/plan/order/move/sell-gate, the live sheet, and live sales after the batching fix (5 cheap Anchovy via script-driven test copy); the full 11,751-pick sale and hand-clicked controls were not run |
+| Audit follow-up | bridge tab/ownership bug fixed with test; Move disable fixed; misleading test removed; AC ticks corrected; live-sell follow-up added `applyBatched`, list-lag wait and tests |
 | Protected classes never preselected | pass (fixture + live plan) |
 | No fetch/token/storage in new modules | pass (source guard + tests) |
 | Fail-closed bridge gates | pass (fixture + live order/sell gate) |

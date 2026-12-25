@@ -54,9 +54,12 @@ function makeGame(opts) {
     partialMove: o.partialMove === undefined ? null : o.partialMove,
     rateLimitNotice: !!o.rateLimitNotice,
     sellFails: !!o.sellFails,
+    sellFailsOn: o.sellFailsOn || 0,
+    sellDomLagMs: o.sellDomLagMs || 0,
     sellPriceOverride: o.sellPriceOverride,
     overview: !!o.overview,
-    onTyped: o.onTyped || null
+    onTyped: o.onTyped || null,
+    tileEls: new Map()
   };
   const gridEl = () => doc.querySelector('#fishing-inventory-grid');
 
@@ -74,6 +77,7 @@ function makeGame(opts) {
   function shardsOf(f) { return f.shardsSellPrice || 0; }
 
   function render() {
+    state.tileEls.clear();
     while (doc.body.firstChild) doc.body.removeChild(doc.body.firstChild);
     if (!state.open) { doc.body.appendChild(el('div', { id: 'game', class: 'game' })); return; }
     const dialog = el('div', { role: 'dialog', 'aria-label': 'Town Almanac' });
@@ -105,18 +109,19 @@ function makeGame(opts) {
       const shards = sel.reduce((s, f) => s + shardsOf(f), 0);
       const shown = state.sellPriceOverride !== undefined ? state.sellPriceOverride : total;
       dialog.appendChild(el('output', { 'aria-label': 'Combined sell price for ' + n + ' selected fish: ' + shown + ' dollars and ' + shards + ' shards' }));
-      if (n > 1) dialog.appendChild(el('p', {}, n + ' fish selected'));
+      dialog.appendChild(el('p', { 'data-sel-count': '1' }, n + ' fish selected'));
       if (sel.some(f => f.isShiny)) dialog.appendChild(el('p', { role: 'alert' }, 'Warning: shiny fish selected!'));
-      const sellBtn = el('button', { 'aria-label': 'Sell ' + n + ' selected fish for ' + shown + ' dollars' }, 'Sell');
+      const selBtn = 'Sell ' + n + ' selected fish for ' + shown + ' dollars';
+      const sellBtn = el('button', { 'aria-label': selBtn }, 'Sell');
       if (n === 0) sellBtn.setAttribute('disabled', '');
       sellBtn.addEventListener('click', () => {
         if (sellBtn.hasAttribute('disabled')) return;
         state.clicks.sell += 1;
-        if (state.sellFails) { render(); return; }
+        if (state.sellFails || (state.sellFailsOn > 0 && state.clicks.sell >= state.sellFailsOn)) { render(); return; }
         const selNow = selectedFish();
         selNow.forEach(f => { f.isSold = true; });
         state.pressed.clear();
-        render();
+        if (state.sellDomLagMs > 0) setTimeout(render, state.sellDomLagMs); else render();
       });
       dialog.appendChild(sellBtn);
     } else {
@@ -166,18 +171,55 @@ function makeGame(opts) {
     }
     doc.body.appendChild(dialog);
   }
+  // Update selection-dependent DOM in place (like the live game, which keeps tile nodes), so a
+  // large selection loop is fast and the bridge's captured tile nodes stay connected.
+  function syncSelection() {
+    if (!doc.querySelector('#fishing-inventory-grid')) return;
+    const sel = selectedFish();
+    const n = sel.length;
+    if (state.sellOpen) {
+      const total = sel.reduce((s, f) => s + coinsOf(f), 0);
+      const shards = sel.reduce((s, f) => s + shardsOf(f), 0);
+      const shown = state.sellPriceOverride !== undefined ? state.sellPriceOverride : total;
+      const out = doc.querySelector('output[aria-label^="Combined sell price"]');
+      if (out) out.setAttribute('aria-label', 'Combined sell price for ' + n + ' selected fish: ' + shown + ' dollars and ' + shards + ' shards');
+      const sellBtn = doc.querySelector('button[aria-label^="Sell "]');
+      if (sellBtn) {
+        sellBtn.setAttribute('aria-label', 'Sell ' + n + ' selected fish for ' + shown + ' dollars');
+        if (n === 0) sellBtn.setAttribute('disabled', ''); else sellBtn.removeAttribute('disabled');
+      }
+      const cnt = doc.querySelector('[data-sel-count]');
+      if (cnt) cnt.textContent = n + ' fish selected';
+    } else {
+      const moveBtn = doc.querySelector('button[aria-label^="Move "], button[aria-label^="Remove "]');
+      if (moveBtn) {
+        const moveWord = state.tab === 'aquarium' ? 'Remove' : 'Move';
+        const dest = state.tab === 'aquarium' ? ' from aquarium' : ' to aquarium';
+        const label = n === 1 ? moveWord + ' ' + displayOf(sel[0]) + dest : moveWord + ' ' + n + ' fish' + dest;
+        moveBtn.setAttribute('aria-label', label);
+        if (n === 0) moveBtn.setAttribute('disabled', ''); else moveBtn.removeAttribute('disabled');
+      }
+    }
+  }
   function tile(f) {
     // Live tile labels carry the raw fish name (no Shiny/Golden prefix), even for shiny fish.
     const btn = el('button', { 'aria-label': 'Select ' + f.name, 'aria-pressed': state.pressed.has(String(f.id)) ? 'true' : 'false' }, '');
+    const key = String(f.id);
+    state.tileEls.set(key, btn);
     btn.addEventListener('click', () => {
       state.clicks.tile += 1;
-      const key = String(f.id);
       if (state.sellOpen || state.multi) {
         if (state.pressed.has(key)) state.pressed.delete(key); else state.pressed.add(key);
+        btn.setAttribute('aria-pressed', state.pressed.has(key) ? 'true' : 'false');
       } else {
+        for (const oldId of state.pressed) {
+          const oldBtn = state.tileEls.get(oldId);
+          if (oldBtn) oldBtn.setAttribute('aria-pressed', 'false');
+        }
         state.pressed = new Set([key]);
+        btn.setAttribute('aria-pressed', 'true');
       }
-      render();
+      syncSelection();
     });
     return btn;
   }
@@ -436,6 +478,67 @@ test('precondition aborts: hidden tab, typing focus, sell-screen-open, wrong sid
   assert.equal((await Bridge.apply({ kind: 'move-in', ids: ['nope'] }, g.io)).code, 'unknown-target');
   assert.equal((await Bridge.apply({ kind: 'move-in', ids: [] }, g.io)).code, 'bad-job');
   assert.equal((await Bridge.apply({ kind: 'zap', ids: ['1'] }, g.io)).code, 'bad-job');
+});
+
+test('batched sell splits over 500 fish into sequential verified batches and stops at the first failure', async () => {
+  const fish = [];
+  for (let i = 0; i < 1200; i++) fish.push(mkFish('f' + i, 'Sardine', 2));
+  const ids = fish.map(f => f.id);
+  const one = Inv.goldOf(LEDGER.speciesInfo('Sardine'), 2, false);
+  const g = makeGame({ sellOpen: true, fish, mode: 'date', dir: 'desc' });
+  // apply() itself still keeps its one-job cap; the batched runner splits before calling it.
+  const over = await Bridge.apply({ kind: 'sell', ids }, g.io);
+  assert.equal(over.code, 'bad-job');
+  const res = await Bridge.applyBatched({ kind: 'sell', ids }, g.io);
+  assert.equal(res.status, 'done', res.message);
+  assert.equal(res.code, 'done');
+  assert.equal(res.doneIds.length, 1200);
+  assert.equal(res.failedIds.length, 0);
+  assert.equal(res.batchCount, 3);
+  assert.equal(res.batchesDone, 3);
+  assert.equal(res.coins, 1200 * one);
+  assert.match(res.message, new RegExp('Sold 1200 fish for ' + (1200 * one) + ' dollars'));
+  assert.equal(g.state.clicks.sell, 3, 'one sell click per batch');
+  assert.equal(g.state.fish.every(f => f.isSold), true);
+  assert.equal(g.state.pressed.size, 0);
+  // First batch verifies done, second batch fails: stop, report done 500 and the other 700 as failed.
+  const fish2 = [];
+  for (let i = 0; i < 1200; i++) fish2.push(mkFish('g' + i, 'Sardine', 2));
+  const g2 = makeGame({ sellOpen: true, fish: fish2, mode: 'date', dir: 'desc', sellFailsOn: 2 });
+  const res2 = await Bridge.applyBatched({ kind: 'sell', ids: fish2.map(f => f.id) }, g2.io);
+  assert.equal(res2.status, 'partial', res2.message);
+  assert.equal(res2.doneIds.length, 500);
+  assert.equal(res2.failedIds.length, 700);
+  assert.equal(res2.batchesDone, 1);
+  assert.equal(res2.batchCount, 3);
+  assert.equal(res2.lastErrorCode, 'failed');
+  assert.equal(g2.state.clicks.sell, 2, 'the third batch is never attempted');
+  assert.equal(g2.state.fish.filter(f => f.isSold).length, 500);
+  // Small jobs pass straight through apply(); malformed batched jobs fail closed.
+  const g3 = makeGame({ sellOpen: true, fish: [mkFish('1', 'Tuna', 3)], mode: 'date', dir: 'desc' });
+  const small = await Bridge.applyBatched({ kind: 'sell', ids: ['1'] }, g3.io);
+  assert.equal(small.status, 'done');
+  assert.equal(g3.state.clicks.sell, 1);
+  assert.equal((await Bridge.applyBatched({ kind: 'sell', ids: [] }, g3.io)).code, 'bad-job');
+  assert.equal((await Bridge.applyBatched({ kind: 'sell', ids: ['1', '1'] }, g3.io)).code, 'bad-job');
+  assert.equal((await Bridge.applyBatched({ kind: 'zap', ids: ['1'] }, g3.io)).code, 'bad-job');
+});
+
+test('a list that lags behind the cache after a sale is waited for, not reported as a mismatch', async () => {
+  const g = makeGame({ sellOpen: true, fish: [mkFish('1', 'Sardine', 2), mkFish('2', 'Sardine', 3)], mode: 'date', dir: 'desc', sellDomLagMs: 40 });
+  const io = Object.assign({}, g.io, {
+    sleep: (ms) => new Promise(r => setTimeout(r, Math.min(ms, 20))),
+    timeouts: { openMs: 0, settleMs: 1, pollMs: 10, sellMs: 100 }
+  });
+  const r1 = await Bridge.apply({ kind: 'sell', ids: ['1'] }, io);
+  assert.equal(r1.status, 'done', r1.message);
+  // The cache already says sold, but the game's tiles still include the sold fish for a moment.
+  const domBefore = g.find();
+  assert.equal(domBefore.tiles.length, 2, 'the tile list lags behind the cache');
+  const r2 = await Bridge.apply({ kind: 'sell', ids: ['2'] }, io);
+  assert.equal(r2.status, 'done', r2.message);
+  assert.equal(g.state.clicks.sell, 2);
+  assert.equal(g.state.fish.every(f => f.isSold), true);
 });
 
 test('sell failure leaves nothing sold and reports failed without a retry', async () => {

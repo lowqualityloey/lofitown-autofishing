@@ -6856,6 +6856,10 @@
     /** @type {HTMLInputElement | null} */
     var shinyTick = null;
     var confirmLabel = '';
+    var bridgeMax = window.AutoFishGameInventoryBridge && typeof window.AutoFishGameInventoryBridge.MAX_JOB_IDS === 'number' ? window.AutoFishGameInventoryBridge.MAX_JOB_IDS : 0;
+    var batchNote = bridgeMax > 0 && selected.length > bridgeMax
+      ? 'Runs in ' + Math.ceil(selected.length / bridgeMax) + ' batches of up to ' + bridgeMax + ' fish. AutoFish stops if a batch does not complete.'
+      : '';
     if (kind === 'move-in' || kind === 'move-back') {
       var toAquarium = kind === 'move-in';
       var n = selected.length;
@@ -6898,6 +6902,7 @@
       for (var m = 0; m < show; m++) moveList.appendChild(el('li', '', selected[m].name + (selected[m].isShiny ? ' (Shiny)' : '') + ' · ' + invWeightText(selected[m].weight) + (selected[m].protected ? ' · Kept (' + selected[m].reasonsText.join(', ') + ')' : '')));
       if (selected.length > show) moveList.appendChild(el('li', 'inv-review-more', 'and ' + (selected.length - show) + ' more'));
       bodyNodes.push(moveList);
+      if (batchNote) bodyNodes.push(el('p', 'inv-review-note', batchNote));
       confirmLabel = 'Move ' + n + ' fish in game';
     } else {
       var totalCoins = 0, totalShards = 0, unknownCoins = false, shinyCount = 0;
@@ -6933,6 +6938,7 @@
         bodyNodes.push(tickWrap);
       }
       if (unknownCoins) bodyNodes.push(el('p', 'inv-review-line warn', 'A selected fish has an unknown value, so AutoFish will not sell it.'));
+      if (batchNote) bodyNodes.push(el('p', 'inv-review-note', batchNote));
       bodyNodes.push(el('p', 'inv-review-note', 'Estimated total. The game shows the final total before selling.'));
       confirmLabel = 'Sell ' + selected.length + ' fish in game';
     }
@@ -6998,8 +7004,9 @@
     if (ui && ui.invSheet) ui.invSheet.classList.add('hide');
     /** @type {any} */
     var res = null;
+    var runJob = typeof B.applyBatched === 'function' ? B.applyBatched : B.apply;
     try {
-      res = await B.apply({ kind: kind, ids: ids }, {
+      res = await runJob({ kind: kind, ids: ids }, {
         read: invReadSnapshot,
         doc: document,
         win: window,
@@ -7046,6 +7053,7 @@
     if (res.status === 'aborted' || res.code === 'sell-screen-open' || res.code === 'sell-screen-closed' || res.code === 'dialog-open-failed' || res.code === 'list-mismatch' || res.code === 'unexpected-selection' || res.code === 'selection-failed' || res.code === 'label-mismatch' || res.code === 'price-mismatch' || res.code === 'unknown-value' || res.code === 'button-disabled' || res.code === 'hidden-tab' || res.code === 'typing-focus') {
       return copy;
     }
+    if (res.rateLimited && res.code === 'failed' && B && B.ABORT_COPY) return B.ABORT_COPY['rate-limited'];
     if (kind === 'sell' && res.code === 'failed') return 'The sale did not complete. No fish were marked sold.';
     return copy;
   }

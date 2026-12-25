@@ -3026,6 +3026,8 @@ const SPECIES = [
   'use strict';
 
   var MAX_JOB_IDS = 500;
+  /** Hard ceiling for one batched request (the inventory reader keeps at most 50,000 rows). */
+  var MAX_BATCH_IDS = 50000;
   var SORT_MODE_KEY = 'lofi.fishInventorySortMode';
   var SORT_DIRECTION_KEY = 'lofi.fishInventorySortDirection';
   var SELL_LABEL = 'Sell fish inventory';
@@ -3342,10 +3344,11 @@ const SPECIES = [
    * Normalize job ids to unique non-empty strings. Returns null for an empty, oversized or
    * malformed list.
    * @param {any} rawIds
+   * @param {number} maxLen
    * @returns {string[] | null}
    */
-  function normalizeIds(rawIds) {
-    if (!Array.isArray(rawIds) || rawIds.length === 0 || rawIds.length > MAX_JOB_IDS) return null;
+  function normalizeIdsTo(rawIds, maxLen) {
+    if (!Array.isArray(rawIds) || rawIds.length === 0 || rawIds.length > maxLen) return null;
     /** @type {string[]} */
     var ids = [];
     for (var i = 0; i < rawIds.length; i++) {
@@ -3357,6 +3360,11 @@ const SPECIES = [
       ids.push(key);
     }
     return ids;
+  }
+
+  /** @param {any} rawIds @returns {string[] | null} */
+  function normalizeIds(rawIds) {
+    return normalizeIdsTo(rawIds, MAX_JOB_IDS);
   }
 
   /**
@@ -3599,9 +3607,22 @@ const SPECIES = [
       }
       if (dom.shinyOnly && dom.shinyOnly.pressed) return resultOf('failed', 'list-mismatch', { opened: state.opened });
 
-      // 5. The game's list must be exactly what the reader predicts, in order.
+      // 5. The game's list must be exactly what the reader predicts, in order. After a sale or
+      // move the cache can change a moment before React updates the tiles, so give the grid a
+      // short bounded wait to reach the predicted tile count before declaring a mismatch.
       var prefs = readSortPrefs(win, Inv);
       var ordered = Inv.gameOrder(snap.fish, wantView, prefs.mode, prefs.direction, Ledger);
+      var listTries = 0;
+      while (dom.tiles.length !== ordered.length && listTries < 25) {
+        await sleep(60);
+        dom = findGameInventory(doc, visible);
+        if (!dom) return resultOf('failed', 'dialog-open-failed', { opened: state.opened });
+        if (kind === 'sell' && dom.mode !== 'sell') return resultOf('aborted', 'sell-screen-closed', { opened: state.opened });
+        if (kind !== 'sell' && dom.mode === 'sell') return resultOf('aborted', 'sell-screen-open', { opened: state.opened });
+        prefs = readSortPrefs(win, Inv);
+        ordered = Inv.gameOrder(snap.fish, wantView, prefs.mode, prefs.direction, Ledger);
+        listTries += 1;
+      }
       if (dom.tiles.length !== ordered.length) return resultOf('failed', 'list-mismatch', { opened: state.opened });
       /** @type {Record<string, number>} */
       var indexOfKey = Object.create(null);
@@ -3652,29 +3673,33 @@ const SPECIES = [
         }
       }
 
-      // 7. Click each target tile once, then verify exactly those tiles are pressed.
+      // 7. Click each target tile once, then verify exactly those tiles are pressed. React may
+      // apply a large batch of clicks after the loop returns, so poll briefly instead of one read.
       for (var c = 0; c < targetIndexes.length; c++) {
         var idx = targetIndexes[c];
         click(dom.tiles[idx].el);
         clickedTiles.push({ index: idx });
       }
       var settle = timeoutOf(opts, 'settleMs', DEFAULT_TIMEOUTS.settleMs);
-      await sleep(settle > 60 ? 60 : settle);
-      var check = findGameInventory(doc, visible);
-      if (!check || check.tiles.length !== ordered.length) {
-        undo();
-        return resultOf('failed', 'selection-failed', { opened: state.opened });
+      var firstWait = settle > 60 ? 60 : settle;
+      var selectionOk = false;
+      /** @type {any} */
+      var check = null;
+      for (var tries = 0; tries < 26 && !selectionOk; tries++) {
+        await sleep(tries === 0 ? firstWait : 60);
+        check = findGameInventory(doc, visible);
+        if (!check || check.tiles.length !== ordered.length) continue;
+        var pressedCount = 0;
+        for (var a = 0; a < check.tiles.length; a++) {
+          if (check.tiles[a].pressed) pressedCount += 1;
+        }
+        var allTargetsPressed = true;
+        for (var ti = 0; ti < targetIndexes.length; ti++) {
+          if (!check.tiles[targetIndexes[ti]] || !check.tiles[targetIndexes[ti]].pressed) allTargetsPressed = false;
+        }
+        selectionOk = allTargetsPressed && pressedCount === targetIndexes.length;
       }
-      var pressedCount = 0;
-      var allTargetsPressed = true;
-      for (var a = 0; a < check.tiles.length; a++) {
-        if (!check.tiles[a].pressed) continue;
-        pressedCount += 1;
-      }
-      for (var ti = 0; ti < targetIndexes.length; ti++) {
-        if (!check.tiles[targetIndexes[ti]].pressed) allTargetsPressed = false;
-      }
-      if (!allTargetsPressed || pressedCount !== targetIndexes.length) {
+      if (!selectionOk) {
         undo();
         return resultOf('failed', 'selection-failed', { opened: state.opened });
       }
@@ -3793,10 +3818,12 @@ const SPECIES = [
       }
       var notices = noticeText(doc);
       var rateLimited = notices.indexOf('Try again in a minute') >= 0;
+      var doneCoins = kind === 'sell' ? (totalCoinsOf('sell', pre.fish, Inv, Ledger) || 0) : 0;
       var extra = { opened: state.opened, doneIds: doneIds, failedIds: failedIds, rateLimited: rateLimited };
+      if (kind === 'sell') extra.coins = doneCoins;
       if (failedIds.length === 0) {
         var doneMessage = kind === 'sell'
-          ? 'Sold ' + ids.length + ' fish for ' + (totalCoinsOf('sell', pre.fish, Inv, Ledger) || 0) + ' dollars.'
+          ? 'Sold ' + ids.length + ' fish for ' + doneCoins + ' dollars.'
           : (kind === 'move-in' ? 'Moved ' + ids.length + ' fish to the aquarium.' : 'Moved ' + ids.length + ' fish back to inventory.');
         return resultOf('done', 'done', Object.assign(extra, { message: doneMessage }));
       }
@@ -3815,8 +3842,74 @@ const SPECIES = [
     }
   }
 
+  /**
+   * Run one logical action over many fish in sequential jobs of at most MAX_JOB_IDS. The player
+   * confirms once; each batch runs the full apply() checks, and the next batch starts only after
+   * the previous one is verified done. Stops at the first batch that is not done and reports
+   * every unsold/unmoved id in failedIds (including batches that were not attempted).
+   * @param {any} job
+   * @param {any} io
+   */
+  async function applyBatched(job, io) {
+    var opts = io || {};
+    var kind = job && job.kind;
+    if (kind !== 'move-in' && kind !== 'move-back' && kind !== 'sell') return resultOf('failed', 'bad-job');
+    var ids = normalizeIdsTo(job && job.ids, MAX_BATCH_IDS);
+    if (!ids) return resultOf('failed', 'bad-job');
+    if (ids.length <= MAX_JOB_IDS) return apply({ kind: kind, ids: ids }, opts);
+    /** @type {string[][]} */
+    var chunks = [];
+    for (var i = 0; i < ids.length; i += MAX_JOB_IDS) chunks.push(ids.slice(i, i + MAX_JOB_IDS));
+    /** @type {string[]} */
+    var doneIds = [];
+    /** @type {string[]} */
+    var failedIds = [];
+    var opened = false, rateLimited = false, batchesDone = 0, coins = 0;
+    var failCode = 'error', failMessage = ABORT_COPY.error, failStatus = 'failed';
+    for (var c = 0; c < chunks.length; c++) {
+      var res = await apply({ kind: kind, ids: chunks[c] }, opts);
+      opened = opened || !!(res && res.opened);
+      rateLimited = rateLimited || !!(res && res.rateLimited);
+      if (res && res.status === 'done') {
+        doneIds = doneIds.concat(res.doneIds && res.doneIds.length ? res.doneIds : chunks[c]);
+        batchesDone += 1;
+        coins += isFiniteNumber(res.coins) ? res.coins : 0;
+        continue;
+      }
+      if (res && res.doneIds && res.doneIds.length) {
+        doneIds = doneIds.concat(res.doneIds);
+        coins += isFiniteNumber(res.coins) ? res.coins : 0;
+      }
+      if (res && res.failedIds && res.failedIds.length) failedIds = failedIds.concat(res.failedIds);
+      else failedIds = failedIds.concat(chunks[c]);
+      for (var r = c + 1; r < chunks.length; r++) failedIds = failedIds.concat(chunks[r]);
+      failCode = (res && res.code) || 'error';
+      failMessage = (res && res.message) || ABORT_COPY.error;
+      failStatus = (res && res.status) || 'failed';
+      break;
+    }
+    var extra = {
+      opened: opened, doneIds: doneIds, failedIds: failedIds, rateLimited: rateLimited,
+      batchCount: chunks.length, batchesDone: batchesDone, coins: coins, lastErrorCode: failedIds.length > 0 ? failCode : ''
+    };
+    if (failedIds.length === 0) {
+      var doneMessage = kind === 'sell'
+        ? 'Sold ' + doneIds.length + ' fish for ' + coins + ' dollars.'
+        : (kind === 'move-in' ? 'Moved ' + doneIds.length + ' fish to the aquarium.' : 'Moved ' + doneIds.length + ' fish back to inventory.');
+      return resultOf('done', 'done', Object.assign(extra, { message: doneMessage }));
+    }
+    var partial = doneIds.length > 0;
+    /** @type {'done'|'partial'|'failed'|'aborted'} */
+    var status = partial ? 'partial' : (failStatus === 'aborted' ? 'aborted' : 'failed');
+    var message = partial
+      ? (kind === 'sell' ? 'Sold ' + doneIds.length + ' of ' + ids.length + ' fish.' : 'Moved ' + doneIds.length + ' of ' + ids.length + ' fish.')
+      : failMessage;
+    return resultOf(status, partial ? 'partial' : failCode, Object.assign(extra, { message: message }));
+  }
+
   return {
     MAX_JOB_IDS: MAX_JOB_IDS,
+    MAX_BATCH_IDS: MAX_BATCH_IDS,
     ABORT_COPY: ABORT_COPY,
     DEFAULT_TIMEOUTS: DEFAULT_TIMEOUTS,
     displayName: displayName,
@@ -3825,7 +3918,8 @@ const SPECIES = [
     inventoryOpen: inventoryOpen,
     sendInventoryKey: sendInventoryKey,
     openGameInventory: openGameInventory,
-    apply: apply
+    apply: apply,
+    applyBatched: applyBatched
   };
 });
 
@@ -23385,6 +23479,10 @@ const SPECIES = [
     /** @type {HTMLInputElement | null} */
     var shinyTick = null;
     var confirmLabel = '';
+    var bridgeMax = window.AutoFishGameInventoryBridge && typeof window.AutoFishGameInventoryBridge.MAX_JOB_IDS === 'number' ? window.AutoFishGameInventoryBridge.MAX_JOB_IDS : 0;
+    var batchNote = bridgeMax > 0 && selected.length > bridgeMax
+      ? 'Runs in ' + Math.ceil(selected.length / bridgeMax) + ' batches of up to ' + bridgeMax + ' fish. AutoFish stops if a batch does not complete.'
+      : '';
     if (kind === 'move-in' || kind === 'move-back') {
       var toAquarium = kind === 'move-in';
       var n = selected.length;
@@ -23427,6 +23525,7 @@ const SPECIES = [
       for (var m = 0; m < show; m++) moveList.appendChild(el('li', '', selected[m].name + (selected[m].isShiny ? ' (Shiny)' : '') + ' · ' + invWeightText(selected[m].weight) + (selected[m].protected ? ' · Kept (' + selected[m].reasonsText.join(', ') + ')' : '')));
       if (selected.length > show) moveList.appendChild(el('li', 'inv-review-more', 'and ' + (selected.length - show) + ' more'));
       bodyNodes.push(moveList);
+      if (batchNote) bodyNodes.push(el('p', 'inv-review-note', batchNote));
       confirmLabel = 'Move ' + n + ' fish in game';
     } else {
       var totalCoins = 0, totalShards = 0, unknownCoins = false, shinyCount = 0;
@@ -23462,6 +23561,7 @@ const SPECIES = [
         bodyNodes.push(tickWrap);
       }
       if (unknownCoins) bodyNodes.push(el('p', 'inv-review-line warn', 'A selected fish has an unknown value, so AutoFish will not sell it.'));
+      if (batchNote) bodyNodes.push(el('p', 'inv-review-note', batchNote));
       bodyNodes.push(el('p', 'inv-review-note', 'Estimated total. The game shows the final total before selling.'));
       confirmLabel = 'Sell ' + selected.length + ' fish in game';
     }
@@ -23527,8 +23627,9 @@ const SPECIES = [
     if (ui && ui.invSheet) ui.invSheet.classList.add('hide');
     /** @type {any} */
     var res = null;
+    var runJob = typeof B.applyBatched === 'function' ? B.applyBatched : B.apply;
     try {
-      res = await B.apply({ kind: kind, ids: ids }, {
+      res = await runJob({ kind: kind, ids: ids }, {
         read: invReadSnapshot,
         doc: document,
         win: window,
@@ -23575,6 +23676,7 @@ const SPECIES = [
     if (res.status === 'aborted' || res.code === 'sell-screen-open' || res.code === 'sell-screen-closed' || res.code === 'dialog-open-failed' || res.code === 'list-mismatch' || res.code === 'unexpected-selection' || res.code === 'selection-failed' || res.code === 'label-mismatch' || res.code === 'price-mismatch' || res.code === 'unknown-value' || res.code === 'button-disabled' || res.code === 'hidden-tab' || res.code === 'typing-focus') {
       return copy;
     }
+    if (res.rateLimited && res.code === 'failed' && B && B.ABORT_COPY) return B.ABORT_COPY['rate-limited'];
     if (kind === 'sell' && res.code === 'failed') return 'The sale did not complete. No fish were marked sold.';
     return copy;
   }
