@@ -3070,6 +3070,26 @@ const SPECIES = [
     'done': 'Done.',
     'error': 'AutoFish could not complete the game action.'
   };
+  /** Short cause-only text for a batched run that stopped partway (no "nothing was changed" claims). */
+  var BATCH_STOP_COPY = {
+    'rate-limited': 'The game asked to try again in a minute.',
+    'list-mismatch': 'The game list changed during the run. Clear its Shiny only and rarity filters, then try again.',
+    'price-mismatch': "The game's list no longer matches. Reset its filters and sort, then try again.",
+    'unexpected-selection': 'The game inventory had fish selected. Clear that selection, then try again.',
+    'selection-failed': 'The game did not keep the next fish selected.',
+    'label-mismatch': 'The game button did not match the selected fish.',
+    'button-disabled': 'The game button was not available.',
+    'sell-screen-closed': "The sell screen closed. Reopen Marlin's Fish Shack's counter and try again.",
+    'sell-screen-open': 'The sell screen opened during the run. Close it and try again.',
+    'wrong-tab': 'The game inventory tab did not switch. Try again.',
+    'stale-target': 'The game inventory changed during the run. Refresh the list and try again.',
+    'unknown-target': 'A selected fish left the game inventory during the run. Refresh the list and try again.',
+    'target-sold': 'A selected fish was already sold. Refresh the list.',
+    'wrong-side': 'A selected fish was not where the action expected it. Refresh the list.',
+    'hidden-tab': 'The game tab was hidden during the run.',
+    'typing-focus': 'A text field took focus during the run.',
+    'no-snapshot': 'The game inventory stopped loading. Open it again and retry.'
+  };
 
   /** @param {any} value */
   function isFiniteNumber(value) {
@@ -3558,6 +3578,9 @@ const SPECIES = [
       }
       var typing = typeof opts.typingFocus === 'function' ? !!opts.typingFocus() : editableFocus(doc);
       if (typing) return resultOf('aborted', 'typing-focus');
+      var pollMs = timeoutOf(opts, 'pollMs', DEFAULT_TIMEOUTS.pollMs);
+      var waitStep = Math.max(10, pollMs);
+      var waitTries = Math.max(1, Math.ceil(1500 / waitStep));
 
       // 2. Find the open inventory, or open the normal one only for a move.
       var dom = findGameInventory(doc, visible);
@@ -3613,12 +3636,14 @@ const SPECIES = [
       var prefs = readSortPrefs(win, Inv);
       var ordered = Inv.gameOrder(snap.fish, wantView, prefs.mode, prefs.direction, Ledger);
       var listTries = 0;
-      while (dom.tiles.length !== ordered.length && listTries < 25) {
-        await sleep(60);
+      while (dom.tiles.length !== ordered.length && listTries < waitTries) {
+        await sleep(waitStep);
         dom = findGameInventory(doc, visible);
         if (!dom) return resultOf('failed', 'dialog-open-failed', { opened: state.opened });
         if (kind === 'sell' && dom.mode !== 'sell') return resultOf('aborted', 'sell-screen-closed', { opened: state.opened });
-        if (kind !== 'sell' && dom.mode === 'sell') return resultOf('aborted', 'sell-screen-open', { opened: state.opened });
+        if (kind !== 'sell' && (dom.mode === 'sell' || dom.view !== wantView)) {
+          return resultOf('failed', dom.mode === 'sell' ? 'sell-screen-open' : 'wrong-tab', { opened: state.opened });
+        }
         prefs = readSortPrefs(win, Inv);
         ordered = Inv.gameOrder(snap.fish, wantView, prefs.mode, prefs.direction, Ledger);
         listTries += 1;
@@ -3681,12 +3706,12 @@ const SPECIES = [
         clickedTiles.push({ index: idx });
       }
       var settle = timeoutOf(opts, 'settleMs', DEFAULT_TIMEOUTS.settleMs);
-      var firstWait = settle > 60 ? 60 : settle;
+      var firstWait = Math.min(settle, 60, waitStep);
       var selectionOk = false;
       /** @type {any} */
       var check = null;
-      for (var tries = 0; tries < 26 && !selectionOk; tries++) {
-        await sleep(tries === 0 ? firstWait : 60);
+      for (var tries = 0; tries < waitTries && !selectionOk; tries++) {
+        await sleep(tries === 0 ? firstWait : waitStep);
         check = findGameInventory(doc, visible);
         if (!check || check.tiles.length !== ordered.length) continue;
         var pressedCount = 0;
@@ -3789,7 +3814,6 @@ const SPECIES = [
       // 10. Confirm the outcome in the cache by polling, with a bounded wait.
       var moveWait = Math.min(30000, 2000 + 400 * ids.length);
       var waitMs = kind === 'sell' ? timeoutOf(opts, 'sellMs', DEFAULT_TIMEOUTS.sellMs) : moveWait;
-      var pollMs = timeoutOf(opts, 'pollMs', DEFAULT_TIMEOUTS.pollMs);
       var waited = 0;
       var doneIds = [];
       var failedIds = ids.slice();
@@ -3818,8 +3842,17 @@ const SPECIES = [
       }
       var notices = noticeText(doc);
       var rateLimited = notices.indexOf('Try again in a minute') >= 0;
-      var doneCoins = kind === 'sell' ? (totalCoinsOf('sell', pre.fish, Inv, Ledger) || 0) : 0;
-      var extra = { opened: state.opened, doneIds: doneIds, failedIds: failedIds, rateLimited: rateLimited };
+      var doneCoins = 0;
+      if (kind === 'sell' && doneIds.length > 0) {
+        // Count only the fish the game actually marked sold (a partial batch must not report
+        // coins for the fish that did not sell).
+        var doneKeys = Object.create(null);
+        for (var dk = 0; dk < doneIds.length; dk++) doneKeys[String(doneIds[dk])] = true;
+        var soldFish = [];
+        for (var sf = 0; sf < pre.fish.length; sf++) if (doneKeys[String(pre.fish[sf].id)]) soldFish.push(pre.fish[sf]);
+        doneCoins = totalCoinsOf('sell', soldFish, Inv, Ledger) || 0;
+      }
+      var extra = { opened: state.opened, doneIds: doneIds, failedIds: failedIds, rateLimited: rateLimited, lastErrorCode: '' };
       if (kind === 'sell') extra.coins = doneCoins;
       if (failedIds.length === 0) {
         var doneMessage = kind === 'sell'
@@ -3829,6 +3862,7 @@ const SPECIES = [
       }
       var partial = doneIds.length > 0;
       var failCode = partial ? 'partial' : rateLimited ? 'rate-limited' : kind === 'sell' ? 'failed' : 'apply-timeout';
+      extra.lastErrorCode = failedIds.length > 0 ? (partial ? (rateLimited ? 'rate-limited' : 'partial') : failCode) : '';
       var failMessage = partial
         ? (kind === 'sell' ? 'Sold ' + doneIds.length + ' of ' + ids.length + ' fish.' : 'Moved ' + doneIds.length + ' of ' + ids.length + ' fish.')
         : rateLimited ? ABORT_COPY['rate-limited']
@@ -3847,6 +3881,8 @@ const SPECIES = [
    * confirms once; each batch runs the full apply() checks, and the next batch starts only after
    * the previous one is verified done. Stops at the first batch that is not done and reports
    * every unsold/unmoved id in failedIds (including batches that were not attempted).
+   * `batchesDone` counts only batches that verified done in full; `lastErrorCode` carries the
+   * failing batch's own cause (for example `rate-limited`, `list-mismatch`, or `partial`).
    * @param {any} job
    * @param {any} io
    */
@@ -3883,7 +3919,7 @@ const SPECIES = [
       if (res && res.failedIds && res.failedIds.length) failedIds = failedIds.concat(res.failedIds);
       else failedIds = failedIds.concat(chunks[c]);
       for (var r = c + 1; r < chunks.length; r++) failedIds = failedIds.concat(chunks[r]);
-      failCode = (res && res.code) || 'error';
+      failCode = (res && (res.lastErrorCode || res.code)) || 'error';
       failMessage = (res && res.message) || ABORT_COPY.error;
       failStatus = (res && res.status) || 'failed';
       break;
@@ -3911,6 +3947,7 @@ const SPECIES = [
     MAX_JOB_IDS: MAX_JOB_IDS,
     MAX_BATCH_IDS: MAX_BATCH_IDS,
     ABORT_COPY: ABORT_COPY,
+    BATCH_STOP_COPY: BATCH_STOP_COPY,
     DEFAULT_TIMEOUTS: DEFAULT_TIMEOUTS,
     displayName: displayName,
     readSortPrefs: readSortPrefs,
@@ -23671,12 +23708,13 @@ const SPECIES = [
       var part = kind === 'sell'
         ? 'Sold ' + done + ' of ' + n + ' fish. ' + failed + ' did not sell.'
         : 'Moved ' + done + ' of ' + n + ' fish ' + target + '. ' + failed + ' did not move.';
-      return part + (res.rateLimited ? ' The game asked to try again in a minute.' : '');
+      var stop = res.lastErrorCode && B && B.BATCH_STOP_COPY && B.BATCH_STOP_COPY[res.lastErrorCode];
+      if (!stop && res.rateLimited && B && B.ABORT_COPY) stop = B.ABORT_COPY['rate-limited'];
+      return part + (stop ? ' ' + stop : '');
     }
     if (res.status === 'aborted' || res.code === 'sell-screen-open' || res.code === 'sell-screen-closed' || res.code === 'dialog-open-failed' || res.code === 'list-mismatch' || res.code === 'unexpected-selection' || res.code === 'selection-failed' || res.code === 'label-mismatch' || res.code === 'price-mismatch' || res.code === 'unknown-value' || res.code === 'button-disabled' || res.code === 'hidden-tab' || res.code === 'typing-focus') {
       return copy;
     }
-    if (res.rateLimited && res.code === 'failed' && B && B.ABORT_COPY) return B.ABORT_COPY['rate-limited'];
     if (kind === 'sell' && res.code === 'failed') return 'The sale did not complete. No fish were marked sold.';
     return copy;
   }

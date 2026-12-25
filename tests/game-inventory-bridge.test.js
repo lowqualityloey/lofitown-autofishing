@@ -55,7 +55,9 @@ function makeGame(opts) {
     rateLimitNotice: !!o.rateLimitNotice,
     sellFails: !!o.sellFails,
     sellFailsOn: o.sellFailsOn || 0,
-    sellDomLagMs: o.sellDomLagMs || 0,
+    sellDomLag: !!o.sellDomLag,
+    domDirty: false,
+    partialSell: o.partialSell || 0,
     sellPriceOverride: o.sellPriceOverride,
     overview: !!o.overview,
     onTyped: o.onTyped || null,
@@ -119,9 +121,16 @@ function makeGame(opts) {
         state.clicks.sell += 1;
         if (state.sellFails || (state.sellFailsOn > 0 && state.clicks.sell >= state.sellFailsOn)) { render(); return; }
         const selNow = selectedFish();
-        selNow.forEach(f => { f.isSold = true; });
+        const sellNow = state.partialSell > 0 ? selNow.slice(0, state.partialSell) : selNow;
+        sellNow.forEach(f => { f.isSold = true; });
         state.pressed.clear();
-        if (state.sellDomLagMs > 0) setTimeout(render, state.sellDomLagMs); else render();
+        if (state.sellDomLag) state.domDirty = true; else render();
+        if (state.rateLimitNotice) {
+          const alert = doc.createElement('p');
+          alert.setAttribute('role', 'alert');
+          alert.textContent = '2 fish could not be sold. Try again in a minute.';
+          (doc.querySelector('[role="dialog"]') || doc.body).appendChild(alert);
+        }
       });
       dialog.appendChild(sellBtn);
     } else {
@@ -251,6 +260,8 @@ function makeGame(opts) {
     dom, win, doc, state, io,
     orderedFor,
     find: () => Bridge.findGameInventory(doc, () => true),
+    // Let a lagging grid re-render (state.sellDomLag holds the tiles back until this is called).
+    flushDom: () => { if (state.domDirty) { state.domDirty = false; render(); } },
     openNormal: () => { state.open = true; state.sellOpen = false; state.tab = 'inventory'; state.pressed.clear(); render(); },
     element: selector => doc.querySelector(selector)
   };
@@ -525,20 +536,57 @@ test('batched sell splits over 500 fish into sequential verified batches and sto
 });
 
 test('a list that lags behind the cache after a sale is waited for, not reported as a mismatch', async () => {
-  const g = makeGame({ sellOpen: true, fish: [mkFish('1', 'Sardine', 2), mkFish('2', 'Sardine', 3)], mode: 'date', dir: 'desc', sellDomLagMs: 40 });
+  const g = makeGame({ sellOpen: true, fish: [mkFish('1', 'Sardine', 2), mkFish('2', 'Sardine', 3)], mode: 'date', dir: 'desc', sellDomLag: true });
+  let sleeps = 0;
+  let flushAt = 0;
   const io = Object.assign({}, g.io, {
-    sleep: (ms) => new Promise(r => setTimeout(r, Math.min(ms, 20))),
+    sleep: async () => {
+      sleeps += 1;
+      if (flushAt && sleeps >= flushAt) { flushAt = 0; g.flushDom(); }
+    },
     timeouts: { openMs: 0, settleMs: 1, pollMs: 10, sellMs: 100 }
   });
   const r1 = await Bridge.apply({ kind: 'sell', ids: ['1'] }, io);
   assert.equal(r1.status, 'done', r1.message);
-  // The cache already says sold, but the game's tiles still include the sold fish for a moment.
-  const domBefore = g.find();
-  assert.equal(domBefore.tiles.length, 2, 'the tile list lags behind the cache');
+  // The cache already says sold, but the game's tiles still include the sold fish until the grid re-renders.
+  assert.equal(g.find().tiles.length, 2, 'the tile list lags behind the cache');
+  flushAt = sleeps + 2; // the grid catches up during the next job's bounded wait
   const r2 = await Bridge.apply({ kind: 'sell', ids: ['2'] }, io);
   assert.equal(r2.status, 'done', r2.message);
   assert.equal(g.state.clicks.sell, 2);
   assert.equal(g.state.fish.every(f => f.isSold), true);
+});
+
+test('a partial sell reports coins only for the fish that actually sold', async () => {
+  const g = makeGame({ sellOpen: true, fish: [mkFish('1', 'Sardine', 2), mkFish('2', 'Sardine', 3)], partialSell: 1, mode: 'date', dir: 'desc' });
+  const res = await Bridge.apply({ kind: 'sell', ids: ['1', '2'] }, g.io);
+  assert.equal(res.status, 'partial', res.message);
+  assert.equal(res.code, 'partial');
+  assert.equal(res.doneIds.length, 1);
+  assert.equal(res.failedIds.length, 1);
+  assert.equal(res.coins, Inv.goldOf(LEDGER.speciesInfo('Sardine'), 2, false), 'coins cover only the sold fish');
+  assert.equal(res.lastErrorCode, 'partial');
+  assert.equal(res.rateLimited, false);
+});
+
+test('a batched sell stops when the first batch is only partly sold and keeps the real cause', async () => {
+  const fish = [];
+  for (let i = 0; i < 600; i++) fish.push(mkFish('p' + i, 'Sardine', 2));
+  const one = Inv.goldOf(LEDGER.speciesInfo('Sardine'), 2, false);
+  const g = makeGame({ sellOpen: true, fish, mode: 'date', dir: 'desc', partialSell: 300, rateLimitNotice: true });
+  const res = await Bridge.applyBatched({ kind: 'sell', ids: fish.map(f => f.id) }, g.io);
+  assert.equal(res.status, 'partial', res.message);
+  assert.equal(res.code, 'partial');
+  assert.equal(res.doneIds.length, 300);
+  assert.equal(res.failedIds.length, 300);
+  assert.equal(res.batchCount, 2);
+  assert.equal(res.batchesDone, 0, 'no batch finished in full');
+  assert.equal(res.coins, 300 * one, 'coins count only sold fish');
+  assert.equal(res.rateLimited, true);
+  assert.equal(res.lastErrorCode, 'rate-limited');
+  assert.equal(g.state.clicks.sell, 1, 'the second batch is never attempted');
+  assert.equal(Bridge.BATCH_STOP_COPY['rate-limited'], 'The game asked to try again in a minute.');
+  assert.ok(Bridge.BATCH_STOP_COPY['list-mismatch']);
 });
 
 test('sell failure leaves nothing sold and reports failed without a retry', async () => {

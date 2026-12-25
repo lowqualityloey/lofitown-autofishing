@@ -7048,12 +7048,13 @@
       var part = kind === 'sell'
         ? 'Sold ' + done + ' of ' + n + ' fish. ' + failed + ' did not sell.'
         : 'Moved ' + done + ' of ' + n + ' fish ' + target + '. ' + failed + ' did not move.';
-      return part + (res.rateLimited ? ' The game asked to try again in a minute.' : '');
+      var stop = res.lastErrorCode && B && B.BATCH_STOP_COPY && B.BATCH_STOP_COPY[res.lastErrorCode];
+      if (!stop && res.rateLimited && B && B.ABORT_COPY) stop = B.ABORT_COPY['rate-limited'];
+      return part + (stop ? ' ' + stop : '');
     }
     if (res.status === 'aborted' || res.code === 'sell-screen-open' || res.code === 'sell-screen-closed' || res.code === 'dialog-open-failed' || res.code === 'list-mismatch' || res.code === 'unexpected-selection' || res.code === 'selection-failed' || res.code === 'label-mismatch' || res.code === 'price-mismatch' || res.code === 'unknown-value' || res.code === 'button-disabled' || res.code === 'hidden-tab' || res.code === 'typing-focus') {
       return copy;
     }
-    if (res.rateLimited && res.code === 'failed' && B && B.ABORT_COPY) return B.ABORT_COPY['rate-limited'];
     if (kind === 'sell' && res.code === 'failed') return 'The sale did not complete. No fish were marked sold.';
     return copy;
   }
