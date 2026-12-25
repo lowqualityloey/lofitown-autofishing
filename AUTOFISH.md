@@ -3682,3 +3682,33 @@ exercised by a fresh live 3.9.27 session: **145 attempts, 144 caught (99.3%)**, 
 presses, 2 ghosts and 144 catch cards. The only loss was attempt #5 - 6 accepted presses, 3 dial
 hits, 61.7 deg average width, 14.3 s, ending on the cast prompt - not a ghost. The filter is validated
 on the ghost rings that session saw; this is not a claim that every narrow ghost-only loss is gone.
+
+## 2026-12-25: Secret trophy card capture (3.9.129, unreleased)
+
+**Problem.** A Secret catch on the live tab stored no PNG and logged `inner-not-settled` after the
+2500 ms settle timeout; the timeout ink matched the game's CAST prompt, so the card was gone before
+the encoder read it.
+
+**Fix.** After trophy catch text parses, `recordCatch` may copy one latest full padded card crop
+(the encoder's growth ladder, at most every 143 ms, one RGBA slot that owns a copy of the readback
+pixels) while the inner frame is
+plausible and the optional card-node probe is present and validated; a validated node that is
+absent blocks sampling. `captureCardBlob` encodes from the stored slot with no live read, or reads
+the canvas once into the same frame shape when no slot exists. A gone validated node ends the wait
+within one tick: the slot frame is used when it was sampled with the node present (strict when
+settled, flagged fallback otherwise); otherwise the failure is `card-dismissed-before-settle` or
+`no-card-frame`. A validated probe that sees strict card pixels while the node is absent fails
+closed with `cardNodeMismatch`; an unvalidated or unavailable probe keeps the existing pixel gates.
+AutoFish `tap()`/`space()` timestamps plus a passive trusted pointer/Space listener cover the whole
+card-pending window, and the loop emits no bubble tap, cast retry or dial input while
+`F.trophyWaitAt` or `F.trophyRetryPending` is set. A bounded ring (at most 10 entries, exposed as
+`F.status().trophyDiag`) and enriched `trophy settle timeout` / `trophy capture failed` events carry
+reason, surface, card-node timeline, inputs, snapshot state and ink; a pre-text loss writes a
+`pre-text` entry referenced by the attempt-loss log. `captureMeta` adds `frameSource`,
+`snapshotAgeMs`, `cardNodeSeen` and `cardNodeMismatch`. Version stays 3.9.129; no schema change.
+
+**Verification.** Unit and fixture tests: `tests/secret-trophy-capture.test.js`,
+`tests/secret-trophy-behavior.test.js`, migrated `tests/timing.test.js`, `tests/trophy-render.test.js`
+and `tests/key-defer.test.js`, hold guard in `tests/simulator.test.js`; full `node --test` 1177
+tests (1176 passed, 1 skipped), typecheck 0, build 1,247,593 bytes. Live next-Secret gate E1 remains
+pending (no Secret occurred) and is not claimed as passed.
