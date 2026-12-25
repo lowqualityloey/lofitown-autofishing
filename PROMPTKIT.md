@@ -19,7 +19,7 @@ status-cards: on
 card-style: clean
 > `card-style: clean` (default) uses borderless CommonMark `---` + `>` callouts; `gfm` uses GitHub alerts (`markdown` deprecated alias); `framed` uses open-right CLI box borders; `off` disables decorative framing while preserving text.
 
-ai-attribution: host-default
+ai-attribution: off
 > `ai-attribution: host-default` (default, and the behavior when the line is missing) leaves attribution to the host harness. `off` instructs PromptKit to omit unsolicited AI co-author trailers, generated-by signatures, and promotional footers from newly prepared commit messages and PR/issue bodies — while preserving legitimate human co-authors, authorship identity, required notices, and repository-mandated disclosures. A conflict between `off` and a required notice is surfaced, never silently resolved. This preference is a PromptKit policy instruction only: it cannot override higher-priority harness instructions, and it does not control publication paths PromptKit does not manage.
 
 size: small
