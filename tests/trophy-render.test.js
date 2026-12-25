@@ -666,15 +666,16 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
   assert.equal('cardRect' in retry.meta, false, 'the capture no longer records a card rect for the reverted display');
   assert.ok(retry.meta.output && retry.meta.output.w > 0 && retry.meta.output.h > 0,
     'the capture still records the saved PNG dimensions');
-  assert.deepEqual(retry.reads[0], { x: 120, y: 70, w: 60, h: 60 }, 'the settle probe runs first');
-  assert.deepEqual(retry.reads[1], { x: 70, y: 14, w: 160, h: 162 }, 'the default padded box starts the attempt');
-  assert.deepEqual(retry.reads[2], { x: 50, y: 0, w: 200, h: 196 }, 'the second read adds bounded headroom');
-  assert.equal(retry.reads.length, 3, 'the fitting fish needed one retry, not an unbounded loop');
+  assert.deepEqual(retry.reads, [{ x: 0, y: 0, w: 300, h: 200 }],
+    'one full-canvas frame read feeds the settle probe and every growth crop');
+  assert.equal(retry.meta.frameSource, 'live', 'a capture without a slot frame is marked live');
+  assert.equal(retry.meta.snapshotAgeMs, 0, 'a live read has no snapshot age');
   assert.equal(retry.edgeChecks.length, 2);
   assert.equal(retry.edgeChecks[0].clipped, true, 'the first scrim-stripped crop touches its boundary');
   assert.equal(retry.edgeChecks[1].clipped, false, 'the retried crop has transparent margin');
-  assert.ok(retry.meta.box.w > retry.reads[1].w, 'the selected box is wider than the default crop');
-  assert.ok(retry.meta.box.h > retry.reads[1].h, 'the selected box is taller than the default crop');
+  const firstPad = T.padCardBox(base, 300, 200, 0);
+  assert.ok(retry.meta.box.w > firstPad.w, 'the selected box is wider than the default crop');
+  assert.ok(retry.meta.box.h > firstPad.h, 'the selected box is taller than the default crop');
   assert.ok(retry.meta.box.x >= 0 && retry.meta.box.y >= 0 &&
     retry.meta.box.x + retry.meta.box.w <= 300 && retry.meta.box.y + retry.meta.box.h <= 200,
     'the retried box stays clamped to the canvas');
@@ -688,7 +689,7 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
   assert.equal(oversized.meta.clipped, false, 'the card frame is inside the canvas');
   assert.equal(oversized.meta.artClipped, false, 'visible art inside the canvas is not trimmed');
   assert.ok(oversized.blob && oversized.blob.size > 0, 'the oversized capture saves as a PNG');
-  assert.equal(oversized.reads.length, 6, 'one settle probe, four ladder reads and the canvas-edge growth read');
+  assert.deepEqual(oversized.reads, [{ x: 0, y: 0, w: 800, h: 500 }], 'one full-canvas read feeds the settle probe and every ladder crop');
   assert.deepEqual(oversized.edgeChecks.map((check) => check.clipped), [true, true, true, true, false],
     'the final canvas-edge read finds transparent margin around the visible fish');
   assert.equal(oversized.meta.extra, 4.22, 'the bounded additional step grows to the canvas edge');
@@ -705,7 +706,7 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
   assert.equal(trimmed.meta.clipped, false, 'the card frame is complete even when the art reaches the canvas edge');
   assert.equal(trimmed.meta.artClipped, true, 'art touching the canvas edge is flagged');
   assert.ok(trimmed.blob && trimmed.blob.size > 0, 'the largest visible crop is saved as a PNG, not a frame-only crop');
-  assert.equal(trimmed.reads.length, 5, 'one settle probe plus the four ladder reads; no frame-only read');
+  assert.deepEqual(trimmed.reads, [{ x: 0, y: 0, w: 250, h: 200 }], 'one full-canvas read feeds every ladder crop; no frame-only read');
   assert.equal(trimmed.edgeChecks.length, 4);
   assert.ok(trimmed.edgeChecks.every((check) => check.clipped), 'every ladder crop still touches the edge');
   assert.deepEqual(trimmed.meta.box, { x: 0, y: 0, w: 250, h: 200 }, 'the largest visible crop is the full canvas');
@@ -722,7 +723,7 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
   assert.equal(clipped.meta.extra, 1.22, 'the final bounded growth step reaches the canvas edge');
   assert.equal(clipped.meta.scrubbed, true, 'even a clipped capture reports the scrub it ran');
   assert.deepEqual(clipped.meta.box, { x: 0, y: 0, w: 250, h: 200 }, 'the final read covers the full canvas');
-  assert.equal(clipped.reads.length, 6, 'one settle probe plus the four ladder reads and the canvas-edge growth read');
+  assert.deepEqual(clipped.reads, [{ x: 0, y: 0, w: 250, h: 200 }], 'one full-canvas read feeds every ladder crop to the canvas edge');
   assert.equal(clipped.edgeChecks.length, 5);
   assert.ok(clipped.edgeChecks.every((check) => check.clipped), 'every scrim-stripped crop still touches the edge');
 

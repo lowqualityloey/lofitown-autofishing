@@ -844,6 +844,10 @@ interface Rect {
     tap(x: number, y: number): boolean;
     space(target?: any): boolean;
     clearPendingWin(): void;
+    /** Opens the card-pending actor input window (passive pointer/Space listener). */
+    openInputWindow?(): void;
+    /** Reads the optional card-node probe once per card-pending frame for the timeline. */
+    scanCardNode?(): void;
     startAttempt(t: number): any;
     resolveAttempt(verdict: string, t: number, why?: string | null): any;
     sameDial(a: any, b: any): boolean;

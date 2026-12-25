@@ -850,13 +850,14 @@ test('capture edge detection and cleanup keep an oversized card and a detached f
   assert.equal(T.captureCropTouchesEdge(nearClean, W, H), false,
     'transparent padding does not flag a fully visible fish as clipped');
 
-  const captureLoop = SRC.slice(SRC.indexOf('const spread = base.w > 0 && base.h > 0 ? Math.max('), SRC.indexOf('if (!chosen)'));
-  assert.match(captureLoop, /const canvasExtra = isFinite\(spread\) && spread > 0\.65\s+\? \(Math\.round\(spread \* 100\) \+ 2\) \/ 100\s+: 0;/, 'the optional final growth step is computed from the canvas edge');
-  assert.match(captureLoop, /const growth = canvasExtra > 0\.65 \? \[0, 0\.20, 0\.40, 0\.65, canvasExtra\] : \[0, 0\.20, 0\.40, 0\.65\];/, 'the retry ladder keeps four fixed steps and at most one canvas-edge step');
-  assert.match(captureLoop, /padCardBox\(base, c\.width, c\.height, growth\[i\]\)/, 'retries use bounded extra headroom');
+  const growthFn = SRC.slice(SRC.indexOf('  function trophyGrowth(base, cw, ch) {'), SRC.indexOf('  /** The largest padded card box'));
+  assert.match(growthFn, /const canvasExtra = isFinite\(spread\) && spread > 0\.65\s+\? \(Math\.round\(spread \* 100\) \+ 2\) \/ 100\s+: 0;/, 'the optional final growth step is computed from the canvas edge');
+  assert.match(growthFn, /const canvasExtra = isFinite\(spread\)[\s\S]*return canvasExtra > 0\.65 \? \[0, 0\.20, 0\.40, 0\.65, canvasExtra\] : \[0, 0\.20, 0\.40, 0\.65\];/, 'the retry ladder keeps four fixed steps and at most one canvas-edge step');
+  const captureLoop = SRC.slice(SRC.indexOf('const growth = trophyGrowth(base, frame.canvasW, frame.canvasH);'), SRC.indexOf('if (!chosen)'));
+  assert.match(captureLoop, /padCardBox\(base, frame\.canvasW, frame\.canvasH, growth\[i\]\)/, 'retries use bounded extra headroom');
   assert.match(captureLoop, /captureCropTouchesEdge\(clean, r\.w, r\.h\)/, 'each retry checks the cleaned crop content edge');
-  assert.match(captureLoop, /box\.x <= 0 && box\.y <= 0 && box\.x \+ box\.w >= c\.width && box\.y \+ box\.h >= c\.height/, 'retries stop when the canvas itself clamps the read');
-  assert.match(SRC, /const frameFits = fw > 0 && fh > 0 && fx >= margin && fy >= margin &&\s*fx \+ fw <= c\.width - margin && fy \+ fh <= c\.height - margin;/, 'only a frame at least 4 px inside the canvas keeps the visible crop');
+  assert.match(captureLoop, /box\.x <= 0 && box\.y <= 0 && box\.x \+ box\.w >= frame\.canvasW && box\.y \+ box\.h >= frame\.canvasH/, 'retries stop when the canvas itself clamps the read');
+  assert.match(SRC, /const frameFits = fw > 0 && fh > 0 && fx >= margin && fy >= margin &&\s*fx \+ fw <= frame\.canvasW - margin && fy \+ fh <= frame\.canvasH - margin;/, 'only a frame at least 4 px inside the canvas keeps the visible crop');
   assert.match(SRC, /clipped: clipped,/, 'the clipped verdict reaches the saved capture metadata');
   assert.match(SRC, /artClipped: artClipped,/, 'the art-clipped verdict reaches the saved capture metadata');
 
@@ -976,7 +977,7 @@ test('innerCardBox isolates interior flash from scrim and stripCardScrim clears 
   assert.equal(T.isCardSettled({ opaqueFrac: 1, dark: 0.213, white: 0.022, cream: 0.287 }), true, 'live settled catch card passes');
 
   // Structural guards: uiCanvas-only when present, post-trim core re-check, 2500ms budget, txtAt flush on new pendingWin
-  assert.match(SRC, /if \(uiCanvas\) \{\s*const uiRaw = readUI/, 'pickSettledCardSurface locks to uiCanvas when present');
+  assert.match(SRC, /if \(uiCanvas\) \{\s*const uiRaw = own\(readUIDevice/, 'pickSettledCardSurface locks to uiCanvas when present');
   assert.match(SRC, /const core = \{ d: cleanCore, w: cleanInner\.w, h: cleanInner\.h \};/, 'the post-trim core is measured once');
   assert.match(SRC, /if \(fallback \? !isCardFramePlausible\(core\) : !isCardSettled\(core, settle\)\) return cb\(null, 'post-strip-not-settled'\)/, 'post-strip core validation keeps the fallback path honest');
   assert.match(SRC, /isCardFramePlausible\(innerMetrics\)/, 'the fallback gate uses the plausibility check, not the settle check');
@@ -1154,6 +1155,9 @@ test('recordCatch executes the steady-frame wait, rejects an overshoot pause and
     isTrophyCatch: (r) => r && (r.rarity === 'Secret' || r.shiny || r.golden),
     describeCatch: () => ({ rarity: 'Secret', shiny: false, golden: false, derived: false }),
     cardBox: () => box,
+    cardNodeState: () => ({ available: false, everSeen: false, present: false, animFrame: -1, childCount: 0, firstSeenAt: 0, lastSeenAt: 0, goneAt: 0 }),
+    inputEvidence: () => ({ lastTapAt: 0, lastSpaceAt: 0, trustedPointerAt: 0, trustedSpaceAt: 0 }),
+    closeInputWindow: () => {}, padCardBox: (b) => b, castPromptBubble: () => null, reelPromptBubble: () => null,
     L: (msg, extra) => logs.push({ msg, extra }),
     clearPendingWin: () => {}, clearResultMissing: () => {}, resolveAttempt: () => {},
     addToLog: () => ({}), loadLedger: () => ({}), trimLog: () => {}, saveLedger: () => true,
@@ -1265,6 +1269,9 @@ test('Billy Bass skips the steady hold and the settle cap saves a flagged fallba
       isTrophyCatch: () => true,
       describeCatch: () => ({ rarity: 'Secret', shiny: false, golden: false, derived: false }),
       cardBox: () => box,
+      cardNodeState: () => ({ available: false, everSeen: false, present: false, animFrame: -1, childCount: 0, firstSeenAt: 0, lastSeenAt: 0, goneAt: 0 }),
+      inputEvidence: () => ({ lastTapAt: 0, lastSpaceAt: 0, trustedPointerAt: 0, trustedSpaceAt: 0 }),
+      closeInputWindow: () => {}, padCardBox: (b) => b, castPromptBubble: () => null, reelPromptBubble: () => null,
       L: (msg, extra) => logs.push({ msg, extra }),
       clearPendingWin: () => {}, clearResultMissing: () => {}, resolveAttempt: () => {},
       addToLog: () => ({}), loadLedger: () => ({}), trimLog: () => {}, saveLedger: () => true,
@@ -1375,6 +1382,9 @@ test('a timeout retry holds the trophy card open, taps it after the retry and st
     isTrophyCatch: (r) => !!(r && r.rarity === 'Christmas'),
     describeCatch: () => ({ rarity: 'Christmas', shiny: false, golden: false, derived: false }),
     cardBox: () => box,
+    cardNodeState: () => ({ available: false, everSeen: false, present: false, animFrame: -1, childCount: 0, firstSeenAt: 0, lastSeenAt: 0, goneAt: 0 }),
+    inputEvidence: () => ({ lastTapAt: 0, lastSpaceAt: 0, trustedPointerAt: 0, trustedSpaceAt: 0 }),
+    closeInputWindow: () => {}, padCardBox: (b) => b, castPromptBubble: () => null, reelPromptBubble: () => null,
     L: (msg, extra) => logs.push({ msg, extra }),
     clearPendingWin: () => { F.pendingWin = null; }, clearResultMissing: () => {}, resolveAttempt: () => {},
     addToLog: () => ({}), loadLedger: () => ({}), trimLog: () => {}, saveLedger: () => true,
@@ -1464,6 +1474,9 @@ test('a watchdog during an in-flight retry delivers one result and ignores the l
     isTrophyCatch: (r) => !!(r && r.rarity === 'Christmas'),
     describeCatch: () => ({ rarity: 'Christmas', shiny: false, golden: false, derived: false }),
     cardBox: () => box,
+    cardNodeState: () => ({ available: false, everSeen: false, present: false, animFrame: -1, childCount: 0, firstSeenAt: 0, lastSeenAt: 0, goneAt: 0 }),
+    inputEvidence: () => ({ lastTapAt: 0, lastSpaceAt: 0, trustedPointerAt: 0, trustedSpaceAt: 0 }),
+    closeInputWindow: () => {}, padCardBox: (b) => b, castPromptBubble: () => null, reelPromptBubble: () => null,
     L: () => {}, clearPendingWin: () => { F.pendingWin = null; }, clearResultMissing: () => {}, resolveAttempt: () => {},
     addToLog: () => ({}), loadLedger: () => ({}), trimLog: () => {}, saveLedger: () => true,
     captureCardBlob: (card, surface, cb) => {

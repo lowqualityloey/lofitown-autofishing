@@ -2894,6 +2894,10 @@
           extra: Number(meta.extra) || 0,
           clipped: clipped,
           artClipped: artClipped,
+          frameSource: meta.frameSource || null,
+          snapshotAgeMs: meta.snapshotAgeMs != null ? (Number(meta.snapshotAgeMs) || 0) : null,
+          cardNodeSeen: typeof meta.cardNodeSeen === 'boolean' ? meta.cardNodeSeen : null,
+          cardNodeMismatch: !!meta.cardNodeMismatch,
         } : null,
         captureError: clipped ? 'edge-clipped' : ((blob || artClipped) ? null : String(reason || 'no-png')),
       });

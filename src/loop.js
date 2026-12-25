@@ -308,6 +308,7 @@
       if (io && io.clearPendingWin) io.clearPendingWin();
       else F.pendingWin = null;
       F.pendingWin = rec;
+      if (io && io.openInputWindow) io.openInputWindow();
     }
     L('dial gone', {
       ring: ring == null ? null : +ring.toFixed(2),
@@ -410,6 +411,8 @@
     // card that never prints text still clears.
     const awaitingCard = !!(F.pendingWin && t - (F.pendingWin.closedAt || t) < 30000);
     if (!awaitingCard) F.textCardAt = 0;
+    // Card-node timeline covers the whole card-pending window, including before text parses.
+    if (awaitingCard && o.scanCardNode) o.scanCardNode();
     if (F.attempt && F.attempt.pendingLoss && t - F.attempt.pendingLoss > (F.opts.lossGraceMs || 2500)) {
       // A slow card can land after the prompt is back. Re-read the card for a bounded window
       // before calling this a miss; a card found here cancels the loss and the card branch below
@@ -497,6 +500,10 @@
         L('catch card over dial', { frac: c.frac, cx: c.cx, cy: c.cy, dial: !!F.geo });
       }
     }
+
+    // A trophy capture wait owns the loop: no bubble tap, cast retry or dial press may run while
+    // the card is held, or it would dismiss the card being captured.
+    if (F.trophyWaitAt) return;
 
     // 1. a bubble is always the next thing to press (CAST! or REEL!, same shape), but a gift box
     // is not a cast prompt. Clear its claim surface first; while a gift is known, never press the
