@@ -2270,6 +2270,1555 @@ const SPECIES = [
 });
 
 // @ts-check
+/* src/game-inventory.js — read-only view of the game's Fish Inventory.
+ *
+ * The game loads the player's fish into its React Query cache under `["fishInventory", uid]` as a
+ * `Fish[]` array when the Fishing Inventory modal opens (key I in the game). This module only
+ * reads that already-loaded cache: it makes no network request, reads no auth token and stores
+ * nothing. It normalizes the cached rows, applies the game's own quality/coin formulas, computes
+ * the top-50 aquarium "on display" set, evaluates the smart-sell protection rules, and provides
+ * filter, sort and the game's own list-order comparator (used by the bridge to verify tiles).
+ *
+ * UMD: browser global AutoFishGameInventory, CommonJS require('./src/game-inventory.js').
+ */
+/**
+ * @param {any} root
+ * @param {(root: any) => Record<string, any>} factory
+ */
+(function (root, factory) {
+  var api = factory(root);
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.AutoFishGameInventory = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
+  'use strict';
+
+  // Live evidence (2026-12-25, ego-browser on the owner's account): the game cache held 26,398
+  // fish (26,326 in inventory, 72 in aquarium) and the game rendered every tile. The spec's
+  // 20,000 safety cap would drop the newest rows and make the full-list order check impossible,
+  // so the safety cap is raised to 50,000 rows. It still bounds pathological payloads.
+  var MAX_ROWS = 50000;
+  var MAX_NAME_LEN = 80;
+  /** The game's fish-inventory sort modes (module 34183, `I`). */
+  var GAME_SORT_MODES = ['alphabetical', 'date', 'weight', 'rarity', 'money'];
+  /** The game's sort direction values (module 34183, `E`). */
+  var GAME_SORT_DIRECTIONS = ['desc', 'asc'];
+  /** The game's default direction per mode (module 34183, `j`). */
+  var GAME_SORT_DEFAULT_DIRECTION = {
+    alphabetical: 'asc', date: 'desc', weight: 'desc', rarity: 'desc', money: 'desc'
+  };
+  /** The game's default sort mode when no valid stored value exists (module 34183 `md()`: "date"). */
+  var GAME_SORT_DEFAULT_MODE = 'date';
+  /** Ascending rarity tiers, the game's catalogue order (module 34183, `R`). */
+  var TIER_ORDER = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Secret', 'Halloween', 'Christmas'];
+  var QUALITIES = ['Pristine', 'Exquisite', 'Impressive', 'Fine', 'Decent'];
+  var QUALITY_RANK = { Pristine: 5, Exquisite: 4, Impressive: 3, Fine: 2, Decent: 1 };
+  var SELLABLE_RARITIES = ['Common', 'Uncommon', 'Rare'];
+  var SELLABLE_QUALITIES = ['Fine', 'Decent'];
+  /** The three species whose Shiny form does not get the x50 value multiplier. */
+  var SHINY_NO_MULTIPLIER = ["Marlin's Boot", 'Lofee Bean Can', 'Pink Canny'];
+  var AQUARIUM_DISPLAY_CAP = 50;
+  /** Display labels for rule reason codes. */
+  var REASON_LABELS = {
+    aquarium: 'In aquarium',
+    sold: 'Sold',
+    shiny: 'Shiny',
+    rarity: 'Epic+ / event',
+    quality: 'Top quality',
+    shards: 'Star Shards',
+    best: 'Best of species',
+    unknown: 'Unknown species or weight'
+  };
+  /** Order in which rule reasons are reported and displayed. */
+  var RULE_REASON_ORDER = ['aquarium', 'sold', 'shiny', 'rarity', 'quality', 'shards', 'best', 'unknown'];
+  var DEFAULT_RULES = {
+    protectRarities: ['Epic', 'Legendary', 'Secret', 'Halloween', 'Christmas'],
+    protectQualities: ['Pristine', 'Exquisite', 'Impressive'],
+    protectShiny: true,
+    protectShards: true,
+    keepBestPerSpecies: true,
+    allowRarities: []
+  };
+
+  /** @param {any} value */
+  function isFiniteNumber(value) {
+    return typeof value === 'number' && isFinite(value);
+  }
+
+  /** @param {any} value */
+  function isNonEmptyString(value) {
+    return typeof value === 'string' && value.trim() !== '';
+  }
+
+  /** @param {any} value */
+  function looksLikeQueryClient(value) {
+    return !!value && typeof value === 'object' &&
+      typeof value.getQueryData === 'function' &&
+      typeof value.getQueryCache === 'function';
+  }
+
+  /** @param {any} raw */
+  function accountScope(raw) {
+    if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+    return String(raw).trim().slice(0, 100);
+  }
+
+  /**
+   * The normalized fish record. `createdAt` is epoch ms (0 when unknown); `weight` is NaN when
+   * unknown; `shardsSellPrice` is 0 when absent.
+   * @typedef {{ id: any, name: string, weight: number, isShiny: boolean, isInAquarium: boolean,
+   *   isSold: boolean, createdAt: number, shardsSellPrice: number }} InvFish
+   */
+  /**
+   * @typedef {{ ok: true, scope: string, fish: InvFish[], skipped: number, truncated: number }
+   *   | { ok: false, reason: 'no-client'|'no-inventory'|'account-conflict'|'malformed' }} InvSnapshot
+   */
+  /**
+   * @typedef {{ key: string, id: any, name: string, weight: number, weightValid: boolean,
+   *   isShiny: boolean, isInAquarium: boolean, isSold: boolean, createdAt: number,
+   *   shardsSellPrice: number, rarity: string, quality: string, coins: number|null,
+   *   shards: number, onDisplay: boolean, protected: boolean, reasons: string[],
+   *   reasonsText: string[] }} InvRow
+   */
+  /**
+   * @typedef {{ protectRarities: string[], protectQualities: string[], protectShiny: boolean,
+   *   protectShards: boolean, keepBestPerSpecies: boolean, allowRarities: string[] }} InvRules
+   */
+
+  /** @param {any} rules @returns {InvRules} */
+  function normalizeRules(rules) {
+    /** @type {InvRules} */
+    var out = {
+      protectRarities: DEFAULT_RULES.protectRarities.slice(),
+      protectQualities: DEFAULT_RULES.protectQualities.slice(),
+      protectShiny: DEFAULT_RULES.protectShiny,
+      protectShards: DEFAULT_RULES.protectShards,
+      keepBestPerSpecies: DEFAULT_RULES.keepBestPerSpecies,
+      allowRarities: []
+    };
+    if (!rules || typeof rules !== 'object') return out;
+    if (Array.isArray(rules.protectRarities)) {
+      out.protectRarities = rules.protectRarities.filter(isNonEmptyString);
+    }
+    if (Array.isArray(rules.protectQualities)) {
+      out.protectQualities = rules.protectQualities.filter(isNonEmptyString);
+    }
+    if (Array.isArray(rules.allowRarities)) {
+      out.allowRarities = rules.allowRarities.filter(isNonEmptyString);
+    }
+    if (typeof rules.protectShiny === 'boolean') out.protectShiny = rules.protectShiny;
+    if (typeof rules.protectShards === 'boolean') out.protectShards = rules.protectShards;
+    if (typeof rules.keepBestPerSpecies === 'boolean') out.keepBestPerSpecies = rules.keepBestPerSpecies;
+    return out;
+  }
+
+  /**
+   * The four in-memory rule overrides shown in the sheet's rules popover. Defaults protect
+   * everything; enabling "Also allow Epic" removes Epic from protectRarities and adds it to
+   * allowRarities so the fail-closed rarity gate stays honest for every other tier.
+   * @param {{ allowEpic?: boolean, allowShiny?: boolean, allowShards?: boolean, keepBest?: boolean }} overrides
+   * @returns {InvRules}
+   */
+  function rulesFromOverrides(overrides) {
+    var o = overrides || {};
+    var allowEpic = o.allowEpic === true;
+    return {
+      protectRarities: DEFAULT_RULES.protectRarities.filter(function (name) {
+        return !(allowEpic && name === 'Epic');
+      }),
+      protectQualities: DEFAULT_RULES.protectQualities.slice(),
+      protectShiny: o.allowShiny !== true,
+      protectShards: o.allowShards !== true,
+      keepBestPerSpecies: o.keepBest !== false,
+      allowRarities: allowEpic ? ['Epic'] : []
+    };
+  }
+
+  /**
+   * The game's own quality thresholds (`getQuality` in the client):
+   * t = max - min; Pristine at >= max - 0.1 t; n = 0.9 t / 4; Exquisite >= min + 3n;
+   * Impressive >= min + 2n; Fine >= min + n; else Decent. Unknown species or weight -> Unknown.
+   * @param {any} info
+   * @param {any} weight
+   */
+  function qualityOf(info, weight) {
+    if (!info || !info.known) return 'Unknown';
+    if (!isFiniteNumber(weight)) return 'Unknown';
+    var min = info.minWeight, max = info.maxWeight;
+    if (!isFiniteNumber(min) || !isFiniteNumber(max)) return 'Unknown';
+    var t = max - min;
+    if (weight >= max - 0.1 * t) return 'Pristine';
+    var n = 0.9 * t / 4;
+    if (weight >= min + 3 * n) return 'Exquisite';
+    if (weight >= min + 2 * n) return 'Impressive';
+    if (weight >= min + n) return 'Fine';
+    return 'Decent';
+  }
+
+  /**
+   * The game's own coin value (`calculateGold` in the client): round(baseGold * (0.8 + 0.7 *
+   * clamp01((weight - min) / (max - min)))), times 50 for Shiny except the three special
+   * species. Returns null when the species or weight is unknown (never guess a value).
+   * @param {any} info
+   * @param {any} weight
+   * @param {any} isShiny
+   */
+  function goldOf(info, weight, isShiny) {
+    if (!info || !info.known) return null;
+    if (!isFiniteNumber(weight) || weight <= 0) return null;
+    var min = info.minWeight, max = info.maxWeight, base = info.baseGold;
+    if (!isFiniteNumber(min) || !isFiniteNumber(max) || !isFiniteNumber(base)) return null;
+    var t = max - min;
+    var progress = t === 0 ? 0 : Math.max(0, Math.min(1, (weight - min) / t));
+    var gold = Math.round(base * (0.8 + 0.7 * progress));
+    var speciesName = info.base || info.name || '';
+    if (isShiny && SHINY_NO_MULTIPLIER.indexOf(speciesName) < 0) gold *= 50;
+    return gold;
+  }
+
+  /** @param {any} catalog */
+  function ledgerFrom(catalog) {
+    if (catalog && typeof catalog.speciesInfo === 'function') return catalog;
+    if (root && root.AutoFishLedger && typeof root.AutoFishLedger.speciesInfo === 'function') return root.AutoFishLedger;
+    return null;
+  }
+
+  /**
+   * Normalize one cached fish row. Returns null for a row with no usable name or id.
+   * @param {any} raw
+   * @returns {InvFish | null}
+   */
+  function normalizeFish(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (raw.id === null || raw.id === undefined) return null;
+    if (typeof raw.id === 'string' && raw.id.trim() === '') return null;
+    if (typeof raw.name !== 'string') return null;
+    var name = raw.name.trim().slice(0, MAX_NAME_LEN);
+    if (!name) return null;
+    var weight = isFiniteNumber(raw.weight) && raw.weight > 0 ? raw.weight : NaN;
+    var createdAt = 0;
+    if (typeof raw.createdAt === 'number' && isFinite(raw.createdAt)) createdAt = raw.createdAt;
+    else if (typeof raw.createdAt === 'string') {
+      var parsed = Date.parse(raw.createdAt);
+      if (isFinite(parsed)) createdAt = parsed;
+    }
+    var shards = isFiniteNumber(raw.shardsSellPrice) && raw.shardsSellPrice > 0 ? raw.shardsSellPrice : 0;
+    return {
+      id: raw.id,
+      name: name,
+      weight: weight,
+      isShiny: raw.isShiny === true,
+      isInAquarium: raw.isInAquarium === true,
+      isSold: raw.isSold === true,
+      createdAt: createdAt,
+      shardsSellPrice: shards
+    };
+  }
+
+  /** @param {any[]} rows */
+  function normalizeInventory(rows) {
+    var fish = [];
+    var skipped = 0;
+    var truncated = 0;
+    if (!Array.isArray(rows)) return { fish: fish, skipped: skipped, truncated: truncated };
+    for (var i = 0; i < rows.length; i++) {
+      var rec = normalizeFish(rows[i]);
+      if (!rec) { skipped += 1; continue; }
+      if (fish.length >= MAX_ROWS) { truncated += 1; continue; }
+      fish.push(rec);
+    }
+    return { fish: fish, skipped: skipped, truncated: truncated };
+  }
+
+  /**
+   * Every account id carried by the live game queries: `fishInventory`/`aquarium`/
+   * `fishingJournal` key[1], `lobbyPlayer`/`pagedLobbyList` key[2], and `burrow-preview` key[1]
+   * JSON first element. Mirrors the Species reader's scope list and adds the inventory queries.
+   * @param {any} client
+   * @returns {string[]}
+   */
+  function collectScopes(client) {
+    /** @type {string[]} */
+    var scopes = [];
+    if (!looksLikeQueryClient(client)) return scopes;
+    var queries = [];
+    try {
+      var cache = client.getQueryCache();
+      queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
+    } catch (e) { return scopes; }
+    for (var i = 0; i < queries.length; i++) {
+      var key = queries[i] && queries[i].queryKey;
+      if (!Array.isArray(key)) continue;
+      var scope = '';
+      if (key[0] === 'fishInventory' || key[0] === 'aquarium' || key[0] === 'fishingJournal') {
+        scope = accountScope(key[1]);
+      } else if (key[0] === 'lobbyPlayer' || key[0] === 'pagedLobbyList') {
+        scope = accountScope(key[2]);
+      } else if (key[0] === 'burrow-preview' && typeof key[1] === 'string') {
+        try {
+          var parts = JSON.parse(key[1]);
+          if (Array.isArray(parts)) scope = accountScope(parts[0]);
+        } catch (e) { /* not JSON: no scope from this key */ }
+      }
+      if (scope && scopes.indexOf(scope) < 0) scopes.push(scope);
+    }
+    return scopes;
+  }
+
+  /**
+   * The single account scope in the cache, or '' when there is none or more than one.
+   * @param {any} client
+   */
+  function singleAccountScope(client) {
+    var scopes = collectScopes(client);
+    return scopes.length === 1 ? scopes[0] : '';
+  }
+
+  /**
+   * One query-cache pass over an already-found QueryClient. Accepts only `["fishInventory", uid]`
+   * entries whose cached value is an array. No network, no token, no storage, no cache of rows.
+   * @param {any} client
+   * @returns {InvSnapshot}
+   */
+  function readCache(client) {
+    if (!looksLikeQueryClient(client)) return { ok: false, reason: 'no-client' };
+    var queries = [];
+    try {
+      var cache = client.getQueryCache();
+      queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
+    } catch (e) { return { ok: false, reason: 'no-client' }; }
+    var scopes = collectScopes(client);
+    /** @type {any[] | null} */
+    var best = null;
+    var bestAt = -1, sawInventory = false;
+    for (var i = 0; i < queries.length; i++) {
+      var query = queries[i];
+      var key = query && query.queryKey;
+      if (!Array.isArray(key) || key[0] !== 'fishInventory') continue;
+      sawInventory = true;
+      var data = query.state && query.state.data;
+      if (!Array.isArray(data)) continue;
+      var at = Number(query.state && query.state.dataUpdatedAt) || 0;
+      if (!best || at >= bestAt) { best = data; bestAt = at; }
+    }
+    if (!sawInventory || !best) return { ok: false, reason: 'no-inventory' };
+    if (scopes.length > 1) return { ok: false, reason: 'account-conflict' };
+    if (scopes.length !== 1) return { ok: false, reason: 'account-conflict' };
+    var normalized = normalizeInventory(best);
+    if (best.length > 0 && normalized.fish.length === 0) return { ok: false, reason: 'malformed' };
+    return {
+      ok: true,
+      scope: scopes[0],
+      fish: normalized.fish,
+      skipped: normalized.skipped,
+      truncated: normalized.truncated
+    };
+  }
+
+  /**
+   * Stateless reader factory. `read()` finds the QueryClient through the Species reader's
+   * `findQueryClient(doc)` (or the injected journal API in tests) and reads the cache fresh.
+   * @param {any} win
+   * @param {any} doc
+   * @param {any} [journal]
+   */
+  function createReader(win, doc, journal) {
+    return {
+      read: function () {
+        try {
+          var api = journal || (root && root.AutoFishGameJournal);
+          if (!api || typeof api.findQueryClient !== 'function') return { ok: false, reason: 'no-client' };
+          var client = api.findQueryClient(doc || (win && win.document));
+          if (!client) return { ok: false, reason: 'no-client' };
+          return readCache(client);
+        } catch (e) {
+          return { ok: false, reason: 'no-client' };
+        }
+      }
+    };
+  }
+
+  /** @param {any} win @param {any} doc */
+  function read(win, doc) {
+    return createReader(win, doc).read();
+  }
+
+  /** @param {any} a @param {any} b */
+  function rawIdCompare(a, b) {
+    return a < b ? -1 : (a > b ? 1 : 0);
+  }
+
+  /** @param {string} name */
+  function nameKeyOf(name) {
+    return String(name || '').trim().toLowerCase();
+  }
+
+  /**
+   * Top 50 aquarium fish by coin value (money desc, date desc, raw id asc). Returns keys in
+   * display order; fish with unknown value sort last. Sold fish never display.
+   * @param {InvFish[]} fish
+   * @param {any} [catalog]
+   * @returns {string[]}
+   */
+  function aquariumDisplayIds(fish, catalog) {
+    var ledger = ledgerFrom(catalog);
+    var cache = Object.create(null);
+    function infoFor(name) {
+      if (!Object.prototype.hasOwnProperty.call(cache, name)) {
+        var info = null;
+        if (ledger) { try { info = ledger.speciesInfo(name); } catch (e) { info = null; } }
+        cache[name] = info || null;
+      }
+      return cache[name];
+    }
+    var list = [];
+    var rows = Array.isArray(fish) ? fish : [];
+    for (var i = 0; i < rows.length; i++) {
+      var f = rows[i];
+      if (!f || f.isSold || !f.isInAquarium) continue;
+      var coins = goldOf(infoFor(f.name), f.weight, f.isShiny);
+      list.push({ f: f, coins: coins === null ? -Infinity : coins });
+    }
+    list.sort(function (a, b) {
+      if (a.coins !== b.coins) return b.coins - a.coins;
+      return (b.f.createdAt - a.f.createdAt) || rawIdCompare(a.f.id, b.f.id);
+    });
+    return list.slice(0, AQUARIUM_DISPLAY_CAP).map(function (r) { return String(r.f.id); });
+  }
+
+  /**
+   * Build the analyzed rows for a snapshot under the given rules. Pure: no DOM, no storage.
+   * @param {any} snapshot
+   * @param {any} [rules]
+   * @param {any} [catalog]
+   * @returns {InvRow[]}
+   */
+  function analyze(snapshot, rules, catalog) {
+    if (!snapshot || !snapshot.ok || !Array.isArray(snapshot.fish)) return [];
+    var r = normalizeRules(rules);
+    var ledger = ledgerFrom(catalog);
+    var infoCache = Object.create(null);
+    /** @param {string} name */
+    function infoFor(name) {
+      if (!Object.prototype.hasOwnProperty.call(infoCache, name)) {
+        var info = null;
+        if (ledger) { try { info = ledger.speciesInfo(name); } catch (e) { info = null; } }
+        infoCache[name] = info || null;
+      }
+      return infoCache[name];
+    }
+    var fish = snapshot.fish;
+    var displayKeys = Object.create(null);
+    var displayList = aquariumDisplayIds(fish, ledger);
+    for (var d = 0; d < displayList.length; d++) displayKeys[displayList[d]] = true;
+    // Best (heaviest) unsold copy of each species across inventory and aquarium.
+    var bestBySpecies = Object.create(null);
+    for (var b = 0; b < fish.length; b++) {
+      var bf = fish[b];
+      if (!bf || bf.isSold) continue;
+      var nk = nameKeyOf(bf.name);
+      var cur = bestBySpecies[nk];
+      var bw = isFiniteNumber(bf.weight) ? bf.weight : -Infinity;
+      if (!cur) { bestBySpecies[nk] = { key: String(bf.id), weight: bw, id: bf.id }; continue; }
+      if (bw > cur.weight || (bw === cur.weight && rawIdCompare(bf.id, cur.id) < 0)) {
+        bestBySpecies[nk] = { key: String(bf.id), weight: bw, id: bf.id };
+      }
+    }
+    /** @type {InvRow[]} */
+    var rows = [];
+    for (var i = 0; i < fish.length; i++) {
+      var f = fish[i];
+      var key = String(f.id);
+      var info = infoFor(f.name);
+      var known = !!(info && info.known);
+      var weightValid = isFiniteNumber(f.weight);
+      var quality = qualityOf(info, f.weight);
+      var coins = goldOf(info, f.weight, f.isShiny);
+      var rarity = known && info.rarity ? String(info.rarity) : '';
+      var shards = f.shardsSellPrice > 0 ? f.shardsSellPrice : 0;
+      var onDisplay = !!displayKeys[key];
+      /** @type {string[]} */
+      var reasons = [];
+      /** @type {string[]} */
+      var reasonsText = [];
+      if (f.isSold) {
+        reasons.push('sold');
+        reasonsText.push(REASON_LABELS.sold);
+      } else {
+        if (f.isInAquarium) { reasons.push('aquarium'); reasonsText.push(REASON_LABELS.aquarium); }
+        if (!known || !weightValid) { reasons.push('unknown'); reasonsText.push(REASON_LABELS.unknown); }
+        if (known && rarity && r.protectRarities.indexOf(rarity) >= 0) {
+          reasons.push('rarity'); reasonsText.push(rarity + ' rarity');
+        }
+        if (quality !== 'Unknown' && r.protectQualities.indexOf(quality) >= 0) {
+          reasons.push('quality'); reasonsText.push(quality + ' quality');
+        }
+        if (f.isShiny && r.protectShiny) { reasons.push('shiny'); reasonsText.push(REASON_LABELS.shiny); }
+        if (shards > 0 && r.protectShards) { reasons.push('shards'); reasonsText.push(REASON_LABELS.shards); }
+        if (r.keepBestPerSpecies && bestBySpecies[nameKeyOf(f.name)] && bestBySpecies[nameKeyOf(f.name)].key === key) {
+          reasons.push('best'); reasonsText.push(REASON_LABELS.best);
+        }
+      }
+      rows.push({
+        key: key,
+        id: f.id,
+        name: f.name,
+        weight: f.weight,
+        weightValid: weightValid,
+        isShiny: f.isShiny,
+        isInAquarium: f.isInAquarium,
+        isSold: f.isSold,
+        createdAt: f.createdAt,
+        shardsSellPrice: f.shardsSellPrice,
+        rarity: rarity,
+        quality: quality,
+        coins: coins,
+        shards: shards,
+        onDisplay: onDisplay,
+        protected: reasons.length > 0,
+        reasons: reasons,
+        reasonsText: reasonsText
+      });
+    }
+    return rows;
+  }
+
+  /**
+   * Smart-sell plan from analyzed rows. Fail closed: picks are inventory rows that carry no
+   * protection reason, have a sellable rarity (Common/Uncommon/Rare, or an explicitly allowed
+   * tier such as Epic) and a sellable quality (Fine/Decent). Sorted lowest coins first, then
+   * weight asc, name, key. `skipped` counts unsold rows by each reason code they carry.
+   * @param {InvRow[]} rows
+   * @param {any} [rules]
+   */
+  function smartSellPlan(rows, rules) {
+    var r = normalizeRules(rules);
+    var list = Array.isArray(rows) ? rows : [];
+    var pickRows = [];
+    /** @type {Record<string, number>} */
+    var skipped = {};
+    for (var s = 0; s < RULE_REASON_ORDER.length; s++) skipped[RULE_REASON_ORDER[s]] = 0;
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i];
+      if (!row || row.isSold) continue;
+      for (var j = 0; j < row.reasons.length; j++) {
+        var code = row.reasons[j];
+        if (Object.prototype.hasOwnProperty.call(skipped, code)) skipped[code] += 1;
+      }
+      if (row.protected || row.isInAquarium) continue;
+      var rarityOk = row.rarity !== '' && (SELLABLE_RARITIES.indexOf(row.rarity) >= 0 || r.allowRarities.indexOf(row.rarity) >= 0);
+      if (!rarityOk) { skipped.rarity += (row.reasons.indexOf('rarity') >= 0 ? 0 : 1); continue; }
+      if (SELLABLE_QUALITIES.indexOf(row.quality) < 0) {
+        skipped.quality += (row.reasons.indexOf('quality') >= 0 ? 0 : 1);
+        continue;
+      }
+      pickRows.push(row);
+    }
+    pickRows.sort(function (a, b) {
+      var ac = a.coins === null ? Infinity : a.coins, bc = b.coins === null ? Infinity : b.coins;
+      if (ac !== bc) return ac - bc;
+      var aw = isFiniteNumber(a.weight) ? a.weight : Infinity, bw = isFiniteNumber(b.weight) ? b.weight : Infinity;
+      if (aw !== bw) return aw - bw;
+      var n = String(a.name).localeCompare(String(b.name));
+      if (n) return n;
+      return String(a.key).localeCompare(String(b.key));
+    });
+    var coins = 0, shards = 0, picks = [];
+    for (var p = 0; p < pickRows.length; p++) {
+      picks.push(pickRows[p].key);
+      if (isFiniteNumber(pickRows[p].coins)) coins += pickRows[p].coins;
+      if (isFiniteNumber(pickRows[p].shards)) shards += pickRows[p].shards;
+    }
+    return { picks: picks, count: picks.length, coins: coins, shards: shards, skipped: skipped };
+  }
+
+  /**
+   * Filter rows by view, search text and the toolbar filters (AND). Sold rows are always out.
+   * @param {InvRow[]} rows
+   * @param {any} state
+   */
+  function filterRows(rows, state) {
+    var s = state || {};
+    var view = s.view === 'aquarium' ? 'aquarium' : 'inventory';
+    var query = typeof s.query === 'string' ? s.query.trim().toLowerCase().slice(0, MAX_NAME_LEN) : '';
+    var rarities = Array.isArray(s.rarities) ? s.rarities.filter(isNonEmptyString) : [];
+    var qualities = Array.isArray(s.qualities) ? s.qualities.filter(isNonEmptyString) : [];
+    var list = Array.isArray(rows) ? rows : [];
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var row = list[i];
+      if (!row || row.isSold) continue;
+      if (row.isInAquarium !== (view === 'aquarium')) continue;
+      if (query && String(row.name).toLowerCase().indexOf(query) < 0) continue;
+      if (rarities.length && rarities.indexOf(row.rarity) < 0) continue;
+      if (qualities.length && qualities.indexOf(row.quality) < 0) continue;
+      if (s.shinyOnly === true && !row.isShiny) continue;
+      if (s.shardsOnly === true && !(row.shards > 0)) continue;
+      if (s.keptOnly === true && !row.protected) continue;
+      out.push(row);
+    }
+    return out;
+  }
+
+  /** @param {string} sort @param {any} row */
+  function sortKeyOf(sort, row) {
+    if (sort === 'rarity') {
+      var tier = TIER_ORDER.indexOf(row.rarity);
+      return tier >= 0 ? tier : null;
+    }
+    if (sort === 'quality') {
+      var rank = QUALITY_RANK[row.quality];
+      return typeof rank === 'number' ? rank : null;
+    }
+    if (sort === 'weight') return isFiniteNumber(row.weight) ? row.weight : null;
+    if (sort === 'name') return String(row.name || '');
+    if (sort === 'newest') return row.createdAt > 0 ? row.createdAt : null;
+    return isFiniteNumber(row.coins) ? row.coins : null;
+  }
+
+  /**
+   * Sort analyzed rows. Unknown values (null coins, unknown quality/rarity/weight/date) sort
+   * last in both directions. Tie-break: name asc, then key asc. Defaults: value desc.
+   * @param {InvRow[]} rows
+   * @param {string} [sort]
+   * @param {string} [dir]
+   */
+  function sortRows(rows, sort, dir) {
+    var rawSort = typeof sort === 'string' ? sort : '';
+    var key = ['value', 'rarity', 'quality', 'weight', 'name', 'newest'].indexOf(rawSort) >= 0 ? rawSort : 'value';
+    var sign = dir === 'asc' ? 1 : -1;
+    var list = (Array.isArray(rows) ? rows : []).slice();
+    list.sort(function (a, b) {
+      var av = sortKeyOf(key, a), bv = sortKeyOf(key, b);
+      var an = av === null, bn = bv === null;
+      if (an !== bn) return an ? 1 : -1;
+      var d = 0;
+      if (!an) {
+        if (typeof av === 'string') d = av.localeCompare(String(bv));
+        else d = av - bv;
+      }
+      if (d) return sign * d;
+      var n = String(a.name || '').localeCompare(String(b.name || ''));
+      if (n) return n;
+      return String(a.key).localeCompare(String(b.key));
+    });
+    return list;
+  }
+
+  /**
+   * The game's own fish list order (client module 34183, `G()`): filter `!isSold` and the view
+   * (`aquarium` = isInAquarium, otherwise !isInAquarium), then
+   * `sign * compare(a,b) || date(b) - date(a) || (a.id < b.id ? -1 : +(a.id > b.id))`.
+   * Used by the bridge to verify the game's tile order before it selects anything.
+   * @param {InvFish[]} fish
+   * @param {string} view
+   * @param {string} [mode]
+   * @param {string} [direction]
+   * @param {any} [catalog]
+   * @returns {InvFish[]}
+   */
+  function gameOrder(fish, view, mode, direction, catalog) {
+    var rawMode = typeof mode === 'string' ? mode : '';
+    var m = GAME_SORT_MODES.indexOf(rawMode) >= 0 ? rawMode : GAME_SORT_DEFAULT_MODE;
+    var rawDir = typeof direction === 'string' ? direction : '';
+    var d = GAME_SORT_DIRECTIONS.indexOf(rawDir) >= 0 ? rawDir : GAME_SORT_DEFAULT_DIRECTION[m];
+    var sign = d === 'asc' ? 1 : -1;
+    var ledger = ledgerFrom(catalog);
+    var infoCache = Object.create(null);
+    /** @param {string} name */
+    function infoFor(name) {
+      if (!Object.prototype.hasOwnProperty.call(infoCache, name)) {
+        var info = null;
+        if (ledger) { try { info = ledger.speciesInfo(name); } catch (e) { info = null; } }
+        infoCache[name] = info || null;
+      }
+      return infoCache[name];
+    }
+    /** @param {InvFish} f */
+    function timeOf(f) {
+      return isFiniteNumber(f.createdAt) ? f.createdAt : 0;
+    }
+    /** @param {InvFish} f */
+    function tierOf(f) {
+      var info = infoFor(f.name);
+      return info && info.known ? TIER_ORDER.indexOf(info.rarity) : -1;
+    }
+    /** @param {InvFish} f */
+    function coinsOf(f) {
+      var coins = goldOf(infoFor(f.name), f.weight, f.isShiny);
+      return coins === null ? 0 : coins;
+    }
+    var keyOf = {
+      alphabetical: function (a, b) { return a.name.localeCompare(b.name); },
+      date: function (a, b) { return timeOf(a) - timeOf(b); },
+      weight: function (a, b) { return a.weight - b.weight; },
+      rarity: function (a, b) { return tierOf(a) - tierOf(b); },
+      money: function (a, b) { return coinsOf(a) - coinsOf(b); }
+    };
+    var list = (Array.isArray(fish) ? fish : []).filter(function (f) {
+      if (!f || f.isSold) return false;
+      return view === 'aquarium' ? !!f.isInAquarium : !f.isInAquarium;
+    });
+    var compare = keyOf[m];
+    list.sort(function (a, b) {
+      return sign * compare(a, b) || (timeOf(b) - timeOf(a)) || rawIdCompare(a.id, b.id);
+    });
+    return list;
+  }
+
+  return {
+    MAX_ROWS: MAX_ROWS,
+    MAX_NAME_LEN: MAX_NAME_LEN,
+    GAME_SORT_MODES: GAME_SORT_MODES,
+    GAME_SORT_DIRECTIONS: GAME_SORT_DIRECTIONS,
+    GAME_SORT_DEFAULT_DIRECTION: GAME_SORT_DEFAULT_DIRECTION,
+    GAME_SORT_DEFAULT_MODE: GAME_SORT_DEFAULT_MODE,
+    TIER_ORDER: TIER_ORDER,
+    QUALITIES: QUALITIES,
+    QUALITY_RANK: QUALITY_RANK,
+    SELLABLE_RARITIES: SELLABLE_RARITIES,
+    SELLABLE_QUALITIES: SELLABLE_QUALITIES,
+    SHINY_NO_MULTIPLIER: SHINY_NO_MULTIPLIER,
+    AQUARIUM_DISPLAY_CAP: AQUARIUM_DISPLAY_CAP,
+    REASON_LABELS: REASON_LABELS,
+    RULE_REASON_ORDER: RULE_REASON_ORDER,
+    DEFAULT_RULES: DEFAULT_RULES,
+    normalizeRules: normalizeRules,
+    rulesFromOverrides: rulesFromOverrides,
+    qualityOf: qualityOf,
+    goldOf: goldOf,
+    normalizeFish: normalizeFish,
+    normalizeInventory: normalizeInventory,
+    singleAccountScope: singleAccountScope,
+    readCache: readCache,
+    createReader: createReader,
+    read: read,
+    aquariumDisplayIds: aquariumDisplayIds,
+    analyze: analyze,
+    smartSellPlan: smartSellPlan,
+    filterRows: filterRows,
+    sortRows: sortRows,
+    gameOrder: gameOrder
+  };
+});
+
+// @ts-check
+/* src/game-inventory-bridge.js — drives the game's own Town Almanac > Inventory UI.
+ *
+ * Moving fish and selling fish are only possible through the game's own buttons. This module
+ * finds those controls in the live DOM, checks the game's tile list against the reader's own
+ * order (so a tile is never clicked at a guessed position), selects exactly the requested fish,
+ * presses the game's own Move/Remove/Sell button once, then confirms the result in the game's
+ * query cache. It never calls the network, never reads an auth token and never writes storage.
+ * It presses the inventory hotkey only to open the normal Fish Inventory for a move, never for a
+ * sell, and it closes the inventory again only when AutoFish opened it.
+ *
+ * UMD: browser global AutoFishGameInventoryBridge, CommonJS require('./src/game-inventory-bridge.js').
+ */
+/**
+ * @param {any} root
+ * @param {(root: any) => Record<string, any>} factory
+ */
+(function (root, factory) {
+  var api = factory(root);
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.AutoFishGameInventoryBridge = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
+  'use strict';
+
+  var MAX_JOB_IDS = 500;
+  var SORT_MODE_KEY = 'lofi.fishInventorySortMode';
+  var SORT_DIRECTION_KEY = 'lofi.fishInventorySortDirection';
+  var SELL_LABEL = 'Sell fish inventory';
+  var GRID_ID = 'fishing-inventory-grid';
+  var INVENTORY_TAB_ID = 'fishing-inventory-tab';
+  var AQUARIUM_TAB_ID = 'fishing-aquarium-tab';
+  var DIALOG_SELECTOR = '[role="dialog"][aria-label="Town Almanac"]';
+  /** Species whose Shiny form shows "Golden" instead of "Shiny" (the client's special set). */
+  var SPECIAL_SHINY_SPECIES = ["Marlin's Boot", 'Lofee Bean Can', 'Pink Canny'];
+  var DEFAULT_TIMEOUTS = { openMs: 2000, settleMs: 150, pollMs: 150, sellMs: 10000 };
+  /** Player-readable result text, one entry per bridge code. */
+  var ABORT_COPY = {
+    'bad-job': 'The action has no valid fish to work on.',
+    'no-client': 'The game is not ready yet. Open the game inventory and try again.',
+    'no-inventory': 'The game inventory is still loading. Wait a moment and try again.',
+    'no-snapshot': 'The game inventory is not loaded. Open the game inventory (press I) and try again.',
+    'account-conflict': 'More than one game account is loaded. Reload the game and try again.',
+    'malformed': 'The game inventory data is unreadable. Reload the game and try again.',
+    'unknown-target': 'A selected fish is no longer in the game inventory. Refresh the list and try again.',
+    'target-sold': 'A selected fish is already sold.',
+    'wrong-side': 'A selected fish is not where this action expects it. Refresh the list and try again.',
+    'stale-target': 'The game inventory changed before the action started. Refresh the list and try again.',
+    'hidden-tab': 'The game tab is hidden. Return to the game tab and try again.',
+    'typing-focus': 'A text field has focus. Click the game inventory window and try again.',
+    'sell-screen-open': 'Close the sell screen to move fish.',
+    'sell-screen-closed': "Open Marlin's Fish Shack's counter in the game, then reopen this window.",
+    'unknown-value': 'A selected fish has an unknown value, so AutoFish will not sell it.',
+    'dialog-open-failed': 'Press I in the game to open Fishing Inventory, then try again.',
+    'wrong-tab': 'The game inventory tab did not switch. Refresh the list and try again.',
+    'list-mismatch': 'Clear Shiny only and rarity filters in the game, then try again.',
+    'unexpected-selection': 'The game inventory already has fish selected. Clear the selection in the game, then try again.',
+    'selection-failed': 'The game did not keep the fish selected. Nothing was moved or sold.',
+    'label-mismatch': 'The game action button does not match the selected fish. Nothing was moved or sold.',
+    'button-disabled': 'The game action button is not available. Nothing was moved or sold.',
+    'price-mismatch': "The game's fish list is filtered or sorted differently. Reset the game's filters and try again.",
+    'apply-timeout': 'The game did not confirm the action in time. Refresh the list and try again.',
+    'failed': 'The action did not complete. No fish were changed.',
+    'partial': 'Only some fish were confirmed by the game.',
+    'rate-limited': 'The game asked to try again in a minute. No fish were changed.',
+    'done': 'Done.',
+    'error': 'AutoFish could not complete the game action.'
+  };
+
+  /** @param {any} value */
+  function isFiniteNumber(value) {
+    return typeof value === 'number' && isFinite(value);
+  }
+
+  /** @param {any} ms */
+  function defaultSleep(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  /** True when the focused element is an editable field (a precondition for game keys/clicks).
+   * @param {any} doc */
+  function editableFocus(doc) {
+    try {
+      var active = doc && doc.activeElement;
+      if (!active || active === doc.body) return false;
+      if (active.isContentEditable === true) return true;
+      var tag = String(active.tagName || '').toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    } catch (e) { return false; }
+  }
+
+  /** @param {any} el @param {string} name */
+  function attr(el, name) {
+    if (!el || typeof el.getAttribute !== 'function') return '';
+    var value = el.getAttribute(name);
+    return typeof value === 'string' ? value : '';
+  }
+
+  /**
+   * The name the game shows for a fish in labels: the client's display-name helper (`G`):
+   * "Pharooh Cuddlefish" shows as "Pharaoh Cuttlefish"; a Shiny fish gets "Shiny " before its
+   * name, or "Golden " for the three special species; a Shiny Pink Canny shows as "Golden Canny".
+   * @param {string} name
+   * @param {any} isShiny
+   */
+  function displayName(name, isShiny) {
+    var species = String(name);
+    var base = species === 'Pharooh Cuddlefish' ? 'Pharaoh Cuttlefish' : species;
+    if (!isShiny) return base;
+    if (species === 'Pink Canny') return 'Golden Canny';
+    var prefix = SPECIAL_SHINY_SPECIES.indexOf(species) >= 0 ? 'Golden' : 'Shiny';
+    return prefix + ' ' + base;
+  }
+
+  /**
+   * Whether an element looks visible. Uses layout boxes when the DOM provides them; in a DOM
+   * without layout (jsdom) callers inject their own `visible` function instead.
+   * @param {any} el
+   */
+  function visibleByDefault(el) {
+    try {
+      if (!el) return false;
+      if (el.hidden === true) return false;
+      if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
+      if (typeof el.getClientRects === 'function') {
+        var rects = el.getClientRects();
+        if (rects && typeof rects.length === 'number' && rects.length > 0) return true;
+      }
+      return false;
+    } catch (e) { return false; }
+  }
+
+  /**
+   * The game's stored sort mode and direction, read the same way as the client's `md()`:
+   * missing or invalid mode -> "date"; missing or invalid direction -> the mode's default.
+   * Uses the mode default table from the inventory reader. Read-only: one getItem each.
+   * @param {any} win
+   * @param {any} [inventory]
+   */
+  function readSortPrefs(win, inventory) {
+    var Inv = inventory || (root && root.AutoFishGameInventory);
+    var modes = Inv && Array.isArray(Inv.GAME_SORT_MODES) ? Inv.GAME_SORT_MODES : ['alphabetical', 'date', 'weight', 'rarity', 'money'];
+    var dirs = Inv && Array.isArray(Inv.GAME_SORT_DIRECTIONS) ? Inv.GAME_SORT_DIRECTIONS : ['desc', 'asc'];
+    var defaults = (Inv && Inv.GAME_SORT_DEFAULT_DIRECTION) || {
+      alphabetical: 'asc', date: 'desc', weight: 'desc', rarity: 'desc', money: 'desc'
+    };
+    /** @type {any} */
+    var rawMode = null;
+    /** @type {any} */
+    var rawDir = null;
+    try {
+      var storage = win && win.localStorage;
+      if (storage && typeof storage.getItem === 'function') {
+        rawMode = storage.getItem(SORT_MODE_KEY);
+        rawDir = storage.getItem(SORT_DIRECTION_KEY);
+      }
+    } catch (e) { /* storage can throw in private modes; defaults apply */ }
+    var mode = modes.indexOf(rawMode) >= 0 ? String(rawMode) : 'date';
+    var direction = dirs.indexOf(rawDir) >= 0 ? String(rawDir) : defaults[mode];
+    return { mode: mode, direction: direction };
+  }
+
+  /**
+   * Find the game's Fish Inventory UI in the document. Returns null when the grid is absent or
+   * not visible. `mode` is "sell" when the grid (or its list) carries the sell aria-label;
+   * `view` is "aquarium" when the grid is labelled by the aquarium tab. `tiles` are the game's
+   * fish buttons in DOM order, with their "Select " prefix removed and their pressed state.
+   * @param {any} doc
+   * @param {(el: any) => boolean} [visible]
+   */
+  function findGameInventory(doc, visible) {
+    if (!doc || typeof doc.querySelector !== 'function') return null;
+    /** @type {any} */
+    var grid = null;
+    try { grid = doc.querySelector('#' + GRID_ID); } catch (e) { grid = null; }
+    if (!grid) return null;
+    if (visible && !visible(grid)) return null;
+    /** @type {any} */
+    var list = null;
+    try { list = grid.querySelector('ul'); } catch (e) { list = null; }
+    var gridLabel = attr(grid, 'aria-label');
+    var listLabel = attr(list, 'aria-label');
+    var mode = gridLabel === SELL_LABEL || listLabel === SELL_LABEL ? 'sell' : 'normal';
+    var labelledby = attr(grid, 'aria-labelledby');
+    var view = labelledby === AQUARIUM_TAB_ID ? 'aquarium' : 'inventory';
+    /** @type {any[]} */
+    var tileEls = [];
+    try { tileEls = grid.querySelectorAll('ul > li > button'); } catch (e) { tileEls = []; }
+    /** @type {{ el: any, name: string, pressed: boolean }[]} */
+    var tiles = [];
+    for (var i = 0; i < tileEls.length; i++) {
+      var el = tileEls[i];
+      var label = attr(el, 'aria-label');
+      if (label.indexOf('Select ') !== 0) continue;
+      tiles.push({ el: el, name: label.slice(7), pressed: attr(el, 'aria-pressed') === 'true' });
+    }
+    /** @type {any} */
+    var dialog = null;
+    try { dialog = doc.querySelector(DIALOG_SELECTOR); } catch (e) { dialog = null; }
+    var scope = dialog || doc;
+    /** @type {any} */
+    var multiSelect = null;
+    /** @type {any} */
+    var shinyOnly = null;
+    /** @type {any[]} */
+    var buttons = [];
+    try { buttons = scope.querySelectorAll('button'); } catch (e) { buttons = []; }
+    for (var b = 0; b < buttons.length; b++) {
+      var btn = buttons[b];
+      if (multiSelect && shinyOnly) break;
+      if (attr(btn, 'aria-label')) continue;
+      var text = '';
+      try { text = String(btn.textContent || '').trim(); } catch (e) { text = ''; }
+      if (text === 'Select multiple' && !multiSelect) {
+        multiSelect = { el: btn, pressed: attr(btn, 'aria-pressed') === 'true' };
+      } else if (text === 'Shiny only' && !shinyOnly) {
+        shinyOnly = { el: btn, pressed: attr(btn, 'aria-pressed') === 'true' };
+      }
+    }
+    /** @type {any} */
+    var closeButton = null;
+    if (dialog) {
+      /** @type {any[]} */
+      var labelled = [];
+      try { labelled = dialog.querySelectorAll('button[aria-label]'); } catch (e) { labelled = []; }
+      for (var c = 0; c < labelled.length; c++) {
+        if (attr(labelled[c], 'aria-label') === 'Close') { closeButton = labelled[c]; break; }
+      }
+    }
+    var tabs = {
+      inventory: doc.getElementById ? doc.getElementById(INVENTORY_TAB_ID) : null,
+      aquarium: doc.getElementById ? doc.getElementById(AQUARIUM_TAB_ID) : null
+    };
+    return {
+      grid: grid,
+      list: list,
+      dialog: dialog,
+      mode: mode,
+      view: view,
+      tiles: tiles,
+      multiSelect: multiSelect,
+      shinyOnly: shinyOnly,
+      closeButton: closeButton,
+      tabs: tabs
+    };
+  }
+
+  /** @param {any} state */
+  function inventoryOpen(state) {
+    return !!(state && state.grid);
+  }
+
+  /**
+   * Press the game's inventory hotkey once (key "i", code KeyI, keyCode 73) as a bubbling
+   * keydown/keyup pair on the body, like AutoFish's own space() key pair. Dispatched in a normal
+   * task so the game's handler is not on the post-render stack.
+   * @param {any} win
+   * @param {any} doc
+   */
+  function sendInventoryKey(win, doc) {
+    var target = (doc && doc.body) || doc || win;
+    if (!target || typeof target.dispatchEvent !== 'function') return false;
+    var init = { key: 'i', code: 'KeyI', keyCode: 73, which: 73, bubbles: true, cancelable: true, composed: true };
+    var make = function (type) {
+      var ev = new KeyboardEvent(type, init);
+      try {
+        Object.defineProperty(ev, 'keyCode', { get: function () { return 73; } });
+        Object.defineProperty(ev, 'which', { get: function () { return 73; } });
+      } catch (e) { /* the init already carried both where the browser accepts them */ }
+      return ev;
+    };
+    try {
+      target.dispatchEvent(make('keydown'));
+      target.dispatchEvent(make('keyup'));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /**
+   * Make sure the normal Fish Inventory is showing. When it is already visible, nothing is
+   * pressed. When the Town Almanac is open on another tab, its Inventory tab is clicked; otherwise
+   * the inventory hotkey is sent. Resolves `{ present, opened, dom }`; `opened` is true only when
+   * AutoFish opened it (so only then may it close it again).
+   * @param {any} io
+   */
+  async function openGameInventory(io) {
+    var opts = io || {};
+    var doc = opts.doc || (opts.win && opts.win.document);
+    var win = opts.win || (doc && doc.defaultView) || root;
+    var visible = typeof opts.visible === 'function' ? opts.visible : visibleByDefault;
+    var click = typeof opts.click === 'function' ? opts.click : function (el) { if (el && typeof el.click === 'function') el.click(); };
+    var sleep = typeof opts.sleep === 'function' ? opts.sleep : defaultSleep;
+    var existing = findGameInventory(doc, visible);
+    if (existing) return { present: true, opened: false, dom: existing };
+    /** @type {any} */
+    var dialog = null;
+    try { dialog = doc && doc.querySelector ? doc.querySelector(DIALOG_SELECTOR) : null; } catch (e) { dialog = null; }
+    /** @type {any} */
+    var tabButton = null;
+    if (dialog) {
+      try { tabButton = dialog.querySelector('button[aria-label="Inventory"]'); } catch (e) { tabButton = null; }
+    }
+    if (tabButton) {
+      click(tabButton);
+    } else if (typeof opts.typed === 'function') {
+      opts.typed();
+    } else if (opts.typed !== false) {
+      try { setTimeout(function () { sendInventoryKey(win, doc); }, 0); } catch (e) { sendInventoryKey(win, doc); }
+    }
+    var timeout = opts.timeouts && isFiniteNumber(opts.timeouts.openMs) ? opts.timeouts.openMs : DEFAULT_TIMEOUTS.openMs;
+    var step = 50;
+    var waited = 0;
+    while (waited <= timeout) {
+      await sleep(step);
+      waited += step;
+      var found = findGameInventory(doc, visible);
+      if (found) return { present: true, opened: true, dom: found };
+    }
+    return { present: false, opened: false, dom: null };
+  }
+
+  /** @param {any} io @param {string} key @param {number} fallback */
+  function timeoutOf(io, key, fallback) {
+    var t = io && io.timeouts;
+    return t && isFiniteNumber(t[key]) ? t[key] : fallback;
+  }
+
+  /**
+   * Normalize job ids to unique non-empty strings. Returns null for an empty, oversized or
+   * malformed list.
+   * @param {any} rawIds
+   * @returns {string[] | null}
+   */
+  function normalizeIds(rawIds) {
+    if (!Array.isArray(rawIds) || rawIds.length === 0 || rawIds.length > MAX_JOB_IDS) return null;
+    /** @type {string[]} */
+    var ids = [];
+    for (var i = 0; i < rawIds.length; i++) {
+      var raw = rawIds[i];
+      if (typeof raw !== 'string' && typeof raw !== 'number') return null;
+      var key = String(raw);
+      if (!key || key.length > 100) return null;
+      if (ids.indexOf(key) >= 0) return null;
+      ids.push(key);
+    }
+    return ids;
+  }
+
+  /**
+   * @param {any} snap
+   * @param {string[]} ids
+   */
+  function findTargets(snap, ids) {
+    var byKey = Object.create(null);
+    for (var i = 0; i < snap.fish.length; i++) byKey[String(snap.fish[i].id)] = snap.fish[i];
+    /** @type {any[]} */
+    var fish = [];
+    for (var t = 0; t < ids.length; t++) {
+      var f = byKey[ids[t]];
+      if (!f) return { missing: ids[t], fish: null };
+      fish.push(f);
+    }
+    return { missing: null, fish: fish };
+  }
+
+  /** @param {any} ledger @param {string} name */
+  function infoFor(ledger, name) {
+    if (!ledger || typeof ledger.speciesInfo !== 'function') return null;
+    try { return ledger.speciesInfo(name); } catch (e) { return null; }
+  }
+
+  /**
+   * Check the target fish are in the state the action needs. Returns '' when fine, else a code.
+   * @param {string} kind
+   * @param {any[]} fish
+   * @param {any} Inv
+   * @param {any} Ledger
+   */
+  function targetProblem(kind, fish, Inv, Ledger) {
+    for (var i = 0; i < fish.length; i++) {
+      var f = fish[i];
+      if (f.isSold) return 'target-sold';
+      if (kind === 'move-in' && f.isInAquarium) return 'wrong-side';
+      if (kind === 'move-back' && !f.isInAquarium) return 'wrong-side';
+      if (kind === 'sell') {
+        if (f.isInAquarium) return 'wrong-side';
+        var info = infoFor(Ledger, f.name);
+        if (!info || !info.known) return 'unknown-value';
+        var coins = Inv.goldOf(info, f.weight, f.isShiny);
+        if (coins === null) return 'unknown-value';
+      }
+    }
+    return '';
+  }
+
+  /** @param {string} kind @param {any[]} fish @param {any} Inv @param {any} Ledger */
+  function totalCoinsOf(kind, fish, Inv, Ledger) {
+    var total = 0;
+    for (var i = 0; i < fish.length; i++) {
+      var f = fish[i];
+      var coins = Inv.goldOf(infoFor(Ledger, f.name), f.weight, f.isShiny);
+      if (coins === null) return null;
+      total += coins;
+    }
+    return total;
+  }
+
+  /** @param {any} doc @param {string} patternText */
+  function findButtonByLabel(doc, patternText) {
+    /** @type {any} */
+    var dialog = null;
+    try { dialog = doc.querySelector(DIALOG_SELECTOR); } catch (e) { dialog = null; }
+    var scope = dialog || doc;
+    var buttons = [];
+    try { buttons = scope.querySelectorAll('button'); } catch (e) { buttons = []; }
+    for (var i = 0; i < buttons.length; i++) {
+      if (attr(buttons[i], 'aria-label') === patternText) return buttons[i];
+    }
+    return null;
+  }
+
+  /**
+   * Collect the dialog's alert/status text used for the rate-limit notice.
+   * @param {any} doc
+   */
+  function noticeText(doc) {
+    /** @type {any} */
+    var dialog = null;
+    try { dialog = doc.querySelector(DIALOG_SELECTOR); } catch (e) { dialog = null; }
+    var scope = dialog || doc;
+    /** @type {any[]} */
+    var nodes = [];
+    try { nodes = scope.querySelectorAll('[role="alert"], [role="status"]'); } catch (e) { nodes = []; }
+    var text = '';
+    for (var i = 0; i < nodes.length && i < 40; i++) {
+      try { text += ' ' + String(nodes[i].textContent || ''); } catch (e) { /* skip */ }
+    }
+    return text;
+  }
+
+  /**
+   * @param {'done'|'partial'|'failed'|'aborted'} status
+   * @param {string} code
+   * @param {any} [extra]
+   */
+  function resultOf(status, code, extra) {
+    var out = {
+      status: status,
+      code: code,
+      message: ABORT_COPY[code] || ABORT_COPY.error,
+      doneIds: [],
+      failedIds: [],
+      opened: false,
+      rateLimited: false
+    };
+    if (extra) {
+      var keys = Object.keys(extra);
+      for (var i = 0; i < keys.length; i++) out[keys[i]] = extra[keys[i]];
+    }
+    return out;
+  }
+
+  /** @param {any} read @param {any} sleep @param {number} timeoutMs @param {any} io */
+  async function waitForSnapshot(read, sleep, timeoutMs, io) {
+    var pollMs = timeoutOf(io, 'pollMs', DEFAULT_TIMEOUTS.pollMs);
+    var waited = 0;
+    /** @type {any} */
+    var last = null;
+    try { last = read(); } catch (e) { last = null; }
+    while (waited < timeoutMs && (!last || !last.ok || last.fish.length === 0)) {
+      await sleep(pollMs);
+      waited += pollMs;
+      try { last = read(); } catch (e) { last = null; }
+    }
+    return last;
+  }
+
+  /** @param {any} state @param {any} io @param {any} sleep */
+  async function cleanupOpened(state, io, sleep) {
+    if (!state.opened || state.kind === 'sell') return;
+    try {
+      var doc = io.doc || (io.win && io.win.document);
+      var visible = typeof io.visible === 'function' ? io.visible : visibleByDefault;
+      var click = typeof io.click === 'function' ? io.click : function (el) { if (el && typeof el.click === 'function') el.click(); };
+      var dom = findGameInventory(doc, visible);
+      if (!dom || dom.mode === 'sell') return;
+      if (dom.closeButton) {
+        click(dom.closeButton);
+        await sleep(50);
+      } else if (doc && doc.body && typeof KeyboardEvent === 'function') {
+        var esc = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true };
+        try {
+          doc.body.dispatchEvent(new KeyboardEvent('keydown', esc));
+          doc.body.dispatchEvent(new KeyboardEvent('keyup', esc));
+        } catch (e) { /* no synthetic keyboard available */ }
+        await sleep(50);
+      }
+    } catch (e) { /* best effort: the player's game state is what matters */ }
+  }
+
+  /**
+   * Run one action against the game's own Fish Inventory UI. `job` is
+   * `{ kind: 'move-in' | 'move-back' | 'sell', ids: [...] }`. The returned promise never rejects;
+   * it resolves `{ status, code, message, doneIds, failedIds, opened, rateLimited, ... }`.
+   * @param {any} job
+   * @param {any} io
+   */
+  async function apply(job, io) {
+    var opts = io || {};
+    var Inv = opts.inventory || (root && root.AutoFishGameInventory);
+    var Ledger = opts.ledger || (root && root.AutoFishLedger);
+    var doc = opts.doc || (opts.win && opts.win.document);
+    var win = opts.win || (doc && doc.defaultView) || root;
+    var click = typeof opts.click === 'function' ? opts.click : function (el) { if (el && typeof el.click === 'function') el.click(); };
+    var sleep = typeof opts.sleep === 'function' ? opts.sleep : defaultSleep;
+    var visible = typeof opts.visible === 'function' ? opts.visible : visibleByDefault;
+    var read = typeof opts.read === 'function' ? opts.read : null;
+    var state = { opened: false, kind: '' };
+    try {
+      if (!Inv || typeof Inv.gameOrder !== 'function' || typeof Inv.goldOf !== 'function') return resultOf('failed', 'error');
+      if (!read) return resultOf('failed', 'no-client');
+      var kind = job && job.kind;
+      if (kind !== 'move-in' && kind !== 'move-back' && kind !== 'sell') return resultOf('failed', 'bad-job');
+      state.kind = kind;
+      var ids = normalizeIds(job && job.ids);
+      if (!ids) return resultOf('failed', 'bad-job');
+
+      // 1. Precondition snapshot straight from the cache (the DOM is not touched yet).
+      var snap = read();
+      if (!snap || !snap.ok) return resultOf('failed', (snap && snap.reason) || 'no-snapshot');
+      var pre = findTargets(snap, ids);
+      if (pre.missing !== null) return resultOf('failed', 'unknown-target');
+      var problem = targetProblem(kind, pre.fish, Inv, Ledger);
+      if (problem) return resultOf('failed', problem);
+      if (opts.hidden === true || (opts.hidden !== false && doc && doc.visibilityState === 'hidden')) {
+        return resultOf('aborted', 'hidden-tab');
+      }
+      var typing = typeof opts.typingFocus === 'function' ? !!opts.typingFocus() : editableFocus(doc);
+      if (typing) return resultOf('aborted', 'typing-focus');
+
+      // 2. Find the open inventory, or open the normal one only for a move.
+      var dom = findGameInventory(doc, visible);
+      if (kind === 'sell') {
+        if (!dom || dom.mode !== 'sell') return resultOf('aborted', 'sell-screen-closed');
+      } else {
+        if (dom && dom.mode === 'sell') return resultOf('aborted', 'sell-screen-open');
+        if (!dom) {
+          var opening = await openGameInventory(opts);
+          if (opening.opened) state.opened = true;
+          dom = findGameInventory(doc, visible);
+          if (!opening.present || !dom) return resultOf('failed', 'dialog-open-failed', { opened: state.opened });
+          if (dom.mode === 'sell') return resultOf('aborted', 'sell-screen-open', { opened: state.opened });
+        }
+        // 3. Switch to the view the action needs.
+        var view = kind === 'move-back' ? 'aquarium' : 'inventory';
+        if (dom.view !== view) {
+          var tabEl = view === 'aquarium' ? dom.tabs.aquarium : dom.tabs.inventory;
+          if (!tabEl) return resultOf('failed', 'wrong-tab', { opened: state.opened });
+          click(tabEl);
+          await sleep(timeoutOf(opts, 'settleMs', DEFAULT_TIMEOUTS.settleMs));
+          dom = findGameInventory(doc, visible);
+          if (!dom || dom.view !== view || dom.mode === 'sell') return resultOf('failed', 'wrong-tab', { opened: state.opened });
+        }
+      }
+      var wantView = kind === 'move-back' ? 'aquarium' : 'inventory';
+
+      // 4. Fresh cache read once the right view is showing.
+      snap = await waitForSnapshot(read, sleep, timeoutOf(opts, 'openMs', DEFAULT_TIMEOUTS.openMs), opts);
+      if (!snap || !snap.ok) return resultOf('failed', (snap && snap.reason) || 'no-snapshot', { opened: state.opened });
+      var fresh = findTargets(snap, ids);
+      if (fresh.missing !== null) return resultOf('failed', 'unknown-target', { opened: state.opened });
+      problem = targetProblem(kind, fresh.fish, Inv, Ledger);
+      if (problem) return resultOf('failed', problem, { opened: state.opened });
+      for (var s = 0; s < fresh.fish.length; s++) {
+        var before = pre.fish[s], after = fresh.fish[s];
+        if (before.isInAquarium !== after.isInAquarium || before.isSold !== after.isSold ||
+          before.isShiny !== after.isShiny || before.weight !== after.weight || before.name !== after.name) {
+          return resultOf('failed', 'stale-target', { opened: state.opened });
+        }
+      }
+      dom = findGameInventory(doc, visible);
+      if (!dom) return resultOf('failed', 'dialog-open-failed', { opened: state.opened });
+      if (kind === 'sell' && dom.mode !== 'sell') return resultOf('aborted', 'sell-screen-closed', { opened: state.opened });
+      if (kind !== 'sell' && (dom.mode === 'sell' || dom.view !== wantView)) {
+        return resultOf('failed', kind !== 'sell' && dom.mode === 'sell' ? 'sell-screen-open' : 'wrong-tab', { opened: state.opened });
+      }
+      if (dom.shinyOnly && dom.shinyOnly.pressed) return resultOf('failed', 'list-mismatch', { opened: state.opened });
+
+      // 5. The game's list must be exactly what the reader predicts, in order.
+      var prefs = readSortPrefs(win, Inv);
+      var ordered = Inv.gameOrder(snap.fish, wantView, prefs.mode, prefs.direction, Ledger);
+      if (dom.tiles.length !== ordered.length) return resultOf('failed', 'list-mismatch', { opened: state.opened });
+      /** @type {Record<string, number>} */
+      var indexOfKey = Object.create(null);
+      for (var o = 0; o < ordered.length; o++) {
+        var want = ordered[o];
+        // Live evidence (2026-12-25): game tile labels carry the raw stored species name even for
+        // Shiny fish ("Select The Largest Mouth Bass"); the Shiny/Golden prefix is only added by
+        // the action-button display-name helper, not by the tile label.
+        if (dom.tiles[o].name !== want.name) {
+          return resultOf('failed', 'list-mismatch', { opened: state.opened });
+        }
+        indexOfKey[String(want.id)] = o;
+      }
+      var targetIndexes = [];
+      for (var t = 0; t < ids.length; t++) {
+        var at = indexOfKey[ids[t]];
+        if (typeof at !== 'number') return resultOf('failed', 'list-mismatch', { opened: state.opened });
+        targetIndexes.push(at);
+      }
+      // Any tile already pressed (target or not) is someone else's selection: refuse to add to it.
+      var pressedBefore = 0;
+      for (var p = 0; p < dom.tiles.length; p++) if (dom.tiles[p].pressed) pressedBefore += 1;
+      if (pressedBefore > 0) return resultOf('failed', 'unexpected-selection', { opened: state.opened });
+
+      // 6. Multi-select mode when more than one fish must be selected in the normal inventory.
+      var clickedTiles = [];
+      var undo = function () {
+        for (var u = 0; u < clickedTiles.length; u++) {
+          try {
+            var current = findGameInventory(doc, visible);
+            if (current && current.tiles[clickedTiles[u].index] && current.tiles[clickedTiles[u].index].pressed) {
+              click(current.tiles[clickedTiles[u].index].el);
+            }
+          } catch (e) { /* best effort */ }
+        }
+      };
+      if (ids.length > 1 && kind !== 'sell') {
+        var multi = dom.multiSelect;
+        if (!multi) return resultOf('failed', 'selection-failed', { opened: state.opened });
+        if (!multi.pressed) {
+          click(multi.el);
+          await sleep(timeoutOf(opts, 'settleMs', DEFAULT_TIMEOUTS.settleMs));
+          var afterMulti = findGameInventory(doc, visible);
+          if (!afterMulti || !afterMulti.multiSelect || !afterMulti.multiSelect.pressed) {
+            return resultOf('failed', 'selection-failed', { opened: state.opened });
+          }
+          dom = afterMulti;
+        }
+      }
+
+      // 7. Click each target tile once, then verify exactly those tiles are pressed.
+      for (var c = 0; c < targetIndexes.length; c++) {
+        var idx = targetIndexes[c];
+        click(dom.tiles[idx].el);
+        clickedTiles.push({ index: idx });
+      }
+      var settle = timeoutOf(opts, 'settleMs', DEFAULT_TIMEOUTS.settleMs);
+      await sleep(settle > 60 ? 60 : settle);
+      var check = findGameInventory(doc, visible);
+      if (!check || check.tiles.length !== ordered.length) {
+        undo();
+        return resultOf('failed', 'selection-failed', { opened: state.opened });
+      }
+      var pressedCount = 0;
+      var allTargetsPressed = true;
+      for (var a = 0; a < check.tiles.length; a++) {
+        if (!check.tiles[a].pressed) continue;
+        pressedCount += 1;
+      }
+      for (var ti = 0; ti < targetIndexes.length; ti++) {
+        if (!check.tiles[targetIndexes[ti]].pressed) allTargetsPressed = false;
+      }
+      if (!allTargetsPressed || pressedCount !== targetIndexes.length) {
+        undo();
+        return resultOf('failed', 'selection-failed', { opened: state.opened });
+      }
+
+      // 8. Find the game's own action button for exactly this selection.
+      var actionLabel = '';
+      /** @type {any} */
+      var actionBtn = null;
+      /** @type {number | null} */
+      var expectedCoins = 0;
+      if (kind === 'sell') {
+        expectedCoins = totalCoinsOf('sell', fresh.fish, Inv, Ledger);
+        if (expectedCoins === null) {
+          undo();
+          return resultOf('failed', 'unknown-value', { opened: state.opened });
+        }
+        // The sell label carries the count and coin total; parse both so a four-digit total
+        // with or without digit grouping still matches.
+        /** @type {any[]} */
+        var sellButtons = [];
+        try {
+          var sellScope = doc.querySelector(DIALOG_SELECTOR) || doc;
+          sellButtons = sellScope.querySelectorAll('button[aria-label]');
+        } catch (e) { sellButtons = []; }
+        var count = 0, total = 0;
+        for (var sb = 0; sb < sellButtons.length; sb++) {
+          var sellLabel = attr(sellButtons[sb], 'aria-label');
+          if (sellLabel.indexOf('Sell ') !== 0) continue;
+          count += 1;
+          var sm = /^Sell ([\d,]+) selected fish for ([\d,]+) dollars/.exec(sellLabel);
+          if (!sm) continue;
+          if (Number(sm[1].replace(/,/g, '')) === ids.length && Number(sm[2].replace(/,/g, '')) === expectedCoins) {
+            actionBtn = sellButtons[sb];
+            actionLabel = sellLabel;
+            break;
+          }
+        }
+        if (!actionBtn && count > 0) {
+          undo();
+          return resultOf('failed', 'price-mismatch', { opened: state.opened });
+        }
+        if (!actionBtn) {
+          undo();
+          return resultOf('failed', 'label-mismatch', { opened: state.opened });
+        }
+      } else {
+        if (ids.length === 1) {
+          var one = fresh.fish[0];
+          actionLabel = (kind === 'move-in' ? 'Move ' : 'Remove ') + displayName(one.name, one.isShiny) +
+            (kind === 'move-in' ? ' to aquarium' : ' from aquarium');
+        } else {
+          actionLabel = (kind === 'move-in' ? 'Move ' : 'Remove ') + ids.length + ' fish ' +
+            (kind === 'move-in' ? 'to aquarium' : 'from aquarium');
+        }
+        actionBtn = findButtonByLabel(doc, actionLabel);
+        if (!actionBtn) {
+          undo();
+          return resultOf('failed', 'label-mismatch', { opened: state.opened });
+        }
+      }
+      if (actionBtn.disabled === true || attr(actionBtn, 'aria-disabled') === 'true') {
+        undo();
+        return resultOf('failed', 'button-disabled', { opened: state.opened });
+      }
+      if (kind === 'sell') {
+        var expectedShards = 0;
+        for (var sh = 0; sh < fresh.fish.length; sh++) expectedShards += fresh.fish[sh].shardsSellPrice || 0;
+        var output = null;
+        try { output = doc.querySelector('output[aria-label^="Combined sell price"]'); } catch (e) { output = null; }
+        if (output) {
+          var outLabel = attr(output, 'aria-label');
+          var pm = /Combined sell price for ([\d,]+) selected fish: ([\d,]+) dollars?/.exec(outLabel);
+          var priceOk = !!pm && Number(pm[1].replace(/,/g, '')) === ids.length && Number(pm[2].replace(/,/g, '')) === expectedCoins;
+          var shardMatch = /(?:and )?([\d,]+) shards?/.exec(outLabel);
+          if (shardMatch && Number(shardMatch[1].replace(/,/g, '')) !== expectedShards) priceOk = false;
+          if (!priceOk) {
+            undo();
+            return resultOf('failed', 'price-mismatch', { opened: state.opened });
+          }
+        }
+      }
+
+      // 9. Press the game's button once. Never retry.
+      click(actionBtn);
+      await sleep(settle);
+
+      // 10. Confirm the outcome in the cache by polling, with a bounded wait.
+      var moveWait = Math.min(30000, 2000 + 400 * ids.length);
+      var waitMs = kind === 'sell' ? timeoutOf(opts, 'sellMs', DEFAULT_TIMEOUTS.sellMs) : moveWait;
+      var pollMs = timeoutOf(opts, 'pollMs', DEFAULT_TIMEOUTS.pollMs);
+      var waited = 0;
+      var doneIds = [];
+      var failedIds = ids.slice();
+      var finalSnap = null;
+      while (true) {
+        await sleep(pollMs);
+        waited += pollMs;
+        var poll = read();
+        if (poll && poll.ok) {
+          finalSnap = poll;
+          var res = findTargets(poll, ids);
+          if (res.missing === null) {
+            doneIds = [];
+            failedIds = [];
+            for (var r = 0; r < res.fish.length; r++) {
+              var rf = res.fish[r];
+              var ok = kind === 'sell' ? rf.isSold === true && rf.isInAquarium === false
+                : kind === 'move-in' ? rf.isInAquarium === true && rf.isSold === false
+                : rf.isInAquarium === false && rf.isSold === false;
+              if (ok) doneIds.push(ids[r]); else failedIds.push(ids[r]);
+            }
+            if (failedIds.length === 0) break;
+          }
+        }
+        if (waited >= waitMs) break;
+      }
+      var notices = noticeText(doc);
+      var rateLimited = notices.indexOf('Try again in a minute') >= 0;
+      var extra = { opened: state.opened, doneIds: doneIds, failedIds: failedIds, rateLimited: rateLimited };
+      if (failedIds.length === 0) {
+        var doneMessage = kind === 'sell'
+          ? 'Sold ' + ids.length + ' fish for ' + (totalCoinsOf('sell', pre.fish, Inv, Ledger) || 0) + ' dollars.'
+          : (kind === 'move-in' ? 'Moved ' + ids.length + ' fish to the aquarium.' : 'Moved ' + ids.length + ' fish back to inventory.');
+        return resultOf('done', 'done', Object.assign(extra, { message: doneMessage }));
+      }
+      var partial = doneIds.length > 0;
+      var failCode = partial ? 'partial' : rateLimited ? 'rate-limited' : kind === 'sell' ? 'failed' : 'apply-timeout';
+      var failMessage = partial
+        ? (kind === 'sell' ? 'Sold ' + doneIds.length + ' of ' + ids.length + ' fish.' : 'Moved ' + doneIds.length + ' of ' + ids.length + ' fish.')
+        : rateLimited ? ABORT_COPY['rate-limited']
+        : kind === 'sell' ? 'The sale did not complete. No fish were marked sold.'
+        : ABORT_COPY['apply-timeout'];
+      return resultOf(partial ? 'partial' : 'failed', failCode, Object.assign(extra, { message: failMessage }));
+    } catch (e) {
+      return resultOf('failed', 'error', { opened: state.opened, message: ABORT_COPY.error });
+    } finally {
+      await cleanupOpened(state, opts, sleep);
+    }
+  }
+
+  return {
+    MAX_JOB_IDS: MAX_JOB_IDS,
+    ABORT_COPY: ABORT_COPY,
+    DEFAULT_TIMEOUTS: DEFAULT_TIMEOUTS,
+    displayName: displayName,
+    readSortPrefs: readSortPrefs,
+    findGameInventory: findGameInventory,
+    inventoryOpen: inventoryOpen,
+    sendInventoryKey: sendInventoryKey,
+    openGameInventory: openGameInventory,
+    apply: apply
+  };
+});
+
+// @ts-check
 /* src/vision.js — coordinate mapping, GL row flip, prompt boxes, connected-component flood fill,
  * prompt glyph classification, and catch-card text parsing.
  * UMD: browser global AutoFishVision, CommonJS require('./src/vision.js').
@@ -7977,6 +9526,50 @@ const SPECIES = [
     return false;
   };
 
+  /** The game's own Town Almanac > Inventory grid (#fishing-inventory-grid). The same node is
+   * mounted for the normal inventory and the shop sell screen. Its own observer keeps this cache
+   * independent of profileScan. DOM-visible, so no readback. */
+  /** @type {{ doc: any, obs: any, dirty: boolean, value: boolean }} */
+  var invScan = { doc: null, obs: null, dirty: true, value: false };
+  function inventoryObserverFor(doc) {
+    if (typeof MutationObserver !== 'function') return null;
+    if (invScan.doc === doc && invScan.obs) return invScan.obs;
+    if (invScan.obs) { try { invScan.obs.disconnect(); } catch (e) {} }
+    invScan.doc = doc; invScan.obs = null; invScan.dirty = true; invScan.value = false;
+    try {
+      var target = doc.documentElement || doc;
+      if (!target) return null;
+      var obs = new MutationObserver(function () { invScan.dirty = true; });
+      obs.observe(target, { childList: true, subtree: true, characterData: true });
+      invScan.obs = obs;
+      return obs;
+    } catch (e) { return null; }
+  }
+  F.gameInventoryOpen = function () {
+    try {
+      if (typeof document === 'undefined' || !document.querySelector) return false;
+      var obs = inventoryObserverFor(document);
+      if (obs) {
+        var records = obs.takeRecords ? obs.takeRecords() : null;
+        if (records && records.length) invScan.dirty = true;
+        if (!invScan.dirty) return invScan.value;
+      }
+      var grid = /** @type {any} */ (document.querySelector('#fishing-inventory-grid'));
+      var open = false;
+      if (grid && !grid.hidden) {
+        // A hidden modal keeps the grid mounted with no layout boxes. In a DOM without any layout
+        // (tests), the node is not mounted at all when closed, so presence is the evidence.
+        var rects = typeof grid.getClientRects === 'function' ? grid.getClientRects() : null;
+        if (rects && rects.length > 0) open = true;
+        else if (grid.offsetWidth > 0 || grid.offsetHeight > 0) open = true;
+        else if (typeof grid.getClientRects !== 'function') open = true;
+      }
+      if (obs) { invScan.value = open; invScan.dirty = false; }
+      return open;
+    } catch (e) { if (invScan.doc === document) invScan.dirty = true; }
+    return false;
+  };
+
   /** A focused editable field (the game chat's "Send a message", the town search box) makes the
    * game ignore the synthetic Space. Only focus counts: an open, unfocused message log does not
    * block the keybind, so treating it as typing would hold a run that is fishing fine. */
@@ -10860,6 +12453,7 @@ const SPECIES = [
     return {
       hidden: !fishingVisible(),
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
       focus: false,
       dialog: d || null,
       prompt: g.candidate && g.candidateAt && t - g.candidateAt <= fresh ? { kind: 'gift' } : null,
@@ -11400,6 +12994,7 @@ const SPECIES = [
       viewport: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio },
       canvas: uiCanvas ? { w: uiCanvas.width, h: uiCanvas.height, rect: rect(uiCanvas) } : null,
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
       dialog: dom ? {
         text: dom.text, townKey: dom.townKey, paid: dom.paid, profile: dom.profile, upsell: dom.upsell,
         claim: dom.claim ? { text: String(dom.claim.textContent || '').trim(), rect: rect(dom.claim) } : null,
@@ -12732,6 +14327,7 @@ const SPECIES = [
       // with only F/now in scope, so a closure call would not resolve there.
       playerBlocked: !!(F.bubblePrev && F.bubblePrev.blockedUntil && now() < F.bubblePrev.blockedUntil),
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
       gift: F.gift ? {
         open: !!F.giftOpen,
         stage: F.gift.stage || 'none',
@@ -12812,6 +14408,7 @@ const SPECIES = [
       needsSeat: !!F.needsSeat,
       resultMissing: !!F.resultMissing,
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
       giftOpen: !!F.giftOpen,
       giftBlocked: !!F.giftBlocked,
       giftStage: F.gift ? F.gift.stage : 'none',
@@ -13002,6 +14599,7 @@ const SPECIES = [
         giftBlocked: !!F.giftBlocked,
         typing: !!F.typing,
         profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+        gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
         traveling: typeof F.travelActive === 'function' ? !!F.travelActive() : false,
         resultMissing: !!F.resultMissing,
         runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,
@@ -13051,6 +14649,7 @@ const SPECIES = [
         giftBlocked: !!F.giftBlocked,
         typing: !!F.typing,
         profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+        gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
         traveling: typeof F.travelActive === 'function' ? !!F.travelActive() : false,
         resultMissing: !!F.resultMissing,
         runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,
@@ -13971,13 +15570,14 @@ const SPECIES = [
 
   var NO_CATCH_MS = 10 * 60 * 1000;   // nothing bites for this long -> check the page
   var CAST_STALL_MS = 90 * 1000;       // post-catch, no prompt and no dial this long -> the cast never landed
-  // cast-stall, player-block and profile-open share no-catch's bounded retry: pause, retry, then stop.
+  // cast-stall, player-block, profile-open and game-inventory share no-catch's bounded retry:
+  // pause, retry, then stop.
   /**
    * @param {PauseReason | null} reason
-   * @returns {reason is 'no-catch' | 'cast-stall' | 'player-block' | 'profile-open'}
+   * @returns {reason is 'no-catch' | 'cast-stall' | 'player-block' | 'profile-open' | 'game-inventory'}
    */
   function retryable(reason) {
-    return reason === 'no-catch' || reason === 'cast-stall' || reason === 'player-block' || reason === 'profile-open';
+    return reason === 'no-catch' || reason === 'cast-stall' || reason === 'player-block' || reason === 'profile-open' || reason === 'game-inventory';
   }
 
   /**
@@ -14639,6 +16239,11 @@ const SPECIES = [
       // before the tap-suppression backstop below ever gets its three fruitless taps
       if (fact.profileOpen === true) {
         return paused(s, at, 'profile-open');
+      }
+      // The game's own Fish Inventory (Town Almanac > Inventory or the shop sell screen) is open
+      // over the game and swallows inputs: pause the clock with a named retryable reason.
+      if (fact.gameInventory === true) {
+        return paused(s, at, 'game-inventory');
       }
       if (fact.playerBlocked === true) {
         return paused(s, at, 'player-block');
@@ -19462,7 +21067,7 @@ const SPECIES = [
 
   /** One hold owns the frame: a blind or panel-error reload must not fire under it. */
   function repairHold(status) {
-    if (status && (status.needsSeat || status.typing || status.profileOpen || status.playerBlocked)) return true;
+    if (status && (status.needsSeat || status.typing || status.profileOpen || status.gameInventory || status.playerBlocked)) return true;
     if (status && status.gift && status.gift.open) return true;
     return !!(focusOn || inFocusSession());
   }
@@ -19484,7 +21089,7 @@ const SPECIES = [
   function promptBlocksStop(reason) {
     return reason === 'detector' || reason === 'cast-stall' || reason === 'no-catch' ||
       reason === 'core-crash' || reason === 'player-block' || reason === 'profile-open' ||
-      reason === 'result-missing' || reason === 'repair-loop';
+      reason === 'game-inventory' || reason === 'result-missing' || reason === 'repair-loop';
   }
 
   /**
@@ -20612,6 +22217,12 @@ const SPECIES = [
       ['path', { d: 'M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22' }],
       ['path', { d: 'M18 2H6v7a6 6 0 0 0 12 0V2Z' }]
     ],
+    fish: [
+      ['path', { d: 'M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z' }],
+      ['path', { d: 'M18 12v.5' }],
+      ['path', { d: 'M16 17.93a9.77 9.77 0 0 1 0-11.86' }],
+      ['path', { d: 'M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33' }]
+    ],
     download: [
       ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
       ['polyline', { points: '7 10 12 15 17 10' }],
@@ -21111,6 +22722,80 @@ const SPECIES = [
     '.trophy-star{--star-w:20px;--star-rest:0px;position:absolute;left:0;top:0;pointer-events:none;image-rendering:pixelated;background-repeat:no-repeat;background-size:700% 100%;filter:drop-shadow(0 0 3px rgba(255,217,112,.5));animation:trophy-star-twinkle .7s steps(7) infinite;z-index:1}',
     '@keyframes trophy-star-twinkle{from{background-position:0 0}to{background-position:calc(-7 * var(--star-w)) 0}}',
 
+    // Fish inventory sheet (Town Almanac > Inventory mirror, read-only view + game-UI jobs).
+    '.inv-bar{gap:6px}',
+    '.inv-count{flex:1;min-width:0;text-align:right;font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.inv-sheet{position:fixed;inset:0;z-index:20;background:var(--af-scrim);display:flex;align-items:center;justify-content:center;padding:16px;font:12px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--af-text);user-select:none;-webkit-user-select:none}',
+    '.inv-sheet.hide{display:none}',
+    '.inv-panel{display:flex;flex-direction:column;gap:8px;width:min(760px,96vw);max-height:min(720px,90vh);box-sizing:border-box;padding:12px;border-radius:18px;border:1px solid var(--af-stroke);background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015) 40%,transparent 70%),var(--af-glass-strong);box-shadow:var(--af-shadow),var(--af-highlight);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);cursor:default;outline:none}',
+    '.inv-head{display:flex;align-items:center;justify-content:space-between;gap:8px}',
+    '.inv-head-title{font-size:14px;font-weight:600}',
+    '.inv-summary{font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums}',
+    '.inv-banner{display:flex;align-items:flex-start;gap:8px;padding:7px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);font-size:11.5px}',
+    '.inv-banner.ok{border-color:rgba(90,209,139,.45);background:rgba(90,209,139,.14);color:#d9ffe8}',
+    '.inv-banner.warn{border-color:rgba(242,193,78,.45);background:rgba(242,193,78,.12);color:#ffeec4}',
+    '.inv-banner-text{flex:1;min-width:0;overflow-wrap:anywhere}',
+    '.inv-search-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
+    '.inv-search{flex:1 1 160px;min-width:0;height:30px;box-sizing:border-box;padding:0 8px;border-radius:9px;border:1px solid var(--af-stroke);background:rgba(0,0,0,.28);color:var(--af-text);font:inherit;font-size:12px;user-select:text;-webkit-user-select:text}',
+    '.inv-tabs{display:flex;gap:4px}',
+    '.inv-tab{min-height:28px;padding:0 9px;border-radius:99px;border:1px solid var(--af-stroke);background:rgba(255,255,255,.04);color:var(--af-muted);font:inherit;font-size:11.5px;cursor:pointer}',
+    '.inv-tab[aria-selected="true"]{background:rgba(90,209,139,.18);border-color:rgba(90,209,139,.5);color:#e6fff0;font-weight:600}',
+    '.inv-toolbar{display:flex;align-items:center;gap:5px;flex-wrap:wrap}',
+    '.inv-menu-wrap{position:relative;display:inline-flex}',
+    '.inv-filter-btn,.inv-toggle,.inv-act,.inv-dir,.inv-more,.inv-link{min-height:28px;padding:0 8px;border-radius:8px;border:1px solid var(--af-stroke);background:rgba(255,255,255,.05);color:var(--af-text);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}',
+    '.inv-toggle[aria-pressed="true"]{background:rgba(90,209,139,.2);border-color:rgba(90,209,139,.55);color:#e6fff0;font-weight:600}',
+    '.inv-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:3;min-width:150px;max-height:240px;overflow:auto;padding:5px;border-radius:10px;border:1px solid var(--af-stroke);background:var(--af-glass-strong);box-shadow:var(--af-shadow-sm);display:flex;flex-direction:column;gap:2px}',
+    '.inv-menu-item{display:flex;align-items:center;gap:6px;padding:3px 5px;border-radius:6px;font-size:11.5px;cursor:pointer;white-space:nowrap}',
+    '.inv-menu-item:hover{background:rgba(255,255,255,.08)}',
+    '.inv-sort{height:28px;font-size:11.5px;margin-left:auto}',
+    '.inv-sel-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap}',
+    '.inv-sel-text{font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums;margin-left:auto}',
+    '.inv-list-head{display:flex;align-items:center;font-size:11px;color:#aab4bf}',
+    '.inv-select-visible{display:inline-flex;align-items:center;gap:5px;cursor:pointer;min-height:28px}',
+    '.inv-list{list-style:none;margin:0;padding:0;flex:1 1 auto;min-height:120px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}',
+    '.inv-row{display:flex;align-items:center;gap:8px;padding:5px 6px;min-height:40px;box-sizing:border-box;border-radius:8px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.03);cursor:pointer}',
+    '.inv-row:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16)}',
+    '.inv-row.on{background:rgba(90,209,139,.12);border-color:rgba(90,209,139,.4)}',
+    '.inv-check{width:16px;height:16px;flex:none;margin:0;cursor:pointer}',
+    '.inv-sprite{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(0,0,0,.28);font-size:12px;overflow:hidden}',
+    '.inv-sprite-img{max-width:100%;max-height:100%;object-fit:contain;image-rendering:pixelated}',
+    '.inv-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}',
+    '.inv-name-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}',
+    '.inv-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}',
+    '.inv-badge{font-size:11px;font-weight:600;padding:0 5px;border-radius:99px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:#cfd6dd;line-height:1.45}',
+    '.inv-badge.shiny{border-color:rgba(255,217,112,.55);color:#ffd970}',
+    '.inv-badge.disp{border-color:rgba(139,233,253,.5);color:#8be9fd}',
+    '.inv-badge.kept{border-color:rgba(255,255,255,.3);color:#dfe5ea}',
+    '.inv-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums}',
+    '.inv-m-coins{color:#f0f4f7}',
+    '.inv-more{align-self:center}',
+    '.inv-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 10px;text-align:center;color:#cfd6dd;font-size:12px}',
+    '.inv-empty-text{margin:0;max-width:460px;line-height:1.5}',
+    '.inv-empty-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}',
+    '.inv-foot{display:flex;flex-direction:column;gap:6px}',
+    '.inv-rules-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#aab4bf}',
+    '.inv-rules-line{min-width:0;overflow:hidden;text-overflow:ellipsis}',
+    '.inv-link{min-height:28px;padding:0 6px;font-size:11px;border-color:transparent;background:transparent;color:#8be9fd;text-decoration:underline}',
+    '.inv-rules-wrap .inv-menu{left:auto;right:0}',
+    '.inv-foot-acts{display:flex;gap:6px;flex-wrap:wrap}',
+    '.inv-primary{background:rgba(90,209,139,.2);border-color:rgba(90,209,139,.55);color:#e6fff0;font-weight:600}',
+    '.inv-sell{background:rgba(242,193,78,.16);border-color:rgba(242,193,78,.5);color:#ffeec4;font-weight:600}',
+    '.inv-act:disabled{opacity:.45;cursor:default}',
+    '.inv-hint{font-size:11px;color:#f2c14e}',
+    '.inv-review-host{position:absolute;inset:0;pointer-events:none}',
+    '.inv-review{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(6,10,14,.62);border-radius:18px;pointer-events:auto;cursor:pointer}',
+    '.inv-review-card{width:min(520px,94%);max-height:80vh;overflow:auto;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid var(--af-stroke);background:var(--af-glass-strong);box-shadow:var(--af-shadow);display:flex;flex-direction:column;gap:8px;cursor:default;outline:none}',
+    '.inv-review-title{font-size:13.5px;font-weight:600}',
+    '.inv-review-line{margin:0;font-size:12px;color:#cfd6dd}',
+    '.inv-review-line.warn{color:#ffe0a3}',
+    '.inv-review-list{margin:0;padding:0 0 0 16px;max-height:200px;overflow:auto;font-size:11.5px;color:#cfd6dd;display:flex;flex-direction:column;gap:2px}',
+    '.inv-review-note{margin:0;font-size:11px;color:#94a1ac}',
+    '.inv-review-tick{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#ffe0a3;cursor:pointer;min-height:28px}',
+    '.inv-review-acts{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}',
+    '.inv-cancel,.inv-confirm{min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--af-stroke);background:rgba(255,255,255,.06);color:var(--af-text);font:inherit;font-size:12px;cursor:pointer}',
+    '.inv-confirm{background:rgba(90,209,139,.24);border-color:rgba(90,209,139,.6);color:#e6fff0;font-weight:600}',
+    '.inv-cancel:disabled,.inv-confirm:disabled{opacity:.45;cursor:default}',
+    '@media (max-width:620px){.inv-toolbar .inv-sort{margin-left:0}.inv-meta{gap:6px 10px}}',
     '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.trophy-star{animation:none!important;background-position:var(--star-rest) 0}}',
     '.trophy-lightbox.hide{display:none}',
     '.hide{display:none}',
@@ -21133,6 +22818,803 @@ const SPECIES = [
     { key: 'arctic', ids: ['arctic'], label: 'Arctic' }
   ];
   var SPECIES_MISSING_GROUP_IDS = ['pier', 'swamp', 'volcano', 'arctic', 'halloween', 'christmas', 'shared', 'special'];
+
+  /* ------------------------------------------------ fish inventory sheet ---- */
+
+  // Read-only view of the game's own fish cache (Town Almanac > Inventory) plus the game-UI
+  // bridge for aquarium moves and smart sell. No storage key, no snapshot cache: the sheet reads
+  // the cache fresh on open and every 500 ms while open. Row count on the panel refreshes at
+  // mount, when the sheet closes, and when the guard sees the game inventory dialog close.
+  var invSheetOpen = false;
+  var invJobBusy = false;
+  var invGameOpen = false;
+  var invGameSellOpen = false;
+  var invLastGameOpen = false;
+  /** @type {number | null} */
+  var invRefreshTimer = null;
+  var invRendered = 80;
+  var invListKey = '';
+  var invSig = '';
+  var invStatus = { ok: false, reason: 'no-client', count: 0, skipped: 0, truncated: 0 };
+  /** @type {any[]} */
+  var invRows = [];
+  /** @type {{ view: 'inventory' | 'aquarium', query: string, rarities: string[], qualities: string[], shinyOnly: boolean, shardsOnly: boolean, keptOnly: boolean, sort: string, dir: 'asc' | 'desc' }} */
+  var invState = { view: 'inventory', query: '', rarities: [], qualities: [], shinyOnly: false, shardsOnly: false, keptOnly: false, sort: 'value', dir: 'desc' };
+  var invOverrides = { allowEpic: false, allowShiny: false, allowShards: false, keepBest: true };
+  /** @type {Record<string, boolean>} */
+  var invSelection = {};
+  /** @type {{ text: string, tone: string } | null} */
+  var invBanner = null;
+  /** @type {any} */
+  var invReview = null;
+  /** @type {any} */
+  var invReturnFocus = null;
+  var INV_PAGE = 80;
+  var INV_CAP = 500;
+  var INV_RARITY_LABELS = { Common: 'Common', Uncommon: 'Uncommon', Rare: 'Rare', Epic: 'Epic', Legendary: 'Legendary', Secret: 'Secret', Halloween: 'Halloween', Christmas: 'Christmas' };
+
+  /** @param {any} el */
+  function invGridVisible(el) {
+    try {
+      if (!el) return false;
+      if (el.hidden === true) return false;
+      var rects = typeof el.getClientRects === 'function' ? el.getClientRects() : null;
+      if (rects && rects.length > 0) return true;
+      return el.offsetWidth > 0 || el.offsetHeight > 0;
+    } catch (e) { return false; }
+  }
+
+  function invReadSnapshot() {
+    try {
+      var Inv = window.AutoFishGameInventory;
+      if (!Inv || typeof Inv.createReader !== 'function') return { ok: false, reason: 'no-client' };
+      return Inv.createReader(window, document).read();
+    } catch (e) { return { ok: false, reason: 'no-client' }; }
+  }
+
+  function invBridgeInfo() {
+    try {
+      var B = window.AutoFishGameInventoryBridge;
+      if (!B || typeof B.findGameInventory !== 'function') return { open: false, sell: false };
+      var dom = B.findGameInventory(document, invGridVisible);
+      if (!dom) return { open: false, sell: false };
+      return { open: true, sell: dom.mode === 'sell' };
+    } catch (e) { return { open: false, sell: false }; }
+  }
+
+  function invRules() {
+    var Inv = window.AutoFishGameInventory;
+    if (Inv && typeof Inv.rulesFromOverrides === 'function') return Inv.rulesFromOverrides(invOverrides);
+    return null;
+  }
+
+  function invRefreshData() {
+    var Inv = window.AutoFishGameInventory;
+    if (!Inv || typeof Inv.analyze !== 'function') {
+      invStatus = { ok: false, reason: 'no-client', count: 0, skipped: 0, truncated: 0 };
+      invRows = [];
+      invSig = 'no-client';
+      return;
+    }
+    var snap = invReadSnapshot();
+    if (!snap || !snap.ok) {
+      invStatus = { ok: false, reason: (snap && snap.reason) || 'no-client', count: 0, skipped: 0, truncated: 0 };
+      invRows = [];
+      invSig = 'err:' + invStatus.reason;
+      return;
+    }
+    invStatus = { ok: true, reason: '', count: snap.fish.length, skipped: snap.skipped, truncated: snap.truncated };
+    invRows = Inv.analyze(snap, invRules(), window.AutoFishLedger) || [];
+    var inv = 0, aq = 0, sold = 0, disp = 0;
+    for (var i = 0; i < invRows.length; i++) {
+      var r = invRows[i];
+      if (r.isSold) { sold += 1; continue; }
+      if (r.isInAquarium) { aq += 1; if (r.onDisplay) disp += 1; } else inv += 1;
+    }
+    invSig = [String(snap.scope || ''), snap.fish.length, inv, aq, sold, disp, invRows.length ? invRows[invRows.length - 1].key : '', invStatus.skipped, invStatus.truncated].join('|');
+  }
+
+  /** Un-pruned rows for a view (unsold only). */
+  function invViewRows(view) {
+    var out = [];
+    for (var i = 0; i < invRows.length; i++) {
+      var r = invRows[i];
+      if (!r || r.isSold) continue;
+      if (!!r.isInAquarium !== (view === 'aquarium')) continue;
+      out.push(r);
+    }
+    return out;
+  }
+
+  function invPruneSelection() {
+    var keep = Object.create(null);
+    var viewRows = invViewRows(invState.view);
+    for (var i = 0; i < viewRows.length; i++) keep[viewRows[i].key] = true;
+    var changed = false;
+    var keys = Object.keys(invSelection);
+    for (var k = 0; k < keys.length; k++) {
+      if (!keep[keys[k]]) { delete invSelection[keys[k]]; changed = true; }
+    }
+    return changed;
+  }
+
+  /** Rows currently selected in the open view, in list order. */
+  function invSelectedRows() {
+    var out = [];
+    var viewRows = invViewRows(invState.view);
+    for (var i = 0; i < viewRows.length; i++) {
+      if (invSelection[viewRows[i].key]) out.push(viewRows[i]);
+    }
+    return out;
+  }
+
+  function invFilteredRows() {
+    var Inv = window.AutoFishGameInventory;
+    if (!Inv || typeof Inv.filterRows !== 'function') return [];
+    var list = Inv.filterRows(invRows, invState);
+    return typeof Inv.sortRows === 'function' ? Inv.sortRows(list, invState.sort, invState.dir) : list;
+  }
+
+  function invRuleLine() {
+    var parts = ['Top qualities', 'Epic+ event', 'Shiny', 'Shards', 'Best copy'];
+    if (invOverrides.allowEpic) parts.push('Allow Epic');
+    if (invOverrides.allowShiny) parts.push('Allow Shiny');
+    if (invOverrides.allowShards) parts.push('Allow Shard fish');
+    if (!invOverrides.keepBest) parts.push('No best-copy keep');
+    return 'Rules: ' + parts.join(' · ');
+  }
+
+  function invWeightText(w) {
+    if (typeof w !== 'number' || !isFinite(w) || w <= 0) return '—';
+    return (Math.round(w * 100) / 100) + ' kg';
+  }
+
+  function invDateText(ms) {
+    if (!(ms > 0)) return '—';
+    try { return new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' }); } catch (e) { return '—'; }
+  }
+
+  function invCoinsText(coins) {
+    if (coins === null || coins === undefined || !isFinite(coins)) return '—';
+    try { return coins.toLocaleString() + ' coins'; } catch (e) { return coins + ' coins'; }
+  }
+
+  function invCountText(n) {
+    try { return Number(n).toLocaleString(); } catch (e) { return String(n); }
+  }
+
+  function invSetBanner(text, tone) {
+    invBanner = text ? { text: String(text), tone: tone || '' } : null;
+    invRenderBanner();
+  }
+
+  function invRenderBanner() {
+    if (!ui || !ui.invBanner) return;
+    if (!invBanner) { ui.invBanner.classList.add('hide'); ui.invBannerText.textContent = ''; return; }
+    ui.invBanner.classList.remove('hide');
+    ui.invBanner.classList.toggle('ok', invBanner.tone === 'success');
+    ui.invBanner.classList.toggle('warn', invBanner.tone !== 'success');
+    ui.invBannerText.textContent = invBanner.text;
+    themeInvBanner();
+  }
+
+  function themeInvBanner() {
+    if (!ui || !ui.invBanner) return;
+    if (invBanner) ui.invBanner.setAttribute('role', invBanner.tone === 'success' ? 'status' : 'alert');
+  }
+
+  function invDebugState() {
+    var selected = invSelectedRows();
+    return {
+      open: invSheetOpen, busy: invJobBusy, ok: invStatus.ok, reason: invStatus.reason, rows: invRows.length,
+      view: invState.view, selected: selected.length, sellOpen: invGameSellOpen, gameOpen: invGameOpen,
+      rendered: invRendered, banner: invBanner ? invBanner.text : '', lastJob: window.__panel ? window.__panel.lastInventoryJob || null : null
+    };
+  }
+
+  function invCloseMenus() {
+    if (!ui) return;
+    ['invRarityMenu', 'invQualityMenu', 'invRulesPop'].forEach(function (name) {
+      var node = ui[name];
+      if (node) node.classList.add('hide');
+    });
+    if (ui.invRarityBtn) ui.invRarityBtn.setAttribute('aria-expanded', 'false');
+    if (ui.invQualityBtn) ui.invQualityBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  function invResetFilters() {
+    invState.query = '';
+    invState.rarities = [];
+    invState.qualities = [];
+    invState.shinyOnly = false;
+    invState.shardsOnly = false;
+    invState.keptOnly = false;
+    if (ui && ui.invSearch) ui.invSearch.value = '';
+  }
+
+  function invUpdateChrome() {
+    if (!ui || !ui.invSheet) return;
+    var Inv = window.AutoFishGameInventory;
+    var invCount = 0, aqCount = 0, onDisplay = 0, kept = 0;
+    for (var i = 0; i < invRows.length; i++) {
+      var r = invRows[i];
+      if (r.isSold) continue;
+      if (r.isInAquarium) { aqCount += 1; if (r.onDisplay) onDisplay += 1; }
+      else { invCount += 1; if (r.protected) kept += 1; }
+    }
+    var plan = Inv && typeof Inv.smartSellPlan === 'function' && invStatus.ok ? Inv.smartSellPlan(invRows, invRules()) : { count: 0 };
+    var summary = invCountText(invCount) + ' fish · ' + invCountText(aqCount) + ' in aquarium · ' + invCountText(onDisplay) +
+      ' on display · ' + invCountText(kept) + ' kept by rules · ' + invCountText(plan.count) + ' sellable';
+    if (ui.invSummary.textContent !== summary) ui.invSummary.textContent = summary;
+    if (ui.invTabInv) {
+      ui.invTabInv.textContent = 'Inventory ' + invCountText(invCount);
+      ui.invTabAq.textContent = 'Aquarium ' + invCountText(aqCount);
+      ui.invTabInv.setAttribute('aria-selected', invState.view === 'inventory' ? 'true' : 'false');
+      ui.invTabAq.setAttribute('aria-selected', invState.view === 'aquarium' ? 'true' : 'false');
+    }
+    if (ui.invShinyBtn) ui.invShinyBtn.setAttribute('aria-pressed', invState.shinyOnly ? 'true' : 'false');
+    if (ui.invShardsBtn) ui.invShardsBtn.setAttribute('aria-pressed', invState.shardsOnly ? 'true' : 'false');
+    if (ui.invKeptBtn) ui.invKeptBtn.setAttribute('aria-pressed', invState.keptOnly ? 'true' : 'false');
+    if (ui.invSortSel) ui.invSortSel.value = invState.sort;
+    if (ui.invDirBtn) {
+      ui.invDirBtn.textContent = invState.dir === 'desc' ? '↓' : '↑';
+      ui.invDirBtn.title = 'Sort direction: ' + (invState.dir === 'desc' ? 'descending' : 'ascending');
+    }
+    if (ui.invRarityBtn) ui.invRarityBtn.textContent = 'Rarity' + (invState.rarities.length ? ' (' + invState.rarities.length + ')' : '') + ' ▾';
+    if (ui.invQualityBtn) ui.invQualityBtn.textContent = 'Quality' + (invState.qualities.length ? ' (' + invState.qualities.length + ')' : '') + ' ▾';
+    var line = invRuleLine();
+    if (ui.invRulesLine.textContent !== line) ui.invRulesLine.textContent = line;
+    // Footer
+    var selected = invSelectedRows();
+    var n = selected.length, coins = 0, shards = 0, unknown = false;
+    for (var s = 0; s < selected.length; s++) {
+      if (selected[s].coins === null || selected[s].coins === undefined) unknown = true; else coins += selected[s].coins;
+      shards += selected[s].shards || 0;
+    }
+    if (ui.invSelText) {
+      ui.invSelText.textContent = 'Selected: ' + invCountText(n) + ' fish' + (n && !unknown ? ' · ' + invCountText(coins) + ' coins' : '');
+    }
+    var view = invState.view;
+    if (ui.invMoveBtn) {
+      ui.invMoveBtn.textContent = view === 'aquarium' ? ('Move ' + n + ' to inventory') : ('Move ' + n + ' to aquarium');
+      ui.invMoveBtn.disabled = invJobBusy || n === 0 || (view === 'inventory' && invGameSellOpen);
+    }
+    if (ui.invSellBtn) {
+      ui.invSellBtn.classList.toggle('hide', view === 'aquarium');
+      ui.invSellBtn.textContent = 'Sell ' + n + ' selected…';
+      ui.invSellBtn.disabled = invJobBusy || n === 0 || !invGameSellOpen;
+    }
+    var hint = '';
+    if (invJobBusy) hint = 'Working in the game…';
+    else if (view === 'inventory' && invGameSellOpen) hint = 'Close the sell screen to move fish';
+    if (view === 'inventory' && !invGameSellOpen) {
+      hint += (hint ? ' · ' : '') + "Open Marlin's Fish Shack sell screen first, then reopen this window";
+    }
+    if (ui.invHint) {
+      if (ui.invHint.textContent !== hint) ui.invHint.textContent = hint;
+      ui.invHint.classList.toggle('hide', !hint);
+    }
+  }
+
+  function invRenderRows(reset) {
+    if (!ui || !ui.invList) return;
+    var Inv = window.AutoFishGameInventory;
+    var viewRows = invViewRows(invState.view);
+    var filtered = invFilteredRows();
+    var rulesKey = [invOverrides.allowEpic ? 1 : 0, invOverrides.allowShiny ? 1 : 0, invOverrides.allowShards ? 1 : 0, invOverrides.keepBest ? 1 : 0].join('');
+    var key = [invSig, invState.view, invState.query, invState.rarities.join(','), invState.qualities.join(','), invState.shinyOnly ? 1 : 0, invState.shardsOnly ? 1 : 0, invState.keptOnly ? 1 : 0, invState.sort, invState.dir, rulesKey].join('|');
+    var list = ui.invList;
+    var prevScroll = 0;
+    try { prevScroll = list.scrollTop || 0; } catch (e) {}
+    if (key !== invListKey) { invListKey = key; invRendered = INV_PAGE; reset = true; }
+    if (reset) { try { list.scrollTop = 0; } catch (e) {} }
+    var total = filtered.length;
+    var page = filtered.slice(0, invRendered);
+    while (list.firstChild) list.removeChild(list.firstChild);
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < page.length; i++) frag.appendChild(invBuildRow(page[i]));
+    list.appendChild(frag);
+    if (!reset) { try { list.scrollTop = prevScroll; } catch (e) {} }
+    if (ui.invListHead) ui.invListHead.classList.toggle('hide', total === 0);
+    if (ui.invMore) {
+      if (total > invRendered) {
+        ui.invMore.classList.remove('hide');
+        if (invRendered >= INV_CAP) ui.invMore.textContent = invCountText(total - invRendered) + ' more — use search or filters to narrow the list';
+        else ui.invMore.textContent = 'Show ' + Math.min(INV_PAGE, total - invRendered) + ' more';
+      } else {
+        ui.invMore.classList.add('hide');
+        ui.invMore.textContent = '';
+      }
+    }
+    // Select-visible checkbox state (visible unprotected rows only).
+    if (ui.invSelectVisible) {
+      var vis = 0, sel = 0;
+      for (var v = 0; v < page.length; v++) {
+        if (page[v].protected) continue;
+        vis += 1;
+        if (invSelection[page[v].key]) sel += 1;
+      }
+      ui.invSelectVisible.disabled = vis === 0;
+      ui.invSelectVisible.checked = vis > 0 && sel === vis;
+      ui.invSelectVisible.indeterminate = sel > 0 && sel < vis;
+    }
+    // Empty / error state.
+    /** @type {any} */
+    var empty = null;
+    if (!invStatus.ok) {
+      empty = invEmptyCopy(invStatus.reason);
+    } else if (viewRows.length === 0) {
+      empty = { text: invRows.length === 0 ? 'No fish yet.' : (invState.view === 'aquarium' ? 'No fish in the aquarium.' : 'No fish in the inventory.'), action: null };
+    } else if (total === 0) {
+      empty = { text: 'No fish match these filters.', action: 'filters' };
+    }
+    if (ui.invEmpty) {
+      if (!empty) {
+        ui.invEmpty.classList.add('hide');
+        ui.invEmptyBtn.classList.add('hide');
+      } else {
+        ui.invEmpty.classList.remove('hide');
+        ui.invEmptyText.textContent = empty.text;
+        var action = empty.action;
+        if (!action && !invStatus.ok && (invStatus.reason === 'no-inventory' || invStatus.reason === 'no-client')) action = 'check';
+        if (!action) { ui.invEmptyBtn.classList.add('hide'); }
+        else {
+          ui.invEmptyBtn.classList.remove('hide');
+          if (action === 'filters') {
+            ui.invEmptyBtn.textContent = 'Clear filters';
+            ui.invEmptyBtn.onclick = function () { invResetFilters(); invSyncControls(); invRender(true); };
+          } else {
+            ui.invEmptyBtn.textContent = 'Check again';
+            ui.invEmptyBtn.onclick = function () { invTick(); };
+          }
+        }
+        if (empty && ui.invOpenGameBtn) {
+          var showOpen = !invStatus.ok && (invStatus.reason === 'no-inventory' || invStatus.reason === 'no-client') && !!window.AutoFishGameInventoryBridge;
+          ui.invOpenGameBtn.classList.toggle('hide', !showOpen);
+        }
+      }
+    }
+    invUpdateChrome();
+  }
+
+  function invEmptyCopy(reason) {
+    if (reason === 'no-inventory') return { text: "No fish loaded yet. Open the game's Fishing Inventory once (press I in the game). AutoFish reads it from the game and does not fetch anything.", action: 'check' };
+    if (reason === 'account-conflict') return { text: 'Inventory data belongs to more than one account and was not shown.', action: 'check' };
+    if (reason === 'malformed') return { text: 'The game inventory data is unreadable. Reload the game and try again.', action: 'check' };
+    if (reason === 'no-client') return { text: 'Waiting for the game page to finish loading.', action: 'check' };
+    return { text: 'The game inventory is not ready yet. Try again in a moment.', action: 'check' };
+  }
+
+  function invBuildRow(row) {
+    var li = el('li', 'inv-row' + (row.protected ? ' kept' : '') + (invSelection[row.key] ? ' on' : ''));
+    li.dataset.key = row.key;
+    var input = /** @type {HTMLInputElement} */ (el('input', 'inv-check'));
+    input.type = 'checkbox';
+    input.checked = !!invSelection[row.key];
+    input.setAttribute('aria-label', 'Select ' + row.name + (row.isShiny ? ' (Shiny)' : ''));
+    input.addEventListener('change', function () { invToggleKey(row.key, li, input); });
+    li.appendChild(input);
+    var sprite = el('span', 'inv-sprite', '🐟');
+    sprite.setAttribute('aria-hidden', 'true');
+    li.appendChild(sprite);
+    var main = el('div', 'inv-main');
+    var nameLine = el('div', 'inv-name-line');
+    nameLine.appendChild(el('span', 'inv-name', row.name));
+    if (row.isShiny) nameLine.appendChild(el('span', 'inv-badge shiny', 'Shiny'));
+    if (row.shards > 0) nameLine.appendChild(el('span', 'inv-badge', '★ ' + row.shards));
+    if (row.isInAquarium && row.onDisplay) nameLine.appendChild(el('span', 'inv-badge disp', '★ On display'));
+    if (row.isInAquarium && !row.onDisplay) nameLine.appendChild(el('span', 'inv-badge', 'Not on display'));
+    if (row.protected) {
+      var keptBadge = el('span', 'inv-badge kept', 'Kept');
+      keptBadge.title = row.reasonsText.join(' · ');
+      nameLine.appendChild(keptBadge);
+    }
+    main.appendChild(nameLine);
+    var meta = el('div', 'inv-meta');
+    meta.appendChild(el('span', 'inv-m-rarity', row.rarity || 'Unknown'));
+    if (row.rarity && TIER_COLORS[row.rarity]) meta.lastChild.style.color = TIER_COLORS[row.rarity];
+    meta.appendChild(el('span', 'inv-m-quality', row.quality));
+    meta.appendChild(el('span', 'inv-m-weight', invWeightText(row.weight)));
+    meta.appendChild(el('span', 'inv-m-coins', invCoinsText(row.coins)));
+    meta.appendChild(el('span', 'inv-m-date', invDateText(row.createdAt)));
+    main.appendChild(meta);
+    li.appendChild(main);
+    li.addEventListener('click', function (e) {
+      var t = /** @type {any} */ (e.target);
+      if (t && t.tagName === 'INPUT') return;
+      invToggleKey(row.key, li, input);
+    });
+    invResolveSprite(sprite, row);
+    return li;
+  }
+
+  function invResolveSprite(sprite, row) {
+    try {
+      if (typeof resolveTrophySprite !== 'function') return;
+      Promise.resolve(resolveTrophySprite({ species: row.name, shiny: row.isShiny })).then(function (url) {
+        if (!url || !sprite.isConnected) return;
+        var img = document.createElement('img');
+        img.className = 'trophy-sprite inv-sprite-img';
+        img.alt = '';
+        img.src = url;
+        sprite.textContent = '';
+        sprite.appendChild(img);
+      }).catch(function () { /* placeholder glyph stays */ });
+    } catch (e) { /* placeholder glyph stays */ }
+  }
+
+  function invToggleKey(key, li, input) {
+    if (invSelection[key]) delete invSelection[key]; else invSelection[key] = true;
+    var on = !!invSelection[key];
+    if (input) input.checked = on;
+    if (li) li.classList.toggle('on', on);
+    invUpdateChrome();
+    invUpdateSelectVisible();
+  }
+
+  function invUpdateSelectVisible() {
+    if (!ui || !ui.invSelectVisible) return;
+    var page = invFilteredRows().slice(0, invRendered);
+    var vis = 0, sel = 0;
+    for (var v = 0; v < page.length; v++) {
+      if (page[v].protected) continue;
+      vis += 1;
+      if (invSelection[page[v].key]) sel += 1;
+    }
+    ui.invSelectVisible.disabled = vis === 0;
+    ui.invSelectVisible.checked = vis > 0 && sel === vis;
+    ui.invSelectVisible.indeterminate = sel > 0 && sel < vis;
+  }
+
+  function invSyncControls() {
+    if (!ui) return;
+    if (ui.invSearch) ui.invSearch.value = invState.query;
+  }
+
+  function invRender(reset) {
+    if (!ui || !ui.invSheet) return;
+    invRenderBanner();
+    invRenderRows(reset === true);
+  }
+
+  function invSetView(view) {
+    /** @type {'inventory' | 'aquarium'} */
+    var next = view === 'aquarium' ? 'aquarium' : 'inventory';
+    if (invState.view === next) return;
+    invState.view = next;
+    invPruneSelection();
+    invCloseMenus();
+    invRender(true);
+  }
+
+  function invTick() {
+    if (!invSheetOpen) return;
+    var info = invBridgeInfo();
+    var prevSell = invGameSellOpen, prevOpen = invGameOpen;
+    invGameOpen = info.open; invGameSellOpen = info.sell;
+    var prevSig = invSig;
+    invRefreshData();
+    var pruned = invPruneSelection();
+    if (!invStatus.ok || invSig !== prevSig || prevSell !== invGameSellOpen || prevOpen !== invGameOpen || pruned) invRender(false);
+    else invUpdateChrome();
+  }
+
+  function invOpenSheet() {
+    if (!ui || !ui.invSheet || invSheetOpen) return;
+    invSheetOpen = true;
+    invReturnFocus = (root && root.activeElement) || document.activeElement;
+    invBanner = null;
+    invReview = null;
+    invCloseMenus();
+    invState.view = 'inventory';
+    invResetFilters();
+    invSyncControls();
+    invListKey = '';
+    invRendered = INV_PAGE;
+    ui.invSheet.classList.remove('hide');
+    ui.invRowBtn.setAttribute('aria-expanded', 'true');
+    var info = invBridgeInfo();
+    invGameOpen = info.open; invGameSellOpen = info.sell;
+    invRefreshData();
+    invPruneSelection();
+    invRender(true);
+    try { ui.invSheet.focus(); } catch (e) {}
+    if (invRefreshTimer) clearInterval(invRefreshTimer);
+    invRefreshTimer = setInterval(invTick, 500);
+  }
+
+  function invCloseSheet() {
+    if (!invSheetOpen || invJobBusy) return;
+    invCloseReview();
+    invSheetOpen = false;
+    invCloseMenus();
+    if (invRefreshTimer) { clearInterval(invRefreshTimer); invRefreshTimer = null; }
+    invSelection = {};
+    invReview = null;
+    if (ui && ui.invSheet) ui.invSheet.classList.add('hide');
+    if (ui && ui.invRowBtn) {
+      ui.invRowBtn.setAttribute('aria-expanded', 'false');
+      try { ui.invRowBtn.focus(); } catch (e) {}
+    }
+    invRefreshCount();
+  }
+
+  /** Panel row count (closed sheet): read-only, one cache pass, no timer. */
+  function invRefreshCount() {
+    if (!ui || !ui.invRowCount) return;
+    try {
+      invRefreshData();
+      var inv = 0, aq = 0;
+      for (var i = 0; i < invRows.length; i++) {
+        if (invRows[i].isSold) continue;
+        if (invRows[i].isInAquarium) aq += 1; else inv += 1;
+      }
+      var text = invStatus.ok ? (invCountText(inv) + ' fish · ' + invCountText(aq) + ' in aquarium') : 'Open game inventory';
+      if (ui.invRowCount.textContent !== text) ui.invRowCount.textContent = text;
+      ui.invRowBtn.title = 'view the fish in your game inventory and aquarium, filter, sort, search, and plan aquarium moves and smart sells';
+    } catch (e) { /* leave the last count */ }
+  }
+
+  function invOpenReview(kind) {
+    if (invJobBusy) return;
+    var selected = invSelectedRows();
+    if (!selected.length) return;
+    invCloseMenus();
+    invCloseReview();
+    if (!ui || !ui.invReviewHost) return;
+    var keys = selected.map(function (r) { return r.key; });
+    var overlay = el('div', 'inv-review');
+    var card = el('div', 'inv-review-card');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.tabIndex = -1;
+    var titleText = '', bodyNodes = [];
+    /** @type {any} */
+    var confirmBtn = null;
+    /** @type {HTMLInputElement | null} */
+    var shinyTick = null;
+    var confirmLabel = '';
+    if (kind === 'move-in' || kind === 'move-back') {
+      var toAquarium = kind === 'move-in';
+      var n = selected.length;
+      titleText = 'Move ' + n + (n === 1 ? ' fish ' : ' fish ') + (toAquarium ? 'to aquarium?' : 'to inventory?');
+      var Inv = window.AutoFishGameInventory;
+      var viewRows = invViewRows(invState.view);
+      var aqBefore = 0, dispBefore = 0;
+      for (var a = 0; a < invRows.length; a++) {
+        if (invRows[a].isSold || !invRows[a].isInAquarium) continue;
+        aqBefore += 1;
+        if (invRows[a].onDisplay) dispBefore += 1;
+      }
+      var simLine = '';
+      if (toAquarium) {
+        // Simulate the resulting aquarium set with the selected fish moved in.
+        var afterKeys = Object.create(null);
+        var aqFish = [];
+        for (var b = 0; b < invRows.length; b++) {
+          var rb = invRows[b];
+          if (rb.isSold) continue;
+          if (rb.isInAquarium) { aqFish.push(rb); afterKeys[rb.key] = true; }
+        }
+        for (var c = 0; c < selected.length; c++) { aqFish.push(selected[c]); afterKeys[selected[c].key] = true; }
+        var top = Inv && typeof Inv.aquariumDisplayIds === 'function' ? Inv.aquariumDisplayIds(aqFish.map(function (x) { return { id: x.id, name: x.name, weight: x.weight, isShiny: x.isShiny, isInAquarium: true, isSold: false, createdAt: x.createdAt, shardsSellPrice: x.shardsSellPrice }; }), window.AutoFishLedger) : [];
+        var topKeys = Object.create(null);
+        for (var t = 0; t < top.length; t++) topKeys[top[t]] = true;
+        var newOnDisplay = 0;
+        for (var d = 0; d < selected.length; d++) if (topKeys[selected[d].key]) newOnDisplay += 1;
+        var below = selected.length - newOnDisplay;
+        simLine = 'Aquarium: ' + invCountText(aqBefore) + ' → ' + invCountText(aqBefore + selected.length) +
+          ' · On display: ' + invCountText(Math.min(50, aqBefore + selected.length)) + '/50 (+' + newOnDisplay + ' new, ' + below + ' below the cut)';
+      } else {
+        var afterAq = Math.max(0, aqBefore - selected.length);
+        var afterDisp = Math.max(0, Math.min(dispBefore, Math.min(50, afterAq)));
+        simLine = 'Aquarium: ' + invCountText(aqBefore) + ' → ' + invCountText(afterAq) + ' · On display: ' + invCountText(dispBefore) + ' → ' + invCountText(afterDisp);
+      }
+      bodyNodes.push(el('p', 'inv-review-line', simLine));
+      var moveList = el('ul', 'inv-review-list');
+      var show = Math.min(10, selected.length);
+      for (var m = 0; m < show; m++) moveList.appendChild(el('li', '', selected[m].name + (selected[m].isShiny ? ' (Shiny)' : '') + ' · ' + invWeightText(selected[m].weight) + (selected[m].protected ? ' · Kept (' + selected[m].reasonsText.join(', ') + ')' : '')));
+      if (selected.length > show) moveList.appendChild(el('li', 'inv-review-more', 'and ' + (selected.length - show) + ' more'));
+      bodyNodes.push(moveList);
+      confirmLabel = 'Move ' + n + ' fish in game';
+    } else {
+      var totalCoins = 0, totalShards = 0, unknownCoins = false, shinyCount = 0;
+      /** @type {any[]} */
+      var protectedPicked = [];
+      for (var q = 0; q < selected.length; q++) {
+        if (selected[q].protected) protectedPicked.push(selected[q]);
+        if (selected[q].isShiny) shinyCount += 1;
+        if (selected[q].coins === null || selected[q].coins === undefined) unknownCoins = true; else totalCoins += selected[q].coins;
+        totalShards += selected[q].shards || 0;
+      }
+      titleText = 'Sell ' + selected.length + ' fish for about ' + invCountText(totalCoins) + ' coins?';
+      if (totalShards > 0) bodyNodes.push(el('p', 'inv-review-line', 'Includes ' + invCountText(totalShards) + ' Star Shards.'));
+      var sellList = el('ul', 'inv-review-list');
+      var cap = Math.min(40, selected.length);
+      for (var x = 0; x < cap; x++) {
+        var sr = selected[x];
+        sellList.appendChild(el('li', '', sr.name + (sr.isShiny ? ' (Shiny)' : '') + ' · ' + (sr.rarity || 'Unknown') + ' · ' + sr.quality + ' · ' + invWeightText(sr.weight) + ' · ' + invCoinsText(sr.coins) + (sr.shards > 0 ? ' · ★ ' + sr.shards : '')));
+      }
+      if (selected.length > cap) sellList.appendChild(el('li', 'inv-review-more', 'and ' + (selected.length - cap) + ' more'));
+      bodyNodes.push(sellList);
+      if (protectedPicked.length) {
+        bodyNodes.push(el('p', 'inv-review-line warn', 'Includes ' + protectedPicked.length + ' protected fish you selected: ' + protectedPicked.slice(0, 5).map(function (r) { return r.name + ' (' + r.reasonsText.join(', ') + ')'; }).join(', ') + (protectedPicked.length > 5 ? ', …' : '')));
+      }
+      if (shinyCount > 0) {
+        var warn = el('p', 'inv-review-line warn', 'Warning: ' + shinyCount + ' Shiny fish ' + (shinyCount === 1 ? 'is' : 'are') + ' included.');
+        bodyNodes.push(warn);
+        var tickWrap = el('label', 'inv-review-tick');
+        shinyTick = /** @type {HTMLInputElement} */ (el('input'));
+        shinyTick.type = 'checkbox';
+        tickWrap.appendChild(shinyTick);
+        tickWrap.appendChild(document.createTextNode('I understand ' + shinyCount + ' Shiny fish ' + (shinyCount === 1 ? 'is' : 'are') + ' included'));
+        bodyNodes.push(tickWrap);
+      }
+      if (unknownCoins) bodyNodes.push(el('p', 'inv-review-line warn', 'A selected fish has an unknown value, so AutoFish will not sell it.'));
+      bodyNodes.push(el('p', 'inv-review-note', 'Estimated total. The game shows the final total before selling.'));
+      confirmLabel = 'Sell ' + selected.length + ' fish in game';
+    }
+    var head = el('div', 'inv-review-head');
+    head.appendChild(el('div', 'inv-review-title', titleText));
+    card.appendChild(head);
+    for (var bn = 0; bn < bodyNodes.length; bn++) card.appendChild(bodyNodes[bn]);
+    var acts = el('div', 'inv-review-acts');
+    var cancelBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-cancel', 'Cancel'));
+    cancelBtn.type = 'button';
+    confirmBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-confirm', confirmLabel));
+    confirmBtn.type = 'button';
+    var syncConfirm = function () {
+      if (!confirmBtn) return;
+      var blocked = kind === 'sell' && unknownCoins;
+      if (kind === 'sell' && shinyTick) blocked = blocked || !shinyTick.checked;
+      confirmBtn.disabled = !!blocked || invJobBusy;
+    };
+    if (shinyTick) shinyTick.addEventListener('change', syncConfirm);
+    syncConfirm();
+    cancelBtn.addEventListener('click', function () { invCloseReview(); });
+    confirmBtn.addEventListener('click', function () {
+      if (confirmBtn.disabled) return;
+      var jobKeys = keys.slice();
+      var meta = { kind: kind, coins: 0, shards: 0 };
+      if (kind === 'sell') {
+        for (var i = 0; i < selected.length; i++) { meta.coins += selected[i].coins || 0; meta.shards += selected[i].shards || 0; }
+      }
+      invCloseReview();
+      invRunJob(kind, jobKeys, meta);
+    });
+    acts.append(cancelBtn, confirmBtn);
+    card.appendChild(acts);
+    overlay.appendChild(card);
+    ui.invReviewHost.appendChild(overlay);
+    invReview = { kind: kind, keys: keys, el: overlay, card: card, confirm: confirmBtn, cancel: cancelBtn };
+    try { card.focus(); } catch (e) {}
+  }
+
+  function invCloseReview() {
+    if (!invReview) return;
+    try { if (invReview.el && invReview.el.parentNode) invReview.el.parentNode.removeChild(invReview.el); } catch (e) {}
+    invReview = null;
+  }
+
+  async function invRunJob(kind, ids, meta) {
+    if (invJobBusy || !ids || !ids.length) return;
+    var B = window.AutoFishGameInventoryBridge;
+    if (!B || typeof B.apply !== 'function') { invSetBanner('AutoFish could not complete the game action.', 'warn'); return; }
+    if (document.visibilityState === 'hidden') { invSetBanner(B.ABORT_COPY['hidden-tab'], 'warn'); return; }
+    var active = /** @type {any} */ ((root && root.activeElement) || document.activeElement);
+    var typing = false;
+    if (active && active !== document.body) {
+      var tag = String(active.tagName || '').toUpperCase();
+      typing = !!active.isContentEditable || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    }
+    if (typing) { invSetBanner(B.ABORT_COPY['typing-focus'], 'warn'); return; }
+    invJobBusy = true;
+    invCloseMenus();
+    invBanner = null;
+    invRenderBanner();
+    invUpdateChrome();
+    if (ui && ui.invSheet) ui.invSheet.classList.add('hide');
+    /** @type {any} */
+    var res = null;
+    try {
+      res = await B.apply({ kind: kind, ids: ids }, {
+        read: invReadSnapshot,
+        doc: document,
+        win: window,
+        inventory: window.AutoFishGameInventory,
+        ledger: window.AutoFishLedger
+      });
+    } catch (e) {
+      res = { status: 'failed', code: 'error', message: B.ABORT_COPY.error, doneIds: [], failedIds: ids.slice(), opened: false, rateLimited: false };
+    }
+    invJobBusy = false;
+    if (window.__panel) window.__panel.lastInventoryJob = res;
+    var text = invJobBannerText(kind, ids, meta || {}, res);
+    var tone = res && res.status === 'done' ? 'success' : 'warn';
+    invBanner = { text: text, tone: tone };
+    invRefreshData();
+    invPruneSelection();
+    if (ui && ui.invSheet) ui.invSheet.classList.remove('hide');
+    invListKey = invListKey + ''; // data changed: keep the current view but drop paging key below
+    invListKey = '';
+    invRendered = Math.max(INV_PAGE, Math.min(invRendered, INV_CAP));
+    invRender(true);
+    invRefreshCount();
+    try { if (ui && ui.invSheet) ui.invSheet.focus(); } catch (e) {}
+  }
+
+  function invJobBannerText(kind, ids, meta, res) {
+    var n = ids.length;
+    var B = window.AutoFishGameInventoryBridge;
+    var done = res && res.doneIds ? res.doneIds.length : 0;
+    var failed = res && res.failedIds ? res.failedIds.length : 0;
+    var copy = (res && res.code && B && B.ABORT_COPY && B.ABORT_COPY[res.code]) || (res && res.message) || 'AutoFish could not complete the game action.';
+    if (!res) return 'AutoFish could not complete the game action.';
+    var target = kind === 'move-in' ? 'to the aquarium' : kind === 'move-back' ? 'back to inventory' : '';
+    if (res.status === 'done') {
+      if (kind === 'sell') return 'Sold ' + n + ' fish for ' + invCountText(meta.coins || 0) + ' coins.' + (meta.shards ? ' Includes ' + invCountText(meta.shards) + ' Star Shards.' : '');
+      return 'Moved ' + n + ' fish ' + target + '.';
+    }
+    if (res.status === 'partial') {
+      var part = kind === 'sell'
+        ? 'Sold ' + done + ' of ' + n + ' fish. ' + failed + ' did not sell.'
+        : 'Moved ' + done + ' of ' + n + ' fish ' + target + '. ' + failed + ' did not move.';
+      return part + (res.rateLimited ? ' The game asked to try again in a minute.' : '');
+    }
+    if (res.status === 'aborted' || res.code === 'sell-screen-open' || res.code === 'sell-screen-closed' || res.code === 'dialog-open-failed' || res.code === 'list-mismatch' || res.code === 'unexpected-selection' || res.code === 'selection-failed' || res.code === 'label-mismatch' || res.code === 'price-mismatch' || res.code === 'unknown-value' || res.code === 'button-disabled' || res.code === 'hidden-tab' || res.code === 'typing-focus') {
+      return copy;
+    }
+    if (kind === 'sell' && res.code === 'failed') return 'The sale did not complete. No fish were marked sold.';
+    return copy;
+  }
+
+  async function invOpenGameInventoryFromSheet() {
+    var B = window.AutoFishGameInventoryBridge;
+    if (!B || typeof B.openGameInventory !== 'function') return;
+    try {
+      var got = await B.openGameInventory({ win: window, doc: document });
+      if (!got || !got.present) invSetBanner(B.ABORT_COPY['dialog-open-failed'], 'warn');
+    } catch (e) { invSetBanner(B.ABORT_COPY['dialog-open-failed'], 'warn'); }
+    invTick();
+  }
+
+  function invHandleKey(e) {
+    if (!invSheetOpen) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (invReview) { invCloseReview(); return; }
+      var menuOpen = false;
+      if (ui) {
+        ['invRarityMenu', 'invQualityMenu', 'invRulesPop'].forEach(function (name) { if (ui[name] && !ui[name].classList.contains('hide')) menuOpen = true; });
+      }
+      if (menuOpen) { invCloseMenus(); return; }
+      invCloseSheet();
+      return;
+    }
+    if (e.key === 'Tab') {
+      var scope = invReview ? invReview.card : (ui && ui.invPanel);
+      if (!scope) return;
+      var nodes = Array.prototype.filter.call(
+        scope.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]'),
+        function (b) {
+          if (
+            b.classList.contains('hide')) return false;
+          var p = b.parentNode;
+          while (p && p !== scope) {
+            if (p.classList && p.classList.contains('hide')) return false;
+            p = p.parentNode;
+          }
+          return b.offsetParent !== null;
+        }
+      );
+      if (!nodes.length) { e.preventDefault(); try { scope.focus(); } catch (err) {} return; }
+      var first = nodes[0], last = nodes[nodes.length - 1];
+      var act = (root && root.activeElement) || document.activeElement;
+      if (e.shiftKey && (act === first || !scope.contains(act))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (act === last || !scope.contains(act))) { e.preventDefault(); first.focus(); }
+    }
+  }
 
   function build() {
     ui = {};
@@ -21666,6 +24148,23 @@ const SPECIES = [
     logBox.append(logHead, logTotal, strip, logMeta, lastCatch);
     body.appendChild(logBox);
 
+    // Fish inventory row: reads the game's own Town Almanac > Inventory cache; game writes
+    // happen only from the sheet's footer. It sits after Catch history so the existing
+    // Trophy > Species > Catch history collection order stays intact.
+    var invRowBtn = el('button', 'trophy-bar inv-bar');
+    wireSpecular(invRowBtn);
+    invRowBtn.type = 'button';
+    invRowBtn.appendChild(uiIcon('fish', 'sm'));
+    invRowBtn.appendChild(el('span', 'trophy-bar-label', 'Fish inventory'));
+    var invRowCount = el('span', 'trophy-bar-count inv-count', 'Open game inventory');
+    invRowBtn.appendChild(invRowCount);
+    invRowBtn.appendChild(uiIcon('chevron_right', 'sm'));
+    invRowBtn.title = 'view the fish in your game inventory and aquarium, filter, sort, search, and plan aquarium moves and smart sells';
+    invRowBtn.setAttribute('aria-label', 'Open fish inventory');
+    invRowBtn.setAttribute('aria-expanded', 'false');
+    invRowBtn.addEventListener('click', invOpenSheet);
+    body.appendChild(invRowBtn);
+
     // The frame report, on screen. DevTools is not always within reach - Zen takes no synthetic
     // keystrokes, so __fish.perf() cannot be read there - and these are the numbers that decide
     // whether a build needs another detour. Same source; a click expands the whole report.
@@ -21928,7 +24427,188 @@ const SPECIES = [
     trophyLbShell.append(trophyLbRow, trophyLbFoot, trophyLbHint);
     trophyLightbox.appendChild(trophyLbShell);
 
-    root.append(wrap, trophyLightbox);
+    // Fish inventory sheet: fixed overlay above the panel (z 20) in this closed shadow root,
+    // focus trapped while open. Built once; invRender() fills the dynamic parts.
+    var invSheet = el('div', 'inv-sheet hide');
+    invSheet.setAttribute('role', 'dialog');
+    invSheet.setAttribute('aria-modal', 'true');
+    invSheet.setAttribute('aria-label', 'Fish inventory');
+    invSheet.tabIndex = -1;
+    var invPanel = el('div', 'inv-panel');
+    var invHead = el('div', 'inv-head');
+    invHead.appendChild(el('div', 'inv-head-title', 'Fish inventory'));
+    var invCloseBtn = /** @type {HTMLButtonElement} */ (el('button', 'icon inv-close'));
+    invCloseBtn.type = 'button';
+    invCloseBtn.appendChild(uiIcon('close', 'sm'));
+    invCloseBtn.setAttribute('aria-label', 'Close fish inventory');
+    invCloseBtn.title = 'Close (Esc)';
+    invCloseBtn.addEventListener('click', invCloseSheet);
+    invHead.appendChild(invCloseBtn);
+    var invSummary = el('div', 'inv-summary', '');
+    invSummary.setAttribute('role', 'status');
+    invSummary.setAttribute('aria-live', 'polite');
+    var invBanner = el('div', 'inv-banner hide');
+    var invBannerText = el('span', 'inv-banner-text', '');
+    var invBannerClose = /** @type {HTMLButtonElement} */ (el('button', 'icon inv-banner-close'));
+    invBannerClose.type = 'button';
+    invBannerClose.appendChild(uiIcon('close', 'sm'));
+    invBannerClose.setAttribute('aria-label', 'Dismiss message');
+    invBannerClose.addEventListener('click', function () { invSetBanner('', ''); });
+    invBanner.append(invBannerText, invBannerClose);
+    var invSearchRow = el('div', 'inv-search-row');
+    var invSearch = /** @type {HTMLInputElement} */ (el('input', 'inv-search'));
+    invSearch.type = 'search';
+    invSearch.placeholder = 'Search fish…';
+    invSearch.autocomplete = 'off';
+    invSearch.spellcheck = false;
+    invSearch.maxLength = 80;
+    invSearch.setAttribute('aria-label', 'Search fish');
+    var invSearchClear = /** @type {HTMLButtonElement} */ (el('button', 'icon inv-search-clear'));
+    invSearchClear.type = 'button';
+    invSearchClear.appendChild(uiIcon('close', 'sm'));
+    invSearchClear.setAttribute('aria-label', 'Clear search');
+    invSearchClear.title = 'Clear search';
+    var invTabs = el('div', 'inv-tabs');
+    invTabs.setAttribute('role', 'tablist');
+    invTabs.setAttribute('aria-label', 'Inventory view');
+    var invTabInv = /** @type {HTMLButtonElement} */ (el('button', 'inv-tab', 'Inventory'));
+    invTabInv.type = 'button';
+    invTabInv.setAttribute('role', 'tab');
+    invTabInv.setAttribute('aria-selected', 'true');
+    var invTabAq = /** @type {HTMLButtonElement} */ (el('button', 'inv-tab', 'Aquarium'));
+    invTabAq.type = 'button';
+    invTabAq.setAttribute('role', 'tab');
+    invTabAq.setAttribute('aria-selected', 'false');
+    invTabs.append(invTabInv, invTabAq);
+    invSearchRow.append(invSearch, invSearchClear, invTabs);
+    var invToolbar = el('div', 'inv-toolbar');
+
+    function invMenuCheck(labelText, checked, onChange) {
+      var wrapLabel = el('label', 'inv-menu-item');
+      var cb = /** @type {HTMLInputElement} */ (el('input'));
+      cb.type = 'checkbox';
+      cb.checked = !!checked;
+      cb.addEventListener('change', function () { onChange(!!cb.checked); });
+      wrapLabel.append(cb, document.createTextNode(labelText));
+      return wrapLabel;
+    }
+
+    var invRarityWrap = el('div', 'inv-menu-wrap');
+    var invRarityBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-filter-btn', 'Rarity ▾'));
+    invRarityBtn.type = 'button';
+    invRarityBtn.setAttribute('aria-expanded', 'false');
+    invRarityBtn.setAttribute('aria-haspopup', 'true');
+    var invRarityMenu = el('div', 'inv-menu hide');
+    invRarityMenu.setAttribute('role', 'group');
+    invRarityMenu.setAttribute('aria-label', 'Filter by rarity');
+    TIER_NAMES.forEach(function (tier) {
+      invRarityMenu.appendChild(invMenuCheck(INV_RARITY_LABELS[tier] || tier, false, function (on) {
+        var idx = invState.rarities.indexOf(tier);
+        if (on && idx < 0) invState.rarities.push(tier);
+        else if (!on && idx >= 0) invState.rarities.splice(idx, 1);
+        invRender(true);
+      }));
+    });
+    invRarityWrap.append(invRarityBtn, invRarityMenu);
+    var invQualityWrap = el('div', 'inv-menu-wrap');
+    var invQualityBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-filter-btn', 'Quality ▾'));
+    invQualityBtn.type = 'button';
+    invQualityBtn.setAttribute('aria-expanded', 'false');
+    invQualityBtn.setAttribute('aria-haspopup', 'true');
+    var invQualityMenu = el('div', 'inv-menu hide');
+    invQualityMenu.setAttribute('role', 'group');
+    invQualityMenu.setAttribute('aria-label', 'Filter by quality');
+    ['Pristine', 'Exquisite', 'Impressive', 'Fine', 'Decent', 'Unknown'].forEach(function (quality) {
+      invQualityMenu.appendChild(invMenuCheck(quality, false, function (on) {
+        var idx = invState.qualities.indexOf(quality);
+        if (on && idx < 0) invState.qualities.push(quality);
+        else if (!on && idx >= 0) invState.qualities.splice(idx, 1);
+        invRender(true);
+      }));
+    });
+    invQualityWrap.append(invQualityBtn, invQualityMenu);
+    var invShinyBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-toggle', 'Shiny'));
+    invShinyBtn.type = 'button';
+    invShinyBtn.setAttribute('aria-pressed', 'false');
+    var invShardsBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-toggle', 'Shards'));
+    invShardsBtn.type = 'button';
+    invShardsBtn.setAttribute('aria-pressed', 'false');
+    var invKeptBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-toggle', 'Kept'));
+    invKeptBtn.type = 'button';
+    invKeptBtn.setAttribute('aria-pressed', 'false');
+    var invSortSel = /** @type {HTMLSelectElement} */ (el('select', 'sel inv-sort'));
+    invSortSel.setAttribute('aria-label', 'Sort fish');
+    [['value', 'Value'], ['rarity', 'Rarity'], ['quality', 'Quality'], ['weight', 'Weight'], ['name', 'Name'], ['newest', 'Newest']].forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = opt[0];
+      o.textContent = opt[1];
+      invSortSel.appendChild(o);
+    });
+    invSortSel.value = invState.sort;
+    var invDirBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-dir', '↓'));
+    invDirBtn.type = 'button';
+    invDirBtn.setAttribute('aria-label', 'Sort direction');
+    invDirBtn.title = 'Sort direction: descending';
+    invToolbar.append(invRarityWrap, invQualityWrap, invShinyBtn, invShardsBtn, invKeptBtn, invSortSel, invDirBtn);
+    var invSelRow = el('div', 'inv-sel-row');
+    var invSmartBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act', 'Smart-sell picks'));
+    invSmartBtn.type = 'button';
+    invSmartBtn.title = 'select the safe sell candidates: Common/Uncommon/Rare, Fine/Decent, nothing protected';
+    var invClearBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act', 'Clear'));
+    invClearBtn.type = 'button';
+    var invSelText = el('span', 'inv-sel-text', 'Selected: 0 fish');
+    invSelRow.append(invSmartBtn, invClearBtn, invSelText);
+    var invListHead = el('div', 'inv-list-head');
+    var invSelectWrap = el('label', 'inv-select-visible');
+    var invSelectVisible = /** @type {HTMLInputElement} */ (el('input'));
+    invSelectVisible.type = 'checkbox';
+    invSelectWrap.append(invSelectVisible, document.createTextNode('Select visible'));
+    invListHead.appendChild(invSelectWrap);
+    var invList = el('ul', 'inv-list');
+    invList.setAttribute('aria-label', 'Fish inventory rows');
+    var invMore = /** @type {HTMLButtonElement} */ (el('button', 'inv-more hide'));
+    invMore.type = 'button';
+    var invEmpty = el('div', 'inv-empty hide');
+    var invEmptyText = el('p', 'inv-empty-text', '');
+    var invEmptyActs = el('div', 'inv-empty-acts');
+    var invEmptyBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act', 'Check again'));
+    invEmptyBtn.type = 'button';
+    var invOpenGameBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act', 'Open game inventory'));
+    invOpenGameBtn.type = 'button';
+    invOpenGameBtn.title = 'press the game\'s I key to open Fishing Inventory once';
+    invOpenGameBtn.addEventListener('click', invOpenGameInventoryFromSheet);
+    invEmptyActs.append(invEmptyBtn, invOpenGameBtn);
+    invEmpty.append(invEmptyText, invEmptyActs);
+    var invFoot = el('div', 'inv-foot');
+    var invRulesRow = el('div', 'inv-rules-row');
+    var invRulesLine = el('span', 'inv-rules-line', 'Rules: Top qualities · Epic+ event · Shiny · Shards · Best copy');
+    var invRulesWrap = el('div', 'inv-menu-wrap inv-rules-wrap');
+    var invRulesBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-link', 'Edit'));
+    invRulesBtn.type = 'button';
+    invRulesBtn.setAttribute('aria-label', 'Edit smart-sell rules');
+    invRulesBtn.setAttribute('aria-expanded', 'false');
+    var invRulesPop = el('div', 'inv-menu inv-rules-pop hide');
+    invRulesPop.setAttribute('role', 'group');
+    invRulesPop.setAttribute('aria-label', 'Smart-sell rule overrides');
+    invRulesPop.appendChild(invMenuCheck('Also allow Epic', false, function (on) { invOverrides.allowEpic = on; invBanner = invBanner; invRender(true); }));
+    invRulesPop.appendChild(invMenuCheck('Allow Shiny', false, function (on) { invOverrides.allowShiny = on; invRender(true); }));
+    invRulesPop.appendChild(invMenuCheck('Allow Shard fish', false, function (on) { invOverrides.allowShards = on; invRender(true); }));
+    invRulesPop.appendChild(invMenuCheck('Keep best copy per species', true, function (on) { invOverrides.keepBest = on; invRender(true); }));
+    invRulesWrap.append(invRulesBtn, invRulesPop);
+    invRulesRow.append(invRulesLine, invRulesWrap);
+    var invFootActs = el('div', 'inv-foot-acts');
+    var invMoveBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act inv-primary', 'Move 0 to aquarium'));
+    invMoveBtn.type = 'button';
+    var invSellBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act inv-sell', 'Sell 0 selected…'));
+    invSellBtn.type = 'button';
+    invFootActs.append(invMoveBtn, invSellBtn);
+    var invHint = el('div', 'inv-hint hide', '');
+    invFoot.append(invRulesRow, invFootActs, invHint);
+    var invReviewHost = el('div', 'inv-review-host');
+    invPanel.append(invHead, invSummary, invBanner, invSearchRow, invToolbar, invSelRow, invListHead, invList, invMore, invEmpty, invFoot);
+    invSheet.append(invPanel, invReviewHost);
+
+    root.append(wrap, trophyLightbox, invSheet);
 
     document.documentElement.appendChild(host);
 
@@ -21960,6 +24640,16 @@ const SPECIES = [
       trophySearch: trophySearch, trophySortSel: trophySortSel, trophyLbHint: trophyLbHint,
       trophyClear: trophyClear, trophyClean: trophyClean, trophyRestore: trophyRestore,
       trophyLightbox: trophyLightbox, trophyLbStage: trophyLbStage, trophyLbPrev: trophyLbPrev, trophyLbNext: trophyLbNext, trophyLbFoot: trophyLbFoot, trophyLbMeta: trophyLbMeta, trophyLbKeep: trophyLbKeep, trophyLbDownload: trophyLbDownload, trophyLbClose: trophyLbClose,
+      invRowBtn: invRowBtn, invRowCount: invRowCount, invSheet: invSheet, invPanel: invPanel, invCloseBtn: invCloseBtn,
+      invSummary: invSummary, invBanner: invBanner, invBannerText: invBannerText, invBannerClose: invBannerClose,
+      invSearch: invSearch, invSearchClear: invSearchClear, invTabs: invTabs, invTabInv: invTabInv, invTabAq: invTabAq,
+      invRarityBtn: invRarityBtn, invRarityMenu: invRarityMenu, invQualityBtn: invQualityBtn, invQualityMenu: invQualityMenu,
+      invShinyBtn: invShinyBtn, invShardsBtn: invShardsBtn, invKeptBtn: invKeptBtn, invSortSel: invSortSel, invDirBtn: invDirBtn,
+      invSmartBtn: invSmartBtn, invClearBtn: invClearBtn, invSelText: invSelText,
+      invListHead: invListHead, invSelectVisible: invSelectVisible, invList: invList, invMore: invMore,
+      invEmpty: invEmpty, invEmptyText: invEmptyText, invEmptyBtn: invEmptyBtn, invOpenGameBtn: invOpenGameBtn,
+      invRulesLine: invRulesLine, invRulesBtn: invRulesBtn, invRulesPop: invRulesPop,
+      invMoveBtn: invMoveBtn, invSellBtn: invSellBtn, invHint: invHint, invReviewHost: invReviewHost,
       diagPos: diagPos,
       perfLine: perfLine, accLine: accLine, accMore: accMore, perfMore: perfMore, perfRate: perfRate, detectorLine: detectorLine, diagBody: diagSec.body, diagHold: diagHold, diagStall: diagStall, diagGift: diagGift, diagTravel: diagTravel, diagBlind: diagBlind, perfJson: perfJson
     });
@@ -21983,6 +24673,107 @@ const SPECIES = [
       if (e.key === 'Enter') { e.preventDefault(); inlinePromptOk.click(); }
       else if (e.key === 'Escape') { e.preventDefault(); hideInlinePrompt(); }
     });
+
+    // ---- fish inventory sheet wiring ----
+    invSearch.addEventListener('input', function () {
+      invState.query = String(invSearch.value || '').slice(0, 80);
+      invRender(true);
+    });
+    // Typing in the sheet search must never reach the game's document-level hotkeys.
+    ['keydown', 'keyup', 'keypress'].forEach(function (type) {
+      invSearch.addEventListener(type, function (e) { e.stopPropagation(); }, false);
+    });
+    invSearchClear.addEventListener('click', function () {
+      invState.query = '';
+      invSearch.value = '';
+      invRender(true);
+      try { invSearch.focus(); } catch (e) {}
+    });
+    invTabInv.addEventListener('click', function () { invSetView('inventory'); });
+    invTabAq.addEventListener('click', function () { invSetView('aquarium'); });
+    invRarityBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = invRarityMenu.classList.contains('hide');
+      invCloseMenus();
+      if (open) { invRarityMenu.classList.remove('hide'); invRarityBtn.setAttribute('aria-expanded', 'true'); }
+    });
+    invQualityBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = invQualityMenu.classList.contains('hide');
+      invCloseMenus();
+      if (open) { invQualityMenu.classList.remove('hide'); invQualityBtn.setAttribute('aria-expanded', 'true'); }
+    });
+    invRulesBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = invRulesPop.classList.contains('hide');
+      invCloseMenus();
+      if (open) { invRulesPop.classList.remove('hide'); invRulesBtn.setAttribute('aria-expanded', 'true'); }
+    });
+    invShinyBtn.addEventListener('click', function () { invState.shinyOnly = !invState.shinyOnly; invRender(true); });
+    invShardsBtn.addEventListener('click', function () { invState.shardsOnly = !invState.shardsOnly; invRender(true); });
+    invKeptBtn.addEventListener('click', function () { invState.keptOnly = !invState.keptOnly; invRender(true); });
+    invSortSel.addEventListener('change', function () { invState.sort = invSortSel.value || 'value'; invRender(true); });
+    invDirBtn.addEventListener('click', function () { invState.dir = invState.dir === 'desc' ? 'asc' : 'desc'; invRender(true); });
+    invSmartBtn.addEventListener('click', function () {
+      var Inv = window.AutoFishGameInventory;
+      if (!Inv || typeof Inv.smartSellPlan !== 'function') return;
+      var plan = Inv.smartSellPlan(invRows, invRules());
+      invState.view = 'inventory';
+      invSelection = {};
+      for (var i = 0; i < plan.picks.length; i++) invSelection[plan.picks[i]] = true;
+      invPruneSelection();
+      invRender(true);
+    });
+    invClearBtn.addEventListener('click', function () {
+      invSelection = {};
+      invRender(false);
+    });
+    invSelectVisible.addEventListener('change', function () {
+      var page = invFilteredRows().slice(0, invRendered);
+      if (invSelectVisible.checked) {
+        for (var i = 0; i < page.length; i++) if (!page[i].protected) invSelection[page[i].key] = true;
+      } else {
+        for (var j = 0; j < page.length; j++) if (!page[j].protected) delete invSelection[page[j].key];
+      }
+      invRender(false);
+    });
+    invMore.addEventListener('click', function () {
+      invRendered = Math.min(INV_CAP, invRendered + INV_PAGE);
+      invRender(false);
+    });
+    invList.addEventListener('scroll', function () {
+      try {
+        if (invRendered >= INV_CAP) return;
+        if (invList.scrollTop + invList.clientHeight < invList.scrollHeight - 120) return;
+        var filtered = invFilteredRows();
+        if (filtered.length > invRendered) {
+          invRendered = Math.min(INV_CAP, invRendered + INV_PAGE);
+          invRender(false);
+        }
+      } catch (e) {}
+    }, { passive: true });
+    invMoveBtn.addEventListener('click', function () {
+      invOpenReview(invState.view === 'aquarium' ? 'move-back' : 'move-in');
+    });
+    invSellBtn.addEventListener('click', function () { invOpenReview('sell'); });
+    invSheet.addEventListener('click', function (e) {
+      var target = /** @type {any} */ (e.target);
+      if (target === invSheet) { invCloseSheet(); return; }
+      var path = (e.composedPath && e.composedPath()) || [];
+      var inMenu = false;
+      for (var i = 0; i < path.length; i++) {
+        var node = /** @type {any} */ (path[i]);
+        if (node && node.classList && node.classList.contains('inv-menu-wrap')) { inMenu = true; break; }
+      }
+      if (!inMenu) invCloseMenus();
+    });
+    invSheet.addEventListener('keydown', invHandleKey);
+    invRefreshCount();
+    if (window.__panel) {
+      window.__panel.openInventory = invOpenSheet;
+      window.__panel.closeInventory = invCloseSheet;
+      window.__panel.inventoryState = invDebugState;
+    }
 
     // stop the game seeing our clicks (bubble phase: our handlers already ran)
     // Keyboard events are part of the island: typing "betta" in the trophy search must not reach
@@ -23878,6 +26669,7 @@ const SPECIES = [
       needsSeat: !!(status && status.needsSeat),
       seat: seat === true ? 'seated' : 'unknown',
       profileOpen: !!(status && status.profileOpen),
+      gameInventory: !!(status && status.gameInventory),
       playerBlocked: !!(status && status.playerBlocked),
       typing: !!(status && status.typing),
       visible: document.visibilityState === 'visible',
@@ -24247,6 +27039,7 @@ const SPECIES = [
     'gift': 'a gift box is blocking the prompt',
     'player-block': 'a nearby player blocked the spot',
     'profile-open': 'a player profile was open',
+    'game-inventory': 'the game inventory was open',
     'result-missing': 'the game is waiting for a fishing result'
   };
 
@@ -24647,6 +27440,11 @@ const SPECIES = [
     if ((status && (status.playerBlocked || status.profileOpen)) || state.pauseReason === 'player-block' || state.pauseReason === 'profile-open') {
       if (phase === 'running' || phase === 'paused') playerNote = 'player in the way — move spots or close the profile';
     }
+    // The game's own inventory open over the game: say so on the banner, in the same slot and
+    // style as the nearby-player note, so the notice chain keeps its existing precedence.
+    if (!playerNote && ((status && status.gameInventory) || state.pauseReason === 'game-inventory')) {
+      if (phase === 'running' || phase === 'paused') playerNote = 'game inventory open — close it to keep fishing';
+    }
     var castNote = '';
     if (state.pauseReason === 'cast-stall' && (phase === 'running' || phase === 'paused')) {
       // Say the measured silence and which retry this pause is waiting for. The old line guessed at
@@ -24736,6 +27534,12 @@ const SPECIES = [
       if (hatch.blindMs != null) host.dataset.blind = '1'; else delete host.dataset.blind;
       if ((status && status.playerBlocked) || state.pauseReason === 'player-block') host.dataset.playerBlocked = '1'; else delete host.dataset.playerBlocked;
       if ((status && status.profileOpen) || state.pauseReason === 'profile-open') host.dataset.profileOpen = '1'; else delete host.dataset.profileOpen;
+      if ((status && status.gameInventory) || state.pauseReason === 'game-inventory') host.dataset.gameInventory = '1'; else delete host.dataset.gameInventory;
+      var invNowOpen = !!((status && status.gameInventory) || state.pauseReason === 'game-inventory');
+      if (invNowOpen !== invLastGameOpen) {
+        invLastGameOpen = invNowOpen;
+        if (!invNowOpen && !invSheetOpen) invRefreshCount();
+      }
     }
 
     renderMark('banner');
@@ -25045,7 +27849,7 @@ const SPECIES = [
       state.durationMs, state.cooldownUntil, state.window.on, state.stopReason, state.retries,
       status && status.running, status && status.stalled, status && status.needsSeat,
       status && status.giftOpen, status && status.resultMissing, status && status.playerBlocked,
-      status && status.profileOpen, status && status.typing, status && status.catchCount,
+      status && status.profileOpen, status && status.gameInventory, status && status.typing, status && status.catchCount,
       st.presses, st.errors, st.bubbles, st.dials,
       // The status line rounds these to minutes; a raw millisecond counter would repaint every tick
       // while the visible text never changed.
@@ -25582,6 +28386,7 @@ const SPECIES = [
       sinceBubbleMs: status && typeof status.sinceBubbleMs === 'number' ? status.sinceBubbleMs : null,
       sinceDialMs: status && typeof status.sinceDialMs === 'number' ? status.sinceDialMs : null,
       playerBlocked: !!(status && status.playerBlocked),
+      gameInventory: !!(status && status.gameInventory),
       profileOpen: !!(status && status.profileOpen),
       // the focus hold: a Start pressed during a session must not fish, and a session ending
       // is what resumes. The reducer owns the clock; this fact only reports the hold's state.
@@ -25923,6 +28728,9 @@ const SPECIES = [
     pageHiding = true;
     disposePip();
     closeTrophyPop();
+    if (invRefreshTimer) { clearInterval(invRefreshTimer); invRefreshTimer = null; }
+    invCloseReview();
+    invSheetOpen = false;
     if (trophyLbHintTimer) { clearTimeout(trophyLbHintTimer); trophyLbHintTimer = null; }
     if (trophyLbCloseTimer) { clearTimeout(trophyLbCloseTimer); trophyLbCloseTimer = null; }
     if (cardViewTimer) { clearTimeout(cardViewTimer); cardViewTimer = null; }

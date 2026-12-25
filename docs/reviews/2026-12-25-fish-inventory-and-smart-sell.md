@@ -1,0 +1,72 @@
+# Review — fish inventory window, aquarium moves and smart sell (2026-12-25)
+
+- **Task**: `TASK-2026-12-25-fish-inventory-and-smart-sell` (L2, `pk:auto --until pr`)
+- **Spec**: `docs/specs/2026-12-25-fish-inventory-and-smart-sell.md` (approved, unchanged)
+- **Branch / PR**: `freebuff/pull-main-and-upgrade-promptkit-os` → draft PR against `main`
+- **Version**: stays 3.9.130; no release, tag, merge or publish in scope.
+
+## What was built
+
+- **M1** `src/game-inventory.js`: read-only cache reader (`["fishInventory", uid]` only, single-account scope,
+  `MAX_ROWS = 50000`), normalization, quality/coin/shard formulas, top-50 on-display set, rule engine and
+  protected reasons, `smartSellPlan`, filters, sorts and the `gameOrder` comparator. No fetch, token or storage.
+- **M2** Guard: `F.gameInventoryOpen()` probe, `gameInventory` status fact in all six builders, `'game-inventory'`
+  retryable pause reason in `session.js`, panel copy and hold handling.
+- **M3** Panel: `Fish inventory` row after `Catch history`, `.inv-sheet` overlay (search, tabs, rarity/quality
+  filters, Shiny/Shards/Kept toggles, sort and direction, rules popover, paged 500-cap list, selection,
+  smart-sell picks, move/sell review dialogs with the required Shiny tick, Esc/focus trap).
+- **M4** `src/game-inventory-bridge.js`: open with `I`, tab switch, sort/filter restore, order/label/price/precheck
+  gates, single tile+action click per fish, cache polling, 429/timeout/partial reporting, close only a grid it
+  opened; wired to the footer actions.
+
+## Deviations from the spec (disclosed)
+
+1. `MAX_ROWS` raised from 20,000 to 50,000: the live account held 26,398 fish (26,326 inventory), so the 20k cap
+   would drop rows on the owner's real account.
+2. Default sort mode is `date` (game `md()`), not alphabetical asc.
+3. Live tile labels carry the raw stored species name even for Shiny fish (`Select The Largest Mouth Bass`);
+   the Shiny/Golden prefix is applied only by the action-button display-name helper. The bridge order check
+   compares tile labels to raw names (live 26,326/26,326 match; with prefixes 26 mismatches).
+4. The sell grid label `aria-label="Sell fish inventory"` sits on the grid div `#fishing-inventory-grid`; the
+   inner `ul` is `Fish inventory`.
+5. Single-target move label uses the game display alias (Pharaoh, Shiny/Golden prefixes).
+6. `allowRarities` override is wired through `rulesFromOverrides` so the Epic override stays fail-closed.
+7. Guard/status fact field is `gameInventory`; probe `F.gameInventoryOpen()`.
+8. Panel row sits after `Catch history` so the existing Trophy→Species→Catch-history DOM-order test stays valid.
+9. The inventory note is folded into `playerNote` to keep the existing note chain exact.
+10. Bridge has extra local codes `bad-job`, `unknown-target`, `target-sold`, `wrong-side`, `stale-target`,
+    `malformed`, `error` beside the spec 5.6 codes.
+
+## Evidence
+
+- New tests: `tests/game-inventory.test.js` 11/11, `tests/game-inventory-bridge.test.js` 14/14; session guard
+  test added in `tests/session.test.js` (game inventory pauses with retryable `game-inventory`).
+- Focused suites earlier in the work: `panel`, `panel-render`, `profile-guard`, `session` 298/298.
+- `node --test` full: 1203 tests, 1201 pass, 2 fail. Both failures are pre-existing governance checks on
+  untouched files (workflow/validator CRLF drift in this Windows checkout, unrelated to this change); CI on a
+  clean LF checkout is the reference.
+- `tsc --noEmit` clean; `node build-userscript.js` 1,383,531 bytes; `tests/docs.test.js` 4/4;
+  `check-doctor.sh` exit 0 (state near-guard WARN); `git diff --check` clean.
+- Live gate (ego lite, owner's lofi.town tab, runtime-injected modules, no reload, page left open):
+  - reader: ok, 26,398 fish (26,326 inventory, 72 aquarium, 50 on-display, 0 sold/unknown), 0 skipped.
+  - analyze + smart sell: 14,600 kept; plan 11,726 fish / 214,205 coins; no protected or ineligible picks.
+  - game order: 26,326 tiles = 26,326 predicted, 0 mismatches (`money desc` prefs read from the game).
+  - sell gate with no sell screen: aborted `sell-screen-closed`, 0 done, no input sent.
+  - move: Leech (Common/Decent, 4 coins, unprotected) moved in (`done`, cache `isInAquarium: true`), then
+    moved back (`done`, `isInAquarium: false`, aquarium count 72, sold 0, weight unchanged); the player's open
+    grid stayed open (`opened: false`).
+  - Cleanup: injected globals removed; Town Almanac modal closed; owner Page left open.
+- Not live-tested: full panel sheet click-through on the owner's live tab (the installed 3.9.130 script was
+  not reloaded, to keep their session), and a live sale from an open sell screen (none open; AutoFish never
+  walks). Both paths are covered by the jsdom/source tests only.
+
+## Scorecard
+
+| Area | Result |
+| :--- | :--- |
+| Spec coverage AC-01..AC-13 (unit/fixture) | pass |
+| AC-14 (checks + live gate) | partial: checks pass except pre-existing Windows CRLF governance failures; live gate covers reader/plan/order/move/sell-gate, not the live panel sheet or a live sale |
+| Protected classes never preselected | pass (fixture + live plan) |
+| No fetch/token/storage in new modules | pass (source guard + tests) |
+| Fail-closed bridge gates | pass (fixture + live order/sell gate) |
+| Review state | ready for owner review on the draft PR; merge/tag/release excluded |

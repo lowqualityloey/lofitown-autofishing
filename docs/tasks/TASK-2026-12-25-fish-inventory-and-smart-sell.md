@@ -1,0 +1,110 @@
+# TASK-2026-12-25 — fish inventory window, aquarium moves and smart sell
+
+<a id="TASK-2026-12-25-fish-inventory-and-smart-sell"></a>
+
+- **Task ID**: `TASK-2026-12-25-fish-inventory-and-smart-sell`
+- **Ceremony Level**: 2 (Controlled); a release is L3 and needs separate owner approval
+- **Owner / Current Actor**: `Buffy`
+- **Current Actor**: `Buffy`
+- **Status**: **IMPLEMENTED — draft PR for review (2026-12-25)**; `pk:auto --until pr` done to draft PR; no merge, tag, release, version bump (stays 3.9.130) or publish.
+- **Task Record**: this file
+- **Specification**: [docs/specs/2026-12-25-fish-inventory-and-smart-sell.md](../specs/2026-12-25-fish-inventory-and-smart-sell.md#PLAN-fish-inventory-smart-sell)
+- **Active Task Pointer**: `TASK-2026-12-25-fish-inventory-and-smart-sell` (implemented, draft PR)
+- **Review**: [docs/reviews/2026-12-25-fish-inventory-and-smart-sell.md](../reviews/2026-12-25-fish-inventory-and-smart-sell.md)
+- **Execution Scope**: `src/game-inventory.js` (new), `src/game-inventory-bridge.js` (new), `autofish.js`, `session.js`, `panel.js`, `types.d.ts`, `build-userscript.js`, `tests/game-inventory.test.js` (new), `tests/game-inventory-bridge.test.js` (new), `tests/session.test.js`, rebuilt `dist/autofish.user.js`, `README.md`, `AUTOFISH.md`, `docs/STATE.md`, `docs/README.md`, this spec/task pair and the review. Not touched: game API clients, detector, capture, ledger, fishserve, release files, `.github/workflows`.
+- **Execution State**: M1–M4 implemented; M5 live gate run within the owner's open lofi.town tab (modules injected at runtime, no reload); docs updated; committed and pushed; draft PR opened.
+- **Next Action**: owner review of the draft PR. Merge, tag, release, version bump and publish are separate owner-approved actions and were not done.
+- **TDD Enforcement Mode**: disabled (this Task Record owns the field; proposed, not activated)
+- **Depends on**: none for M1–M3; live lofi.town game access for the M4/M5 live gate (passed through ego lite).
+
+## Plan approval
+
+| Item | Value |
+| :--- | :--- |
+| Plan identity | `PLAN-fish-inventory-smart-sell` — `docs/specs/2026-12-25-fish-inventory-and-smart-sell.md` (52,008 bytes, sha256 `0de13d6a165514c5e9a554d1fc7c68bc5816926e7cb8a67986c9101f40b34846`, unchanged) |
+| Approval | owner approved option 1 (pk:plan) on 2026-12-25; owner then instructed "do the pk:auto until pr" |
+| Boundary | local commits, push branch, draft PR only; merge/tag/release/version bump/publish excluded |
+| Open assumptions | `ASSUMPTION-fish-inventory-smart-sell-001` (game-UI bridge only), `-002` (selling needs the open sell screen, no auto-travel), `-003` (default protections and manual override) — all implemented as written |
+
+## Authorization Checkpoint
+
+`AUTH-fish-inventory-smart-sell-20261225`: owner instruction on 2026-12-25 — approved the plan (option 1),
+"do explore and inspect what you can do", "do the pk:auto until pr", and cleared live browser testing through
+ego lite ("viewing, testing, installing etc."). Scope: M1–M5 implementation, tests, live read/move checks on the
+owner's tab, docs/review updates, local commits, branch push and draft PR. Excluded: merge, tag, release,
+version bump (version stays 3.9.130), publish, `.github/workflows` edits, weakening existing tests.
+
+## Plan
+
+1. **M1 — pure module.** `src/game-inventory.js`: cache reader (`["fishInventory", uid]` only; single-account scope; no fetch/token/storage), normalized fish rows, game formulas (quality, coins, shiny exceptions, shards), top-50 on-display set, rule engine and reasons, `smartSellPlan`, `filterRows`, `sortRows`, `gameOrder`; add to `CORE_MODULES` and `types.d.ts`; tests in `tests/game-inventory.test.js`. **Done.**
+2. **M2 — guard.** `F.gameInventoryOpen()` cached DOM probe, `gameInventory` facts beside `profileOpen`, `'game-inventory'` pause reason in `session.js` (same retry family as `profile-open`), panel pause copy; tests for pause, hold, retry and Resume. **Done.** (`game-inventory` guard test added to `tests/session.test.js`; hold/retry/Resume share the `profile-open` guard path covered by the existing guard suites.)
+3. **M3 — Inventory sheet, read-only (Milestone A).** "Fish inventory" row, `.inv-sheet` overlay, toolbar (search, tabs, rarity/quality filters, toggles, sort and direction), rules popover, paged list with sprites, selection, smart-sell picks, review dialogs in preview form, empty/error states, focus and Esc handling, search key isolation; panel render/source tests. Nothing in M3 writes game state. **Done.**
+4. **M4 — game-UI bridge (Milestone B).** `src/game-inventory-bridge.js`: open/verify/select/click game controls for aquarium moves and the open sell screen, cache verification, abort codes and copy, one-job lock; wire footer actions and confirm buttons; jsdom bridge tests; static no-fetch/no-token guards. **Done.**
+5. **M5 — live gate, docs, hand-off.** Live check (open, pause guard, move in/out, one small sale, cancel paths, no protected preselect); rebuild `dist/autofish.user.js`; docs updates; full suite, typecheck, docs test, doctor, `git diff --check`. No version bump, tag, push or release. **Done within the limits disclosed below.**
+
+## Deviations from the spec (live evidence, 2026-12-25)
+
+1. `MAX_ROWS` raised 20,000 → 50,000: the live account held 26,398 fish (26,326 inventory); 20k would drop rows.
+2. Game default sort mode is `date` (`md()` in module 34183), not alphabetical asc.
+3. Live tile labels use the raw stored species name even for Shiny fish ("Select The Largest Mouth Bass"); the Shiny/Golden prefix belongs only to the action-button display helper. The bridge order gate compares raw names (live 26,326/26,326 match; with prefixes 26 mismatches).
+4. Sell grid `aria-label="Sell fish inventory"` is on the grid div `#fishing-inventory-grid`; inner `ul` is `Fish inventory`.
+5. Single-target move label uses the game display alias (Pharaoh, Shiny/Golden prefixes).
+6. `allowRarities` override goes through `rulesFromOverrides`, so Epic override stays fail-closed.
+7. Guard/status fact field is `gameInventory` (probe `F.gameInventoryOpen()`).
+8. Panel row sits after `Catch history` to keep the existing Trophy→Species→Catch-history DOM-order test valid.
+9. Inventory note folded into `playerNote` to keep the existing note chain exact.
+10. Bridge adds local codes `bad-job`, `unknown-target`, `target-sold`, `wrong-side`, `stale-target`, `malformed`, `error`, `done` beside the spec 5.6 codes.
+
+## Acceptance checklist
+
+- [x] AC-01 Panel row shows `N fish · M in aquarium` when the cache has data and `Open game inventory` otherwise; opens the sheet; HUD card stays 264 px (panel source/render tests).
+- [x] AC-02 Rows show a 28 px species sprite plus name, rarity, quality, weight, estimated coins, caught date and badges; two-line collapse under 620 px.
+- [x] AC-03 Sort (value, rarity, quality, weight, name, newest; direction), filters (rarity, quality, Shiny, Shards, Kept) and name search combine; lists over 500 matching rows cap at 500 with a narrowing hint.
+- [x] AC-04 Reader returns no rows for `no-client`, `no-inventory`, `account-conflict` or `malformed`; malformed rows skipped; no fetch/token/storage write/timer in the module.
+- [x] AC-05 Quality, coins, shards, shiny exceptions and on-display membership match game formula vectors (including live Pink Canny 90); unknown species or weight shows `—` and is protected.
+- [x] AC-06 Smart-sell excludes aquarium, Shiny, Epic/Legendary/Secret/Halloween/Christmas, Pristine/Exquisite/Impressive, shards, best copy per species and unknown; includes only Common/Uncommon/Rare Fine/Decent inventory fish; each protected row names its reasons (fixture + live plan check).
+- [x] AC-07 Sell review shows count, estimated coins and shards, protected manual picks and a required Shiny tick; final button stays disabled until the tick is on; no game write before the final button.
+- [x] AC-08 `game-inventory` pauses the session while the game inventory or sell grid is open, holds casts, keeps the clock stopped and resumes through the normal Resume path.
+- [x] AC-09 Aquarium footer previews count, totals and on-display effect; Aquarium view offers Move back and no Sell; sell screen open disables Move; no hard 50-fish cap.
+- [x] AC-10 Bridge requires the open sell screen for selling (never opens it, never walks); opens the game inventory for moves with the game's `I` key and closes only a grid it opened.
+- [x] AC-11 Bridge verifies tile order, pressed count, button label and (sell) price before the final click; mismatches abort with mapped copy and never press the game's final button.
+- [x] AC-12 Bridge reports verified counts from cache flags; partial moves, 429 rate limit, failed sale and timeout are reported without automatic retry; one job at a time.
+- [x] AC-13 New modules contain no game endpoint call, token read, Walking/travel input or automatic action path.
+- [ ] AC-14 Partial: focused tests, typecheck, build, docs test, doctor and `git diff --check` pass; the full suite has 2 pre-existing Windows-CRLF governance failures in untouched files; the live gate passed reader/plan/order/guard-gate/move-in/move-back and the sell-screen-closed abort, but a live sale from an open sell screen and a full panel-sheet click-through on the live tab were not run (see below).
+
+## Verification commands
+
+- `node --test tests/game-inventory.test.js tests/game-inventory-bridge.test.js tests/session.test.js tests/panel.test.js tests/panel-render.test.js tests/docs.test.js`
+- `npm run typecheck` (WSL checkout)
+- `node build-userscript.js`
+- `node --test` (full suite, WSL checkout)
+- `bash .promptkit/scripts/check-doctor.sh`
+- `git diff --check`
+- Live gate (M5): lofi.town page with installed candidate — sheet data, pause guard, one move in, one move back, one small sale from the open sell screen, cancel paths.
+
+## Verification result
+
+- `tests/game-inventory.test.js` 11/11 and `tests/game-inventory-bridge.test.js` 14/14 pass; session guard test ("an open game inventory pauses with the retryable game-inventory reason") passes; focused panel/render/profile-guard/session run earlier 298/298.
+- `node --test` full: 1203 tests, 1201 pass, 2 fail — pre-existing governance tests failing on this Windows CRLF checkout in untouched files (workflow byte test and vendored release-validator hash); not weakened or edited.
+- `tsc --noEmit`: clean. `node build-userscript.js`: 1,383,531 bytes. `tests/docs.test.js`: 4/4. `check-doctor.sh`: exit 0 (state near-guard WARN). `git diff --check`: clean.
+- Live gate (ego lite on the owner's open `p1` lofi.town tab, modules injected at runtime, page kept open and dialog closed after):
+  - reader: ok, 26,398 fish (26,326 inventory, 72 aquarium, 50 on-display, 0 sold, 0 unknown), 0 skipped, 0 truncated.
+  - analyze + smart sell: 14,600 kept; plan 11,726 fish / 214,205 coins; zero protected or ineligible picks.
+  - tile order: 26,326 DOM tiles = 26,326 `gameOrder` rows (`money desc` from game prefs), 0 mismatches.
+  - guard: live grid visible on a normal inventory screen; the injected sell attempt without a sell screen aborted `sell-screen-closed` with 0 done and sent no key.
+  - move: Leech (`058a5f968e9f4a135bc94cb139018a01`, Common/Decent, 4 coins, unprotected) moved into the aquarium (`done`, cache `isInAquarium: true`) and back (`done`, `isInAquarium: false`, weight unchanged, aquarium back to 72, sold 0, grid left open `opened: false`).
+  - Not live-tested: full panel sheet click-through (the owner's installed 3.9.130 script was not reloaded to protect their session) and a live sale from an open sell screen (none open; AutoFish never walks).
+
+## Locked invariants
+
+- No game API fetch and no auth token read; all writes go through visible game controls after a per-batch confirm.
+- No auto-sell, no scheduled sell, no walking/travel, no purchases, no hidden-tab input, no new storage key.
+- Fail closed: unknown species/weight, conflicting account scopes, mismatched game labels or order stop the action before the game's final button.
+- Protected classes are never in smart-sell picks; manual override is explicit and Shiny needs an extra tick.
+- The game's own cache and localStorage sort keys are never written by AutoFish; pause reason `game-inventory` is the only session change.
+- One job at a time; cache verification, not the click, supplies the reported counts.
+- Release, version bump, tag, commit and push remain separate owner-approved actions.
+
+## Transitions
+
+- PLANNED → owner approved option 1 (2026-12-25) → M1–M4 implemented → M5 live checks + docs → committed, pushed, draft PR opened (2026-12-25). Release/tag/version bump excluded; version stays 3.9.130.

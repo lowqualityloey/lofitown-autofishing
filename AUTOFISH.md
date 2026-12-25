@@ -3716,3 +3716,7 @@ reason, surface, card-node timeline, inputs, snapshot state and ink; a pre-text 
 and `tests/key-defer.test.js`, hold guard in `tests/simulator.test.js`; full `node --test` 1177
 tests (1176 passed, 1 skipped), typecheck 0, build 1,247,703 bytes. Live next-Secret gate E1 remains
 pending (no Secret occurred) and is not claimed as passed.
+
+## Fish inventory, aquarium moves and smart sell (draft, 2026-12-25)
+
+A `Fish inventory` row under Catch history opens a window over the panel backed by the game's cached Town Almanac inventory (`fishInventory`; no fetch or token): search, tabs, rarity/quality/Shiny/Shards/Kept filters, sort, a 500-row cap, and a smart-sell plan that keeps protected fish (aquarium display top 50, Shiny, Epic and above, top qualities, shards, best copy per species, unknown). Move fish in or back and sell only through the game's own controls after a review and a Shiny confirmation tick; the game's `I` key opens the grid for moves, selling needs the open sell screen, and the bridge checks tile order, labels, pressed count and price before each final click. While Town Almanac or the sell screen is open, the session pauses with the retryable `game-inventory` reason. Draft feature on a branch (version stays 3.9.130); spec `docs/specs/2026-12-25-fish-inventory-and-smart-sell.md`, task `docs/tasks/TASK-2026-12-25-fish-inventory-and-smart-sell.md`, review `docs/reviews/2026-12-25-fish-inventory-and-smart-sell.md`.
