@@ -6,7 +6,7 @@
 - **Milestone**: M2 active; M1/M3 closed.
 - **Status**: **3.9.129 PUBLISHED 2026-12-21** (tag `v3.9.129` → `01aeac5`; CI `50807856944` green; source `13:11:20Z`, mirror `13:11:51Z`, both 1,225,494 / `d01531c7…`; fresh-profile PASS 13.4 s; W1 overall awaits owner acceptance; W2 not passed; §7). 2026-12-21: readUI frame cache shipped; A3 Option B re-capture PASSED C1–C5; publication record committed.
 - **Branch**: `main`; **Updated**: 2026-12-21.
-- **Engine Version**: v2.12.2 @ unknown
+- **Engine Version**: v2.13.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.129
