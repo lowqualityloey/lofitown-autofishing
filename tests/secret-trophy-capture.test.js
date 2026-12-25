@@ -455,4 +455,3 @@ test('the actor window, slot cleanup, loop wiring and attempt-loss reference are
   const bubbleAt = loopSrc.indexOf('// 1. a bubble is always the next thing to press');
   assert.ok(guardAt > cardOverDialAt && guardAt < bubbleAt, 'the trophy hold guard sits before bubble, cast-retry and dial input');
 });
-
