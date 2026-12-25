@@ -3575,3 +3575,96 @@ test('the in-place switch renders off unless the owner turns it on, and one clic
     closePanel(h);
   }
 });
+
+test('a batched sell shows live progress and a Cancel button that stops the run after the current batch', async () => {
+  const h = await mountPanel();
+  try {
+    const total = 1200;
+    const rows = [];
+    for (let i = 0; i < total; i++) {
+      rows.push({ key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent', weight: 0.12, coins: 4, shards: 0, isShiny: false, isSold: false, isInAquarium: false, onDisplay: false, protected: false, reasonsText: [], createdAt: Date.UTC(2026, 11, 25) });
+    }
+    const snap = { ok: true, scope: 'u1', fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: false, isInAquarium: false, isSold: false, createdAt: r.createdAt, shardsSellPrice: 0 })), skipped: 0, truncated: 0 };
+    h.window.AutoFishGameInventory = {
+      createReader: () => ({ read: () => snap }),
+      analyze: () => rows,
+      smartSellPlan: () => ({ count: total, picks: rows.map(r => r.key), coins: total * 4 }),
+      rulesFromOverrides: () => ({}),
+      filterRows: (list) => list,
+      sortRows: (list) => list
+    };
+    let resolveJob = null;
+    let progressCb = null;
+    let cancelCb = null;
+    let job = null;
+    h.window.AutoFishGameInventoryBridge = {
+      MAX_JOB_IDS: 500,
+      ABORT_COPY: { cancelled: 'Cancelled. No fish were changed.', error: 'AutoFish could not complete the game action.' },
+      BATCH_STOP_COPY: { cancelled: 'You cancelled the rest.' },
+      findGameInventory: () => ({ mode: 'sell' }),
+      apply: () => Promise.resolve({ status: 'failed', code: 'error', message: 'unused', doneIds: [], failedIds: [], opened: false, rateLimited: false }),
+      applyBatched: (j, io) => {
+        job = j;
+        progressCb = io.onProgress;
+        cancelCb = io.shouldCancel;
+        return new Promise((resolve) => { resolveJob = resolve; });
+      }
+    };
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(20);
+    assert.equal(h.window.__panel.inventoryState().rows, total, 'the sheet read all rows');
+    root.querySelectorAll('.inv-sel-row .inv-act')[0].click();
+    await tick(5);
+    assert.equal(h.window.__panel.inventoryState().selected, total, 'the smart-sell picks selected all 1,200 rows');
+    const sellBtn = root.querySelector('button.inv-sell');
+    assert.equal(sellBtn.disabled, false, 'sell is enabled with the sell screen open');
+    sellBtn.click();
+    await tick(5);
+    const review = root.querySelector('.inv-review-card');
+    assert.ok(review, 'the review dialog is open');
+    assert.match(review.textContent, /Runs in 3 batches of up to 500 fish/);
+    const confirm = review.querySelector('.inv-confirm');
+    assert.equal(confirm.disabled, false);
+    confirm.click();
+    await tick(5);
+    assert.ok(job && job.kind === 'sell' && job.ids.length === total, 'the panel sent one batched job');
+    const state0 = h.window.__panel.inventoryState();
+    assert.equal(state0.busy, true);
+    assert.equal(state0.progress.batchCount, 3);
+    assert.equal(state0.progress.total, total);
+    assert.equal(root.querySelector('.inv-sheet').classList.contains('hide'), false, 'the sheet stays visible while the batch runs');
+    const card = root.querySelector('.inv-progress-card');
+    assert.ok(card, 'the progress card is shown');
+    assert.equal(card.querySelector('.inv-progress-title').textContent, 'Selling fish…');
+    assert.match(card.querySelector('.inv-progress-line').textContent, /Starting batch 1 of 3 · 0 of 1,200 fish/);
+    const cancel = card.querySelector('.inv-cancel');
+    assert.equal(cancel.textContent, 'Cancel');
+    assert.equal(cancel.disabled, false);
+    progressCb({ kind: 'sell', batchIndex: 1, batchCount: 3, batchesDone: 1, total, done: 500, failed: 0, coins: 2000, cancelled: false });
+    await tick(5);
+    assert.match(card.querySelector('.inv-progress-line').textContent, /Sold 500 of 1,200 fish · 1 of 3 batches done · 2,000 coins/);
+    assert.equal(card.querySelector('.inv-progress-bar').style.transform, 'scaleX(0.42)');
+    assert.equal(h.window.__panel.inventoryState().progress.batchesDone, 1);
+    assert.equal(cancelCb(), false);
+    cancel.click();
+    await tick(5);
+    assert.equal(cancelCb(), true, 'the cancel flag reaches the bridge');
+    assert.equal(cancel.disabled, true);
+    assert.equal(cancel.textContent, 'Cancelling after this batch…');
+    assert.match(card.querySelector('.inv-progress-note').textContent, /finishes the batch already running, then stops/);
+    assert.equal(h.window.__panel.inventoryState().progress.cancelling, true);
+    resolveJob({ status: 'partial', code: 'partial', message: 'Sold 500 of 1200 fish.', doneIds: job.ids.slice(0, 500), failedIds: job.ids.slice(500), opened: false, rateLimited: false, coins: 2000, batchesDone: 1, batchCount: 3, lastErrorCode: 'cancelled' });
+    await waitFor(() => h.window.__panel.inventoryState().busy === false, 'the job finishes');
+    await tick(10);
+    const state1 = h.window.__panel.inventoryState();
+    assert.equal(state1.progress, null, 'the progress card is gone');
+    assert.ok(!root.querySelector('.inv-progress-card'), 'the progress overlay is removed');
+    assert.equal(root.querySelector('.inv-sheet').classList.contains('hide'), false, 'the sheet is still visible');
+    const banner = root.querySelector('.inv-banner');
+    assert.equal(banner.classList.contains('hide'), false, 'the result banner is shown');
+    assert.equal(banner.querySelector('.inv-banner-text').textContent, 'Sold 500 of 1200 fish. 700 did not sell. You cancelled the rest.');
+  } finally {
+    closePanel(h);
+  }
+});

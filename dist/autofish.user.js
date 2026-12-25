@@ -3065,6 +3065,7 @@ const SPECIES = [
     'price-mismatch': "The game's fish list is filtered or sorted differently. Reset the game's filters and try again.",
     'apply-timeout': 'The game did not confirm the action in time. Refresh the list and try again.',
     'failed': 'The action did not complete. No fish were changed.',
+    'cancelled': 'Cancelled. No fish were changed.',
     'partial': 'Only some fish were confirmed by the game.',
     'rate-limited': 'The game asked to try again in a minute. No fish were changed.',
     'done': 'Done.',
@@ -3072,6 +3073,7 @@ const SPECIES = [
   };
   /** Short cause-only text for a batched run that stopped partway (no "nothing was changed" claims). */
   var BATCH_STOP_COPY = {
+    'cancelled': 'You cancelled the rest.',
     'rate-limited': 'The game asked to try again in a minute.',
     'list-mismatch': 'The game list changed during the run. Clear its Shiny only and rarity filters, then try again.',
     'price-mismatch': "The game's list no longer matches. Reset its filters and sort, then try again.",
@@ -3882,7 +3884,11 @@ const SPECIES = [
    * the previous one is verified done. Stops at the first batch that is not done and reports
    * every unsold/unmoved id in failedIds (including batches that were not attempted).
    * `batchesDone` counts only batches that verified done in full; `lastErrorCode` carries the
-   * failing batch's own cause (for example `rate-limited`, `list-mismatch`, or `partial`).
+   * failing batch's own cause (for example `rate-limited`, `list-mismatch`, `cancelled`, or
+   * `partial`). When `io.onProgress` is a function it is called with a progress object before the
+   * first batch and after each completed batch. When `io.shouldCancel` returns true, the run stops
+   * before the next batch starts (`lastErrorCode: 'cancelled'`); a batch already running finishes
+   * and is verified first, so no game action is left half-checked.
    * @param {any} job
    * @param {any} io
    */
@@ -3902,7 +3908,22 @@ const SPECIES = [
     var failedIds = [];
     var opened = false, rateLimited = false, batchesDone = 0, coins = 0;
     var failCode = 'error', failMessage = ABORT_COPY.error, failStatus = 'failed';
+    var onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+    var shouldCancel = typeof opts.shouldCancel === 'function' ? opts.shouldCancel : null;
+    var total = ids.length;
+    var report = function (p) {
+      if (!onProgress) return;
+      try { onProgress(p); } catch (e) { /* progress is cosmetic and must never fail the job */ }
+    };
+    report({ kind: kind, batchIndex: 0, batchCount: chunks.length, batchesDone: 0, total: total, done: 0, failed: 0, coins: 0, cancelled: false });
     for (var c = 0; c < chunks.length; c++) {
+      if (shouldCancel && shouldCancel()) {
+        for (var u = c; u < chunks.length; u++) failedIds = failedIds.concat(chunks[u]);
+        failCode = 'cancelled';
+        failMessage = ABORT_COPY['cancelled'];
+        failStatus = 'aborted';
+        break;
+      }
       var res = await apply({ kind: kind, ids: chunks[c] }, opts);
       opened = opened || !!(res && res.opened);
       rateLimited = rateLimited || !!(res && res.rateLimited);
@@ -3910,6 +3931,7 @@ const SPECIES = [
         doneIds = doneIds.concat(res.doneIds && res.doneIds.length ? res.doneIds : chunks[c]);
         batchesDone += 1;
         coins += isFiniteNumber(res.coins) ? res.coins : 0;
+        report({ kind: kind, batchIndex: c + 1, batchCount: chunks.length, batchesDone: batchesDone, total: total, done: doneIds.length, failed: 0, coins: coins, cancelled: false });
         continue;
       }
       if (res && res.doneIds && res.doneIds.length) {
@@ -22937,6 +22959,13 @@ const SPECIES = [
     '.inv-cancel,.inv-confirm{min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--af-stroke);background:rgba(255,255,255,.06);color:var(--af-text);font:inherit;font-size:12px;cursor:pointer}',
     '.inv-confirm{background:rgba(90,209,139,.24);border-color:rgba(90,209,139,.6);color:#e6fff0;font-weight:600}',
     '.inv-cancel:disabled,.inv-confirm:disabled{opacity:.45;cursor:default}',
+    '.inv-progress-card{width:min(460px,94%);box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid var(--af-stroke);background:var(--af-glass-strong);box-shadow:var(--af-shadow);display:flex;flex-direction:column;gap:8px;cursor:default;outline:none}',
+    '.inv-progress-title{font-size:13.5px;font-weight:600}',
+    '.inv-progress-line{margin:0;font-size:12px;color:#cfd6dd;font-variant-numeric:tabular-nums}',
+    '.inv-progress-track{height:8px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}',
+    '.inv-progress-bar{height:100%;width:100%;transform:scaleX(0);transform-origin:left center;background:linear-gradient(90deg,rgba(90,209,139,.75),rgba(139,233,253,.8));transition:transform .2s ease}',
+    '.inv-progress-note{margin:0;font-size:11px;color:#94a1ac}',
+    '.inv-progress-acts{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}',
     '@media (max-width:620px){.inv-toolbar .inv-sort{margin-left:0}.inv-meta{gap:6px 10px}}',
     '@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}.trophy-star{animation:none!important;background-position:var(--star-rest) 0}}',
     '.trophy-lightbox.hide{display:none}',
@@ -22969,6 +22998,9 @@ const SPECIES = [
   // mount, when the sheet closes, and when the guard sees the game inventory dialog close.
   var invSheetOpen = false;
   var invJobBusy = false;
+  var invJobCancel = false;
+  /** @type {any} */
+  var invProgress = null;
   var invGameOpen = false;
   var invGameSellOpen = false;
   var invLastGameOpen = false;
@@ -23150,7 +23182,22 @@ const SPECIES = [
     return {
       open: invSheetOpen, busy: invJobBusy, ok: invStatus.ok, reason: invStatus.reason, rows: invRows.length,
       view: invState.view, selected: selected.length, sellOpen: invGameSellOpen, gameOpen: invGameOpen,
-      rendered: invRendered, banner: invBanner ? invBanner.text : '', lastJob: window.__panel ? window.__panel.lastInventoryJob || null : null
+      rendered: invRendered, banner: invBanner ? invBanner.text : '', progress: invProgressState(), lastJob: window.__panel ? window.__panel.lastInventoryJob || null : null
+    };
+  }
+
+  function invProgressState() {
+    if (!invProgress) return null;
+    var p = invProgress.data;
+    return {
+      title: invProgressTitle(invProgress.kind),
+      batchIndex: p && p.batchIndex ? p.batchIndex : 0,
+      batchCount: p && p.batchCount ? p.batchCount : invProgress.batchCount,
+      batchesDone: p && p.batchesDone ? p.batchesDone : 0,
+      done: p && p.done ? p.done : 0,
+      total: invProgress.total,
+      coins: p && p.coins ? p.coins : 0,
+      cancelling: invJobCancel
     };
   }
 
@@ -23447,6 +23494,8 @@ const SPECIES = [
     invReturnFocus = (root && root.activeElement) || document.activeElement;
     invBanner = null;
     invReview = null;
+    invCloseProgress();
+    invJobCancel = false;
     invCloseMenus();
     invState.view = 'inventory';
     invResetFilters();
@@ -23518,7 +23567,7 @@ const SPECIES = [
     var confirmLabel = '';
     var bridgeMax = window.AutoFishGameInventoryBridge && typeof window.AutoFishGameInventoryBridge.MAX_JOB_IDS === 'number' ? window.AutoFishGameInventoryBridge.MAX_JOB_IDS : 0;
     var batchNote = bridgeMax > 0 && selected.length > bridgeMax
-      ? 'Runs in ' + Math.ceil(selected.length / bridgeMax) + ' batches of up to ' + bridgeMax + ' fish. AutoFish stops if a batch does not complete.'
+      ? 'Runs in ' + Math.ceil(selected.length / bridgeMax) + ' batches of up to ' + bridgeMax + ' fish. You can watch progress and cancel between batches. AutoFish stops if a batch does not complete.'
       : '';
     if (kind === 'move-in' || kind === 'move-back') {
       var toAquarium = kind === 'move-in';
@@ -23644,6 +23693,89 @@ const SPECIES = [
     invReview = null;
   }
 
+  function invProgressTitle(kind) {
+    if (kind === 'sell') return 'Selling fish…';
+    return kind === 'move-in' ? 'Moving fish to the aquarium…' : 'Moving fish back to inventory…';
+  }
+
+  function invShowProgress(kind, total, batchCount) {
+    if (!ui || !ui.invReviewHost) return;
+    invCloseProgress();
+    var overlay = el('div', 'inv-review');
+    var card = el('div', 'inv-progress-card');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-label', 'AutoFish action progress');
+    card.tabIndex = -1;
+    var title = el('div', 'inv-progress-title', invProgressTitle(kind));
+    var line = el('p', 'inv-progress-line', '');
+    line.setAttribute('role', 'status');
+    line.setAttribute('aria-live', 'polite');
+    var track = el('div', 'inv-progress-track');
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', String(total));
+    track.setAttribute('aria-valuenow', '0');
+    var bar = el('div', 'inv-progress-bar');
+    track.appendChild(bar);
+    var note = el('p', 'inv-progress-note', '');
+    var acts = el('div', 'inv-progress-acts');
+    var cancelBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-cancel', 'Cancel'));
+    cancelBtn.type = 'button';
+    cancelBtn.title = 'Stops before the next batch. AutoFish finishes the batch already running.';
+    cancelBtn.addEventListener('click', invCancelJob);
+    acts.appendChild(cancelBtn);
+    card.append(title, line, track, note, acts);
+    overlay.appendChild(card);
+    ui.invReviewHost.appendChild(overlay);
+    invProgress = { kind: kind, el: overlay, card: card, line: line, track: track, bar: bar, note: note, cancel: cancelBtn, total: total, batchCount: batchCount, data: null };
+    invRenderProgress();
+    try { card.focus(); } catch (e) {}
+  }
+
+  function invRenderProgress() {
+    if (!invProgress) return;
+    var p = invProgress.data;
+    var kind = invProgress.kind;
+    var total = invProgress.total;
+    var batchCount = (p && p.batchCount) || invProgress.batchCount;
+    var done = p && p.done ? p.done : 0;
+    var coins = p && p.coins ? p.coins : 0;
+    var batchesDone = p && p.batchesDone ? p.batchesDone : 0;
+    var text;
+    if (!p || !p.batchIndex) {
+      text = 'Starting batch 1 of ' + invCountText(batchCount) + ' · 0 of ' + invCountText(total) + ' fish';
+    } else {
+      text = (kind === 'sell' ? 'Sold ' : 'Moved ') + invCountText(done) + ' of ' + invCountText(total) + ' fish · ' +
+        invCountText(batchesDone) + ' of ' + invCountText(batchCount) + ' batches done' +
+        (kind === 'sell' ? ' · ' + invCountText(coins) + ' coins' : '');
+    }
+    if (invProgress.line.textContent !== text) invProgress.line.textContent = text;
+    var pct = total > 0 ? Math.max(0, Math.min(100, Math.round(done / total * 100))) : 0;
+    invProgress.bar.style.transform = 'scaleX(' + (pct / 100) + ')';
+    invProgress.track.setAttribute('aria-valuenow', String(done));
+    var cancelling = invJobCancel;
+    invProgress.cancel.disabled = cancelling;
+    var label = cancelling ? 'Cancelling after this batch…' : 'Cancel';
+    if (invProgress.cancel.textContent !== label) invProgress.cancel.textContent = label;
+    var note = cancelling
+      ? 'AutoFish finishes the batch already running, then stops. Fish already ' + (kind === 'sell' ? 'sold' : 'moved') + ' stay that way.'
+      : 'AutoFish checks every batch in the game. Keep this window and the game tab open.';
+    if (invProgress.note.textContent !== note) invProgress.note.textContent = note;
+  }
+
+  function invCancelJob() {
+    if (!invProgress || invJobCancel) return;
+    invJobCancel = true;
+    invRenderProgress();
+  }
+
+  function invCloseProgress() {
+    if (!invProgress) return;
+    try { if (invProgress.el && invProgress.el.parentNode) invProgress.el.parentNode.removeChild(invProgress.el); } catch (e) {}
+    invProgress = null;
+  }
+
   async function invRunJob(kind, ids, meta) {
     if (invJobBusy || !ids || !ids.length) return;
     var B = window.AutoFishGameInventoryBridge;
@@ -23657,11 +23789,16 @@ const SPECIES = [
     }
     if (typing) { invSetBanner(B.ABORT_COPY['typing-focus'], 'warn'); return; }
     invJobBusy = true;
+    invJobCancel = false;
     invCloseMenus();
+    invCloseProgress();
     invBanner = null;
     invRenderBanner();
     invUpdateChrome();
-    if (ui && ui.invSheet) ui.invSheet.classList.add('hide');
+    var bridgeMax = B && typeof B.MAX_JOB_IDS === 'number' && B.MAX_JOB_IDS > 0 ? B.MAX_JOB_IDS : 500;
+    var batchedRun = typeof B.applyBatched === 'function' && ids.length > bridgeMax;
+    if (batchedRun) invShowProgress(kind, ids.length, Math.ceil(ids.length / bridgeMax));
+    else if (ui && ui.invSheet) ui.invSheet.classList.add('hide');
     /** @type {any} */
     var res = null;
     var runJob = typeof B.applyBatched === 'function' ? B.applyBatched : B.apply;
@@ -23671,12 +23808,20 @@ const SPECIES = [
         doc: document,
         win: window,
         inventory: window.AutoFishGameInventory,
-        ledger: window.AutoFishLedger
+        ledger: window.AutoFishLedger,
+        shouldCancel: function () { return invJobCancel; },
+        onProgress: function (p) {
+          if (!invProgress) return;
+          invProgress.data = p;
+          invRenderProgress();
+        }
       });
     } catch (e) {
       res = { status: 'failed', code: 'error', message: B.ABORT_COPY.error, doneIds: [], failedIds: ids.slice(), opened: false, rateLimited: false };
     }
     invJobBusy = false;
+    invJobCancel = false;
+    invCloseProgress();
     if (window.__panel) window.__panel.lastInventoryJob = res;
     var text = invJobBannerText(kind, ids, meta || {}, res);
     var tone = res && res.status === 'done' ? 'success' : 'warn';
@@ -23734,6 +23879,7 @@ const SPECIES = [
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
+      if (invProgress) return;
       if (invReview) { invCloseReview(); return; }
       var menuOpen = false;
       if (ui) {
@@ -23744,7 +23890,7 @@ const SPECIES = [
       return;
     }
     if (e.key === 'Tab') {
-      var scope = invReview ? invReview.card : (ui && ui.invPanel);
+      var scope = invProgress ? invProgress.card : invReview ? invReview.card : (ui && ui.invPanel);
       if (!scope) return;
       var nodes = Array.prototype.filter.call(
         scope.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex="0"]'),
@@ -28881,6 +29027,8 @@ const SPECIES = [
     closeTrophyPop();
     if (invRefreshTimer) { clearInterval(invRefreshTimer); invRefreshTimer = null; }
     invCloseReview();
+    invCloseProgress();
+    invJobCancel = false;
     invSheetOpen = false;
     if (trophyLbHintTimer) { clearTimeout(trophyLbHintTimer); trophyLbHintTimer = null; }
     if (trophyLbCloseTimer) { clearTimeout(trophyLbCloseTimer); trophyLbCloseTimer = null; }

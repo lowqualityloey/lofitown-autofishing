@@ -589,6 +589,81 @@ test('a batched sell stops when the first batch is only partly sold and keeps th
   assert.ok(Bridge.BATCH_STOP_COPY['list-mismatch']);
 });
 
+test('batched sell reports progress and stops before the next batch when cancelled', async () => {
+  const fish = [];
+  for (let i = 0; i < 501; i++) fish.push(mkFish('c' + i, 'Sardine', 2));
+  const one = Inv.goldOf(LEDGER.speciesInfo('Sardine'), 2, false);
+  const g = makeGame({ sellOpen: true, fish, mode: 'date', dir: 'desc' });
+  const events = [];
+  let cancelNext = false;
+  const io = Object.assign({}, g.io, {
+    shouldCancel: () => cancelNext,
+    onProgress: (p) => { events.push(Object.assign({}, p)); if (p.batchIndex === 1) cancelNext = true; }
+  });
+  const res = await Bridge.applyBatched({ kind: 'sell', ids: fish.map(f => f.id) }, io);
+  assert.equal(res.status, 'partial', res.message);
+  assert.equal(res.code, 'partial');
+  assert.equal(res.lastErrorCode, 'cancelled');
+  assert.equal(res.doneIds.length, 500);
+  assert.equal(res.failedIds.length, 1);
+  assert.equal(res.batchesDone, 1);
+  assert.equal(res.batchCount, 2);
+  assert.equal(res.coins, 500 * one);
+  assert.match(res.message, /Sold 500 of 501 fish/);
+  assert.equal(g.state.clicks.sell, 1, 'the cancelled batch never runs');
+  assert.equal(g.state.fish.filter(f => f.isSold).length, 500);
+  assert.equal(events.length, 2);
+  assert.deepEqual([events[0].kind, events[0].batchIndex, events[0].batchCount, events[0].batchesDone, events[0].done, events[0].total], ['sell', 0, 2, 0, 0, 501]);
+  assert.deepEqual([events[1].batchIndex, events[1].batchCount, events[1].batchesDone, events[1].done, events[1].total, events[1].coins], [1, 2, 1, 500, 501, 500 * one]);
+  assert.equal(Bridge.ABORT_COPY['cancelled'], 'Cancelled. No fish were changed.');
+  assert.equal(Bridge.BATCH_STOP_COPY['cancelled'], 'You cancelled the rest.');
+  // A cancel requested before the first batch stops the run with nothing done.
+  const fish2 = [];
+  for (let i = 0; i < 501; i++) fish2.push(mkFish('d' + i, 'Sardine', 2));
+  const g2 = makeGame({ sellOpen: true, fish: fish2, mode: 'date', dir: 'desc' });
+  const progress2 = [];
+  const r2 = await Bridge.applyBatched({ kind: 'sell', ids: fish2.map(f => f.id) }, Object.assign({}, g2.io, { shouldCancel: () => true, onProgress: (p) => progress2.push(p) }));
+  assert.equal(r2.status, 'aborted', r2.message);
+  assert.equal(r2.code, 'cancelled');
+  assert.equal(r2.lastErrorCode, 'cancelled');
+  assert.equal(r2.doneIds.length, 0);
+  assert.equal(r2.failedIds.length, 501);
+  assert.equal(r2.batchesDone, 0);
+  assert.equal(r2.coins, 0);
+  assert.equal(r2.message, 'Cancelled. No fish were changed.');
+  assert.equal(g2.state.clicks.sell, 0);
+  assert.equal(g2.state.clicks.tile, 0);
+  assert.equal(progress2.length, 1, 'only the starting progress event is sent');
+});
+
+test('batched move reports progress and cancels between batches', async () => {
+  const fish = [];
+  for (let i = 0; i < 501; i++) fish.push(mkFish('m' + i, 'Sardine', 2));
+  const g = makeGame({ open: true, fish, mode: 'date', dir: 'desc' });
+  const events = [];
+  let cancelNext = false;
+  const io = Object.assign({}, g.io, {
+    shouldCancel: () => cancelNext,
+    onProgress: (p) => { events.push(Object.assign({}, p)); if (p.kind === 'move-in' && p.batchIndex === 1) cancelNext = true; }
+  });
+  const res = await Bridge.applyBatched({ kind: 'move-in', ids: fish.map(f => f.id) }, io);
+  assert.equal(res.status, 'partial', res.message);
+  assert.equal(res.code, 'partial');
+  assert.equal(res.lastErrorCode, 'cancelled');
+  assert.equal(res.doneIds.length, 500);
+  assert.equal(res.failedIds.length, 1);
+  assert.equal(res.batchesDone, 1);
+  assert.equal(res.batchCount, 2);
+  assert.match(res.message, /Moved 500 of 501 fish/);
+  assert.equal(g.state.clicks.move, 1, 'the cancelled batch never runs');
+  assert.equal(g.state.fish.filter(f => f.isInAquarium).length, 500);
+  assert.equal(events.length, 2);
+  assert.equal(events[1].kind, 'move-in');
+  assert.equal(events[1].done, 500);
+  assert.equal(events[1].total, 501);
+  assert.equal(events[1].batchesDone, 1);
+});
+
 test('sell failure leaves nothing sold and reports failed without a retry', async () => {
   const g = makeGame({ sellOpen: true, fish: [mkFish('1', 'Tuna', 3)], mode: 'date', dir: 'desc', sellFails: true });
   const res = await Bridge.apply({ kind: 'sell', ids: ['1'] }, Object.assign({}, g.io, { timeouts: { sellMs: 100, pollMs: 50, openMs: 0, settleMs: 1 } }));

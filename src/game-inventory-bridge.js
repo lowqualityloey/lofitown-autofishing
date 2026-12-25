@@ -62,6 +62,7 @@
     'price-mismatch': "The game's fish list is filtered or sorted differently. Reset the game's filters and try again.",
     'apply-timeout': 'The game did not confirm the action in time. Refresh the list and try again.',
     'failed': 'The action did not complete. No fish were changed.',
+    'cancelled': 'Cancelled. No fish were changed.',
     'partial': 'Only some fish were confirmed by the game.',
     'rate-limited': 'The game asked to try again in a minute. No fish were changed.',
     'done': 'Done.',
@@ -69,6 +70,7 @@
   };
   /** Short cause-only text for a batched run that stopped partway (no "nothing was changed" claims). */
   var BATCH_STOP_COPY = {
+    'cancelled': 'You cancelled the rest.',
     'rate-limited': 'The game asked to try again in a minute.',
     'list-mismatch': 'The game list changed during the run. Clear its Shiny only and rarity filters, then try again.',
     'price-mismatch': "The game's list no longer matches. Reset its filters and sort, then try again.",
@@ -879,7 +881,11 @@
    * the previous one is verified done. Stops at the first batch that is not done and reports
    * every unsold/unmoved id in failedIds (including batches that were not attempted).
    * `batchesDone` counts only batches that verified done in full; `lastErrorCode` carries the
-   * failing batch's own cause (for example `rate-limited`, `list-mismatch`, or `partial`).
+   * failing batch's own cause (for example `rate-limited`, `list-mismatch`, `cancelled`, or
+   * `partial`). When `io.onProgress` is a function it is called with a progress object before the
+   * first batch and after each completed batch. When `io.shouldCancel` returns true, the run stops
+   * before the next batch starts (`lastErrorCode: 'cancelled'`); a batch already running finishes
+   * and is verified first, so no game action is left half-checked.
    * @param {any} job
    * @param {any} io
    */
@@ -899,7 +905,22 @@
     var failedIds = [];
     var opened = false, rateLimited = false, batchesDone = 0, coins = 0;
     var failCode = 'error', failMessage = ABORT_COPY.error, failStatus = 'failed';
+    var onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
+    var shouldCancel = typeof opts.shouldCancel === 'function' ? opts.shouldCancel : null;
+    var total = ids.length;
+    var report = function (p) {
+      if (!onProgress) return;
+      try { onProgress(p); } catch (e) { /* progress is cosmetic and must never fail the job */ }
+    };
+    report({ kind: kind, batchIndex: 0, batchCount: chunks.length, batchesDone: 0, total: total, done: 0, failed: 0, coins: 0, cancelled: false });
     for (var c = 0; c < chunks.length; c++) {
+      if (shouldCancel && shouldCancel()) {
+        for (var u = c; u < chunks.length; u++) failedIds = failedIds.concat(chunks[u]);
+        failCode = 'cancelled';
+        failMessage = ABORT_COPY['cancelled'];
+        failStatus = 'aborted';
+        break;
+      }
       var res = await apply({ kind: kind, ids: chunks[c] }, opts);
       opened = opened || !!(res && res.opened);
       rateLimited = rateLimited || !!(res && res.rateLimited);
@@ -907,6 +928,7 @@
         doneIds = doneIds.concat(res.doneIds && res.doneIds.length ? res.doneIds : chunks[c]);
         batchesDone += 1;
         coins += isFiniteNumber(res.coins) ? res.coins : 0;
+        report({ kind: kind, batchIndex: c + 1, batchCount: chunks.length, batchesDone: batchesDone, total: total, done: doneIds.length, failed: 0, coins: coins, cancelled: false });
         continue;
       }
       if (res && res.doneIds && res.doneIds.length) {
