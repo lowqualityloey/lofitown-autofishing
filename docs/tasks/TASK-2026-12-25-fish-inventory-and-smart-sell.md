@@ -53,19 +53,19 @@ version bump (version stays 3.9.130), publish, `.github/workflows` edits, weaken
 7. Guard/status fact field is `gameInventory` (probe `F.gameInventoryOpen()`).
 8. Panel row sits after `Catch history` to keep the existing Trophy→Species→Catch-history DOM-order test valid.
 9. Inventory note folded into `playerNote` to keep the existing note chain exact.
-10. Bridge adds local codes `bad-job`, `unknown-target`, `target-sold`, `wrong-side`, `stale-target`, `malformed`, `error`, `done` beside the spec 5.6 codes.
+10. Bridge adds local codes `bad-job`, `unknown-target`, `target-sold`, `wrong-side`, `stale-target`, `malformed`, `error`, `no-snapshot`, `wrong-tab`, `done` beside the spec 5.6 codes.
 
 ## Acceptance checklist
 
-- [x] AC-01 Panel row shows `N fish · M in aquarium` when the cache has data and `Open game inventory` otherwise; opens the sheet; HUD card stays 264 px (panel source/render tests).
-- [x] AC-02 Rows show a 28 px species sprite plus name, rarity, quality, weight, estimated coins, caught date and badges; two-line collapse under 620 px.
-- [x] AC-03 Sort (value, rarity, quality, weight, name, newest; direction), filters (rarity, quality, Shiny, Shards, Kept) and name search combine; lists over 500 matching rows cap at 500 with a narrowing hint.
+- [ ] AC-01 Partial: implemented (row `N fish · M in aquarium` / `Open game inventory`, opens the sheet, HUD width guard test); the panel presentation itself has no automated test and was not clicked through live.
+- [ ] AC-02 Partial: implemented (28 px sprite, name, rarity, quality, weight, coins, date, badges; two-line collapse under 620 px); panel presentation not covered by automated tests or live click-through.
+- [ ] AC-03 Partial: implemented (sort, filters, search, 500-row cap with Show more); pure filter/sort logic is tested in `game-inventory.test.js`; the panel controls themselves are not covered by automated tests.
 - [x] AC-04 Reader returns no rows for `no-client`, `no-inventory`, `account-conflict` or `malformed`; malformed rows skipped; no fetch/token/storage write/timer in the module.
 - [x] AC-05 Quality, coins, shards, shiny exceptions and on-display membership match game formula vectors (including live Pink Canny 90); unknown species or weight shows `—` and is protected.
 - [x] AC-06 Smart-sell excludes aquarium, Shiny, Epic/Legendary/Secret/Halloween/Christmas, Pristine/Exquisite/Impressive, shards, best copy per species and unknown; includes only Common/Uncommon/Rare Fine/Decent inventory fish; each protected row names its reasons (fixture + live plan check).
-- [x] AC-07 Sell review shows count, estimated coins and shards, protected manual picks and a required Shiny tick; final button stays disabled until the tick is on; no game write before the final button.
+- [ ] AC-07 Partial: review dialog implemented (count, estimated coins/shards, protected manual picks, Shiny tick gate, disabled final button until ticked); not covered by an automated panel test and not exercised live.
 - [x] AC-08 `game-inventory` pauses the session while the game inventory or sell grid is open, holds casts, keeps the clock stopped and resumes through the normal Resume path.
-- [x] AC-09 Aquarium footer previews count, totals and on-display effect; Aquarium view offers Move back and no Sell; sell screen open disables Move; no hard 50-fish cap.
+- [ ] AC-09 Partial: Aquarium footer offers Move back and no Sell, sell screen disables Move in both views, no hard 50-fish cap, pure summarize logic tested; the Aquarium footer preview UI itself is not covered by an automated test.
 - [x] AC-10 Bridge requires the open sell screen for selling (never opens it, never walks); opens the game inventory for moves with the game's `I` key and closes only a grid it opened.
 - [x] AC-11 Bridge verifies tile order, pressed count, button label and (sell) price before the final click; mismatches abort with mapped copy and never press the game's final button.
 - [x] AC-12 Bridge reports verified counts from cache flags; partial moves, 429 rate limit, failed sale and timeout are reported without automatic retry; one job at a time.
@@ -84,9 +84,9 @@ version bump (version stays 3.9.130), publish, `.github/workflows` edits, weaken
 
 ## Verification result
 
-- `tests/game-inventory.test.js` 11/11 and `tests/game-inventory-bridge.test.js` 14/14 pass; session guard test ("an open game inventory pauses with the retryable game-inventory reason") passes; focused panel/render/profile-guard/session run earlier 298/298.
+- `tests/game-inventory.test.js` 11/11 and `tests/game-inventory-bridge.test.js` 15/15 pass (includes the audit follow-up test: player-opened Town Almanac on another page is switched by its real tab `#fishing-inventory-tab`, hotkey not sent, dialog never closed); session guard test ("an open game inventory pauses with the retryable game-inventory reason") passes; panel/render/profile-guard 223/223 after the Aquarium Move disable fix.
 - `node --test` full: 1203 tests, 1201 pass, 2 fail — pre-existing governance tests failing on this Windows CRLF checkout in untouched files (workflow byte test and vendored release-validator hash); not weakened or edited.
-- `tsc --noEmit`: clean. `node build-userscript.js`: 1,383,531 bytes. `tests/docs.test.js`: 4/4. `check-doctor.sh`: exit 0 (state near-guard WARN). `git diff --check`: clean.
+- `tsc --noEmit`: clean. `node build-userscript.js`: 1,384,093 bytes. `tests/docs.test.js`: 4/4. `check-doctor.sh`: exit 0 (state near-guard WARN). `git diff --check`: clean.
 - Live gate (ego lite on the owner's open `p1` lofi.town tab, modules injected at runtime, page kept open and dialog closed after):
   - reader: ok, 26,398 fish (26,326 inventory, 72 aquarium, 50 on-display, 0 sold, 0 unknown), 0 skipped, 0 truncated.
   - analyze + smart sell: 14,600 kept; plan 11,726 fish / 214,205 coins; zero protected or ineligible picks.
@@ -105,6 +105,10 @@ version bump (version stays 3.9.130), publish, `.github/workflows` edits, weaken
 - One job at a time; cache verification, not the click, supplies the reported counts.
 - Release, version bump, tag, commit and push remain separate owner-approved actions.
 
+## Audit follow-up (2026-12-25)
+
+A fresh-eyes audit of the draft PR found: (1) `openGameInventory` looked for `button[aria-label="Inventory"]` instead of the real `#fishing-inventory-tab`, and could mark a player-opened dialog as AutoFish-opened so cleanup closed it — fixed: an open visible Town Almanac only gets its real Inventory tab clicked (never the hotkey, never closed, `opened: false`); the hotkey is sent only when no dialog is open; jsdom test added; (2) Aquarium view ignored the open sell screen in the Move disabled check — fixed (Move disabled and hint shown in both views while the sell screen is open); (3) a misleading stale-price test block was removed (the finite wrong-price case is the `sellPriceOverride` test); (4) `no-snapshot` and `wrong-tab` added to the disclosed extra codes; AC-01/02/03/07/09 changed to partial because the panel sheet UI has no automated tests and was not clicked through live. The sheet UI seam/duplication findings are left for a follow-up (not needed for review).
+
 ## Transitions
 
-- PLANNED → owner approved option 1 (2026-12-25) → M1–M4 implemented → M5 live checks + docs → committed, pushed, draft PR opened (2026-12-25). Release/tag/version bump excluded; version stays 3.9.130.
+- PLANNED → owner approved option 1 (2026-12-25) → M1–M4 implemented → M5 live checks + docs → committed, pushed, draft PR opened → audit follow-up fixes committed (2026-12-25). Release/tag/version bump excluded; version stays 3.9.130.

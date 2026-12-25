@@ -55,6 +55,7 @@ function makeGame(opts) {
     rateLimitNotice: !!o.rateLimitNotice,
     sellFails: !!o.sellFails,
     sellPriceOverride: o.sellPriceOverride,
+    overview: !!o.overview,
     onTyped: o.onTyped || null
   };
   const gridEl = () => doc.querySelector('#fishing-inventory-grid');
@@ -79,6 +80,18 @@ function makeGame(opts) {
     dialog.appendChild(el('button', { 'aria-label': 'Close' }, 'x')).addEventListener('click', () => {
       state.clicks.close += 1; state.open = false; state.pressed.clear(); render();
     });
+    if (state.overview && !state.sellOpen) {
+      // Town Almanac open on another page: only the tab buttons are present, no grid yet.
+      const tabs = el('div', {});
+      const invTab = el('button', { id: 'fishing-inventory-tab', role: 'tab', 'aria-selected': 'false' }, 'Fishes');
+      invTab.addEventListener('click', () => { state.overview = false; state.tab = 'inventory'; state.pressed.clear(); render(); });
+      const aqTab = el('button', { id: 'fishing-aquarium-tab', role: 'tab', 'aria-selected': 'false' }, 'Aquarium');
+      aqTab.addEventListener('click', () => { state.overview = false; state.tab = 'aquarium'; state.pressed.clear(); render(); });
+      tabs.append(invTab, aqTab);
+      dialog.appendChild(tabs);
+      doc.body.appendChild(dialog);
+      return;
+    }
     const view = state.sellOpen ? 'inventory' : state.tab;
     if (state.sellOpen) {
       const grid = el('div', { id: 'fishing-inventory-grid', 'aria-label': 'Sell fish inventory' });
@@ -290,11 +303,20 @@ test('price mismatch stops before Sell and clears the selection', async () => {
   assert.equal(res.code, 'price-mismatch');
   assert.equal(g.state.clicks.sell, 0);
   assert.equal(g.state.pressed.size, 0, 'selected tiles were clicked again to undo');
-  // A finite but wrong price estimate (a stale plan) also blocks: sell one fish whose coins
-  // changed after the plan was made, so the game button shows a different total.
-  const g2 = makeGame({ sellOpen: true, fish: [mkFish('1', 'Tuna', 3), mkFish('2', 'Tuna', 9)], mode: 'date', dir: 'desc' });
-  const stale = await Bridge.apply({ kind: 'sell', ids: ['1'] }, g2.io);
-  assert.equal(stale.status, 'done', stale.message);
+});
+
+test('a player-opened Town Almanac on another page is switched by its real tab and never closed', async () => {
+  const g = makeGame({ open: true, overview: true, fish: [mkFish('1', 'Tuna', 3)], mode: 'date', dir: 'desc' });
+  assert.equal(g.find(), null, 'no grid is visible on the overview page');
+  const res = await Bridge.apply({ kind: 'move-in', ids: ['1'] }, g.io);
+  assert.equal(res.status, 'done', res.message);
+  assert.equal(res.opened, false, 'AutoFish only switched tabs in the player dialog');
+  assert.equal(g.state.clicks.typed, 0, 'the hotkey toggles the dialog and must not be sent');
+  assert.equal(g.state.clicks.close, 0, 'the player-opened dialog stays open');
+  assert.equal(g.state.open, true);
+  const dom = g.find();
+  assert.ok(dom && dom.view === 'inventory');
+  assert.equal(g.state.fish[0].isInAquarium, true);
 });
 
 test('list mismatch stops before any click when the tiles differ from the predicted order', async () => {

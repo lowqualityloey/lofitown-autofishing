@@ -6559,7 +6559,7 @@
     var view = invState.view;
     if (ui.invMoveBtn) {
       ui.invMoveBtn.textContent = view === 'aquarium' ? ('Move ' + n + ' to inventory') : ('Move ' + n + ' to aquarium');
-      ui.invMoveBtn.disabled = invJobBusy || n === 0 || (view === 'inventory' && invGameSellOpen);
+      ui.invMoveBtn.disabled = invJobBusy || n === 0 || invGameSellOpen;
     }
     if (ui.invSellBtn) {
       ui.invSellBtn.classList.toggle('hide', view === 'aquarium');
@@ -6568,7 +6568,7 @@
     }
     var hint = '';
     if (invJobBusy) hint = 'Working in the game…';
-    else if (view === 'inventory' && invGameSellOpen) hint = 'Close the sell screen to move fish';
+    else if (invGameSellOpen) hint = 'Close the sell screen to move fish';
     if (view === 'inventory' && !invGameSellOpen) {
       hint += (hint ? ' · ' : '') + "Open Marlin's Fish Shack sell screen first, then reopen this window";
     }

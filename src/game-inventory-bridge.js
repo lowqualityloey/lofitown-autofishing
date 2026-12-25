@@ -293,18 +293,29 @@
     if (existing) return { present: true, opened: false, dom: existing };
     /** @type {any} */
     var dialog = null;
-    try { dialog = doc && doc.querySelector ? doc.querySelector(DIALOG_SELECTOR) : null; } catch (e) { dialog = null; }
-    /** @type {any} */
-    var tabButton = null;
+    try {
+      var rawDialog = doc && doc.querySelector ? doc.querySelector(DIALOG_SELECTOR) : null;
+      dialog = rawDialog && visible(rawDialog) ? rawDialog : null;
+    } catch (e) { dialog = null; }
+    var openedByHotkey = false;
     if (dialog) {
-      try { tabButton = dialog.querySelector('button[aria-label="Inventory"]'); } catch (e) { tabButton = null; }
-    }
-    if (tabButton) {
+      // The player's Town Almanac is already open on another page (for example the overview):
+      // switch to the real Inventory tab (`#fishing-inventory-tab`, text "Fishes"). Never send the
+      // hotkey here (it would toggle the player's dialog), and never close it afterwards.
+      /** @type {any} */
+      var tabButton = null;
+      try {
+        tabButton = (doc.getElementById ? doc.getElementById(INVENTORY_TAB_ID) : null) || dialog.querySelector('#' + INVENTORY_TAB_ID);
+      } catch (e) { tabButton = null; }
+      if (!tabButton || !visible(tabButton)) return { present: false, opened: false, dom: null };
       click(tabButton);
-    } else if (typeof opts.typed === 'function') {
-      opts.typed();
-    } else if (opts.typed !== false) {
-      try { setTimeout(function () { sendInventoryKey(win, doc); }, 0); } catch (e) { sendInventoryKey(win, doc); }
+    } else {
+      openedByHotkey = true;
+      if (typeof opts.typed === 'function') {
+        opts.typed();
+      } else if (opts.typed !== false) {
+        try { setTimeout(function () { sendInventoryKey(win, doc); }, 0); } catch (e) { sendInventoryKey(win, doc); }
+      }
     }
     var timeout = opts.timeouts && isFiniteNumber(opts.timeouts.openMs) ? opts.timeouts.openMs : DEFAULT_TIMEOUTS.openMs;
     var step = 50;
@@ -313,7 +324,7 @@
       await sleep(step);
       waited += step;
       var found = findGameInventory(doc, visible);
-      if (found) return { present: true, opened: true, dom: found };
+      if (found) return { present: true, opened: openedByHotkey, dom: found };
     }
     return { present: false, opened: false, dom: null };
   }

@@ -35,17 +35,17 @@
 8. Panel row sits after `Catch history` so the existing Trophy→Species→Catch-history DOM-order test stays valid.
 9. The inventory note is folded into `playerNote` to keep the existing note chain exact.
 10. Bridge has extra local codes `bad-job`, `unknown-target`, `target-sold`, `wrong-side`, `stale-target`,
-    `malformed`, `error` beside the spec 5.6 codes.
+    `malformed`, `error`, `no-snapshot`, `wrong-tab` beside the spec 5.6 codes.
 
 ## Evidence
 
-- New tests: `tests/game-inventory.test.js` 11/11, `tests/game-inventory-bridge.test.js` 14/14; session guard
+- New tests: `tests/game-inventory.test.js` 11/11, `tests/game-inventory-bridge.test.js` 15/15; session guard
   test added in `tests/session.test.js` (game inventory pauses with retryable `game-inventory`).
 - Focused suites earlier in the work: `panel`, `panel-render`, `profile-guard`, `session` 298/298.
 - `node --test` full: 1203 tests, 1201 pass, 2 fail. Both failures are pre-existing governance checks on
   untouched files (workflow/validator CRLF drift in this Windows checkout, unrelated to this change); CI on a
   clean LF checkout is the reference.
-- `tsc --noEmit` clean; `node build-userscript.js` 1,383,531 bytes; `tests/docs.test.js` 4/4;
+- `tsc --noEmit` clean; `node build-userscript.js` 1,384,093 bytes; `tests/docs.test.js` 4/4;
   `check-doctor.sh` exit 0 (state near-guard WARN); `git diff --check` clean.
 - Live gate (ego lite, owner's lofi.town tab, runtime-injected modules, no reload, page left open):
   - reader: ok, 26,398 fish (26,326 inventory, 72 aquarium, 50 on-display, 0 sold/unknown), 0 skipped.
@@ -56,16 +56,36 @@
     moved back (`done`, `isInAquarium: false`, aquarium count 72, sold 0, weight unchanged); the player's open
     grid stayed open (`opened: false`).
   - Cleanup: injected globals removed; Town Almanac modal closed; owner Page left open.
-- Not live-tested: full panel sheet click-through on the owner's live tab (the installed 3.9.130 script was
-  not reloaded, to keep their session), and a live sale from an open sell screen (none open; AutoFish never
-  walks). Both paths are covered by the jsdom/source tests only.
+- Not live-tested: the panel sheet UI (row, overlay, filters, review dialogs, Shiny tick) was not clicked
+  through on the owner's live tab (the installed 3.9.130 script was not reloaded, to keep their session), and
+  a live sale from an open sell screen was not run (none open; AutoFish never walks). The sheet UI has no
+  automated test; the bridge and pure-module paths are covered by the jsdom/unit tests.
+
+## Audit follow-up (2026-12-25)
+
+A fresh-eyes audit found three must-fix items and one honesty gap, all fixed before hand-off:
+
+1. `openGameInventory` used `button[aria-label="Inventory"]` and could record a player-opened Town Almanac
+   dialog as AutoFish-opened, so cleanup closed it. Now an open visible dialog gets its real
+   `#fishing-inventory-tab` clicked (never the hotkey, never closed, `opened: false`); the hotkey is sent only
+   when no dialog is open. New jsdom test covers overview page → move-in.
+2. Aquarium view ignored the open sell screen when disabling Move; Move is now disabled (and the hint shown)
+   in both views while the sell screen is open.
+3. The misleading stale-price test block was removed; the finite wrong-price case is the `sellPriceOverride`
+   test.
+4. AC-01/02/03/07/09 in the Task Record are marked partial: the panel sheet UI has no automated test and was
+   not clicked live. `no-snapshot` and `wrong-tab` were added to the extra-codes disclosure.
+
+Left as follow-up (not blocking review): pull the sheet state/render out of `panel.js` into a UMD module and
+remove duplicated helper code across the two new modules.
 
 ## Scorecard
 
 | Area | Result |
 | :--- | :--- |
-| Spec coverage AC-01..AC-13 (unit/fixture) | pass |
+| Spec coverage AC-01..AC-13 | AC-04..06, 08, 10..13 pass in tests/live; AC-01/02/03/07/09 partial (sheet UI has no automated test and no live click-through) |
 | AC-14 (checks + live gate) | partial: checks pass except pre-existing Windows CRLF governance failures; live gate covers reader/plan/order/move/sell-gate, not the live panel sheet or a live sale |
+| Audit follow-up | bridge tab/ownership bug fixed with test; Move disable fixed; misleading test removed; AC ticks corrected |
 | Protected classes never preselected | pass (fixture + live plan) |
 | No fetch/token/storage in new modules | pass (source guard + tests) |
 | Fail-closed bridge gates | pass (fixture + live order/sell gate) |
