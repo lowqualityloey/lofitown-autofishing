@@ -30,13 +30,19 @@ test('inventory grid rows size to their content and controls have explicit focus
   for (const rule of [
     '.inv-sheet{', 'color-scheme:dark',
     '.inv-search-field{position:relative;', '.inv-search-icon{',
-    '.inv-grid .inv-badges{', '.inv-grid .inv-meta{display:grid;grid-template-columns:auto minmax(0,1fr) auto;', '.inv-grid .inv-m-coins{grid-column:1 / span 2',
+    '.inv-grid .inv-badges{', '.inv-grid .inv-meta{display:grid;grid-template-columns:auto minmax(0,1fr) auto;',
+    '.inv-grid .inv-m-quality{grid-column:2;grid-row:1;min-width:0;',
+    '.inv-grid .inv-m-date{grid-column:3;grid-row:1;text-align:right;white-space:nowrap;',
+    '.inv-grid .inv-m-weight{grid-column:1 / span 2;grid-row:2;text-align:left;white-space:nowrap}',
+    '.inv-grid .inv-m-coins{grid-column:2 / -1;grid-row:2;text-align:right;',
     '.inv-sheet button:focus-visible', '.inv-sheet input[type="checkbox"]{accent-color:#5ad18b',
     '.inv-btn-icon{', '.inv-hint{display:flex;', 'minmax(160px,1fr)',
   ]) {
     assert.ok(Sheet.CSS.includes(rule), 'sheet CSS contains ' + rule);
   }
   assert.ok(Sheet.CSS.includes('.inv-controls-row{display:flex;'), 'selection and view controls share one row');
+  assert.ok(!Sheet.CSS.includes('.inv-grid .inv-meta{display:flex'), 'grid cards keep the two-row meta grid instead of the old flex fallback');
+  assert.ok(Sheet.CSS.includes('@media (max-width:480px){.inv-grid .inv-row{padding:8px 7px}.inv-grid .inv-meta{gap:2px 3px}'), 'narrow grid cards tighten padding and meta gap instead of wrapping the quality word');
 });
 
 test('create returns the sheet API without touching the DOM', () => {
