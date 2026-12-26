@@ -2,7 +2,7 @@
 
 - **Task**: `TASK-2026-12-26-fish-inventory-ux` (L2 follow-up, `pk:auto until pr`; draft PR only)
 - **Spec**: `docs/specs/2026-12-25-fish-inventory-and-smart-sell.md` (approved, unchanged, 52,008 bytes / `0de13d6a…`); owner follow-up request of 2026-12-26 adds the optional grid view.
-- **Branch / PR**: `freebuff/fish-inventory-ux-grid` → draft PR #42 (https://github.com/lowqualityloey/lofitown-autofishing/pull/42); CI run `51897767273` green for code+tests (`test`, `typecheck`; `release` skipped on PR, expected for a candidate); live/test/docs follow-up CI verified at handoff.
+- **Branch / PR**: `freebuff/fish-inventory-ux-grid` → draft PR #42 (https://github.com/lowqualityloey/lofitown-autofishing/pull/42); CI run `51902105551` green for code+tests (`test`, `typecheck`; `release` skipped on PR, expected for a candidate); closure docs commit CI verified at handoff.
 - **Version**: 3.9.132 candidate, unreleased; base 3.9.131 published 2026-12-26 (`v3.9.131` → `e788b58`; CI `51888351370`).
 - **Code commit**: `86904f10d2a73541c91fa64b628bae64bd1ab7ed` (tests/docs follow-up on the same branch; build unchanged); build 1,419,816 bytes / `f4b023b65d26268de9f2ae538f19ed993c3901e621aa047648ad7a44d359f646` (two builds identical; `node --check` passes).
 
@@ -55,6 +55,6 @@ On v3.9.131, opening Fish inventory in BrowserOS Neo at Marlin's sell shack show
 | Sheet close paths reset state | pass — Chromium fixture |
 | Existing reader/bridge/sell/move behavior | unchanged, not rerun live (Sell/Move not clicked) |
 | Full checks | 1228/1228 tests, focused 87/87, typecheck 0, docs 7/7, validator candidate VALID, manifest check, doctor 0, diff check clean |
-| PR #42 CI | run `51897767273` green for code+tests (`test`, `typecheck`; `release` skipped on PR, expected for candidate); live/test/docs follow-up CI verified at handoff |
+| PR #42 CI | run `51902105551` green for code+tests (`test`, `typecheck`; `release` skipped on PR, expected for candidate); closure docs commit CI verified at handoff |
 | Live candidate on owner's 26k-row account | pass via temporary injection — 26,460 rows; menus/rules/filters, first-page 80/80 real grid sprites, selection, X/Escape/backdrop close; no move or sell; sell screen closed during swap; not persistent after reload; 26k timing not re-measured |
 | Review state | draft PR only; no merge, tag, release or publish |
