@@ -6240,12 +6240,15 @@
 
     var style = document.createElement('style');
     var Sheet = window.AutoFishInventorySheet;
-    if (!Sheet || typeof Sheet.create !== 'function') throw new Error('AutoFishInventorySheet is not loaded');
-    invSheetApi = Sheet.create({
-      root: root, document: document, window: window, el: el, icon: uiIcon, wireSpecular: wireSpecular,
-      tierNames: TIER_NAMES, tierColors: TIER_COLORS, resolveSprite: resolveTrophySprite
-    });
-    style.textContent = CSS + '\n' + Sheet.CSS;
+    if (Sheet && typeof Sheet.create === 'function') {
+      invSheetApi = Sheet.create({
+        root: root, document: document, window: window, el: el, icon: uiIcon, wireSpecular: wireSpecular,
+        tierNames: TIER_NAMES, tierColors: TIER_COLORS, resolveSprite: resolveTrophySprite
+      });
+    } else {
+      invSheetApi = null;
+    }
+    style.textContent = CSS + (Sheet && Sheet.CSS ? '\n' + Sheet.CSS : '');
     root.appendChild(style);
 
 
@@ -6767,8 +6770,10 @@
     logBox.append(logHead, logTotal, strip, logMeta, lastCatch);
     body.appendChild(logBox);
 
-    var invRowBtn = invSheetApi.buildRow();
-    body.appendChild(invRowBtn);
+    if (invSheetApi) {
+      var invRowBtn = invSheetApi.buildRow();
+      body.appendChild(invRowBtn);
+    }
 
     // The frame report, on screen. DevTools is not always within reach - Zen takes no synthetic
     // keystrokes, so __fish.perf() cannot be read there - and these are the numbers that decide
@@ -7033,8 +7038,12 @@
     trophyLightbox.appendChild(trophyLbShell);
 
 
-    var invSheet = invSheetApi.buildSheet();
-    root.append(wrap, trophyLightbox, invSheet);
+    if (invSheetApi) {
+      var invSheet = invSheetApi.buildSheet();
+      root.append(wrap, trophyLightbox, invSheet);
+    } else {
+      root.append(wrap, trophyLightbox);
+    }
 
     document.documentElement.appendChild(host);
 
@@ -7090,7 +7099,7 @@
       else if (e.key === 'Escape') { e.preventDefault(); hideInlinePrompt(); }
     });
 
-    if (window.__panel) {
+    if (window.__panel && invSheetApi) {
       window.__panel.openInventory = invSheetApi.open;
       window.__panel.closeInventory = invSheetApi.close;
       window.__panel.inventoryState = invSheetApi.state;

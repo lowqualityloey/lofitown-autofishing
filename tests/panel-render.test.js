@@ -193,7 +193,7 @@ async function mountPanel(options = {}) {
     window.AutoFishMissions = Missions;
     window.AutoFishTiming = Timing;
     window.AutoFishReceipt = Receipt;
-    window.AutoFishInventorySheet = InventorySheet;
+    if (!options.noInventorySheet) window.AutoFishInventorySheet = InventorySheet;
     window.__fish = makeFish();
     if (options.playerPos !== undefined) window.__fish.playerPos = options.playerPos;
     if (options.log) window.__fish.log = options.log;
@@ -3907,6 +3907,122 @@ test('inventory filter, plan and row caches refresh on a rule or filter change',
     assert.equal(calls.filters, afterRules.filters + 1, 'an unchanged tick reuses the filtered list');
     assert.equal(calls.sorts, afterRules.sorts + 1, 'an unchanged tick reuses the sorted order');
     assert.equal(calls.plans, afterRules.plans, 'an unchanged tick reuses the plan');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory caches and selection refresh when the snapshot changes under the same counts', async () => {
+  const h = await mountPanel();
+  try {
+    const base = [0, 1, 2].map(i => ({
+      key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent',
+      weight: 0.12, coins: 4, shards: 0, isShiny: false, isSold: false, isInAquarium: false, onDisplay: false,
+      protected: false, reasons: [], reasonsText: [], createdAt: Date.UTC(2026, 11, 25),
+    }));
+    let mode = 0;
+    const current = () => base.map(r => Object.assign({}, r, {
+      protected: mode === 1 && r.key === 'fish-0',
+      reasons: mode === 1 && r.key === 'fish-0' ? ['quality'] : [],
+      reasonsText: mode === 1 && r.key === 'fish-0' ? ['Top quality'] : [],
+      isSold: mode === 2 && r.key === 'fish-0',
+    }));
+    const snap = { ok: true, scope: 'u1', fish: base.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: false, isInAquarium: false, isSold: false, createdAt: r.createdAt, shardsSellPrice: 0 })), skipped: 0, truncated: 0 };
+    const calls = { filters: 0, sorts: 0, plans: 0 };
+    h.window.AutoFishGameInventory = {
+      createReader: () => ({ read: () => snap }),
+      analyze: () => current(),
+      rulesFromOverrides: (o) => ({ allowEpic: !!o.allowEpic, allowShiny: !o.allowShiny, allowShards: !!o.allowShards, keepBest: !!o.keepBest }),
+      smartSellPlan: (list) => { calls.plans += 1; return { count: list.filter(r => !r.protected && !r.isSold).length, picks: [] }; },
+      filterRows: (list) => { calls.filters += 1; return list.slice(); },
+      sortRows: (list) => { calls.sorts += 1; return list.slice(); },
+    };
+    const root = h.root;
+    h.window.__panel.openInventory();
+    const openCalls = { filters: calls.filters, sorts: calls.sorts, plans: calls.plans };
+    const selectAll = root.querySelector('.inv-select-visible input');
+    selectAll.checked = true;
+    selectAll.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(h.window.__panel.inventoryState().selected, 3, 'all unprotected rows are selected');
+    assert.match(root.querySelector('.inv-summary').textContent, /0 kept by rules/);
+
+    mode = 1;
+    await tick(650);
+    assert.equal(calls.filters, openCalls.filters + 1, 'a same-counts protection change refreshes the filtered rows');
+    assert.equal(calls.sorts, openCalls.sorts + 1, 'a same-counts protection change sorts the fresh rows');
+    assert.equal(calls.plans, openCalls.plans + 1, 'a same-counts protection change refreshes the plan');
+    assert.match(root.querySelector('.inv-summary').textContent, /1 kept by rules/, 'the summary reflects the changed row');
+    assert.equal(h.window.__panel.inventoryState().selected, 3, 'selection stays on the fresh row objects');
+
+    mode = 2;
+    await tick(650);
+    assert.equal(h.window.__panel.inventoryState().selected, 2, 'a sold row is pruned from the selection');
+    assert.match(root.querySelector('.inv-summary').textContent, /2 fish · 0 in aquarium · 0 on display · 0 kept by rules · 2 sellable/);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory select visible, clear and close reuse cached lists and reset selection', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [0, 1, 2, 3].map(i => ({
+      key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent',
+      weight: 0.12, coins: 4, shards: 0, isShiny: false, isSold: false, isInAquarium: false, onDisplay: false,
+      protected: i === 3, reasons: i === 3 ? ['quality'] : [], reasonsText: i === 3 ? ['Top quality'] : [],
+      createdAt: Date.UTC(2026, 11, 25),
+    }));
+    const snap = { ok: true, scope: 'u1', fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: false, isInAquarium: false, isSold: false, createdAt: r.createdAt, shardsSellPrice: 0 })), skipped: 0, truncated: 0 };
+    const calls = { filters: 0, sorts: 0, plans: 0 };
+    h.window.AutoFishGameInventory = {
+      createReader: () => ({ read: () => snap }),
+      analyze: () => rows.map(r => Object.assign({}, r, { reasons: r.reasons.slice(), reasonsText: r.reasonsText.slice() })),
+      rulesFromOverrides: (o) => ({ allowEpic: !!o.allowEpic, allowShiny: !!o.allowShiny, allowShards: !!o.allowShards, keepBest: !!o.keepBest }),
+      smartSellPlan: (list) => { calls.plans += 1; return { count: list.filter(r => !r.protected).length, picks: [] }; },
+      filterRows: (list) => { calls.filters += 1; return list.slice(); },
+      sortRows: (list) => { calls.sorts += 1; return list.slice(); },
+    };
+    const root = h.root;
+    h.window.__panel.openInventory();
+    const base = { filters: calls.filters, sorts: calls.sorts, plans: calls.plans };
+    const selectAll = root.querySelector('.inv-select-visible input');
+    selectAll.checked = true;
+    selectAll.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(h.window.__panel.inventoryState().selected, 3, 'Select visible skips the protected row');
+    assert.equal(calls.filters, base.filters, 'Select visible reuses the filtered list');
+    assert.equal(calls.sorts, base.sorts, 'Select visible reuses the sorted list');
+    assert.equal(calls.plans, base.plans, 'Select visible reuses the plan');
+
+    Array.from(root.querySelectorAll('.inv-sel-row button')).find(b => b.textContent === 'Clear').click();
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'Clear drops the selection');
+    assert.equal(calls.filters, base.filters, 'Clear reuses the filtered list');
+    assert.equal(calls.plans, base.plans, 'Clear reuses the plan');
+
+    selectAll.checked = true;
+    selectAll.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(h.window.__panel.inventoryState().selected, 3);
+    h.window.__panel.closeInventory();
+    assert.equal(h.window.__panel.inventoryState().open, false, 'the sheet closes');
+    h.window.__panel.openInventory();
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'closing resets the selection');
+    assert.equal(calls.filters, base.filters, 'reopening with unchanged data reuses the filtered list');
+    assert.equal(calls.sorts, base.sorts, 'reopening with unchanged data reuses the sorted list');
+    assert.equal(calls.plans, base.plans, 'reopening with unchanged data reuses the plan');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('the panel mounts without the inventory sheet module and keeps the rest usable', async () => {
+  const h = await mountPanel({ noInventorySheet: true });
+  try {
+    assert.equal(h.window.AutoFishInventorySheet, undefined);
+    assert.equal(h.root.querySelector('.inv-sheet'), null, 'no sheet is built');
+    const labels = Array.from(h.root.querySelectorAll('.trophy-bar-label')).map(n => n.textContent);
+    assert.equal(labels.includes('Fish inventory'), false, 'no inventory row is built');
+    assert.equal(h.window.__panel.openInventory, undefined, 'no inventory API is exposed');
+    assert.ok(h.root.querySelector('.card'), 'the panel itself is built');
+    assert.doesNotThrow(() => h.panel.tick(), 'the tick guard hook tolerates the missing sheet');
   } finally {
     closePanel(h);
   }

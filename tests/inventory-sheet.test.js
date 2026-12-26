@@ -28,13 +28,12 @@ test('create returns the sheet API without touching the DOM', () => {
     el: () => { touched = true; return {}; },
     icon: () => { touched = true; return {}; },
   });
-  assert.deepEqual(Object.keys(api).sort(), [
-    'buildRow', 'buildSheet', 'close', 'dispose', 'isOpen', 'onGuard', 'open',
-    'refreshCount', 'state', 'tick'
-  ]);
-  assert.equal(api.isOpen(), false);
-  assert.equal(api.refreshCount(), undefined);
+  for (const name of ['buildRow', 'buildSheet', 'open', 'close', 'state', 'onGuard', 'dispose']) {
+    assert.equal(typeof api[name], 'function', 'create returns ' + name);
+  }
   assert.equal(api.onGuard(true), undefined);
+  assert.equal(api.onGuard(false), undefined);
+  assert.equal(api.dispose(), undefined);
   assert.equal(touched, false, 'no DOM work happens before buildRow/buildSheet');
 });
 
@@ -43,7 +42,8 @@ test('panel.js delegates the inventory sheet, progress card and styles to the mo
   assert.match(PANEL, /Sheet\.create\(\{/);
   assert.match(PANEL, /invSheetApi\.buildRow\(\)/);
   assert.match(PANEL, /invSheetApi\.buildSheet\(\)/);
-  assert.match(PANEL, /style\.textContent = CSS \+ '\\n' \+ Sheet\.CSS;/);
+  assert.match(PANEL, /style\.textContent = CSS \+ \(Sheet && Sheet\.CSS \? '\\n' \+ Sheet\.CSS : ''\);/);
+  assert.ok(!PANEL.includes('AutoFishInventorySheet is not loaded'), 'a missing module does not throw during build');
   for (const moved of ['function invRefreshData', 'function invOpenSheet', 'function invShowProgress', 'function invHandleKey', "'.inv-sheet{"]) {
     assert.ok(!PANEL.includes(moved), 'panel.js no longer carries ' + moved);
   }

@@ -4004,6 +4004,8 @@ const SPECIES = [
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
 
+  var PAGE = 80;
+  var CAP = 500;
   var CSS = [
     // Fish inventory sheet (Town Almanac > Inventory mirror, read-only view + game-UI jobs).
     '.inv-bar{gap:6px}',
@@ -4151,6 +4153,8 @@ const SPECIES = [
     var invStatus = { ok: false, reason: 'no-client', count: 0, skipped: 0, truncated: 0 };
     /** @type {any[]} */
     var invRows = [];
+    /** @type {any[] | null} */
+    var invPrevRows = null;
     /** @type {{ view: 'inventory' | 'aquarium', query: string, rarities: string[], qualities: string[], shinyOnly: boolean, shardsOnly: boolean, keptOnly: boolean, sort: string, dir: 'asc' | 'desc' }} */
     var invState = { view: 'inventory', query: '', rarities: [], qualities: [], shinyOnly: false, shardsOnly: false, keptOnly: false, sort: 'value', dir: 'desc' };
     var invOverrides = { allowEpic: false, allowShiny: false, allowShards: false, keepBest: true };
@@ -4162,8 +4166,9 @@ const SPECIES = [
     var invReview = null;
     /** @type {any} */
     var invReturnFocus = null;
-    var INV_PAGE = 80;
-    var INV_CAP = 500;
+    var INV_PAGE = PAGE;
+    var INV_CAP = CAP;
+    function invTouchSelection() { invSelectionVersion += 1; }
     var INV_RARITY_LABELS = { Common: 'Common', Uncommon: 'Uncommon', Rare: 'Rare', Epic: 'Epic', Legendary: 'Legendary', Secret: 'Secret', Halloween: 'Halloween', Christmas: 'Christmas' };
 
     /** @param {any} el */
@@ -4217,6 +4222,28 @@ const SPECIES = [
       return invPlanCache;
     }
 
+    /** Field-by-field row equality: a same-counts refresh still invalidates caches when a row changes. */
+    function invSameRows(a, b) {
+      if (a === b) return true;
+      if (!a || !b || a.length !== b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        var x = a[i], y = b[i];
+        if (!x || !y) { if (x !== y) return false; continue; }
+        if (x.key !== y.key || x.id !== y.id || x.name !== y.name || x.rarity !== y.rarity || x.quality !== y.quality ||
+          x.coins !== y.coins || x.shards !== y.shards || x.isShiny !== y.isShiny || x.isInAquarium !== y.isInAquarium ||
+          x.isSold !== y.isSold || x.onDisplay !== y.onDisplay || x.protected !== y.protected ||
+          x.createdAt !== y.createdAt || x.shardsSellPrice !== y.shardsSellPrice) return false;
+        if (!(x.weight === y.weight || (x.weight !== x.weight && y.weight !== y.weight))) return false;
+        var xr = x.reasonsText || [], yr = y.reasonsText || [];
+        if (xr.length !== yr.length) return false;
+        for (var j = 0; j < xr.length; j++) if (xr[j] !== yr[j]) return false;
+        xr = x.reasons || []; yr = y.reasons || [];
+        if (xr.length !== yr.length) return false;
+        for (var k = 0; k < xr.length; k++) if (xr[k] !== yr[k]) return false;
+      }
+      return true;
+    }
+
     function invRefreshData() {
       var Inv = window.AutoFishGameInventory;
       var prevSig = invSig;
@@ -4226,6 +4253,7 @@ const SPECIES = [
       if (!Inv || typeof Inv.analyze !== 'function') {
         invStatus = { ok: false, reason: 'no-client', count: 0, skipped: 0, truncated: 0 };
         invRows = [];
+        invPrevRows = null;
         invSig = 'no-client';
         invRulesAtRefresh = rulesKey;
         if (invSig !== prevSig || rulesKey !== prevRules || !invReady) {
@@ -4239,6 +4267,7 @@ const SPECIES = [
       if (!snap || !snap.ok) {
         invStatus = { ok: false, reason: (snap && snap.reason) || 'no-client', count: 0, skipped: 0, truncated: 0 };
         invRows = [];
+        invPrevRows = null;
         invSig = 'err:' + invStatus.reason;
         invRulesAtRefresh = rulesKey;
         if (invSig !== prevSig || rulesKey !== prevRules || !invReady) {
@@ -4249,7 +4278,9 @@ const SPECIES = [
         return;
       }
       invStatus = { ok: true, reason: '', count: snap.fish.length, skipped: snap.skipped, truncated: snap.truncated };
-      invRows = Inv.analyze(snap, rules, window.AutoFishLedger) || [];
+      var newRows = Inv.analyze(snap, rules, window.AutoFishLedger) || [];
+      var sameRows = invSameRows(newRows, invPrevRows);
+      invRows = sameRows && invPrevRows ? invPrevRows : newRows;
       var inv = 0, aq = 0, sold = 0, disp = 0, kept = 0;
       for (var i = 0; i < invRows.length; i++) {
         var r = invRows[i];
@@ -4259,11 +4290,12 @@ const SPECIES = [
       }
       invSig = [String(snap.scope || ''), snap.fish.length, inv, aq, sold, disp, invRows.length ? invRows[invRows.length - 1].key : '', invStatus.skipped, invStatus.truncated].join('|');
       invRulesAtRefresh = rulesKey;
-      if (invSig !== prevSig || rulesKey !== prevRules || !invReady) {
+      if (invSig !== prevSig || rulesKey !== prevRules || !invReady || !sameRows) {
         invReady = true;
         invDataVersion += 1;
         invSummary = { inv: inv, aq: aq, onDisplay: disp, kept: kept };
       }
+      if (!sameRows) invPrevRows = newRows;
     }
 
     /** Un-pruned rows for a view (unsold only), cached until the analyzed rows or rules change. */
@@ -4296,7 +4328,7 @@ const SPECIES = [
       for (var k = 0; k < keys.length; k++) {
         if (!set[keys[k]]) { delete invSelection[keys[k]]; changed = true; }
       }
-      if (changed) invSelectionVersion += 1;
+      if (changed) invTouchSelection();
       return changed;
     }
 
@@ -4305,9 +4337,11 @@ const SPECIES = [
       var key = invDataVersion + '|' + invState.view + '|' + invSelectionVersion;
       if (key === invSelectedCacheKey) return invSelectedCache;
       var out = [];
-      var viewRows = invViewRows(invState.view);
-      for (var i = 0; i < viewRows.length; i++) {
-        if (invSelection[viewRows[i].key]) out.push(viewRows[i]);
+      if (Object.keys(invSelection).length) {
+        var viewRows = invViewRows(invState.view);
+        for (var i = 0; i < viewRows.length; i++) {
+          if (invSelection[viewRows[i].key]) out.push(viewRows[i]);
+        }
       }
       invSelectedCacheKey = key;
       invSelectedCache = out;
@@ -4481,7 +4515,6 @@ const SPECIES = [
 
     function invRenderRows(reset) {
       if (!ui || !ui.invList) return;
-      var Inv = window.AutoFishGameInventory;
       var viewRows = invViewRows(invState.view);
       var filtered = invFilteredRows();
       var rulesKey = invRulesKey();
@@ -4628,7 +4661,7 @@ const SPECIES = [
 
     function invToggleKey(key, li, input) {
       if (invSelection[key]) delete invSelection[key]; else invSelection[key] = true;
-      invSelectionVersion += 1;
+      invTouchSelection();
       var on = !!invSelection[key];
       if (input) input.checked = on;
       if (li) li.classList.toggle('on', on);
@@ -4717,7 +4750,7 @@ const SPECIES = [
       invCloseMenus();
       if (invRefreshTimer) { clearInterval(invRefreshTimer); invRefreshTimer = null; }
       invSelection = {};
-      invSelectionVersion += 1;
+      invTouchSelection();
       invReview = null;
       if (ui && ui.invSheet) ui.invSheet.classList.add('hide');
       if (ui && ui.invRowBtn) {
@@ -4766,7 +4799,6 @@ const SPECIES = [
         var n = selected.length;
         titleText = 'Move ' + n + (n === 1 ? ' fish ' : ' fish ') + (toAquarium ? 'to aquarium?' : 'to inventory?');
         var Inv = window.AutoFishGameInventory;
-        var viewRows = invViewRows(invState.view);
         var aqBefore = 0, dispBefore = 0;
         for (var a = 0; a < invRows.length; a++) {
           if (invRows[a].isSold || !invRows[a].isInAquarium) continue;
@@ -5291,7 +5323,7 @@ const SPECIES = [
       var invRulesPop = el('div', 'inv-menu inv-rules-pop hide');
       invRulesPop.setAttribute('role', 'group');
       invRulesPop.setAttribute('aria-label', 'Smart-sell rule overrides');
-      invRulesPop.appendChild(invMenuCheck('Also allow Epic', false, function (on) { invOverrides.allowEpic = on; invBanner = invBanner; invRender(true); }));
+      invRulesPop.appendChild(invMenuCheck('Also allow Epic', false, function (on) { invOverrides.allowEpic = on; invRender(true); }));
       invRulesPop.appendChild(invMenuCheck('Allow Shiny', false, function (on) { invOverrides.allowShiny = on; invRender(true); }));
       invRulesPop.appendChild(invMenuCheck('Allow Shard fish', false, function (on) { invOverrides.allowShards = on; invRender(true); }));
       invRulesPop.appendChild(invMenuCheck('Keep best copy per species', true, function (on) { invOverrides.keepBest = on; invRender(true); }));
@@ -5367,13 +5399,13 @@ const SPECIES = [
         invState.view = 'inventory';
         invSelection = {};
         for (var i = 0; i < plan.picks.length; i++) invSelection[plan.picks[i]] = true;
-        invSelectionVersion += 1;
+        invTouchSelection();
         invPruneSelection();
         invRender(true);
       });
       invClearBtn.addEventListener('click', function () {
         invSelection = {};
-        invSelectionVersion += 1;
+        invTouchSelection();
         invRender(false);
       });
       invSelectVisible.addEventListener('change', function () {
@@ -5383,7 +5415,7 @@ const SPECIES = [
         } else {
           for (var j = 0; j < page.length; j++) if (!page[j].protected) delete invSelection[page[j].key];
         }
-        invSelectionVersion += 1;
+        invTouchSelection();
         invRender(false);
       });
       invMore.addEventListener('click', function () {
@@ -5426,10 +5458,7 @@ const SPECIES = [
       buildSheet: buildSheet,
       open: invOpenSheet,
       close: invCloseSheet,
-      tick: invTick,
-      refreshCount: invRefreshCount,
       state: invDebugState,
-      isOpen: function () { return invSheetOpen; },
       onGuard: function (open) {
         var now = !!open;
         if (now !== invLastGameOpen) {
@@ -5447,7 +5476,7 @@ const SPECIES = [
     };
   }
 
-  return { CSS: CSS, PAGE: 80, CAP: 500, create: create };
+  return { CSS: CSS, PAGE: PAGE, CAP: CAP, create: create };
 });
 
 // @ts-check
@@ -24390,12 +24419,15 @@ const SPECIES = [
 
     var style = document.createElement('style');
     var Sheet = window.AutoFishInventorySheet;
-    if (!Sheet || typeof Sheet.create !== 'function') throw new Error('AutoFishInventorySheet is not loaded');
-    invSheetApi = Sheet.create({
-      root: root, document: document, window: window, el: el, icon: uiIcon, wireSpecular: wireSpecular,
-      tierNames: TIER_NAMES, tierColors: TIER_COLORS, resolveSprite: resolveTrophySprite
-    });
-    style.textContent = CSS + '\n' + Sheet.CSS;
+    if (Sheet && typeof Sheet.create === 'function') {
+      invSheetApi = Sheet.create({
+        root: root, document: document, window: window, el: el, icon: uiIcon, wireSpecular: wireSpecular,
+        tierNames: TIER_NAMES, tierColors: TIER_COLORS, resolveSprite: resolveTrophySprite
+      });
+    } else {
+      invSheetApi = null;
+    }
+    style.textContent = CSS + (Sheet && Sheet.CSS ? '\n' + Sheet.CSS : '');
     root.appendChild(style);
 
 
@@ -24917,8 +24949,10 @@ const SPECIES = [
     logBox.append(logHead, logTotal, strip, logMeta, lastCatch);
     body.appendChild(logBox);
 
-    var invRowBtn = invSheetApi.buildRow();
-    body.appendChild(invRowBtn);
+    if (invSheetApi) {
+      var invRowBtn = invSheetApi.buildRow();
+      body.appendChild(invRowBtn);
+    }
 
     // The frame report, on screen. DevTools is not always within reach - Zen takes no synthetic
     // keystrokes, so __fish.perf() cannot be read there - and these are the numbers that decide
@@ -25183,8 +25217,12 @@ const SPECIES = [
     trophyLightbox.appendChild(trophyLbShell);
 
 
-    var invSheet = invSheetApi.buildSheet();
-    root.append(wrap, trophyLightbox, invSheet);
+    if (invSheetApi) {
+      var invSheet = invSheetApi.buildSheet();
+      root.append(wrap, trophyLightbox, invSheet);
+    } else {
+      root.append(wrap, trophyLightbox);
+    }
 
     document.documentElement.appendChild(host);
 
@@ -25240,7 +25278,7 @@ const SPECIES = [
       else if (e.key === 'Escape') { e.preventDefault(); hideInlinePrompt(); }
     });
 
-    if (window.__panel) {
+    if (window.__panel && invSheetApi) {
       window.__panel.openInventory = invSheetApi.open;
       window.__panel.closeInventory = invSheetApi.close;
       window.__panel.inventoryState = invSheetApi.state;
