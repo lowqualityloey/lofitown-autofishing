@@ -4382,6 +4382,7 @@ test('inventory card sections and controls use inline Lucide icons without text 
       assert.equal(svg.getAttribute('viewBox'), '0 0 24 24', 'each icon is a Lucide 24px viewBox');
       assert.equal(svg.getAttribute('aria-hidden'), 'true', 'decorative icons stay out of the accessibility tree');
       assert.ok(svg.getAttribute('data-icon'), 'each icon carries its Lucide name');
+      assert.ok(svg.children.length > 0, 'each Lucide icon has at least one shape');
     }
     assert.equal(root.querySelectorAll('.inv-sheet img').length, 0, 'the sheet does not load external icon images');
   } finally {

@@ -4175,7 +4175,7 @@ const SPECIES = [
     '.inv-grid .inv-name{font-size:11.5px;line-height:1.35}',
     '.inv-grid .inv-badges{gap:3px}',
     '.inv-grid .inv-badge{font-size:10px;line-height:1.5;padding:0 5px}',
-    '.inv-grid .inv-meta{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:baseline;gap:2px 6px;flex:none;font-size:10.5px;line-height:1.35}',
+    '.inv-grid .inv-meta{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:2px 6px;flex:none;font-size:10.5px;line-height:1.35}',
     '.inv-grid .inv-m-rarity{grid-column:1;grid-row:1;font-weight:600}',
     '.inv-grid .inv-m-quality{grid-column:2;grid-row:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.inv-grid .inv-m-weight{grid-column:3;grid-row:1;text-align:right;white-space:nowrap}',
@@ -4235,7 +4235,7 @@ const SPECIES = [
     '.inv-progress-bar{height:100%;width:100%;transform:scaleX(0);transform-origin:left center;background:linear-gradient(90deg,rgba(90,209,139,.75),rgba(139,233,253,.8));transition:transform .2s ease}',
     '.inv-progress-note{margin:0;font-size:11px;color:#94a1ac}',
     '.inv-progress-acts{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}',
-    '@media (max-width:620px){.inv-toolbar-end{margin-left:0}.inv-list.inv-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}',
+    '@media (max-width:620px){.inv-toolbar-end{margin-left:0}.inv-list.inv-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}',
     '@media (max-width:480px){.inv-grid .inv-meta{display:flex;flex-wrap:wrap;gap:2px 6px}.inv-grid .inv-m-rarity,.inv-grid .inv-m-quality,.inv-grid .inv-m-weight,.inv-grid .inv-m-coins,.inv-grid .inv-m-date{grid-column:auto;grid-row:auto;text-align:left}.inv-tab{gap:4px;padding:0 8px}.inv-search-field{flex-basis:100%}}',
   ].join('\n');
 

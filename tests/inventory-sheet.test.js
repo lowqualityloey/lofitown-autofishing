@@ -30,9 +30,9 @@ test('inventory grid rows size to their content and controls have explicit focus
   for (const rule of [
     '.inv-sheet{', 'color-scheme:dark',
     '.inv-search-field{position:relative;', '.inv-search-icon{',
-    '.inv-grid .inv-badges{', '.inv-grid .inv-m-coins{grid-column:1 / span 2',
+    '.inv-grid .inv-badges{', '.inv-grid .inv-meta{display:grid;grid-template-columns:auto minmax(0,1fr) auto;', '.inv-grid .inv-m-coins{grid-column:1 / span 2',
     '.inv-sheet button:focus-visible', '.inv-sheet input[type="checkbox"]{accent-color:#5ad18b',
-    '.inv-btn-icon{', '.inv-hint{display:flex;',
+    '.inv-btn-icon{', '.inv-hint{display:flex;', 'minmax(160px,1fr)',
   ]) {
     assert.ok(Sheet.CSS.includes(rule), 'sheet CSS contains ' + rule);
   }
