@@ -23,6 +23,22 @@ test('the inventory sheet module owns its CSS, paging limits and factory', () =>
   assert.ok(!/(^|\n)\s*\.hide\{display:none\}/.test(Sheet.CSS), 'shared hide utility stays in panel.js');
 });
 
+test('inventory grid rows size to their content and controls have explicit focus and color-scheme rules', () => {
+  const gridRule = Sheet.CSS.split('\n').find((line) => line.includes('.inv-list.inv-grid{')) || '';
+  assert.ok(gridRule.includes('grid-auto-rows:max-content'), 'grid auto rows follow the tallest card instead of a fixed row track');
+  assert.ok(!/\.inv-list\.inv-grid\{[^}]*grid-auto-rows:\s*(auto|[0-9]+px)/.test(gridRule), 'the grid never pins rows to a fixed pixel track');
+  for (const rule of [
+    '.inv-sheet{', 'color-scheme:dark',
+    '.inv-search-field{position:relative;', '.inv-search-icon{',
+    '.inv-grid .inv-badges{', '.inv-grid .inv-m-coins{grid-column:1 / span 2',
+    '.inv-sheet button:focus-visible', '.inv-sheet input[type="checkbox"]{accent-color:#5ad18b',
+    '.inv-btn-icon{', '.inv-hint{display:flex;',
+  ]) {
+    assert.ok(Sheet.CSS.includes(rule), 'sheet CSS contains ' + rule);
+  }
+  assert.ok(Sheet.CSS.includes('.inv-controls-row{display:flex;'), 'selection and view controls share one row');
+});
+
 test('create returns the sheet API without touching the DOM', () => {
   // create() only wires closures; the panel calls buildRow() and buildSheet() during build().
   let touched = false;

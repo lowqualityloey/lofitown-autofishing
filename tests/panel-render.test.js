@@ -4284,25 +4284,106 @@ test('inventory sort select and direction button reorder the rows', async () => 
     assert.equal(sortSelect.value, 'value', 'the default sort is value');
     assert.equal(h.window.__panel.inventoryState().view, 'inventory');
     assert.deepEqual(rowNames(), ['Alpha', 'Mid', 'Beta', 'Zeta'], 'the default sort is highest value first');
-    assert.equal(dirBtn.textContent, '↓');
+    const dirIcon = () => dirBtn.querySelector('svg[data-icon]').getAttribute('data-icon');
+    assert.equal(dirBtn.textContent, '', 'the direction button is icon-only');
+    assert.equal(dirIcon(), 'arrow_down_narrow_wide');
+    assert.equal(dirBtn.getAttribute('data-dir'), 'desc');
+    assert.equal(dirBtn.getAttribute('aria-label'), 'Sort direction: descending');
     assert.equal(dirBtn.title, 'Sort direction: descending');
 
     sortSelect.value = 'name';
     sortSelect.dispatchEvent(new h.window.Event('change', { bubbles: true }));
     assert.deepEqual(rowNames(), ['Zeta', 'Mid', 'Beta', 'Alpha'], 'choosing Name sorts descending while the direction stays desc');
     assert.equal(sortSelect.value, 'name');
-    assert.equal(dirBtn.textContent, '↓');
+    assert.equal(dirIcon(), 'arrow_down_narrow_wide');
 
     dirBtn.click();
     assert.deepEqual(rowNames(), ['Alpha', 'Beta', 'Mid', 'Zeta'], 'the direction button flips the name sort to ascending');
-    assert.equal(dirBtn.textContent, '↑');
+    assert.equal(dirIcon(), 'arrow_up_narrow_wide');
+    assert.equal(dirBtn.getAttribute('data-dir'), 'asc');
+    assert.equal(dirBtn.getAttribute('aria-label'), 'Sort direction: ascending');
     assert.equal(dirBtn.title, 'Sort direction: ascending');
 
     sortSelect.value = 'weight';
     sortSelect.dispatchEvent(new h.window.Event('change', { bubbles: true }));
     assert.deepEqual(rowNames(), ['Beta', 'Zeta', 'Mid', 'Alpha'], 'changing the sort keeps the chosen ascending direction');
     assert.equal(sortSelect.value, 'weight');
-    assert.equal(dirBtn.textContent, '↑');
+    assert.equal(dirIcon(), 'arrow_up_narrow_wide');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory card sections and controls use inline Lucide icons without text glyphs', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [
+      inventoryRow(0, { name: 'The Largest Mouth Bass', rarity: 'Epic', quality: 'Impressive', weight: 68.82, coins: 11000, isShiny: true, protected: true, reasons: ['quality'], reasonsText: ['Top quality'] }),
+      inventoryRow(1, { name: 'Ribbon Moray', rarity: 'Rare', quality: 'Impressive', weight: 28.27, coins: 3800, isShiny: true }),
+      inventoryRow(2, { name: 'Billy Bass', rarity: 'Secret', quality: 'Exquisite', weight: 4.41, coins: 3492, protected: true, reasons: ['secret'], reasonsText: ['Secret rarity'] }),
+      inventoryRow(3, { name: 'Garden Eel', rarity: 'Christmas', quality: 'Exquisite', weight: 10.82, coins: 6350 }),
+    ];
+    installInventoryFixture(h, rows);
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(10);
+    root.querySelector('button.inv-view-btn[title="Grid view"]').click();
+
+    const card = root.querySelector('.inv-row');
+    assert.equal(card.querySelector('.inv-name').textContent, 'The Largest Mouth Bass', 'the longest name card renders first');
+    assert.equal(card.querySelector('.inv-name-line .inv-badge'), null, 'badges sit outside the name line');
+    const badges = card.querySelector('.inv-badges');
+    assert.ok(badges, 'grid cards have a dedicated badges row');
+    assert.deepEqual(Array.from(badges.querySelectorAll('.inv-badge')).map((b) => b.textContent), ['Shiny', 'Kept'], 'Shiny and Kept wrap inside the badges row');
+    for (const cls of ['.inv-m-rarity', '.inv-m-quality', '.inv-m-weight', '.inv-m-coins', '.inv-m-date']) {
+      assert.ok(card.querySelector('.inv-meta ' + cls), 'the card meta keeps ' + cls);
+    }
+    assert.equal(card.querySelector('.inv-m-coins').textContent, '11,000 coins');
+    assert.equal(card.querySelector('.inv-m-weight').textContent, '68.82 kg');
+
+    const iconIn = (selector) => {
+      const svg = root.querySelector(selector);
+      return svg && svg.getAttribute('data-icon');
+    };
+    assert.equal(iconIn('.inv-search-icon svg'), 'search');
+    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-tab svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['package', 'waves'], 'tabs use Lucide package and waves icons');
+    assert.equal(iconIn('button[aria-controls="inv-rarity-menu"] svg'), 'chevron_down');
+    assert.equal(iconIn('button[aria-controls="inv-quality-menu"] svg'), 'chevron_down');
+    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-toggle svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['sparkles', 'gem', 'bookmark'], 'Shiny, Shards and Kept toggles use Lucide icons');
+    assert.deepEqual(Array.from(root.querySelectorAll('.inv-sel-row button.inv-act svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['sparkles', 'eraser'], 'Smart-sell picks and Clear use Lucide icons');
+    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-view-btn svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['list', 'layout_grid'], 'List and Grid use Lucide icons');
+    assert.equal(iconIn('.inv-more svg'), 'chevron_down');
+    assert.equal(iconIn('.inv-rules-row button.inv-link svg'), 'pencil');
+    assert.equal(iconIn('.inv-foot button.inv-primary svg'), 'arrow_right_left');
+    assert.equal(iconIn('.inv-foot button.inv-sell svg'), 'coins');
+    assert.equal(iconIn('.inv-hint svg'), 'info');
+
+    const rarityBtn = root.querySelector('button[aria-controls="inv-rarity-menu"]');
+    assert.equal(rarityBtn.textContent, 'Rarity', 'the dropdown caret is an icon, not a text glyph');
+    assert.equal(root.querySelector('button[aria-controls="inv-quality-menu"]').textContent, 'Quality');
+    rarityBtn.click();
+    const epicBox = Array.from(root.querySelectorAll('#inv-rarity-menu .inv-menu-item')).find((l) => l.textContent === 'Epic').querySelector('input');
+    epicBox.checked = true;
+    epicBox.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(rarityBtn.querySelector('.inv-filter-label').textContent, 'Rarity (1)', 'the filter count stays in the label span');
+    assert.equal(rarityBtn.querySelector('svg').getAttribute('data-icon'), 'chevron_down');
+
+    const search = root.querySelector('.inv-search');
+    search.value = 'zzzz';
+    search.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    assert.equal(iconIn('.inv-empty-icon svg'), 'fish');
+    assert.equal(iconIn('.inv-empty button.inv-act svg'), 'eraser', 'Clear filters uses the eraser icon');
+    assert.equal(root.querySelector('.inv-empty button.inv-act').textContent, 'Clear filters');
+    assert.equal(iconIn('.inv-empty-acts button.inv-act:nth-child(2) svg'), 'external_link');
+
+    const svgs = Array.from(root.querySelectorAll('.inv-sheet svg'));
+    assert.ok(svgs.length >= 20, 'the sheet renders inline Lucide icons');
+    for (const svg of svgs) {
+      assert.equal(svg.getAttribute('viewBox'), '0 0 24 24', 'each icon is a Lucide 24px viewBox');
+      assert.equal(svg.getAttribute('aria-hidden'), 'true', 'decorative icons stay out of the accessibility tree');
+      assert.ok(svg.getAttribute('data-icon'), 'each icon carries its Lucide name');
+    }
+    assert.equal(root.querySelectorAll('.inv-sheet img').length, 0, 'the sheet does not load external icon images');
   } finally {
     closePanel(h);
   }

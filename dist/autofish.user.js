@@ -4103,77 +4103,116 @@ const SPECIES = [
     // Fish inventory sheet (Town Almanac > Inventory mirror, read-only view + game-UI jobs).
     '.inv-bar{gap:6px}',
     '.inv-count{flex:1;min-width:0;text-align:right;font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.inv-sheet{position:fixed;inset:0;z-index:20;background:var(--af-scrim);display:flex;align-items:center;justify-content:center;padding:16px;font:12px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--af-text);user-select:none;-webkit-user-select:none}',
+    '.inv-sheet{position:fixed;inset:0;z-index:20;background:var(--af-scrim);display:flex;align-items:center;justify-content:center;padding:16px;font:12px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--af-text);user-select:none;-webkit-user-select:none;color-scheme:dark}',
     '.inv-sheet.hide{display:none}',
     '.inv-sheet .hide{display:none}',
-    '.inv-panel{display:flex;flex-direction:column;gap:8px;width:min(760px,96vw);max-height:min(720px,90vh);box-sizing:border-box;padding:12px;border-radius:18px;border:1px solid var(--af-stroke);background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015) 40%,transparent 70%),var(--af-glass-strong);box-shadow:var(--af-shadow),var(--af-highlight);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);cursor:default;outline:none}',
+    '.inv-panel{display:flex;flex-direction:column;gap:8px;width:min(760px,96vw);max-height:min(760px,90vh);box-sizing:border-box;padding:12px;border-radius:18px;border:1px solid var(--af-stroke);background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015) 40%,transparent 70%),var(--af-glass-strong);box-shadow:var(--af-shadow),var(--af-highlight);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);cursor:default;outline:none}',
     '.inv-head{display:flex;align-items:center;justify-content:space-between;gap:8px}',
     '.inv-head-title{font-size:14px;font-weight:600}',
-    '.inv-summary{font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums}',
+    '.inv-summary{font-size:11px;line-height:1.5;color:#aab4bf;font-variant-numeric:tabular-nums}',
     '.inv-banner{display:flex;align-items:flex-start;gap:8px;padding:7px 9px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);font-size:11.5px}',
     '.inv-banner.ok{border-color:rgba(90,209,139,.45);background:rgba(90,209,139,.14);color:#d9ffe8}',
     '.inv-banner.warn{border-color:rgba(242,193,78,.45);background:rgba(242,193,78,.12);color:#ffeec4}',
     '.inv-banner-text{flex:1;min-width:0;overflow-wrap:anywhere}',
     '.inv-search-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
-    '.inv-search{flex:1 1 160px;min-width:0;height:30px;box-sizing:border-box;padding:0 8px;border-radius:9px;border:1px solid var(--af-stroke);background:rgba(0,0,0,.28);color:var(--af-text);font:inherit;font-size:12px;user-select:text;-webkit-user-select:text}',
+    '.inv-search-field{position:relative;display:flex;align-items:center;flex:1 1 220px;min-width:150px}',
+    '.inv-search-icon{position:absolute;left:9px;display:flex;align-items:center;color:#8391a0;pointer-events:none}',
+    '.inv-search{width:100%;flex:1 1 auto;min-width:0;height:32px;box-sizing:border-box;padding:0 32px;border-radius:9px;border:1px solid var(--af-stroke);background:rgba(0,0,0,.28);color:var(--af-text);font:inherit;font-size:12px;user-select:text;-webkit-user-select:text}',
+    '.inv-search::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}',
+    '.inv-search:focus{border-color:rgba(139,233,253,.55)}',
+    '.inv-search::placeholder{color:#7f8c99}',
+    '.inv-search-clear{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:24px;height:24px;min-width:24px;min-height:24px;padding:0}',
     '.inv-tabs{display:flex;gap:4px}',
-    '.inv-tab{min-height:28px;padding:0 9px;border-radius:99px;border:1px solid var(--af-stroke);background:rgba(255,255,255,.04);color:var(--af-muted);font:inherit;font-size:11.5px;cursor:pointer}',
+    '.inv-tab{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 10px;border-radius:99px;border:1px solid var(--af-stroke);background:rgba(255,255,255,.04);color:var(--af-muted);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}',
+    '.inv-tab:hover{color:var(--af-text);border-color:rgba(255,255,255,.24);background:rgba(255,255,255,.08)}',
     '.inv-tab[aria-selected="true"]{background:rgba(90,209,139,.18);border-color:rgba(90,209,139,.5);color:#e6fff0;font-weight:600}',
+    '.inv-tab .msi{opacity:.85}',
+    '.inv-tab-count{font-variant-numeric:tabular-nums;opacity:.78;font-weight:500}',
+    '.inv-tab[aria-selected="true"] .inv-tab-count{opacity:.95}',
     '.inv-toolbar{display:flex;align-items:center;gap:5px;flex-wrap:wrap}',
+    '.inv-toolbar-end{display:inline-flex;align-items:center;gap:4px;margin-left:auto}',
     '.inv-menu-wrap{position:relative;display:inline-flex}',
-    '.inv-filter-btn,.inv-toggle,.inv-act,.inv-dir,.inv-more,.inv-link{min-height:28px;padding:0 8px;border-radius:8px;border:1px solid var(--af-stroke);background:rgba(255,255,255,.05);color:var(--af-text);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}',
+    '.inv-filter-btn,.inv-toggle,.inv-act,.inv-dir,.inv-more,.inv-link{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:28px;padding:0 9px;border-radius:8px;border:1px solid var(--af-stroke);background:rgba(255,255,255,.05);color:var(--af-text);font:inherit;font-size:11.5px;line-height:1;cursor:pointer;white-space:nowrap;box-sizing:border-box}',
+    '.inv-filter-btn:hover,.inv-toggle:hover,.inv-dir:hover,.inv-more:hover,.inv-view-btn:hover,.inv-link:hover,.inv-act:hover:not(:disabled){background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.22)}',
+    '.inv-filter-btn:active,.inv-toggle:active,.inv-dir:active,.inv-more:active,.inv-view-btn:active,.inv-act:active:not(:disabled){transform:scale(.98)}',
+    '.inv-filter-btn[aria-expanded="true"]{border-color:rgba(139,233,253,.45);background:rgba(139,233,253,.08)}',
+    '.inv-caret{transition:transform .15s ease}',
+    '.inv-filter-btn[aria-expanded="true"] .inv-caret{transform:rotate(180deg)}',
+    '.inv-sheet button:focus-visible,.inv-sheet input:focus-visible,.inv-sheet select:focus-visible{outline:2px solid rgba(139,233,253,.75);outline-offset:2px}',
+    '.inv-sheet input[type="checkbox"]{accent-color:#5ad18b;color-scheme:dark}',
+    '.inv-btn-icon{display:inline-flex;align-items:center;flex:none}',
     '.inv-toggle[aria-pressed="true"]{background:rgba(90,209,139,.2);border-color:rgba(90,209,139,.55);color:#e6fff0;font-weight:600}',
-    '.inv-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:3;min-width:150px;max-height:240px;overflow:auto;padding:5px;border-radius:10px;border:1px solid var(--af-stroke);background:var(--af-glass-strong);box-shadow:var(--af-shadow-sm);display:flex;flex-direction:column;gap:2px}',
-    '.inv-menu-item{display:flex;align-items:center;gap:6px;padding:3px 5px;border-radius:6px;font-size:11.5px;cursor:pointer;white-space:nowrap}',
-    '.inv-menu-item:hover{background:rgba(255,255,255,.08)}',
-    '.inv-sort{height:28px;font-size:11.5px;margin-left:auto}',
-    '.inv-sel-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap}',
-    '.inv-sel-text{font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums;margin-left:auto}',
-    '.inv-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#aab4bf}',
-    '.inv-select-visible{display:inline-flex;align-items:center;gap:5px;cursor:pointer;min-height:28px}',
-    '.inv-view-switch{display:inline-flex;gap:2px;padding:2px;border-radius:9px;border:1px solid var(--af-stroke);background:rgba(0,0,0,.2);margin-left:auto}',
-    '.inv-view-btn{min-height:28px;padding:0 8px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--af-muted);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}',
-    '.inv-view-btn:hover{color:var(--af-text);background:rgba(255,255,255,.06)}',
+    '.inv-menu{position:absolute;top:calc(100% + 4px);left:0;z-index:3;min-width:168px;max-height:min(300px,42vh);box-sizing:border-box;overflow:auto;padding:5px;border-radius:10px;border:1px solid var(--af-stroke);background:var(--af-glass-strong);box-shadow:var(--af-shadow-sm);display:flex;flex-direction:column;gap:2px}',
+    '.inv-menu-item{display:flex;align-items:center;gap:7px;min-height:27px;padding:3px 7px;border-radius:7px;font-size:11.5px;cursor:pointer;white-space:nowrap}',
+    '.inv-menu-item:hover,.inv-menu-item:focus-within{background:rgba(255,255,255,.08)}',
+    '.inv-menu-item input{width:15px;height:15px;margin:0;accent-color:#5ad18b}',
+    '.inv-toolbar-end .inv-sort{height:32px;font-size:11.5px;margin-left:0;padding:0 6px;border-radius:8px}',
+    '.inv-dir{width:32px;min-height:32px;padding:0;flex:none}',
+    '.inv-controls-row{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}',
+    '.inv-sel-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}',
+    '.inv-sel-text{font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums;margin-left:2px;white-space:nowrap}',
+    '.inv-sel-text.on{color:#a8f0c8;font-weight:600}',
+    '.inv-list-head{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;font-size:11px;color:#aab4bf;margin-left:auto;min-width:0}',
+    '.inv-select-visible{display:inline-flex;align-items:center;gap:6px;cursor:pointer;min-height:28px;font-size:11.5px;color:#c3cdd6;white-space:nowrap}',
+    '.inv-select-visible input{width:15px;height:15px;margin:0;accent-color:#5ad18b}',
+    '.inv-view-switch{display:inline-flex;gap:2px;padding:2px;border-radius:9px;border:1px solid var(--af-stroke);background:rgba(0,0,0,.2)}',
+    '.inv-view-btn{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:0 9px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--af-muted);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}',
     '.inv-view-btn[aria-pressed="true"]{background:rgba(90,209,139,.2);border-color:rgba(90,209,139,.55);color:#e6fff0;font-weight:600}',
     '.inv-list{list-style:none;margin:0;padding:0;flex:1 1 auto;min-height:120px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}',
-    '.inv-list.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:6px;align-content:start;align-items:stretch}',
+    '.inv-list.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));grid-auto-rows:max-content;gap:8px;align-content:start;align-items:stretch}',
     '.inv-list:empty{display:none}',
-    '.inv-row{display:flex;align-items:center;gap:8px;padding:5px 6px;min-height:40px;box-sizing:border-box;border-radius:8px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.03);cursor:pointer}',
+    '.inv-row{display:flex;align-items:center;gap:8px;padding:5px 6px;min-height:40px;box-sizing:border-box;border-radius:9px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.03);cursor:pointer;transition:background .15s ease,border-color .15s ease}',
     '.inv-row:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16)}',
     '.inv-row.on{background:rgba(90,209,139,.12);border-color:rgba(90,209,139,.4)}',
-    '.inv-check{width:16px;height:16px;flex:none;margin:0;cursor:pointer}',
-    '.inv-sprite{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(0,0,0,.28);font-size:12px;overflow:hidden}',
+    '.inv-check{width:16px;height:16px;flex:none;margin:0;cursor:pointer;accent-color:#5ad18b}',
+    '.inv-sprite{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.05);font-size:12px;overflow:hidden}',
     '.inv-sprite-img{max-width:100%;max-height:100%;object-fit:contain;image-rendering:pixelated}',
-    '.inv-grid .inv-row{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:5px;min-height:132px;padding:8px}',
-    '.inv-grid .inv-check{position:absolute;top:8px;right:8px;z-index:1}',
-    '.inv-grid .inv-sprite{width:100%;height:48px;font-size:22px}',
-    '.inv-grid .inv-main{flex:1 1 auto;gap:4px}',
-    '.inv-grid .inv-name-line{gap:3px;padding-right:22px}',
-    '.inv-grid .inv-name{font-size:11.5px}',
-    '.inv-grid .inv-meta{gap:2px 8px;font-size:11px}',
-    '.inv-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}',
-    '.inv-name-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}',
-    '.inv-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}',
-    '.inv-badge{font-size:11px;font-weight:600;padding:0 5px;border-radius:99px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:#cfd6dd;line-height:1.45}',
+    '.inv-grid .inv-row{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:5px;min-height:132px;padding:8px;border-radius:10px}',
+    '.inv-grid .inv-check{position:absolute;top:8px;right:8px;z-index:2;width:18px;height:18px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.65))}',
+    '.inv-grid .inv-sprite{width:100%;height:48px;font-size:22px;border-radius:7px}',
+    '.inv-grid .inv-main{flex:1 1 auto;display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:4px}',
+    '.inv-grid .inv-name-line{padding-right:0}',
+    '.inv-grid .inv-name{font-size:11.5px;line-height:1.35}',
+    '.inv-grid .inv-badges{gap:3px}',
+    '.inv-grid .inv-badge{font-size:10px;line-height:1.5;padding:0 5px}',
+    '.inv-grid .inv-meta{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:baseline;gap:2px 6px;flex:none;font-size:10.5px;line-height:1.35}',
+    '.inv-grid .inv-m-rarity{grid-column:1;grid-row:1;font-weight:600}',
+    '.inv-grid .inv-m-quality{grid-column:2;grid-row:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.inv-grid .inv-m-weight{grid-column:3;grid-row:1;text-align:right;white-space:nowrap}',
+    '.inv-grid .inv-m-coins{grid-column:1 / span 2;grid-row:2;color:#ffe8b0;font-weight:600;white-space:nowrap}',
+    '.inv-grid .inv-m-date{grid-column:3;grid-row:2;text-align:right;white-space:nowrap;color:#94a1ac}',
+    '.inv-main{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}',
+    '.inv-name-line{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto;max-width:100%}',
+    '.inv-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;min-width:0}',
+    '.inv-badges{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0;flex:0 1 auto}',
+    '.inv-badges:empty{display:none}',
+    '.inv-badge{font-size:11px;font-weight:600;padding:0 5px;border-radius:99px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);color:#cfd6dd;line-height:1.45;white-space:nowrap}',
     '.inv-badge.shiny{border-color:rgba(255,217,112,.55);color:#ffd970}',
     '.inv-badge.disp{border-color:rgba(139,233,253,.5);color:#8be9fd}',
     '.inv-badge.kept{border-color:rgba(255,255,255,.3);color:#dfe5ea}',
-    '.inv-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums}',
-    '.inv-m-coins{color:#f0f4f7}',
-    '.inv-more{align-self:center}',
-    '.inv-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 10px;text-align:center;color:#cfd6dd;font-size:12px}',
+    '.inv-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1 0 100%;font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums}',
+    '.inv-m-coins{color:#f0f4f7;font-weight:500}',
+    '.inv-more{min-height:30px;align-self:center;padding:0 12px;font-weight:500}',
+    '.inv-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 10px;text-align:center;color:#cfd6dd;font-size:12px}',
+    '.inv-empty-icon{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(139,233,253,.08);border:1px solid rgba(139,233,253,.22);color:#8be9fd}',
+    '.inv-empty-icon .msi{width:18px;height:18px}',
     '.inv-empty-text{margin:0;max-width:460px;line-height:1.5}',
     '.inv-empty-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}',
-    '.inv-foot{display:flex;flex-direction:column;gap:6px}',
+    '.inv-foot{display:flex;flex-direction:column;gap:6px;border-top:1px solid rgba(255,255,255,.08);padding-top:8px}',
     '.inv-rules-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#aab4bf}',
-    '.inv-rules-line{min-width:0;overflow:hidden;text-overflow:ellipsis}',
-    '.inv-link{min-height:28px;padding:0 6px;font-size:11px;border-color:transparent;background:transparent;color:#8be9fd;text-decoration:underline}',
+    '.inv-rules-line{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.inv-link{min-height:28px;padding:0 7px;font-size:11px;border-color:transparent;background:transparent;color:#8be9fd;text-decoration:none}',
+    '.inv-link[aria-expanded="true"]{background:rgba(139,233,253,.1);border-color:rgba(139,233,253,.35)}',
+    '.inv-link[aria-expanded="true"] .inv-caret{transform:rotate(180deg)}',
     '.inv-rules-wrap .inv-menu{left:auto;right:0;top:auto;bottom:calc(100% + 4px)}',
-    '.inv-foot-acts{display:flex;gap:6px;flex-wrap:wrap}',
+    '.inv-foot-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}',
+    '.inv-act{min-height:32px;padding:0 11px;border-radius:9px}',
     '.inv-primary{background:rgba(90,209,139,.2);border-color:rgba(90,209,139,.55);color:#e6fff0;font-weight:600}',
     '.inv-sell{background:rgba(242,193,78,.16);border-color:rgba(242,193,78,.5);color:#ffeec4;font-weight:600}',
     '.inv-act:disabled{opacity:.45;cursor:default}',
-    '.inv-hint{font-size:11px;color:#f2c14e}',
+    '.inv-hint{display:flex;align-items:flex-start;gap:6px;font-size:11px;color:#f2c14e;line-height:1.4}',
+    '.inv-hint .msi{flex:none;margin-top:1px}',
+    '.inv-hint-text{min-width:0;overflow-wrap:anywhere}',
     '.inv-review-host{position:absolute;inset:0;pointer-events:none}',
     '.inv-review{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(6,10,14,.62);border-radius:18px;pointer-events:auto;cursor:pointer}',
     '.inv-review-card{width:min(520px,94%);max-height:80vh;overflow:auto;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid var(--af-stroke);background:var(--af-glass-strong);box-shadow:var(--af-shadow);display:flex;flex-direction:column;gap:8px;cursor:default;outline:none}',
@@ -4184,8 +4223,10 @@ const SPECIES = [
     '.inv-review-note{margin:0;font-size:11px;color:#94a1ac}',
     '.inv-review-tick{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#ffe0a3;cursor:pointer;min-height:28px}',
     '.inv-review-acts{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}',
-    '.inv-cancel,.inv-confirm{min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--af-stroke);background:rgba(255,255,255,.06);color:var(--af-text);font:inherit;font-size:12px;cursor:pointer}',
+    '.inv-cancel,.inv-confirm{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--af-stroke);background:rgba(255,255,255,.06);color:var(--af-text);font:inherit;font-size:12px;cursor:pointer}',
+    '.inv-cancel:hover:not(:disabled),.inv-confirm:hover:not(:disabled){background:rgba(255,255,255,.11);border-color:rgba(255,255,255,.24)}',
     '.inv-confirm{background:rgba(90,209,139,.24);border-color:rgba(90,209,139,.6);color:#e6fff0;font-weight:600}',
+    '.inv-confirm:hover:not(:disabled){background:rgba(90,209,139,.32);border-color:rgba(90,209,139,.7)}',
     '.inv-cancel:disabled,.inv-confirm:disabled{opacity:.45;cursor:default}',
     '.inv-progress-card{width:min(460px,94%);box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid var(--af-stroke);background:var(--af-glass-strong);box-shadow:var(--af-shadow);display:flex;flex-direction:column;gap:8px;cursor:default;outline:none}',
     '.inv-progress-title{font-size:13.5px;font-weight:600}',
@@ -4194,7 +4235,8 @@ const SPECIES = [
     '.inv-progress-bar{height:100%;width:100%;transform:scaleX(0);transform-origin:left center;background:linear-gradient(90deg,rgba(90,209,139,.75),rgba(139,233,253,.8));transition:transform .2s ease}',
     '.inv-progress-note{margin:0;font-size:11px;color:#94a1ac}',
     '.inv-progress-acts{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}',
-    '@media (max-width:620px){.inv-toolbar .inv-sort{margin-left:0}.inv-meta{gap:6px 10px}.inv-list.inv-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}',
+    '@media (max-width:620px){.inv-toolbar-end{margin-left:0}.inv-list.inv-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}',
+    '@media (max-width:480px){.inv-grid .inv-meta{display:flex;flex-wrap:wrap;gap:2px 6px}.inv-grid .inv-m-rarity,.inv-grid .inv-m-quality,.inv-grid .inv-m-weight,.inv-grid .inv-m-coins,.inv-grid .inv-m-date{grid-column:auto;grid-row:auto;text-align:left}.inv-tab{gap:4px;padding:0 8px}.inv-search-field{flex-basis:100%}}',
   ].join('\n');
 
   /**
@@ -4209,6 +4251,12 @@ const SPECIES = [
     var root = deps.root;
     var el = deps.el;
     var uiIcon = deps.icon;
+    /** @param {string} name @param {string} [cls] */
+    function invIcon(name, cls) {
+      var svg = typeof uiIcon === 'function' ? uiIcon(name, cls) : null;
+      if (svg && typeof svg.setAttribute === 'function') svg.setAttribute('data-icon', name);
+      return svg || document.createTextNode('');
+    }
     var wireSpecular = deps.wireSpecular || function () {};
     var TIER_NAMES = deps.tierNames || ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Secret', 'Halloween', 'Christmas'];
     var TIER_COLORS = deps.tierColors || {};
@@ -4574,8 +4622,8 @@ const SPECIES = [
         ' on display · ' + invCountText(kept) + ' kept by rules · ' + invCountText(planCount) + ' sellable';
       if (ui.invSummary.textContent !== summary) ui.invSummary.textContent = summary;
       if (ui.invTabInv) {
-        ui.invTabInv.textContent = 'Inventory ' + invCountText(invCount);
-        ui.invTabAq.textContent = 'Aquarium ' + invCountText(aqCount);
+        if (ui.invTabInvCount) ui.invTabInvCount.textContent = invCountText(invCount); else ui.invTabInv.textContent = 'Inventory ' + invCountText(invCount);
+        if (ui.invTabAqCount) ui.invTabAqCount.textContent = invCountText(aqCount); else ui.invTabAq.textContent = 'Aquarium ' + invCountText(aqCount);
         ui.invTabInv.setAttribute('aria-selected', invState.view === 'inventory' ? 'true' : 'false');
         ui.invTabAq.setAttribute('aria-selected', invState.view === 'aquarium' ? 'true' : 'false');
       }
@@ -4587,13 +4635,19 @@ const SPECIES = [
       if (ui.invViewGrid) ui.invViewGrid.setAttribute('aria-pressed', invState.layout === 'grid' ? 'true' : 'false');
       if (ui.invSortSel) ui.invSortSel.value = invState.sort;
       if (ui.invDirBtn) {
-        ui.invDirBtn.textContent = invState.dir === 'desc' ? '↓' : '↑';
-        ui.invDirBtn.title = 'Sort direction: ' + (invState.dir === 'desc' ? 'descending' : 'ascending');
+        if (ui.invDirBtn.getAttribute('data-dir') !== invState.dir) {
+          ui.invDirBtn.setAttribute('data-dir', invState.dir);
+          while (ui.invDirBtn.firstChild) ui.invDirBtn.removeChild(ui.invDirBtn.firstChild);
+          ui.invDirBtn.appendChild(invIcon(invState.dir === 'desc' ? 'arrow_down_narrow_wide' : 'arrow_up_narrow_wide'));
+        }
+        var dirLabel = 'Sort direction: ' + (invState.dir === 'desc' ? 'descending' : 'ascending');
+        ui.invDirBtn.setAttribute('aria-label', dirLabel);
+        ui.invDirBtn.title = dirLabel;
       }
-      if (ui.invRarityBtn) ui.invRarityBtn.textContent = 'Rarity' + (invState.rarities.length ? ' (' + invState.rarities.length + ')' : '') + ' ▾';
-      if (ui.invQualityBtn) ui.invQualityBtn.textContent = 'Quality' + (invState.qualities.length ? ' (' + invState.qualities.length + ')' : '') + ' ▾';
+      if (ui.invRarityLabel) ui.invRarityLabel.textContent = 'Rarity' + (invState.rarities.length ? ' (' + invState.rarities.length + ')' : '');
+      if (ui.invQualityLabel) ui.invQualityLabel.textContent = 'Quality' + (invState.qualities.length ? ' (' + invState.qualities.length + ')' : '');
       var line = invRuleLine();
-      if (ui.invRulesLine.textContent !== line) ui.invRulesLine.textContent = line;
+      if (ui.invRulesLine.textContent !== line) { ui.invRulesLine.textContent = line; ui.invRulesLine.title = line; }
       // Footer
       var selected = invSelectedRows();
       var n = selected.length, coins = 0, shards = 0, unknown = false;
@@ -4603,15 +4657,17 @@ const SPECIES = [
       }
       if (ui.invSelText) {
         ui.invSelText.textContent = 'Selected: ' + invCountText(n) + ' fish' + (n && !unknown ? ' · ' + invCountText(coins) + ' coins' : '');
+        ui.invSelText.classList.toggle('on', n > 0);
       }
       var view = invState.view;
       if (ui.invMoveBtn) {
-        ui.invMoveBtn.textContent = view === 'aquarium' ? ('Move ' + n + ' to inventory') : ('Move ' + n + ' to aquarium');
+        var moveLabel = view === 'aquarium' ? ('Move ' + n + ' to inventory') : ('Move ' + n + ' to aquarium');
+        if (ui.invMoveLabel) ui.invMoveLabel.textContent = moveLabel; else ui.invMoveBtn.textContent = moveLabel;
         ui.invMoveBtn.disabled = invJobBusy || n === 0 || invGameSellOpen;
       }
       if (ui.invSellBtn) {
         ui.invSellBtn.classList.toggle('hide', view === 'aquarium');
-        ui.invSellBtn.textContent = 'Sell ' + n + ' selected…';
+        if (ui.invSellLabel) ui.invSellLabel.textContent = 'Sell ' + n + ' selected…'; else ui.invSellBtn.textContent = 'Sell ' + n + ' selected…';
         ui.invSellBtn.disabled = invJobBusy || n === 0 || !invGameSellOpen;
       }
       var hint = '';
@@ -4621,7 +4677,8 @@ const SPECIES = [
         hint += (hint ? ' · ' : '') + "Open Marlin's Fish Shack sell screen first, then reopen this window";
       }
       if (ui.invHint) {
-        if (ui.invHint.textContent !== hint) ui.invHint.textContent = hint;
+        if (ui.invHintText) { if (ui.invHintText.textContent !== hint) ui.invHintText.textContent = hint; }
+        else if (ui.invHint.textContent !== hint) ui.invHint.textContent = hint;
         ui.invHint.classList.toggle('hide', !hint);
       }
     }
@@ -4649,14 +4706,15 @@ const SPECIES = [
       if (!reset) { try { list.scrollTop = prevScroll; } catch (e) {} }
       if (ui.invListHead) ui.invListHead.classList.toggle('hide', total === 0);
       if (ui.invMore) {
+        var moreText = '';
         if (total > invRendered) {
           ui.invMore.classList.remove('hide');
-          if (invRendered >= INV_CAP) ui.invMore.textContent = invCountText(total - invRendered) + ' more — use search or filters to narrow the list';
-          else ui.invMore.textContent = 'Show ' + Math.min(INV_PAGE, total - invRendered) + ' more';
+          if (invRendered >= INV_CAP) moreText = invCountText(total - invRendered) + ' more — use search or filters to narrow the list';
+          else moreText = 'Show ' + Math.min(INV_PAGE, total - invRendered) + ' more';
         } else {
           ui.invMore.classList.add('hide');
-          ui.invMore.textContent = '';
         }
+        if (ui.invMoreLabel) ui.invMoreLabel.textContent = moreText; else ui.invMore.textContent = moreText;
       }
       // Select-visible checkbox state (visible unprotected rows only).
       if (ui.invSelectVisible) {
@@ -4692,11 +4750,18 @@ const SPECIES = [
           if (!action) { ui.invEmptyBtn.classList.add('hide'); }
           else {
             ui.invEmptyBtn.classList.remove('hide');
+            var emptyAction = action === 'filters' ? 'filters' : 'check';
+            if (ui.invEmptyBtnIcon && ui.invEmptyBtn.getAttribute('data-action') !== emptyAction) {
+              ui.invEmptyBtn.setAttribute('data-action', emptyAction);
+              while (ui.invEmptyBtnIcon.firstChild) ui.invEmptyBtnIcon.removeChild(ui.invEmptyBtnIcon.firstChild);
+              ui.invEmptyBtnIcon.appendChild(invIcon(emptyAction === 'filters' ? 'eraser' : 'refresh_cw', 'sm'));
+              if (ui.invEmptyBtnLabel) ui.invEmptyBtnLabel.textContent = emptyAction === 'filters' ? 'Clear filters' : 'Check again';
+            }
             if (action === 'filters') {
-              ui.invEmptyBtn.textContent = 'Clear filters';
+              if (!ui.invEmptyBtnLabel) ui.invEmptyBtn.textContent = 'Clear filters';
               ui.invEmptyBtn.onclick = function () { invResetFilters(); invSyncControls(); invRender(true); };
             } else {
-              ui.invEmptyBtn.textContent = 'Check again';
+              if (!ui.invEmptyBtnLabel) ui.invEmptyBtn.textContent = 'Check again';
               ui.invEmptyBtn.onclick = function () { invTick(); };
             }
           }
@@ -4734,16 +4799,18 @@ const SPECIES = [
       var nameEl = el('span', 'inv-name', row.name);
       nameEl.title = row.name + (row.isShiny ? ' (Shiny)' : '');
       nameLine.appendChild(nameEl);
-      if (row.isShiny) nameLine.appendChild(el('span', 'inv-badge shiny', 'Shiny'));
-      if (row.shards > 0) nameLine.appendChild(el('span', 'inv-badge', '★ ' + row.shards));
-      if (row.isInAquarium && row.onDisplay) nameLine.appendChild(el('span', 'inv-badge disp', '★ On display'));
-      if (row.isInAquarium && !row.onDisplay) nameLine.appendChild(el('span', 'inv-badge', 'Not on display'));
+      main.appendChild(nameLine);
+      var badges = el('div', 'inv-badges');
+      if (row.isShiny) badges.appendChild(el('span', 'inv-badge shiny', 'Shiny'));
+      if (row.shards > 0) badges.appendChild(el('span', 'inv-badge', '★ ' + row.shards));
+      if (row.isInAquarium && row.onDisplay) badges.appendChild(el('span', 'inv-badge disp', '★ On display'));
+      if (row.isInAquarium && !row.onDisplay) badges.appendChild(el('span', 'inv-badge', 'Not on display'));
       if (row.protected) {
         var keptBadge = el('span', 'inv-badge kept', 'Kept');
         keptBadge.title = row.reasonsText.join(' · ');
-        nameLine.appendChild(keptBadge);
+        badges.appendChild(keptBadge);
       }
-      main.appendChild(nameLine);
+      main.appendChild(badges);
       var meta = el('div', 'inv-meta');
       meta.appendChild(el('span', 'inv-m-rarity', row.rarity || 'Unknown'));
       if (row.rarity && TIER_COLORS[row.rarity]) meta.lastChild.style.color = TIER_COLORS[row.rarity];
@@ -5307,7 +5374,7 @@ const SPECIES = [
       invHead.appendChild(el('div', 'inv-head-title', 'Fish inventory'));
       var invCloseBtn = /** @type {HTMLButtonElement} */ (el('button', 'icon inv-close'));
       invCloseBtn.type = 'button';
-      invCloseBtn.appendChild(uiIcon('close', 'sm'));
+      invCloseBtn.appendChild(invIcon('close', 'sm'));
       invCloseBtn.setAttribute('aria-label', 'Close fish inventory');
       invCloseBtn.title = 'Close (Esc)';
       invCloseBtn.addEventListener('click', invCloseSheet);
@@ -5319,11 +5386,15 @@ const SPECIES = [
       var invBannerText = el('span', 'inv-banner-text', '');
       var invBannerClose = /** @type {HTMLButtonElement} */ (el('button', 'icon inv-banner-close'));
       invBannerClose.type = 'button';
-      invBannerClose.appendChild(uiIcon('close', 'sm'));
+      invBannerClose.appendChild(invIcon('close', 'sm'));
       invBannerClose.setAttribute('aria-label', 'Dismiss message');
       invBannerClose.addEventListener('click', function () { invSetBanner('', ''); });
       invBanner.append(invBannerText, invBannerClose);
       var invSearchRow = el('div', 'inv-search-row');
+      var invSearchField = el('div', 'inv-search-field');
+      var invSearchIcon = el('span', 'inv-search-icon');
+      invSearchIcon.setAttribute('aria-hidden', 'true');
+      invSearchIcon.appendChild(invIcon('search', 'sm'));
       var invSearch = /** @type {HTMLInputElement} */ (el('input', 'inv-search'));
       invSearch.type = 'search';
       invSearch.placeholder = 'Search fish…';
@@ -5333,22 +5404,31 @@ const SPECIES = [
       invSearch.setAttribute('aria-label', 'Search fish');
       var invSearchClear = /** @type {HTMLButtonElement} */ (el('button', 'icon inv-search-clear hide'));
       invSearchClear.type = 'button';
-      invSearchClear.appendChild(uiIcon('close', 'sm'));
+      invSearchClear.appendChild(invIcon('close', 'sm'));
       invSearchClear.setAttribute('aria-label', 'Clear search');
       invSearchClear.title = 'Clear search';
+      invSearchField.append(invSearchIcon, invSearch, invSearchClear);
       var invTabs = el('div', 'inv-tabs');
       invTabs.setAttribute('role', 'tablist');
       invTabs.setAttribute('aria-label', 'Inventory view');
-      var invTabInv = /** @type {HTMLButtonElement} */ (el('button', 'inv-tab', 'Inventory'));
+      var invTabInv = /** @type {HTMLButtonElement} */ (el('button', 'inv-tab'));
       invTabInv.type = 'button';
       invTabInv.setAttribute('role', 'tab');
       invTabInv.setAttribute('aria-selected', 'true');
-      var invTabAq = /** @type {HTMLButtonElement} */ (el('button', 'inv-tab', 'Aquarium'));
+      invTabInv.appendChild(invIcon('package', 'sm'));
+      invTabInv.appendChild(document.createTextNode('Inventory '));
+      var invTabInvCount = el('span', 'inv-tab-count', '0');
+      invTabInv.appendChild(invTabInvCount);
+      var invTabAq = /** @type {HTMLButtonElement} */ (el('button', 'inv-tab'));
       invTabAq.type = 'button';
       invTabAq.setAttribute('role', 'tab');
       invTabAq.setAttribute('aria-selected', 'false');
+      invTabAq.appendChild(invIcon('waves', 'sm'));
+      invTabAq.appendChild(document.createTextNode('Aquarium '));
+      var invTabAqCount = el('span', 'inv-tab-count', '0');
+      invTabAq.appendChild(invTabAqCount);
       invTabs.append(invTabInv, invTabAq);
-      invSearchRow.append(invSearch, invSearchClear, invTabs);
+      invSearchRow.append(invSearchField, invTabs);
       var invToolbar = el('div', 'inv-toolbar');
 
       function invMenuCheck(labelText, checked, onChange) {
@@ -5362,10 +5442,13 @@ const SPECIES = [
       }
 
       var invRarityWrap = el('div', 'inv-menu-wrap');
-      var invRarityBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-filter-btn', 'Rarity ▾'));
+      var invRarityBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-filter-btn'));
       invRarityBtn.type = 'button';
+      invRarityBtn.title = 'Filter by rarity';
       invRarityBtn.setAttribute('aria-expanded', 'false');
       invRarityBtn.setAttribute('aria-haspopup', 'true');
+      var invRarityLabel = el('span', 'inv-filter-label', 'Rarity');
+      invRarityBtn.append(invRarityLabel, invIcon('chevron_down', 'sm inv-caret'));
       var invRarityMenu = el('div', 'inv-menu hide');
       invRarityMenu.setAttribute('role', 'group');
       invRarityMenu.setAttribute('aria-label', 'Filter by rarity');
@@ -5381,10 +5464,13 @@ const SPECIES = [
       });
       invRarityWrap.append(invRarityBtn, invRarityMenu);
       var invQualityWrap = el('div', 'inv-menu-wrap');
-      var invQualityBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-filter-btn', 'Quality ▾'));
+      var invQualityBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-filter-btn'));
       invQualityBtn.type = 'button';
+      invQualityBtn.title = 'Filter by quality';
       invQualityBtn.setAttribute('aria-expanded', 'false');
       invQualityBtn.setAttribute('aria-haspopup', 'true');
+      var invQualityLabel = el('span', 'inv-filter-label', 'Quality');
+      invQualityBtn.append(invQualityLabel, invIcon('chevron_down', 'sm inv-caret'));
       var invQualityMenu = el('div', 'inv-menu hide');
       invQualityMenu.setAttribute('role', 'group');
       invQualityMenu.setAttribute('aria-label', 'Filter by quality');
@@ -5399,15 +5485,21 @@ const SPECIES = [
         }));
       });
       invQualityWrap.append(invQualityBtn, invQualityMenu);
-      var invShinyBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-toggle', 'Shiny'));
+      var invShinyBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-toggle'));
       invShinyBtn.type = 'button';
+      invShinyBtn.title = 'Show Shiny fish only';
       invShinyBtn.setAttribute('aria-pressed', 'false');
-      var invShardsBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-toggle', 'Shards'));
+      invShinyBtn.append(invIcon('sparkles', 'sm'), el('span', 'inv-toggle-label', 'Shiny'));
+      var invShardsBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-toggle'));
       invShardsBtn.type = 'button';
+      invShardsBtn.title = 'Show fish with Star Shards only';
       invShardsBtn.setAttribute('aria-pressed', 'false');
-      var invKeptBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-toggle', 'Kept'));
+      invShardsBtn.append(invIcon('gem', 'sm'), el('span', 'inv-toggle-label', 'Shards'));
+      var invKeptBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-toggle'));
       invKeptBtn.type = 'button';
+      invKeptBtn.title = 'Show fish kept by smart-sell rules only';
       invKeptBtn.setAttribute('aria-pressed', 'false');
+      invKeptBtn.append(invIcon('bookmark', 'sm'), el('span', 'inv-toggle-label', 'Kept'));
       var invSortSel = /** @type {HTMLSelectElement} */ (el('select', 'sel inv-sort'));
       invSortSel.setAttribute('aria-label', 'Sort fish');
       [['value', 'Value'], ['rarity', 'Rarity'], ['quality', 'Quality'], ['weight', 'Weight'], ['name', 'Name'], ['newest', 'Newest']].forEach(function (opt) {
@@ -5417,17 +5509,25 @@ const SPECIES = [
         invSortSel.appendChild(o);
       });
       invSortSel.value = invState.sort;
-      var invDirBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-dir', '↓'));
+      invSortSel.title = 'Sort by';
+      var invDirBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-dir'));
       invDirBtn.type = 'button';
-      invDirBtn.setAttribute('aria-label', 'Sort direction');
+      invDirBtn.setAttribute('data-dir', 'desc');
+      invDirBtn.setAttribute('aria-label', 'Sort direction: descending');
       invDirBtn.title = 'Sort direction: descending';
-      invToolbar.append(invRarityWrap, invQualityWrap, invShinyBtn, invShardsBtn, invKeptBtn, invSortSel, invDirBtn);
+      invDirBtn.appendChild(invIcon('arrow_down_narrow_wide'));
+      var invToolbarEnd = el('div', 'inv-toolbar-end');
+      invToolbarEnd.append(invSortSel, invDirBtn);
+      invToolbar.append(invRarityWrap, invQualityWrap, invShinyBtn, invShardsBtn, invKeptBtn, invToolbarEnd);
       var invSelRow = el('div', 'inv-sel-row');
-      var invSmartBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act', 'Smart-sell picks'));
+      var invSmartBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act'));
       invSmartBtn.type = 'button';
-      invSmartBtn.title = 'select the safe sell candidates: Common/Uncommon/Rare, Fine/Decent, nothing protected';
-      var invClearBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act', 'Clear'));
+      invSmartBtn.title = 'Select safe sell candidates: Common, Uncommon or Rare; Fine or Decent; nothing protected';
+      invSmartBtn.append(invIcon('sparkles', 'sm'), el('span', 'inv-btn-label', 'Smart-sell picks'));
+      var invClearBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act'));
       invClearBtn.type = 'button';
+      invClearBtn.title = 'Clear selection';
+      invClearBtn.append(invIcon('eraser', 'sm'), el('span', 'inv-btn-label', 'Clear'));
       var invSelText = el('span', 'inv-sel-text', 'Selected: 0 fish');
       invSelRow.append(invSmartBtn, invClearBtn, invSelText);
       var invListHead = el('div', 'inv-list-head');
@@ -5439,39 +5539,53 @@ const SPECIES = [
       var invViewSwitch = el('div', 'inv-view-switch');
       invViewSwitch.setAttribute('role', 'group');
       invViewSwitch.setAttribute('aria-label', 'Fish layout');
-      var invViewList = /** @type {HTMLButtonElement} */ (el('button', 'inv-view-btn', 'List'));
+      var invViewList = /** @type {HTMLButtonElement} */ (el('button', 'inv-view-btn'));
       invViewList.type = 'button';
       invViewList.setAttribute('aria-pressed', 'true');
       invViewList.title = 'List view';
-      var invViewGrid = /** @type {HTMLButtonElement} */ (el('button', 'inv-view-btn', 'Grid'));
+      invViewList.append(invIcon('list', 'sm'), el('span', 'inv-view-label', 'List'));
+      var invViewGrid = /** @type {HTMLButtonElement} */ (el('button', 'inv-view-btn'));
       invViewGrid.type = 'button';
       invViewGrid.setAttribute('aria-pressed', 'false');
       invViewGrid.title = 'Grid view';
+      invViewGrid.append(invIcon('layout_grid', 'sm'), el('span', 'inv-view-label', 'Grid'));
       invViewSwitch.append(invViewList, invViewGrid);
       invListHead.appendChild(invViewSwitch);
       var invList = el('ul', 'inv-list');
       invList.setAttribute('aria-label', 'Fish inventory rows');
       var invMore = /** @type {HTMLButtonElement} */ (el('button', 'inv-more hide'));
       invMore.type = 'button';
+      var invMoreLabel = el('span', 'inv-more-label', '');
+      invMore.append(invIcon('chevron_down', 'sm'), invMoreLabel);
       var invEmpty = el('div', 'inv-empty hide');
+      var invEmptyIcon = el('div', 'inv-empty-icon');
+      invEmptyIcon.setAttribute('aria-hidden', 'true');
+      invEmptyIcon.appendChild(invIcon('fish'));
       var invEmptyText = el('p', 'inv-empty-text', '');
       var invEmptyActs = el('div', 'inv-empty-acts');
-      var invEmptyBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act', 'Check again'));
+      var invEmptyBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act'));
       invEmptyBtn.type = 'button';
-      var invOpenGameBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act', 'Open game inventory'));
+      invEmptyBtn.setAttribute('data-action', 'check');
+      var invEmptyBtnIcon = el('span', 'inv-btn-icon');
+      invEmptyBtnIcon.appendChild(invIcon('refresh_cw', 'sm'));
+      var invEmptyBtnLabel = el('span', 'inv-empty-btn-label', 'Check again');
+      invEmptyBtn.append(invEmptyBtnIcon, invEmptyBtnLabel);
+      var invOpenGameBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act'));
       invOpenGameBtn.type = 'button';
-      invOpenGameBtn.title = 'press the game\'s I key to open Fishing Inventory once';
+      invOpenGameBtn.title = 'Press the game\'s I key to open Fishing Inventory once';
+      invOpenGameBtn.append(invIcon('external_link', 'sm'), el('span', 'inv-btn-label', 'Open game inventory'));
       invOpenGameBtn.addEventListener('click', invOpenGameInventoryFromSheet);
       invEmptyActs.append(invEmptyBtn, invOpenGameBtn);
-      invEmpty.append(invEmptyText, invEmptyActs);
+      invEmpty.append(invEmptyIcon, invEmptyText, invEmptyActs);
       var invFoot = el('div', 'inv-foot');
       var invRulesRow = el('div', 'inv-rules-row');
       var invRulesLine = el('span', 'inv-rules-line', 'Rules: Top qualities · Epic+ event · Shiny · Shards · Best copy');
       var invRulesWrap = el('div', 'inv-menu-wrap inv-rules-wrap');
-      var invRulesBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-link', 'Edit'));
+      var invRulesBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-link'));
       invRulesBtn.type = 'button';
       invRulesBtn.setAttribute('aria-label', 'Edit smart-sell rules');
       invRulesBtn.setAttribute('aria-expanded', 'false');
+      invRulesBtn.append(invIcon('pencil', 'sm'), el('span', 'inv-link-label', 'Edit'));
       var invRulesPop = el('div', 'inv-menu inv-rules-pop hide');
       invRulesPop.setAttribute('role', 'group');
       invRulesPop.setAttribute('aria-label', 'Smart-sell rule overrides');
@@ -5484,27 +5598,35 @@ const SPECIES = [
       invRulesWrap.append(invRulesBtn, invRulesPop);
       invRulesRow.append(invRulesLine, invRulesWrap);
       var invFootActs = el('div', 'inv-foot-acts');
-      var invMoveBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act inv-primary', 'Move 0 to aquarium'));
+      var invMoveBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act inv-primary'));
       invMoveBtn.type = 'button';
-      var invSellBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act inv-sell', 'Sell 0 selected…'));
+      var invMoveLabel = el('span', 'inv-btn-label', 'Move 0 to aquarium');
+      invMoveBtn.append(invIcon('arrow_right_left', 'sm'), invMoveLabel);
+      var invSellBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act inv-sell'));
       invSellBtn.type = 'button';
+      var invSellLabel = el('span', 'inv-btn-label', 'Sell 0 selected…');
+      invSellBtn.append(invIcon('coins', 'sm'), invSellLabel);
       invFootActs.append(invMoveBtn, invSellBtn);
-      var invHint = el('div', 'inv-hint hide', '');
+      var invHint = el('div', 'inv-hint hide');
+      var invHintText = el('span', 'inv-hint-text', '');
+      invHint.append(invIcon('info', 'sm'), invHintText);
       invFoot.append(invRulesRow, invFootActs, invHint);
       var invReviewHost = el('div', 'inv-review-host');
-      invPanel.append(invHead, invSummary, invBanner, invSearchRow, invToolbar, invSelRow, invListHead, invList, invMore, invEmpty, invFoot);
+      var invControlsRow = el('div', 'inv-controls-row');
+      invControlsRow.append(invSelRow, invListHead);
+      invPanel.append(invHead, invSummary, invBanner, invSearchRow, invToolbar, invControlsRow, invList, invMore, invEmpty, invFoot);
       invSheet.append(invPanel, invReviewHost);
       Object.assign(ui, {
         invSheet: invSheet, invPanel: invPanel, invCloseBtn: invCloseBtn,
         invSummary: invSummary, invBanner: invBanner, invBannerText: invBannerText, invBannerClose: invBannerClose,
-        invSearch: invSearch, invSearchClear: invSearchClear, invTabs: invTabs, invTabInv: invTabInv, invTabAq: invTabAq,
-        invRarityBtn: invRarityBtn, invRarityMenu: invRarityMenu, invQualityBtn: invQualityBtn, invQualityMenu: invQualityMenu,
-        invShinyBtn: invShinyBtn, invShardsBtn: invShardsBtn, invKeptBtn: invKeptBtn, invSortSel: invSortSel, invDirBtn: invDirBtn,
+        invSearch: invSearch, invSearchClear: invSearchClear, invSearchField: invSearchField, invSearchIcon: invSearchIcon, invTabs: invTabs, invTabInv: invTabInv, invTabAq: invTabAq, invTabInvCount: invTabInvCount, invTabAqCount: invTabAqCount,
+        invRarityBtn: invRarityBtn, invRarityLabel: invRarityLabel, invRarityMenu: invRarityMenu, invQualityBtn: invQualityBtn, invQualityLabel: invQualityLabel, invQualityMenu: invQualityMenu,
+        invShinyBtn: invShinyBtn, invShardsBtn: invShardsBtn, invKeptBtn: invKeptBtn, invSortSel: invSortSel, invDirBtn: invDirBtn, invToolbarEnd: invToolbarEnd,
         invSmartBtn: invSmartBtn, invClearBtn: invClearBtn, invSelText: invSelText,
-        invListHead: invListHead, invSelectVisible: invSelectVisible, invViewList: invViewList, invViewGrid: invViewGrid, invList: invList, invMore: invMore,
-        invEmpty: invEmpty, invEmptyText: invEmptyText, invEmptyBtn: invEmptyBtn, invOpenGameBtn: invOpenGameBtn,
+        invListHead: invListHead, invControlsRow: invControlsRow, invSelectVisible: invSelectVisible, invViewList: invViewList, invViewGrid: invViewGrid, invList: invList, invMore: invMore, invMoreLabel: invMoreLabel,
+        invEmpty: invEmpty, invEmptyIcon: invEmptyIcon, invEmptyText: invEmptyText, invEmptyBtn: invEmptyBtn, invEmptyBtnIcon: invEmptyBtnIcon, invEmptyBtnLabel: invEmptyBtnLabel, invOpenGameBtn: invOpenGameBtn,
         invRulesLine: invRulesLine, invRulesBtn: invRulesBtn, invRulesPop: invRulesPop,
-        invMoveBtn: invMoveBtn, invSellBtn: invSellBtn, invHint: invHint, invReviewHost: invReviewHost
+        invMoveBtn: invMoveBtn, invMoveLabel: invMoveLabel, invSellBtn: invSellBtn, invSellLabel: invSellLabel, invHint: invHint, invHintText: invHintText, invReviewHost: invReviewHost
       });
 
       // ---- fish inventory sheet wiring ----
@@ -24078,6 +24200,100 @@ const SPECIES = [
       ['line', { x1: '18', x2: '21', y1: '12', y2: '15' }],
       ['path', { d: 'M3.59 3.59A2 2 0 0 0 3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 1.41-.59' }],
       ['path', { d: 'M21 15V5a2 2 0 0 0-2-2H9' }]
+    ],
+    search: [
+      ['path', { d: 'm21 21-4.34-4.34' }],
+      ['circle', { cx: '11', cy: '11', r: '8' }]
+    ],
+    chevron_down: [['path', { d: 'm6 9 6 6 6-6' }]],
+    arrow_down_narrow_wide: [
+      ['path', { d: 'm3 16 4 4 4-4' }],
+      ['path', { d: 'M7 20V4' }],
+      ['path', { d: 'M11 4h4' }],
+      ['path', { d: 'M11 8h7' }],
+      ['path', { d: 'M11 12h10' }]
+    ],
+    arrow_up_narrow_wide: [
+      ['path', { d: 'm3 8 4-4 4 4' }],
+      ['path', { d: 'M7 4v16' }],
+      ['path', { d: 'M11 12h4' }],
+      ['path', { d: 'M11 16h7' }],
+      ['path', { d: 'M11 20h10' }]
+    ],
+    list: [
+      ['path', { d: 'M3 5h.01' }],
+      ['path', { d: 'M3 12h.01' }],
+      ['path', { d: 'M3 19h.01' }],
+      ['path', { d: 'M8 5h13' }],
+      ['path', { d: 'M8 12h13' }],
+      ['path', { d: 'M8 19h13' }]
+    ],
+    layout_grid: [
+      ['rect', { width: '7', height: '7', x: '3', y: '3', rx: '1' }],
+      ['rect', { width: '7', height: '7', x: '14', y: '3', rx: '1' }],
+      ['rect', { width: '7', height: '7', x: '14', y: '14', rx: '1' }],
+      ['rect', { width: '7', height: '7', x: '3', y: '14', rx: '1' }]
+    ],
+    waves: [
+      ['path', { d: 'M2 12q2.5 2 5 0t5 0 5 0 5 0' }],
+      ['path', { d: 'M2 19q2.5 2 5 0t5 0 5 0 5 0' }],
+      ['path', { d: 'M2 5q2.5 2 5 0t5 0 5 0 5 0' }]
+    ],
+    package: [
+      ['path', { d: 'M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z' }],
+      ['path', { d: 'M12 22V12' }],
+      ['polyline', { points: '3.29 7 12 12 20.71 7' }],
+      ['path', { d: 'm7.5 4.27 9 5.15' }]
+    ],
+    sparkles: [
+      ['path', { d: 'M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z' }],
+      ['path', { d: 'M20 2v4' }],
+      ['path', { d: 'M22 4h-4' }],
+      ['circle', { cx: '4', cy: '20', r: '2' }]
+    ],
+    gem: [
+      ['path', { d: 'M10.5 3 8 9l4 13 4-13-2.5-6' }],
+      ['path', { d: 'M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3z' }],
+      ['path', { d: 'M2 9h20' }]
+    ],
+    bookmark: [
+      ['path', { d: 'M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z' }]
+    ],
+    eraser: [
+      ['path', { d: 'M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21' }],
+      ['path', { d: 'm5.082 11.09 8.828 8.828' }]
+    ],
+    pencil: [
+      ['path', { d: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z' }],
+      ['path', { d: 'm15 5 4 4' }]
+    ],
+    info: [
+      ['circle', { cx: '12', cy: '12', r: '10' }],
+      ['path', { d: 'M12 16v-4' }],
+      ['path', { d: 'M12 8h.01' }]
+    ],
+    coins: [
+      ['path', { d: 'M13.744 17.736a6 6 0 1 1-7.48-7.48' }],
+      ['path', { d: 'M15 6h1v4' }],
+      ['path', { d: 'm6.134 14.768.866-.5 2 3.464' }],
+      ['circle', { cx: '16', cy: '8', r: '6' }]
+    ],
+    arrow_right_left: [
+      ['path', { d: 'm16 3 4 4-4 4' }],
+      ['path', { d: 'M20 7H4' }],
+      ['path', { d: 'm8 21-4-4 4-4' }],
+      ['path', { d: 'M4 17h16' }]
+    ],
+    refresh_cw: [
+      ['path', { d: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8' }],
+      ['path', { d: 'M21 3v5h-5' }],
+      ['path', { d: 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16' }],
+      ['path', { d: 'M8 16H3v5' }]
+    ],
+    external_link: [
+      ['path', { d: 'M15 3h6v6' }],
+      ['path', { d: 'M10 14 21 3' }],
+      ['path', { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }]
     ]
   };
 
