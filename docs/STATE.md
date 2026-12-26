@@ -2,21 +2,21 @@
 
 <!-- Bounded projection: respect state-guard thresholds; pk:checkpoint archives history to docs/STATE-ARCHIVE.md. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.131 published 2026-12-26 (Fish inventory + smart sell; PR #41 merged `3e5ae24`; manifest `docs/releases/3.9.131.json` published; base 3.9.130 published 2026-12-25, archived; three waivers deferred to 3.9.132, not passed). Earlier history in `docs/STATE-ARCHIVE.md`.
+- **Project**: lofitown-autofishing; autofish 3.9.132 candidate 2026-12-26 (Fish inventory sheet UX fix + List/Grid view; draft PR; manifest `docs/releases/3.9.132.json` candidate; base 3.9.131 published 2026-12-26, archived; three waivers from 3.9.131 remain not passed). Earlier history in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.131 PUBLISHED 2026-12-26** — Fish inventory + smart sell (PR #41 merged `3e5ae24`; release commit `e788b58d27d23522742c85bbd8441e3648cf4ece`; tag `v3.9.131`); CI `51888351370` green; source `03:10:39Z`, mirror `03:11:12Z`, both 1,415,576 / `5b4698a5…`; stable URL HTTP 200 same bytes/hash; `release.js --check` 0; fresh-profile PASS 12.7 s (266×596 px, guard 0); three waivers waived, not passed (see Manifest).
-- **Branch**: `main`; **Updated**: 2026-12-26.
+- **Status**: **3.9.132 CANDIDATE 2026-12-26 (unreleased)** — Fish inventory sheet UX fix + List/Grid view (owner report on v3.9.131 in BrowserOS Neo; code commit `86904f1`; build 1,419,816 / `f4b023b6…`; full 1225/1225; draft PR only, no merge/tag/release/publish); base 3.9.131 published (tag `v3.9.131` → `e788b58`; CI `51888351370`).
+- **Branch**: `freebuff/fish-inventory-ux-grid` (draft PR; base 3.9.131 on `main`); **Updated**: 2026-12-26.
 - **Engine Version**: v2.13.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.131
-tag: v3.9.131
-commit: e788b58d27d23522742c85bbd8441e3648cf4ece
-status: published
-asset_size_bytes: 1415576
-asset_sha256: 5b4698a54ecd7ccdb48ccfdb0efca5133f0a5cb41598533b89ccb8e8f9fd572d
+version: 3.9.132
+tag: v3.9.132
+commit: 86904f10d2a73541c91fa64b628bae64bd1ab7ed
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
-- **Owner live gates**: `readme-synced-species-capture` and old trophy cards passed 2026-12-16; `species-reload-live-check` passed 3.9.120; PiP 3.9.123 and in-place 3.9.126 passed; `firefox-live-session` retired (never called passed); W1 idle PASS; **W1 A2 PASSED** 2026-12-21 (p95 3.0/2.0/1.8 ms); A3 Option B re-capture **PASSED C1–C5** on 3.9.129 (lockDial +10.75%, clean 8.22%); W1 overall awaits owner acceptance; W2 not passed. Three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` E1) deferred to 3.9.132, not passed. 3.9.131 fish live checks: reader/order/move/batched sales; full sale, 500-batch and hand clicks not run.
+- **Owner live gates**: `readme-synced-species-capture` and old trophy cards passed 2026-12-16; `species-reload-live-check` passed 3.9.120; PiP 3.9.123 and in-place 3.9.126 passed; `firefox-live-session` retired (never called passed); W1 idle PASS; **W1 A2 PASSED** 2026-12-21 (p95 3.0/2.0/1.8 ms); A3 Option B re-capture **PASSED C1–C5** on 3.9.129 (lockDial +10.75%, clean 8.22%); W1 overall awaits owner acceptance; W2 not passed. Three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` E1) deferred to 3.9.132, not passed. 3.9.131 fish live checks: reader/order/move/batched sales; full sale, 500-batch and hand clicks not run. 3.9.132 candidate: real Chromium fixture checked; live 26k-row click not run (tab disconnected).
 ---
 
 ## 2. Milestone & Task Progress
@@ -32,33 +32,34 @@ asset_sha256: 5b4698a54ecd7ccdb48ccfdb0efca5133f0a5cb41598533b89ccb8e8f9fd572d
 - [x] **3.9.130 release** (L3; published 2026-12-25; tag `v3.9.130` → `a895a75`; CI `51820537306`; both 1,247,703 / `d579375d…`; stable URL same hash; fresh-profile not launched, not passed; three waivers deferred to 3.9.131).
 - [x] **Fish inventory + smart sell** (L2; 2026-12-25; PR #41 merged `3e5ae24`; 3.9.131): `docs/tasks/TASK-2026-12-25-fish-inventory-and-smart-sell.md`; M1–M4, waves 1–3 (sheet module, 26k caches, analyze memo, fast readCache); full 1223/1223, typecheck 0, validator VALID, build 1,415,576 / `5b4698a5…`; live sell fixed, 6 Anchovy sold, cancel after batch 1; 500-batch/full sale/hand clicks not run; review `docs/reviews/2026-12-25-fish-inventory-and-smart-sell.md`.
 - [x] **3.9.131 release** (L3; published 2026-12-26; tag `v3.9.131` → `e788b58`; CI `51888351370`; both 1,415,576 / `5b4698a5…`; stable URL same hash; release.js --check 0; fresh-profile PASS 12.7 s; three waivers deferred to 3.9.132, not passed).
+- [x] **Fish inventory sheet UX fix + List/Grid view** (L2 follow-up; 2026-12-26; draft PR; 3.9.132 candidate): `docs/tasks/TASK-2026-12-26-fish-inventory-ux.md`; scoped `.inv-sheet .hide`, menus/popover/empty state hidden, Escape/focus, search clear, List/Grid; full 1225/1225; Chromium 1170×874 and 600×800; build 1,419,816 / `f4b023b6…`; live 26k-row click not run; no merge/tag/release/publish; review `docs/reviews/2026-12-26-fish-inventory-ux.md`.
 
 ---
 
 ## 3. Active Working Set
 - **Target Workspace / Package**: standalone repo, plain CommonJS + browser globals
-- **Active RFC / Spec**: 3.9.131 published `docs/releases/3.9.131-publication-plan.md` / `docs/releases/3.9.131.md` (2026-12-26); 3.9.130 published `docs/releases/3.9.130-publication-plan.md` / `docs/releases/3.9.130.md`; earlier in `docs/STATE-ARCHIVE.md`.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-26-3.9.131-release.md` (published 2026-12-26); manifest `docs/releases/3.9.131.json` (published).
-- **Release authorization checkpoint** (`AUTH-3.9.131-release-20261226`): owner instruction "push commits and prepare for release and publish" (2026-12-26, recorded `2026-12-26T02:58:00Z` in the plan) = merge/push PR #41, release prep, release commit, tag `v3.9.131`, push, source/mirror release, verify, closeout; executed; three waivers deferred to 3.9.132, not passed; durable copy in release Task Record.
-- **Run authorization checkpoint** (`AUTH-fish-inventory-smart-sell-20261225` + follow-up `AUTH-fish-inventory-checks-install-20261225`): owner instructions for M1–M5, draft PR #41, candidate prep and waves 1–3; copies in feature Task Record.
+- **Active RFC / Spec**: 3.9.132 candidate `docs/releases/3.9.132.md` / task `docs/tasks/TASK-2026-12-26-fish-inventory-ux.md` (2026-12-26); 3.9.131 published `docs/releases/3.9.131-publication-plan.md` / `docs/releases/3.9.131.md`; earlier in `docs/STATE-ARCHIVE.md`.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-26-fish-inventory-ux.md` (in progress — draft PR); manifest `docs/releases/3.9.132.json` (candidate).
+- **Release authorization checkpoint** (`AUTH-3.9.131-release-20261226`): published 3.9.131 record; tags `v3.9.120`..`v3.9.131` must not move; three waivers deferred to 3.9.132, not passed.
+- **Run authorization checkpoint** (`AUTH-fish-inventory-smart-sell-20261225` + `AUTH-fish-inventory-ux-20261226`): owner instructions for M1–M5, draft PR #41, and the 2026-12-26 UX follow-up (`pk:auto until pr` = local commits, branch push, draft PR only); copies in Task Records.
 - **Key Source Files**: `src/game-inventory.js`, `src/game-inventory-bridge.js`, `src/inventory-sheet.js`, `autofish.js`, `session.js`, `panel.js`, `types.d.ts`, `dist/autofish.user.js`, `tests/`, `docs/*`.
 - **Verification Commands**: `npm run typecheck`; `node --test`; `bash .promptkit/scripts/check-doctor.sh`; release: `scripts/validate-release-manifest.sh --root .`, `check-release-manifest.js --mirror`, doctor `--release`, `release.js --check`.
 ---
 ## 3A. Execution-Control Projection (Optional)
 > `docs/tasks/<task-id>.md` is authoritative; escape `|` as `\|` in tables.
-- **Task ID**: `TASK-2026-12-26-3.9.131-release`
-- **Task Record**: `docs/tasks/TASK-2026-12-26-3.9.131-release.md`
-- **Ceremony Level**: 2 (Controlled) for release prep; the 3.9.131 release is L3 and authorized by owner instruction "push commits and prepare for release and publish".
-- **Specification**: `docs/releases/3.9.131-publication-plan.md`
-- **Execution Scope**: `src/game-inventory.js`, `src/game-inventory-bridge.js`, `src/inventory-sheet.js`, `autofish.js`, `session.js`, `panel.js`, `build-userscript.js`, `types.d.ts`, `tests/`, `package.json`, `package-lock.json`, `dist/autofish.user.js` (1,415,576), `docs/releases/3.9.131*`, `docs/releases/archive/3.9.130.json` (archived unchanged), feature task/review, specs unchanged, this release task, owner docs (`README.md`, `AUTOFISH.md`, `docs/STATE.md`, `docs/README.md`, `docs/releases/CHECKLIST.md`); no detector, threshold, calibration or schema change.
-- **Execution State**: published 2026-12-26; tag v3.9.131 → e788b58; CI 51888351370 green; source 03:10:39Z, mirror 03:11:12Z, both 1,415,576 / 5b4698a5…; stable URL HTTP 200 same bytes/hash; fresh-profile PASS 12.7 s (266×596 px, guard 0); three waivers deferred to 3.9.132, not passed
-- **Next Action**: Published 2026-12-26 (tag v3.9.131 → e788b58; CI 51888351370 green; source/mirror 1,415,576 / 5b4698a5…; stable URL HTTP 200 same bytes/hash; fresh-profile PASS 12.7 s; release.js --check 0). Do not move tags v3.9.120..v3.9.131. Carry the three waived gates to 3.9.132 as not passed.
-- **Mapped `pk:tasks` Status**: published 2026-12-26; three waivers deferred to 3.9.132, not passed
-- **Active Task Pointer**: `TASK-2026-12-26-3.9.131-release` (published)
+- **Task ID**: `TASK-2026-12-26-fish-inventory-ux`
+- **Task Record**: `docs/tasks/TASK-2026-12-26-fish-inventory-ux.md`
+- **Ceremony Level**: 2 (Controlled) — owner-directed bug fix and UX follow-up to published 3.9.131; draft PR only (`pk:auto until pr`).
+- **Specification**: `docs/specs/2026-12-25-fish-inventory-and-smart-sell.md` (approved, unchanged, 52,008 bytes / `0de13d6a…`); the owner follow-up of 2026-12-26 adds the optional grid view and fixes the sheet overlays.
+- **Execution Scope**: `src/inventory-sheet.js`, `tests/inventory-sheet.test.js`, `tests/panel-render.test.js`, `dist/autofish.user.js` (1,419,816), `package.json`, `package-lock.json`, `docs/tasks/TASK-2026-12-26-fish-inventory-ux.md`, `docs/reviews/2026-12-26-fish-inventory-ux.md`, `docs/releases/3.9.132.json`, `docs/releases/3.9.132.md`, `docs/releases/archive/3.9.131.json` (moved unchanged), `docs/releases/3.9.131.md` (status block removed), owner docs (`README.md`, `AUTOFISH.md`, `docs/STATE.md`, `docs/README.md`); no spec, detector, threshold, calibration, reader, bridge, formula or schema change.
+- **Execution State**: candidate 3.9.132, unreleased; code commit 86904f1; build 1,419,816 / f4b023b6…; local checks pass; draft PR only
+- **Next Action**: Review the draft PR and run a real-game check when the lofi.town tab reconnects; no merge, tag, release or publish under this task. Do not move tags v3.9.120..v3.9.131.
+- **Mapped `pk:tasks` Status**: in progress — draft PR; candidate 3.9.132 unreleased; three 3.9.131 waivers remain not passed
+- **Active Task Pointer**: `TASK-2026-12-26-fish-inventory-ux` (in progress — draft PR)
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Start Time**: 2026-12-26 02:47 UTC
-- **Current Revision**: 3.9.131 published 2026-12-26 (tag v3.9.131 → e788b58; CI 51888351370; source 03:10:39Z, mirror 03:11:12Z; 1,415,576 / 5b4698a5…; fresh-profile PASS 12.7 s)
+- **Start Time**: 2026-12-26 03:40 UTC
+- **Current Revision**: 3.9.132 candidate 2026-12-26 (code commit 86904f1; build 1,419,816 / f4b023b6…; base 3.9.131 published)
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
@@ -108,11 +109,10 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 ---
 
 ## 7. Next Immediate Actions (Queued)
-1. 3.9.131 published 2026-12-26: tag `v3.9.131` → `e788b58`; CI `51888351370` green; source `03:10:39Z`, mirror `03:11:12Z`, both 1,415,576 / `5b4698a5…`; stable URL HTTP 200 same hash; release.js --check 0; fresh-profile PASS 12.7 s; three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` E1 pending) deferred to 3.9.132, **not passed**; do not move tags `v3.9.120`..`v3.9.131`.
-2. 3.9.130 published 2026-12-25 (tag `v3.9.130` → `a895a75`; CI `51820537306`; both 1,247,703 / `d579375d…`); three waivers carried to 3.9.131, not passed.
-3. 3.9.129 published 2026-12-21 (tag `v3.9.129` → `01aeac5`; CI `50807856944` green; both 1,225,494 / `d01531c7…`; fresh-profile PASS 13.4 s); tags `v3.9.120`..`v3.9.129` must not move.
-4. W1 `speed-calibration-matrix` **awaits owner acceptance**: idle PASS; A2 **PASSED** (2026-12-21, p95 3.0/2.0/1.8 ms); A3 Option B 3.9.129 re-capture **PASSED C1–C5** (lockDial +10.75%, clean 8.22%); W2 field-watch **not passed** (L-09 + field-only catches pass; L-01/L-03/L-04/L-08 carried; rest re-held D2). `firefox-live-session` retired.
-5. Release tags, mirrors and frozen dist artifacts must not move; history in `docs/releases/CHECKLIST.md` and §5.
+1. 3.9.132 candidate 2026-12-26 (unreleased, draft PR): Fish inventory sheet UX fix + List/Grid view (`docs/tasks/TASK-2026-12-26-fish-inventory-ux.md`); code commit `86904f1`; build 1,419,816 / `f4b023b6…`; full 1225/1225; live 26k-row click not run; no merge/tag/release/publish; do not move tags `v3.9.120`..`v3.9.131`.
+2. 3.9.131 published 2026-12-26 (tag `v3.9.131` → `e788b58`; CI `51888351370`; both 1,415,576 / `5b4698a5…`; fresh-profile PASS 12.7 s); 3.9.130 published 2026-12-25 (tag `v3.9.130` → `a895a75`; both 1,247,703 / `d579375d…`); three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` E1 pending) deferred to 3.9.132, **not passed**; do not move tags `v3.9.120`..`v3.9.131`.
+3. W1 `speed-calibration-matrix` **awaits owner acceptance**: idle PASS; A2 **PASSED** (2026-12-21, p95 3.0/2.0/1.8 ms); A3 Option B 3.9.129 re-capture **PASSED C1–C5** (lockDial +10.75%, clean 8.22%); W2 field-watch **not passed** (L-09 + field-only catches pass; L-01/L-03/L-04/L-08 carried; rest re-held D2). `firefox-live-session` retired.
+4. Release tags, mirrors and frozen dist artifacts must not move; history in `docs/releases/CHECKLIST.md` and §5.
 ---
 
 ## 8. Session Continuity Log
@@ -122,6 +122,7 @@ Compact record of pairing sessions (older rows in `docs/STATE-ARCHIVE.md`).
 
 | Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
 | :--- | :--- | :--- | :--- |
+| 2026-12-26 | Buffy | Fish inventory sheet UX fix + List/Grid (draft PR) | Owner report on v3.9.131 at Marlin's sell shack: menus, Edit rules popover, empty banner and empty state stuck over rows; fixed .inv-sheet .hide, menu Escape/focus, aria-expanded, popover upward, search clear and List/Grid switch; jsdom panel tests + CSS assertions; Chromium/BrowserOS Neo fixture 1170×874 and 600×800; full 1225/1225; typecheck 0; build 1,419,816 / f4b023b6…; candidate 3.9.132 (draft PR); live 26k-row click not run (tab disconnected); no merge/tag/release/publish. | `src/inventory-sheet.js`; `tests/`; `dist/autofish.user.js`; task/review; `docs/releases/3.9.132*`; owner docs |
 | 2026-12-26 | Buffy | 3.9.131 release (published) | Owner instruction "push commits and prepare for release and publish" recorded 2026-12-26T02:58:00Z; PR #41 merged 3e5ae24; release commit e788b58; lightweight tag v3.9.131 (03:08:40Z); CI 51888351370 green (test/typecheck/release); source 03:10:39Z (id 497986627), mirror 03:11:12Z (id 497987004), both 1,415,576 / 5b4698a5…; anonymous stable URL HTTP 200 same bytes/hash @version 3.9.131; release.js --check 0; fresh-profile PASS 12.7 s (266×596 px, guard 0); three waivers deferred to 3.9.132, not passed; publication record pushed without moving the tag. | `docs/releases/3.9.131*`, `docs/tasks/TASK-2026-12-26-3.9.131-release.md`, owner docs, `CHECKLIST.md`, `STATE-ARCHIVE.md` |
 | 2026-12-25 | Buffy | Fish inventory + smart sell (`pk:auto --until pr`) | `AUTH-fish-inventory-smart-sell-20261225` + follow-up `AUTH-fish-inventory-checks-install-20261225`: M1–M4; 3.9.131 candidate (draft PR #41; manifest `docs/releases/3.9.131.json`, 3.9.130 archived; dist 1,415,576 / `5b4698a5…`); wave 1 `src/inventory-sheet.js` + 26k caches, analyze memo; wave 3 fast readCache; full 1223/1223; validator VALID; CI green on wave 3; live sheet 26,459 rows; live gate reader 26,398, order, `sell-screen-closed`, Leech move; live sell fixed, cancel live, 6 Anchovy sold; 500-fish batch, full sale, hand/Update clicks not run; no tag/release/publish. | `src/game-inventory.js`; `src/game-inventory-bridge.js`; `autofish.js`; `session.js`; `panel.js`; `types.d.ts`; `dist/autofish.user.js`; `tests/game-inventory*.test.js`; `tests/session.test.js`; task/review; `README.md`; `AUTOFISH.md`; `docs/README.md`; `docs/STATE.md` |
 
@@ -133,6 +134,7 @@ Older rows archived in `docs/STATE-ARCHIVE.md`.
 
 | Session | Turns | Measured in/out | Estimated context payload | Note |
 | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-26 (3.9.132 candidate) | not tracked | host telemetry unavailable | not measured | verification=full 1225/1225, typecheck 0, docs 7/7, two builds 1,419,816 / `f4b023b6…`, focused 84/84, validator candidate VALID, manifest check pass, doctor 0 (docs-drift 10/10), git diff --check, Chromium fixture 1170×874 + 600×800, live 26k-row click not run; code commit `86904f1`; outcome=draft PR |
 | 2026-12-25 (3.9.130 release) | not tracked | host telemetry unavailable | not measured | verification=full 1177 (1176 pass, 1 skipped), typecheck 0, two builds 1,247,703 / `d579375d…`, docs 4/4, validator/manifest published (--mirror verified), doctor 0 local (docs-drift 10/10), git diff --check, release commit `a895a75`, lightweight tag `v3.9.130`, CI `51820537306` green (test/typecheck/release), source `17:19:24Z`, mirror `17:19:38Z`, both 1,247,703 / `d579375d…`, anonymous stable URL HTTP 200 same bytes/hash `@version 3.9.130`; release.js --check and local online doctor --release not run (no gh/token); fresh-profile check failed to launch (libglib-2.0.so.0 missing), not passed; three waivers deferred to 3.9.131, not passed; publication record `9566285`; final CI `51821787362` green (release job doctor --release passed); closeout commit `c3802c9`; closeout CI `51822036514` green (release job doctor --release passed); outcome=published |
 | 2026-12-26 (3.9.131 release) | not tracked | host telemetry unavailable | not measured | verification=full 1223/1223, typecheck 0, two builds 1,415,576 / `5b4698a5…`, docs 7/7, validator/manifest published (`--mirror` verified), doctor 0 (`docs-drift` 10/10), git diff --check, release commit `e788b58`, lightweight tag `v3.9.131` (`03:08:40Z`), CI `51888351370` green (test/typecheck/release), source `03:10:39Z` (id 497986627), mirror `03:11:12Z` (id 497987004), both 1,415,576 / `5b4698a5…`, anonymous stable URL HTTP 200 same bytes/hash `@version 3.9.131`, release.js --check 0, fresh-profile PASS 12.7 s (266×596 px, guard 0), three waivers deferred to 3.9.132 not passed; outcome=published |
 | 2026-12-25 (3.9.130 release) | not tracked | host telemetry unavailable | not measured | verification=full 1177 (1176 pass, 1 skipped), typecheck 0, two builds 1,247,703 / `d579375d…`, docs 4/4, validator/manifest published (--mirror verified), doctor 0 local (docs-drift 10/10), git diff --check, release commit `a895a75`, lightweight tag `v3.9.130`, CI `51820537306` green (test/typecheck/release), source `17:19:24Z`, mirror `17:19:38Z`, both 1,247,703 / `d579375d…`, anonymous stable URL HTTP 200 same bytes/hash `@version 3.9.130`; release.js --check and local online doctor --release not run (no gh/token); fresh-profile check failed to launch (libglib-2.0.so.0 missing), not passed; three waivers deferred to 3.9.131, not passed; publication record `9566285`; final CI `51821787362` green (release job doctor --release passed); closeout commit `c3802c9`; closeout CI `51822036514` green (release job doctor --release passed); outcome=published |
