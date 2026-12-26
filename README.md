@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.130 · published 2026-12-25 · 3.9.131 approved (publication in progress) · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.131 · published 2026-12-26 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.131
 tag: v3.9.131
-commit: 3e5ae24cc1185a25227fb1dcd2baba74952ade20
-status: approved
-asset_size_bytes: 0
-asset_sha256:
+commit: e788b58d27d23522742c85bbd8441e3648cf4ece
+status: published
+asset_size_bytes: 1415576
+asset_sha256: 5b4698a54ecd7ccdb48ccfdb0efca5133f0a5cb41598533b89ccb8e8f9fd572d
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not supported and is not claimed; browser support is Chrome/Edge only. The Firefox live gate was retired as not supported on 2026-12-18 (D1 Option B; never called passed); the [3.9.120 measured fail](docs/reviews/2026-12-17-firefox-live-3.9.120.md) stays historical.
@@ -64,11 +64,11 @@ The obvious alternatives are doing the loop manually or using another lofi.town 
 5. Click a chair, bench or stool at the water's edge and wait for the game's own **CAST!** prompt. The bot cannot seat you.
 6. Press **Start** on the panel. The badge changes to **RUNNING** and `presses` starts climbing.
 
-There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.130`) or this browser-console command:
+There is no shell command for the basic install; step 3 is the URL. After installation, verify it with the panel header (`v3.9.131`) or this browser-console command:
 
 ```js
 __fish.version
-// "3.9.130"
+// "3.9.131"
 ```
 
 ### Nothing happened?
@@ -87,9 +87,9 @@ __fish.version
 
 ## Status
 
-**Release 3.9.131, approved 2026-12-26 (publication in progress).** PR #41 merged into `main` as `3e5ae24`; release commit and tag `v3.9.131` pending. Manifest [docs/releases/3.9.131.json](docs/releases/3.9.131.json) approved under the owner instruction "push commits and prepare for release and publish" recorded `2026-12-26T02:58:00Z`; build 1,415,576 bytes / `5b4698a5…`; full suite 1223/1223, typecheck 0, docs 7/7, doctor 0. Ships fish inventory window, aquarium moves and smart sell plus wave 1–3 inventory-sheet performance work. Three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` E1 pending) deferred to 3.9.132, not passed. Plan: [3.9.131-publication-plan.md](docs/releases/3.9.131-publication-plan.md).
+**Published release: 3.9.131, 2026-12-26.** Tag `v3.9.131` → `e788b58` (lightweight GitHub reference, `03:08:40Z`); CI `51888351370` green; source `03:10:39Z`, mirror `03:11:12Z`, both **1,415,576 bytes / `5b4698a5…`**; anonymous stable URL HTTP 200 same bytes/hash, `@version 3.9.131`, stable `@updateURL` present; `releases/latest` serves 3.9.131; `release.js --check` 0; fresh-profile PASS 12.7 s (version 3.9.131, panel mounted 266×596 px, guard 0, stable `@updateURL` present). Ships fish inventory window, aquarium moves and smart sell plus wave 1–3 inventory-sheet performance work: read-only game-cache reader, formulas/top-50 set, smart-sell protections and plan, game-UI bridge with ≤500-fish batched jobs, list-lag wait, sold-only partial coins, progress card and Cancel; live 6 cheap Anchovy sold and cancel after batch 1; real 500-fish batch, full 11,751-pick sale and hand clicks not run. Three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` E1 pending) deferred to 3.9.132, not passed; `firefox-live-session` retired.
 
-**Published release: 3.9.130, 2026-12-25.** Tag `v3.9.130` → `a895a75` (lightweight GitHub reference, `17:16:50Z`); CI `51820537306` green; source `17:19:24Z`, mirror `17:19:38Z`, both **1,247,703 bytes / `d579375d…`**; anonymous stable URL HTTP 200 same bytes/hash, `@version 3.9.130`, stable `@updateURL` present; `releases/latest` serves 3.9.130. `release.js --check` and local online `doctor --release` release stages were not run (no `gh` CLI or token in the release sandbox); fresh-profile check could not launch Chrome for Testing in the sandbox (`libglib-2.0.so.0` missing) and is not counted as passed. Ships Secret trophy card capture: one-slot padded card-frame snapshot and slot-first encoder, optional card-node probe (never crop geometry), actor input evidence, honest early-dismissal failures, bounded diagnostics ring, loop hold-input guard, additive `captureMeta` and shared `trophyDiagBuild`; no schema, detector, threshold, calibration or snapshot-cache change. Build **1,247,703 bytes / `d579375d…`** twice; full suite **1177** (1176 pass, 1 skipped); typecheck 0; docs 4/4; validator/manifest published; doctor 0 local; publication record `9566285`; final CI `51821787362` green (`doctor --release` passed); closeout commit `c3802c9`; final closeout CI `51822036514` green. Three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` — live next-Secret gate E1 pending) are waived, not passed, deferred to 3.9.131; `firefox-live-session` retired.
+**Prior release: 3.9.130, 2026-12-25.** Tag `v3.9.130` → `a895a75` (lightweight GitHub reference, `17:16:50Z`); CI `51820537306` green; source `17:19:24Z`, mirror `17:19:38Z`, both **1,247,703 bytes / `d579375d…`**; anonymous stable URL HTTP 200 same bytes/hash, `@version 3.9.130`, stable `@updateURL` present; `releases/latest` serves 3.9.130. `release.js --check` and local online `doctor --release` release stages were not run (no `gh` CLI or token in the release sandbox); fresh-profile check could not launch Chrome for Testing in the sandbox (`libglib-2.0.so.0` missing) and is not counted as passed. Ships Secret trophy card capture: one-slot padded card-frame snapshot and slot-first encoder, optional card-node probe (never crop geometry), actor input evidence, honest early-dismissal failures, bounded diagnostics ring, loop hold-input guard, additive `captureMeta` and shared `trophyDiagBuild`; no schema, detector, threshold, calibration or snapshot-cache change. Build **1,247,703 bytes / `d579375d…`** twice; full suite **1177** (1176 pass, 1 skipped); typecheck 0; docs 4/4; validator/manifest published; doctor 0 local; publication record `9566285`; final CI `51821787362` green (`doctor --release` passed); closeout commit `c3802c9`; final closeout CI `51822036514` green. Three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` — live next-Secret gate E1 pending) are waived, not passed, deferred to 3.9.131; `firefox-live-session` retired.
 
 **Prior release: 3.9.129, 2026-12-21.** Tag `v3.9.129` → `01aeac5`; CI `50807856944` green; source `13:11:20Z`, mirror `13:11:51Z`, both **1,225,494 bytes / `d01531c7…`**; `release.js --check` 0; fresh-profile PASS 13.4 s (version 3.9.129, panel mounted 266×589 px, guard 0, stable `@updateURL` present); `releases/latest` serves v3.9.129. Ships the readUI CSS frame cache (cached detector CSS frame with resize/RO/canvas invalidation) and the A3 Option B harness/capture records. Build **1,225,494 bytes / `d01531c7…`** twice; full suite **1149/1149**; typecheck 0; docs 4/4; doctor 0. Live A3 Option B re-capture on 3.9.129 **PASSED C1–C5** (2 windows/side, 0 rejected; lockDial +10.75%, clean 60 s profile 8.22%). W1 overall awaits owner acceptance; W2 unchanged. Both carried owner live gates (`speed-calibration-matrix`, `field-watch-runbook`) are **waived, not passed** in the 3.9.129 manifest, deferred to **3.9.130**. [Public release](https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/tag/v3.9.129). Details: [docs/releases/3.9.129.md](docs/releases/3.9.129.md).
 

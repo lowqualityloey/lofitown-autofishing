@@ -3,7 +3,7 @@
 - **Task**: `TASK-2026-12-25-fish-inventory-and-smart-sell` (L2, `pk:auto --until pr`)
 - **Spec**: `docs/specs/2026-12-25-fish-inventory-and-smart-sell.md` (approved, unchanged)
 - **Branch / PR**: `freebuff/pull-main-and-upgrade-prompkit-os` → PR #41 merged into `main` as `3e5ae24` (2026-12-26)
-- **Version**: 3.9.131, release approved 2026-12-26 (publication in progress).
+- **Version**: 3.9.131, published 2026-12-26 (tag `v3.9.131` → `e788b58`; CI `51888351370`).
 
 ## What was built
 
@@ -191,4 +191,4 @@ The fish inventory sheet, review/progress overlays, 500 ms timer and keyboard ha
 | Protected classes never preselected | pass (fixture + live plan) |
 | No fetch/token/storage in new modules | pass (source guard + tests) |
 | Fail-closed bridge gates | pass (fixture + live order/sell gate) |
-| Review state | PR #41 merged into `main` as `3e5ae24`; 3.9.131 release approved 2026-12-26 (publication in progress); owner live limits disclosed above (AC-07/AC-14 partial; 500-fish batch, full 11,751-pick sale and hand clicks not run). |
+| Review state | PR #41 merged into `main` as `3e5ae24`; published as 3.9.131 on 2026-12-26 (tag `v3.9.131` → `e788b58`; CI `51888351370`; fresh-profile PASS 12.7 s); owner live limits disclosed above (AC-07/AC-14 partial; real 500-fish batch, full 11,751-pick sale and hand clicks not run). |
