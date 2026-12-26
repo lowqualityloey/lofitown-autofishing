@@ -24,12 +24,12 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.130 · published 2026-12-25 · 3.9.131 candidate (unreleased) · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.130 · published 2026-12-25 · 3.9.131 approved (publication in progress) · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.131
 tag: v3.9.131
-commit: 7294a0264918490e268d24a7f4d3d97e0dd0e8fd
-status: candidate
+commit: 3e5ae24cc1185a25227fb1dcd2baba74952ade20
+status: approved
 asset_size_bytes: 0
 asset_sha256:
 <!-- RELEASE-STATUS:END -->
@@ -86,6 +86,8 @@ __fish.version
 | Badge says RUNNING but the timer is not moving | The watchdog revives a stopped core on its own. If it keeps happening, reload the game tab. After three revives in ten minutes the run stops instead of looping, and the session row records the guard diagnostics. |
 
 ## Status
+
+**Release 3.9.131, approved 2026-12-26 (publication in progress).** PR #41 merged into `main` as `3e5ae24`; release commit and tag `v3.9.131` pending. Manifest [docs/releases/3.9.131.json](docs/releases/3.9.131.json) approved under the owner instruction "push commits and prepare for release and publish" recorded `2026-12-26T02:58:00Z`; build 1,415,576 bytes / `5b4698a5…`; full suite 1223/1223, typecheck 0, docs 7/7, doctor 0. Ships fish inventory window, aquarium moves and smart sell plus wave 1–3 inventory-sheet performance work. Three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` E1 pending) deferred to 3.9.132, not passed. Plan: [3.9.131-publication-plan.md](docs/releases/3.9.131-publication-plan.md).
 
 **Published release: 3.9.130, 2026-12-25.** Tag `v3.9.130` → `a895a75` (lightweight GitHub reference, `17:16:50Z`); CI `51820537306` green; source `17:19:24Z`, mirror `17:19:38Z`, both **1,247,703 bytes / `d579375d…`**; anonymous stable URL HTTP 200 same bytes/hash, `@version 3.9.130`, stable `@updateURL` present; `releases/latest` serves 3.9.130. `release.js --check` and local online `doctor --release` release stages were not run (no `gh` CLI or token in the release sandbox); fresh-profile check could not launch Chrome for Testing in the sandbox (`libglib-2.0.so.0` missing) and is not counted as passed. Ships Secret trophy card capture: one-slot padded card-frame snapshot and slot-first encoder, optional card-node probe (never crop geometry), actor input evidence, honest early-dismissal failures, bounded diagnostics ring, loop hold-input guard, additive `captureMeta` and shared `trophyDiagBuild`; no schema, detector, threshold, calibration or snapshot-cache change. Build **1,247,703 bytes / `d579375d…`** twice; full suite **1177** (1176 pass, 1 skipped); typecheck 0; docs 4/4; validator/manifest published; doctor 0 local; publication record `9566285`; final CI `51821787362` green (`doctor --release` passed); closeout commit `c3802c9`; final closeout CI `51822036514` green. Three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture` — live next-Secret gate E1 pending) are waived, not passed, deferred to 3.9.131; `firefox-live-session` retired.
 
