@@ -59,8 +59,41 @@
       verifyCapMs: 4000,     // the CAST! bubble is the proof the seat is fishing-ready
       budgetMs: 75000,       // one attempt, then the existing manual seat hold takes over
     },
+    // The repair return spot for any zone: the server puts a reloaded page back in the last zone, at
+    // its spawn point, so this route does not open the World Map. It reads the seat the core saved
+    // (x, y, zone, facing) and walks there closed-loop on both axes, turns to the saved facing and
+    // sits. Live 2026-12-26 (Winter Cottage): seated at (362.46, 609.76), seat `portable-down`,
+    // animation `sit_down`, direction `down`, water true. The target is never part of this table:
+    // it is passed to start() from the saved record, so a stale or foreign record cannot steer.
+    'last-seat': {
+      id: 'last-seat',
+      dynamic: true,
+      zoneLabel: null,                  // no map tile: the game itself loads the saved zone
+      label: 'last seat',               // banner copy: "returning to the last seat"
+      menuLabel: 'Last seat',
+      seatLabel: 'Sit in a portable seat',
+      faceKey: 'ArrowDown',             // replaced by the saved seat's own facing key
+      walkPxPerMs: 0.09,                // the same live walk speed as the calibrated shoreline spot
+      walkStepMs: 350,                  // longest single hold while far from the saved seat
+      walkMinMs: 60,                    // shortest hold: ~5 px resolution at 0.09 px/ms
+      walkTolPx: 6,                     // close enough to sit on the saved seat
+      walkMinMovePx: 0.5,               // a hold that moves less is blocked: water's edge stops a standing character
+      walkCapMs: 12000,                 // held ms cap: 1080 px of travel, enough for a 752 px zone
+      faceMs: 100,                      // a short hold that turns to the saved facing (~9 px)
+      nudgeUpMs: 600,                   // the same stand-and-face hold as the static spot
+      stallFps: 8,
+      minFps: 30,
+      bootCapMs: 20000,
+      playCapMs: 15000,
+      zoneCapMs: 10000,                 // the reload's own trip back into the saved zone
+      seatCapMs: 2500,
+      verifyCapMs: 4000,
+      budgetMs: 75000,
+    },
   };
   const DEFAULT_SPOT = 'vivid-swamp-marlins-rear';
+  /** The four facing directions the game reports on the local player, each with its key. */
+  const DIR_KEYS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
 
   /** The default spot for a caller that has no id at all. Never use it to resolve a saved pref or a
    * reload heartbeat: walking to a zone the owner did not choose is worse than not walking. */
@@ -113,6 +146,34 @@
     return (typeof fps === 'number' && isFinite(fps) && fps >= 0) ? fps : null;
   }
 
+  /** A finite number, or null. @param {any} v */
+  function num(v) {
+    return (typeof v === 'number' && isFinite(v)) ? v : null;
+  }
+
+  /** A saved last seat, or null. It is untrusted data: finite coordinates inside the game's map
+   * bounds, a zone slug and an optional known facing are required, anything else is refused. */
+  /** @param {any} t */
+  function seatTarget(t) {
+    if (!t || typeof t !== 'object') return null;
+    const x = num(t.x), y = num(t.y);
+    const zone = typeof t.zone === 'string' && t.zone ? t.zone : null;
+    if (x == null || y == null || !zone) return null;
+    if (x < 0 || y < 0 || x > 4000 || y > 4000) return null;
+    const direction = typeof t.direction === 'string' && DIR_KEYS[t.direction] ? t.direction : null;
+    return { x: x, y: y, zone: zone, direction: direction };
+  }
+
+  /** The stand-and-face key: a dynamic last-seat route turns to its saved facing, a static spot
+   * uses its calibrated shoreline key. */
+  /** @param {any} spot @param {any} s */
+  function faceKeyFor(spot, s) {
+    if (spot && spot.dynamic && s && s.target && s.target.direction && DIR_KEYS[s.target.direction]) {
+      return DIR_KEYS[s.target.direction];
+    }
+    return spot ? spot.faceKey : null;
+  }
+
   /** The wording for a starved frame loop: the seat was never out of reach (live 2026-12-07). */
   /** @param {number} fps */
   function stallReason(fps) {
@@ -120,39 +181,55 @@
   }
 
   /**
-   * A fresh route. `now` and every later clock are the same millisecond clock.
+   * A fresh route. `now` and every later clock are the same millisecond clock. `target` is the
+   * saved last seat ({x, y, zone, direction}) for the dynamic `last-seat` spot and is ignored by
+   * the static spots.
    * @param {string | null | undefined} spotId
    * @param {number} now
+   * @param {any} [target]
    */
-  function start(spotId, now) {
+  function start(spotId, now, target) {
     const spot = spotOf(spotId);
-    return {
+    /** @type {any} */
+    const s = {
       spot: spot.id,
-      step: 'boot',          // boot|play|map|mapWait|zoneWait|walkLeft|walkUp|sit|sitWait|sitRetry|verify|verifyNudge|done|failed
+      step: 'boot',          // boot|play|map|mapWait|zoneWait|walkLeft|walkUp|locate|seatWalk|seatFace|sit|sitWait|sitRetry|verify|verifyNudge|done|failed
       startedAt: now,
       deadline: now + spot.budgetMs,
       stepAt: now,
       until: now,            // no action is due before this
       reason: null,
       attempts: { map: 0, seat: 0, nudge: 0 },
-      walk: { leftMs: 0, fixed: 0, slow: 0 },
+      walk: { leftMs: 0, fixed: 0, slow: 0, ms: 0, axis: null, from: null, stuck: { x: 0, y: 0 }, blocked: { x: false, y: false } },
       lastAction: null,
       actions: 0,
     };
+    if (spot.dynamic) {
+      const tgt = seatTarget(target);
+      if (!tgt) {
+        s.step = 'failed';
+        s.reason = 'no saved seat';
+        return s;
+      }
+      s.target = tgt;
+    }
+    return s;
   }
 
   /**
    * One planning tick. Pure: it only reads `state` and `obs` and mutates `state`.
    *
    * Observations the adapter provides:
-   *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null), seated, prompt,
+   *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null),
+   *   playerY (number | null), facing (the local player's direction: up|down|left|right|null),
+   *   zone (the active scene key, e.g. winter-cottage, or null), seated, prompt,
    *   fps (number | null — the game's own frame rate, so a stalled page is not blamed on the walk)
    *
    * Actions it can return:
    *   clickPlay | clickMap | clickZone | sit | hold {key, ms} | wait | done | fail {reason}
    *
    * @param {any} state
-   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, cameraLeft?: number | null, playerX?: number | null, seated?: boolean, prompt?: boolean, fps?: number | null}} obs
+   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, cameraLeft?: number | null, playerX?: number | null, playerY?: number | null, facing?: string | null, zone?: string | null, seated?: boolean, prompt?: boolean, fps?: number | null}} obs
    * @param {number} now
    * @returns {{state: any, action: any}}
    */
@@ -167,6 +244,10 @@
     switch (s.step) {
       case 'boot':
         if (o.hud) {
+          if (spot.dynamic) {
+            go(s, 'locate', now, 0);
+            return { state: s, action: action('wait') };
+          }
           s.attempts.map = 1;
           go(s, 'mapWait', now, spot.mapCapMs);
           return { state: s, action: action('clickMap') };
@@ -181,6 +262,10 @@
 
       case 'play':
         if (o.hud) {
+          if (spot.dynamic) {
+            go(s, 'locate', now, 0);
+            return { state: s, action: action('wait') };
+          }
           s.attempts.map = 1;
           go(s, 'mapWait', now, spot.mapCapMs);
           return { state: s, action: action('clickMap') };
@@ -271,6 +356,115 @@
         return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.walkUpMs }) };
       }
 
+      case 'locate': {
+        // The reloaded game returns to the saved zone by itself; wait until that zone and the
+        // player position are readable, then start the closed-loop walk. A zone that never matches
+        // is named (the saved seat is in another zone), never guessed around.
+        if (o.seated) {
+          go(s, 'verify', now, 400);
+          return { state: s, action: action('wait') };
+        }
+        const tgt = s.target;
+        const zone = typeof o.zone === 'string' && o.zone ? o.zone : null;
+        const px = num(o.playerX), py = num(o.playerY);
+        if (zone === tgt.zone && px != null && py != null) {
+          go(s, 'seatWalk', now, 0);
+          // fall through to the first walk action on the same tick
+        } else if (now - s.stepAt > spot.zoneCapMs) {
+          if (!zone) return fail(s, 'zone did not load', now);
+          if (zone !== tgt.zone) return fail(s, 'not in the saved zone (' + tgt.zone + ')', now);
+          return fail(s, 'no player position', now);
+        } else {
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+      }
+      // eslint-disable-next-line no-fallthrough
+      case 'seatWalk': {
+        if (o.seated) {
+          go(s, 'verify', now, 400);
+          return { state: s, action: action('wait') };
+        }
+        const tgt = s.target;
+        const px = num(o.playerX), py = num(o.playerY);
+        if (px == null || py == null) return fail(s, 'no player position', now);
+        const wk = s.walk;
+        // Progress check for the previous hold: a hold that moved the character less than
+        // walkMinMovePx on its axis hit something. Live 2026-12-26 (Winter Cottage): the water's
+        // edge stopped the standing character at y 586.9, 23 px short of the seated position
+        // (362.5, 609.8). Each axis keeps its own blocked count: two stalled holds on one axis mark
+        // that axis blocked, and a moving hold resets only that axis.
+        if (wk.axis) {
+          const moved = wk.axis === 'x' ? Math.abs(px - wk.from.x) : Math.abs(py - wk.from.y);
+          if (moved < spot.walkMinMovePx) {
+            if (++wk.stuck[wk.axis] >= 2) wk.blocked[wk.axis] = true;
+          } else {
+            wk.stuck[wk.axis] = 0;
+          }
+          wk.axis = null;
+        }
+        const dx = tgt.x - px, dy = tgt.y - py;
+        const adx = Math.abs(dx), ady = Math.abs(dy);
+        const tol = spot.walkTolPx;
+        const faceY = tgt.direction === 'up' || tgt.direction === 'down';
+        const faceX = tgt.direction === 'left' || tgt.direction === 'right';
+        // Only the saved-facing axis may stop short (the standing character cannot step onto the
+        // water, so the shore holds it short of the saved seat). A blocked across-facing axis
+        // means the seat column itself is walled off: fail instead of sitting well off the seat.
+        const xShort = adx > tol && wk.blocked.x && faceX;
+        const yShort = ady > tol && wk.blocked.y && faceY;
+        const aligned = (adx <= tol || xShort) && (ady <= tol || yShort);
+        if (aligned) {
+          // At the saved seat: turn to the saved facing with one short hold, then sit. A facing
+          // already matching the saved direction needs no hold at all.
+          const facing = typeof o.facing === 'string' ? o.facing : null;
+          const fk = faceKeyFor(spot, s);
+          if (fk && tgt.direction && facing && facing !== tgt.direction) {
+            go(s, 'seatFace', now, spot.faceMs + 150);
+            return { state: s, action: action('hold', { key: fk, ms: spot.faceMs }) };
+          }
+          go(s, 'sitWait', now, spot.seatCapMs);
+          return { state: s, action: action('sit') };
+        }
+        if ((adx > tol && wk.blocked.x && !faceX) || (ady > tol && wk.blocked.y && !faceY)) {
+          return fail(s, 'the saved seat is out of reach', now);
+        }
+        // Same stall bail as the calibrated walk: a page that cannot render cannot walk.
+        const fps = readFps(o.fps);
+        if (fps != null && fps < spot.stallFps) {
+          if (++wk.slow >= 2) return fail(s, stallReason(fps), now);
+          s.until = now + 500;
+          return { state: s, action: action('wait') };
+        }
+        wk.slow = 0;
+        if (wk.ms >= spot.walkCapMs) {
+          return fail(s, fps != null && fps < spot.minFps ? stallReason(fps) : 'did not reach the saved seat', now);
+        }
+        // One axis per tick. Align across the saved facing first (walk x when the seat faces
+        // up/down), so the final approach runs along the saved facing and the water's edge is met
+        // on the saved column: the walkable shoreline is not level. Without a saved facing, walk
+        // the longer remaining axis first. The hold is scaled to the remaining distance and
+        // clamped (60-350 ms) so the closed loop cannot overshoot the seat.
+        const canX = !wk.blocked.x && adx > tol;
+        const canY = !wk.blocked.y && ady > tol;
+        let alongX;
+        if (canX && canY) alongX = faceY ? true : faceX ? false : adx >= ady;
+        else alongX = canX;
+        const rem = alongX ? adx : ady;
+        const key = alongX ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp');
+        const ms = Math.max(spot.walkMinMs, Math.min(spot.walkStepMs, Math.round(rem / spot.walkPxPerMs)));
+        wk.ms += ms;
+        wk.axis = alongX ? 'x' : 'y';
+        wk.from = { x: px, y: py };
+        s.until = now + ms + 110;
+        return { state: s, action: action('hold', { key: key, ms: ms }) };
+      }
+
+      case 'seatFace':
+        // The facing hold has finished: one seat click, then wait for the game to seat it.
+        go(s, 'sitWait', now, spot.seatCapMs);
+        return { state: s, action: action('sit') };
+
       case 'walkUp':
         // The ArrowUp hold has finished: one seat click, then wait for the game to seat it.
         go(s, 'sitWait', now, spot.seatCapMs);
@@ -287,7 +481,7 @@
           // where the seat reads as taken but CAST! never appears.
           s.attempts.seat = 1;
           go(s, 'sitRetry', now, spot.nudgeUpMs + 150);
-          return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
+          return { state: s, action: action('hold', { key: faceKeyFor(spot, s), ms: spot.nudgeUpMs }) };
         }
         return fail(s, 'seat not taken', now);
 
@@ -307,7 +501,7 @@
           if (s.attempts.nudge === 0) {
             s.attempts.nudge = 1;
             go(s, 'verifyNudge', now, spot.nudgeUpMs + 150);
-            return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
+            return { state: s, action: action('hold', { key: faceKeyFor(spot, s), ms: spot.nudgeUpMs }) };
           }
           return fail(s, 'no cast prompt', now);
         }

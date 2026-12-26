@@ -7090,7 +7090,7 @@ const SPECIES = [
     // A sparkle can touch the card border and still be one alpha component. Erode the
     // solid card by two pixels; what survives as a small, warm, edge-adjacent island is FX,
     // not card art. The threshold is deliberately tiny so fins and card trim stay intact.
-    let edgeSpecks = 0, edgePixels = 0;
+    let edgeSpecks = 0, edgePixels = 0, whiteSpecks = 0, whitePixels = 0;
     const coreR = 2;
     const edgeMax = 256;
     const core = new Uint8Array(n);
@@ -7193,6 +7193,124 @@ const SPECIES = [
           d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
         }
       }
+
+      // Cool white ambient particles (winter snow, sparkles) are drawn behind the card, so they
+      // survive the dark-scrim pass as opaque pure-white blobs sticking out of the frame edge.
+      // Live 3.9.133 card PNGs carried them on Epic and Event cards (Marlin, Octopus, Horseshoe
+      // Crab): re-measuring with this pass found 2-3 specks and 570-774 white pixels per card,
+      // and 0 on an older card. (The unit test uses 21x21 and 12x12 synthetic dots.) A particle
+      // touches the frame, so it stays in the card's main alpha component; match it by shape:
+      // near-white, 4-connected, compact, small, touching transparency and mostly outside the
+      // card body rebuilt without near-white pixels. White art highlights are smaller, thinner,
+      // or sit inside that body, so they stay.
+      const whiteMin = 236, whiteMinSide = 10, whiteMaxSide = 28, whiteMinArea = 64, whiteMaxArea = 512;
+      const whiteAt = new Int32Array(n);
+      const white = new Uint8Array(n);
+      let nearWhite = 0;
+      for (let p = 0; p < n; p++) {
+        if (d[p * 4 + 3] <= minAlpha) continue;
+        if (d[p * 4] >= whiteMin && d[p * 4 + 1] >= whiteMin && d[p * 4 + 2] >= whiteMin) { white[p] = 1; nearWhite++; }
+      }
+      let whiteCount = 0;
+      const whiteCandidates = [];
+      for (let p0 = 0; p0 < n && nearWhite; p0++) {
+        if (whiteAt[p0] || !white[p0]) continue;
+        const id = ++whiteCount;
+        let area = 0, touches = false;
+        let wMinX = w, wMinY = h, wMaxX = -1, wMaxY = -1;
+        let head = 0, tail = 1;
+        whiteAt[p0] = id;
+        stack[0] = p0;
+        while (head < tail) {
+          const at = stack[head++];
+          const x = at % w, y = (at - x) / w;
+          area++;
+          if (x < wMinX) wMinX = x;
+          if (x > wMaxX) wMaxX = x;
+          if (y < wMinY) wMinY = y;
+          if (y > wMaxY) wMaxY = y;
+          if (!touches) {
+            if (!x || !y || x + 1 >= w || y + 1 >= h) touches = true;
+            else if (d[(at - 1) * 4 + 3] <= minAlpha || d[(at + 1) * 4 + 3] <= minAlpha ||
+                     d[(at - w) * 4 + 3] <= minAlpha || d[(at + w) * 4 + 3] <= minAlpha) touches = true;
+          }
+          if (x > 0) { const q = at - 1; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
+          if (x + 1 < w) { const q = at + 1; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
+          if (y > 0) { const q = at - w; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
+          if (y + 1 < h) { const q = at + w; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
+        }
+        const bw = wMaxX - wMinX + 1, bh = wMaxY - wMinY + 1;
+        if (touches && area >= whiteMinArea && area <= whiteMaxArea &&
+            bw >= whiteMinSide && bh >= whiteMinSide && bw <= whiteMaxSide && bh <= whiteMaxSide &&
+            Math.max(bw, bh) <= Math.min(bw, bh) * 2 && area * 100 >= bw * bh * 55) {
+          whiteCandidates.push({ id, area });
+        }
+      }
+      if (whiteCandidates.length) {
+        // Card body with near-white pixels left out: erode by coreR, keep the largest core,
+        // dilate by coreR. Only built when a shape candidate exists, so cards without particles
+        // pay one cheap near-white scan.
+        const wCore = new Uint8Array(n), wAt = new Int32Array(n);
+        let wLargest = 0, wLargestArea = 0, wAreas = 0;
+        for (let y = coreR; y < h - coreR; y++) {
+          for (let x = coreR; x < w - coreR; x++) {
+            const p = y * w + x;
+            if (white[p] || d[p * 4 + 3] <= minAlpha) continue;
+            let solid = true;
+            for (let dy = -coreR; dy <= coreR && solid; dy++) {
+              for (let dx = -coreR; dx <= coreR; dx++) {
+                const q = p + dy * w + dx;
+                if (white[q] || d[q * 4 + 3] <= minAlpha) { solid = false; break; }
+              }
+            }
+            if (solid) wCore[p] = 1;
+          }
+        }
+        for (let p = 0; p < n; p++) {
+          if (wAt[p] || !wCore[p]) continue;
+          const id = ++wAreas;
+          wAt[p] = id;
+          let head = 0, tail = 1, area = 0;
+          stack[0] = p;
+          while (head < tail) {
+            const at = stack[head++];
+            area++;
+            const x = at % w, y = (at - x) / w;
+            if (x > 0) { const q = at - 1; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
+            if (x + 1 < w) { const q = at + 1; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
+            if (y > 0) { const q = at - w; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
+            if (y + 1 < h) { const q = at + w; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
+          }
+          if (area > wLargestArea) { wLargestArea = area; wLargest = id; }
+        }
+        if (wLargest) {
+          const wBody = new Uint8Array(n);
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              if (wAt[y * w + x] !== wLargest) continue;
+              for (let dy = -coreR; dy <= coreR; dy++) {
+                for (let dx = -coreR; dx <= coreR; dx++) {
+                  const nx = x + dx, ny = y + dy;
+                  if (nx >= 0 && nx < w && ny >= 0 && ny < h) wBody[ny * w + nx] = 1;
+                }
+              }
+            }
+          }
+          const whiteClear = new Uint8Array(whiteCount + 1);
+          for (const c of whiteCandidates) {
+            let outside = 0;
+            for (let p = 0; p < n; p++) if (whiteAt[p] === c.id && !wBody[p]) outside++;
+            if (outside * 2 >= c.area) { whiteClear[c.id] = 1; whiteSpecks++; whitePixels += c.area; }
+          }
+          if (whiteSpecks) {
+            for (let p = 0; p < n; p++) {
+              if (!whiteAt[p] || !whiteClear[whiteAt[p]]) continue;
+              const i = p * 4;
+              d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
+            }
+          }
+        }
+      }
     }
 
     let minX = w, minY = h, maxX = -1, maxY = -1;
@@ -7221,7 +7339,7 @@ const SPECIES = [
     return {
       d: out, w: cw, h: ch,
       crop: { x: cx, y: cy, w: cw, h: ch },
-      stats: { components: areas.length - 1, kept, removed, largest: largestArea, maxRemoved, minFrac, edgeSpecks, edgePixels },
+      stats: { components: areas.length - 1, kept, removed, largest: largestArea, maxRemoved, minFrac, edgeSpecks, edgePixels, whiteSpecks, whitePixels },
     };
   }
 
@@ -7454,8 +7572,41 @@ const SPECIES = [
       verifyCapMs: 4000,     // the CAST! bubble is the proof the seat is fishing-ready
       budgetMs: 75000,       // one attempt, then the existing manual seat hold takes over
     },
+    // The repair return spot for any zone: the server puts a reloaded page back in the last zone, at
+    // its spawn point, so this route does not open the World Map. It reads the seat the core saved
+    // (x, y, zone, facing) and walks there closed-loop on both axes, turns to the saved facing and
+    // sits. Live 2026-12-26 (Winter Cottage): seated at (362.46, 609.76), seat `portable-down`,
+    // animation `sit_down`, direction `down`, water true. The target is never part of this table:
+    // it is passed to start() from the saved record, so a stale or foreign record cannot steer.
+    'last-seat': {
+      id: 'last-seat',
+      dynamic: true,
+      zoneLabel: null,                  // no map tile: the game itself loads the saved zone
+      label: 'last seat',               // banner copy: "returning to the last seat"
+      menuLabel: 'Last seat',
+      seatLabel: 'Sit in a portable seat',
+      faceKey: 'ArrowDown',             // replaced by the saved seat's own facing key
+      walkPxPerMs: 0.09,                // the same live walk speed as the calibrated shoreline spot
+      walkStepMs: 350,                  // longest single hold while far from the saved seat
+      walkMinMs: 60,                    // shortest hold: ~5 px resolution at 0.09 px/ms
+      walkTolPx: 6,                     // close enough to sit on the saved seat
+      walkMinMovePx: 0.5,               // a hold that moves less is blocked: water's edge stops a standing character
+      walkCapMs: 12000,                 // held ms cap: 1080 px of travel, enough for a 752 px zone
+      faceMs: 100,                      // a short hold that turns to the saved facing (~9 px)
+      nudgeUpMs: 600,                   // the same stand-and-face hold as the static spot
+      stallFps: 8,
+      minFps: 30,
+      bootCapMs: 20000,
+      playCapMs: 15000,
+      zoneCapMs: 10000,                 // the reload's own trip back into the saved zone
+      seatCapMs: 2500,
+      verifyCapMs: 4000,
+      budgetMs: 75000,
+    },
   };
   const DEFAULT_SPOT = 'vivid-swamp-marlins-rear';
+  /** The four facing directions the game reports on the local player, each with its key. */
+  const DIR_KEYS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
 
   /** The default spot for a caller that has no id at all. Never use it to resolve a saved pref or a
    * reload heartbeat: walking to a zone the owner did not choose is worse than not walking. */
@@ -7508,6 +7659,34 @@ const SPECIES = [
     return (typeof fps === 'number' && isFinite(fps) && fps >= 0) ? fps : null;
   }
 
+  /** A finite number, or null. @param {any} v */
+  function num(v) {
+    return (typeof v === 'number' && isFinite(v)) ? v : null;
+  }
+
+  /** A saved last seat, or null. It is untrusted data: finite coordinates inside the game's map
+   * bounds, a zone slug and an optional known facing are required, anything else is refused. */
+  /** @param {any} t */
+  function seatTarget(t) {
+    if (!t || typeof t !== 'object') return null;
+    const x = num(t.x), y = num(t.y);
+    const zone = typeof t.zone === 'string' && t.zone ? t.zone : null;
+    if (x == null || y == null || !zone) return null;
+    if (x < 0 || y < 0 || x > 4000 || y > 4000) return null;
+    const direction = typeof t.direction === 'string' && DIR_KEYS[t.direction] ? t.direction : null;
+    return { x: x, y: y, zone: zone, direction: direction };
+  }
+
+  /** The stand-and-face key: a dynamic last-seat route turns to its saved facing, a static spot
+   * uses its calibrated shoreline key. */
+  /** @param {any} spot @param {any} s */
+  function faceKeyFor(spot, s) {
+    if (spot && spot.dynamic && s && s.target && s.target.direction && DIR_KEYS[s.target.direction]) {
+      return DIR_KEYS[s.target.direction];
+    }
+    return spot ? spot.faceKey : null;
+  }
+
   /** The wording for a starved frame loop: the seat was never out of reach (live 2026-12-07). */
   /** @param {number} fps */
   function stallReason(fps) {
@@ -7515,39 +7694,55 @@ const SPECIES = [
   }
 
   /**
-   * A fresh route. `now` and every later clock are the same millisecond clock.
+   * A fresh route. `now` and every later clock are the same millisecond clock. `target` is the
+   * saved last seat ({x, y, zone, direction}) for the dynamic `last-seat` spot and is ignored by
+   * the static spots.
    * @param {string | null | undefined} spotId
    * @param {number} now
+   * @param {any} [target]
    */
-  function start(spotId, now) {
+  function start(spotId, now, target) {
     const spot = spotOf(spotId);
-    return {
+    /** @type {any} */
+    const s = {
       spot: spot.id,
-      step: 'boot',          // boot|play|map|mapWait|zoneWait|walkLeft|walkUp|sit|sitWait|sitRetry|verify|verifyNudge|done|failed
+      step: 'boot',          // boot|play|map|mapWait|zoneWait|walkLeft|walkUp|locate|seatWalk|seatFace|sit|sitWait|sitRetry|verify|verifyNudge|done|failed
       startedAt: now,
       deadline: now + spot.budgetMs,
       stepAt: now,
       until: now,            // no action is due before this
       reason: null,
       attempts: { map: 0, seat: 0, nudge: 0 },
-      walk: { leftMs: 0, fixed: 0, slow: 0 },
+      walk: { leftMs: 0, fixed: 0, slow: 0, ms: 0, axis: null, from: null, stuck: { x: 0, y: 0 }, blocked: { x: false, y: false } },
       lastAction: null,
       actions: 0,
     };
+    if (spot.dynamic) {
+      const tgt = seatTarget(target);
+      if (!tgt) {
+        s.step = 'failed';
+        s.reason = 'no saved seat';
+        return s;
+      }
+      s.target = tgt;
+    }
+    return s;
   }
 
   /**
    * One planning tick. Pure: it only reads `state` and `obs` and mutates `state`.
    *
    * Observations the adapter provides:
-   *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null), seated, prompt,
+   *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null),
+   *   playerY (number | null), facing (the local player's direction: up|down|left|right|null),
+   *   zone (the active scene key, e.g. winter-cottage, or null), seated, prompt,
    *   fps (number | null — the game's own frame rate, so a stalled page is not blamed on the walk)
    *
    * Actions it can return:
    *   clickPlay | clickMap | clickZone | sit | hold {key, ms} | wait | done | fail {reason}
    *
    * @param {any} state
-   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, cameraLeft?: number | null, playerX?: number | null, seated?: boolean, prompt?: boolean, fps?: number | null}} obs
+   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, cameraLeft?: number | null, playerX?: number | null, playerY?: number | null, facing?: string | null, zone?: string | null, seated?: boolean, prompt?: boolean, fps?: number | null}} obs
    * @param {number} now
    * @returns {{state: any, action: any}}
    */
@@ -7562,6 +7757,10 @@ const SPECIES = [
     switch (s.step) {
       case 'boot':
         if (o.hud) {
+          if (spot.dynamic) {
+            go(s, 'locate', now, 0);
+            return { state: s, action: action('wait') };
+          }
           s.attempts.map = 1;
           go(s, 'mapWait', now, spot.mapCapMs);
           return { state: s, action: action('clickMap') };
@@ -7576,6 +7775,10 @@ const SPECIES = [
 
       case 'play':
         if (o.hud) {
+          if (spot.dynamic) {
+            go(s, 'locate', now, 0);
+            return { state: s, action: action('wait') };
+          }
           s.attempts.map = 1;
           go(s, 'mapWait', now, spot.mapCapMs);
           return { state: s, action: action('clickMap') };
@@ -7666,6 +7869,115 @@ const SPECIES = [
         return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.walkUpMs }) };
       }
 
+      case 'locate': {
+        // The reloaded game returns to the saved zone by itself; wait until that zone and the
+        // player position are readable, then start the closed-loop walk. A zone that never matches
+        // is named (the saved seat is in another zone), never guessed around.
+        if (o.seated) {
+          go(s, 'verify', now, 400);
+          return { state: s, action: action('wait') };
+        }
+        const tgt = s.target;
+        const zone = typeof o.zone === 'string' && o.zone ? o.zone : null;
+        const px = num(o.playerX), py = num(o.playerY);
+        if (zone === tgt.zone && px != null && py != null) {
+          go(s, 'seatWalk', now, 0);
+          // fall through to the first walk action on the same tick
+        } else if (now - s.stepAt > spot.zoneCapMs) {
+          if (!zone) return fail(s, 'zone did not load', now);
+          if (zone !== tgt.zone) return fail(s, 'not in the saved zone (' + tgt.zone + ')', now);
+          return fail(s, 'no player position', now);
+        } else {
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+      }
+      // eslint-disable-next-line no-fallthrough
+      case 'seatWalk': {
+        if (o.seated) {
+          go(s, 'verify', now, 400);
+          return { state: s, action: action('wait') };
+        }
+        const tgt = s.target;
+        const px = num(o.playerX), py = num(o.playerY);
+        if (px == null || py == null) return fail(s, 'no player position', now);
+        const wk = s.walk;
+        // Progress check for the previous hold: a hold that moved the character less than
+        // walkMinMovePx on its axis hit something. Live 2026-12-26 (Winter Cottage): the water's
+        // edge stopped the standing character at y 586.9, 23 px short of the seated position
+        // (362.5, 609.8). Each axis keeps its own blocked count: two stalled holds on one axis mark
+        // that axis blocked, and a moving hold resets only that axis.
+        if (wk.axis) {
+          const moved = wk.axis === 'x' ? Math.abs(px - wk.from.x) : Math.abs(py - wk.from.y);
+          if (moved < spot.walkMinMovePx) {
+            if (++wk.stuck[wk.axis] >= 2) wk.blocked[wk.axis] = true;
+          } else {
+            wk.stuck[wk.axis] = 0;
+          }
+          wk.axis = null;
+        }
+        const dx = tgt.x - px, dy = tgt.y - py;
+        const adx = Math.abs(dx), ady = Math.abs(dy);
+        const tol = spot.walkTolPx;
+        const faceY = tgt.direction === 'up' || tgt.direction === 'down';
+        const faceX = tgt.direction === 'left' || tgt.direction === 'right';
+        // Only the saved-facing axis may stop short (the standing character cannot step onto the
+        // water, so the shore holds it short of the saved seat). A blocked across-facing axis
+        // means the seat column itself is walled off: fail instead of sitting well off the seat.
+        const xShort = adx > tol && wk.blocked.x && faceX;
+        const yShort = ady > tol && wk.blocked.y && faceY;
+        const aligned = (adx <= tol || xShort) && (ady <= tol || yShort);
+        if (aligned) {
+          // At the saved seat: turn to the saved facing with one short hold, then sit. A facing
+          // already matching the saved direction needs no hold at all.
+          const facing = typeof o.facing === 'string' ? o.facing : null;
+          const fk = faceKeyFor(spot, s);
+          if (fk && tgt.direction && facing && facing !== tgt.direction) {
+            go(s, 'seatFace', now, spot.faceMs + 150);
+            return { state: s, action: action('hold', { key: fk, ms: spot.faceMs }) };
+          }
+          go(s, 'sitWait', now, spot.seatCapMs);
+          return { state: s, action: action('sit') };
+        }
+        if ((adx > tol && wk.blocked.x && !faceX) || (ady > tol && wk.blocked.y && !faceY)) {
+          return fail(s, 'the saved seat is out of reach', now);
+        }
+        // Same stall bail as the calibrated walk: a page that cannot render cannot walk.
+        const fps = readFps(o.fps);
+        if (fps != null && fps < spot.stallFps) {
+          if (++wk.slow >= 2) return fail(s, stallReason(fps), now);
+          s.until = now + 500;
+          return { state: s, action: action('wait') };
+        }
+        wk.slow = 0;
+        if (wk.ms >= spot.walkCapMs) {
+          return fail(s, fps != null && fps < spot.minFps ? stallReason(fps) : 'did not reach the saved seat', now);
+        }
+        // One axis per tick. Align across the saved facing first (walk x when the seat faces
+        // up/down), so the final approach runs along the saved facing and the water's edge is met
+        // on the saved column: the walkable shoreline is not level. Without a saved facing, walk
+        // the longer remaining axis first. The hold is scaled to the remaining distance and
+        // clamped (60-350 ms) so the closed loop cannot overshoot the seat.
+        const canX = !wk.blocked.x && adx > tol;
+        const canY = !wk.blocked.y && ady > tol;
+        let alongX;
+        if (canX && canY) alongX = faceY ? true : faceX ? false : adx >= ady;
+        else alongX = canX;
+        const rem = alongX ? adx : ady;
+        const key = alongX ? (dx > 0 ? 'ArrowRight' : 'ArrowLeft') : (dy > 0 ? 'ArrowDown' : 'ArrowUp');
+        const ms = Math.max(spot.walkMinMs, Math.min(spot.walkStepMs, Math.round(rem / spot.walkPxPerMs)));
+        wk.ms += ms;
+        wk.axis = alongX ? 'x' : 'y';
+        wk.from = { x: px, y: py };
+        s.until = now + ms + 110;
+        return { state: s, action: action('hold', { key: key, ms: ms }) };
+      }
+
+      case 'seatFace':
+        // The facing hold has finished: one seat click, then wait for the game to seat it.
+        go(s, 'sitWait', now, spot.seatCapMs);
+        return { state: s, action: action('sit') };
+
       case 'walkUp':
         // The ArrowUp hold has finished: one seat click, then wait for the game to seat it.
         go(s, 'sitWait', now, spot.seatCapMs);
@@ -7682,7 +7994,7 @@ const SPECIES = [
           // where the seat reads as taken but CAST! never appears.
           s.attempts.seat = 1;
           go(s, 'sitRetry', now, spot.nudgeUpMs + 150);
-          return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
+          return { state: s, action: action('hold', { key: faceKeyFor(spot, s), ms: spot.nudgeUpMs }) };
         }
         return fail(s, 'seat not taken', now);
 
@@ -7702,7 +8014,7 @@ const SPECIES = [
           if (s.attempts.nudge === 0) {
             s.attempts.nudge = 1;
             go(s, 'verifyNudge', now, spot.nudgeUpMs + 150);
-            return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
+            return { state: s, action: action('hold', { key: faceKeyFor(spot, s), ms: spot.nudgeUpMs }) };
           }
           return fail(s, 'no cast prompt', now);
         }
@@ -11918,30 +12230,125 @@ const SPECIES = [
 
   /** Fresh observations for the planner. A throwing read must not end the route. */
   function travelObserve() {
-    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, cameraLeft: null, playerX: null, seated: false, prompt: false, fps: null };
-    const label = travelLabel(Travel.spotOf(F.travel.spot).zoneLabel);
+    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, cameraLeft: null, playerX: null, playerY: null, facing: null, zone: null, seated: false, prompt: false, fps: null };
+    const cur = Travel.spotOf(F.travel.spot);
+    const label = cur && cur.zoneLabel ? travelLabel(cur.zoneLabel) : null;
     let seated = null;
     try { seated = F.seatState(); } catch (e) { seated = null; }
     let prompt = false;
     try { prompt = !!F.findBubble(); } catch (e) { prompt = false; }
-    // The player's world x is the zoom-independent walk reference; the camera is the fallback for
+    // The player's world x/y is the zoom-independent walk reference; the camera is the fallback for
     // a page where the game object cannot be read. F.playerPos() is the same read Diagnostics shows.
     let playerX = null;
+    let playerY = null;
     try {
       const pp = F.playerPos ? F.playerPos() : null;
       if (pp && typeof pp.x === 'number' && isFinite(pp.x)) playerX = pp.x;
-    } catch (e) { playerX = null; }
+      if (pp && typeof pp.y === 'number' && isFinite(pp.y)) playerY = pp.y;
+    } catch (e) { playerX = null; playerY = null; }
     return {
       playVisible: !!travelButton('Play'),
       hud: !!travelButton('World Map'),
       mapOpen: !!label,
       cameraLeft: travelCameraLeft(),
       playerX: playerX,
+      playerY: playerY,
+      facing: travelFacing(),
+      zone: travelZone(),
       seated: seated === true,
       prompt: prompt,
       fps: travelFps(),
     };
   }
+
+  /* ------------------------------------ last saved seat (3.9.133 candidate) ---- */
+  /* The Repair return spot `last-seat` walks back to where the character last sat facing water,
+   * after the reload lands in the same zone's spawn point. The core saves that seat while it runs
+   * and synchronously before every reload; the record is plain data and is re-validated on read. */
+
+  const LAST_SEAT_KEY = 'autofish.lastSeat.v1';
+  const LAST_SEAT_DIRS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+  const LAST_SEAT_EVERY_MS = 2000;
+  /** @type {number} */
+  var lastSeatWriteAt = 0;
+
+  /** The saved last seat, or null. Only finite coordinates, a zone key and an optional known
+   * facing survive the read; anything else is refused rather than guessed. */
+  function readLastSeat() {
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      const raw = localStorage.getItem(LAST_SEAT_KEY);
+      if (!raw) return null;
+      const rec = JSON.parse(raw);
+      if (!rec || typeof rec.x !== 'number' || !isFinite(rec.x)) return null;
+      if (typeof rec.y !== 'number' || !isFinite(rec.y)) return null;
+      if (typeof rec.zone !== 'string' || !rec.zone) return null;
+      return {
+        x: rec.x,
+        y: rec.y,
+        zone: rec.zone,
+        direction: typeof rec.direction === 'string' && LAST_SEAT_DIRS[rec.direction] ? rec.direction : null,
+        anim: typeof rec.anim === 'string' ? rec.anim : null,
+        seat: typeof rec.seat === 'string' ? rec.seat : null,
+        at: typeof rec.at === 'number' && isFinite(rec.at) ? rec.at : null,
+      };
+    } catch (e) { return null; }
+  }
+  F.lastSeat = readLastSeat;
+
+  /** The active scene key (e.g. winter-cottage), or null when no game object is readable. */
+  function travelZone() {
+    try {
+      const game = castGame();
+      const scene = game && game.currentScene;
+      const key = scene && (scene.name || (scene.sys && scene.sys.settings && scene.sys.settings.key));
+      return typeof key === 'string' && key ? key : null;
+    } catch (e) { return null; }
+  }
+
+  /** The local player's facing direction (up|down|left|right), or null. */
+  function travelFacing() {
+    try {
+      const game = castGame();
+      const lp = game && game.localPlayer;
+      const dir = lp && lp.direction;
+      return typeof dir === 'string' && LAST_SEAT_DIRS[dir] ? dir : null;
+    } catch (e) { return null; }
+  }
+
+  /** Save the current seat when the character is seated and the game says it faces water (raycast
+   * or CAST prompt). A dry or wrong-facing seat is never saved. Best-effort: returns the record,
+   * or false when nothing was saved. @param {number} [t] */
+  F.saveLastSeat = function (t) {
+    try {
+      if (F.seatState() !== true) return false;
+      if (seatWater() !== true && facePrompt() !== true) return false;
+      const pp = F.playerPos ? F.playerPos() : null;
+      const zone = travelZone();
+      if (!pp || typeof pp.x !== 'number' || !isFinite(pp.x) || typeof pp.y !== 'number' || !isFinite(pp.y) || !zone) return false;
+      const rec = {
+        x: Math.round(pp.x * 10) / 10,
+        y: Math.round(pp.y * 10) / 10,
+        zone: zone,
+        direction: travelFacing(),
+        anim: pp.anim || null,
+        seat: pp.seat || null,
+        at: Date.now(),
+      };
+      if (typeof localStorage !== 'undefined') localStorage.setItem(LAST_SEAT_KEY, JSON.stringify(rec));
+      lastSeatWriteAt = typeof t === 'number' && isFinite(t) ? t : now();
+      return rec;
+    } catch (e) { return false; }
+  };
+
+  /** The throttled per-frame save the core step calls: at most one attempt every 2 s. The throttle
+   * advances on the attempt itself, so a dry or standing frame does not re-check every tick. */
+  F.noteLastSeat = function (t) {
+    const at = typeof t === 'number' && isFinite(t) ? t : now();
+    if (at - lastSeatWriteAt < LAST_SEAT_EVERY_MS) return false;
+    lastSeatWriteAt = at;
+    return F.saveLastSeat(at);
+  };
 
   /** The armed spot, or null when the id is not one this build knows. */
   function travelSpot() {
@@ -11986,17 +12393,26 @@ const SPECIES = [
   }
 
   /** Arm the route. Called by the panel before the continued run's startCore. An id this build
-   * does not know is refused and logged instead of defaulting to another zone. */
+   * does not know is refused and logged instead of defaulting to another zone. The dynamic
+   * `last-seat` spot also needs a saved seat; without one it is refused, never guessed. */
   F.returnToSpot = function (spotId) {
     if (!Travel) { L('travel unavailable', {}); return false; }
     travelRelease();
     const wanted = (typeof spotId === 'string' && spotId) ? spotId : Travel.DEFAULT_SPOT;
     const spot = Travel.trySpot ? Travel.trySpot(wanted) : null;
     if (!spot) { L('travel unknown spot', { spot: wanted }); return false; }
+    /** @type {any} */
+    let target = null;
+    if (spot.dynamic) {
+      target = readLastSeat();
+      if (!target) { L('travel no saved seat', { spot: spot.id }); return false; }
+    }
     const t = now();
-    F.travel = { spot: spot.id, state: Travel.start(spot.id, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
+    F.travel = { spot: spot.id, target: target, state: Travel.start(spot.id, t, target), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
     pageFrameSample();   // frame history from the first tick, before the walk needs a reading
-    L('travel start', { spot: spot.id });
+    L('travel start', target
+      ? { spot: spot.id, seat: target.zone + ' ' + Math.round(target.x) + ',' + Math.round(target.y) + ' ' + (target.direction || '?') }
+      : { spot: spot.id });
     return true;
   };
 
@@ -13147,6 +13563,7 @@ const SPECIES = [
             scrubbed: true,
             scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
+            whiteSpecks: (cleaned.stats && cleaned.stats.whiteSpecks) || 0,
             removed: (cleaned.stats && cleaned.stats.removed) || 0
           }
         ), 'image/png');
@@ -16240,6 +16657,9 @@ const SPECIES = [
 
   function step() {
     stepFrame(F, now(), loopIo);
+    // Remember the last water-facing seat while the run is active (one write per 2 s), so the
+    // Repair return spot `last-seat` can walk back to it after a reload.
+    try { if (typeof F.noteLastSeat === 'function') F.noteLastSeat(now()); } catch (e) {}
   }
 
   /* -------------------------------------------------------- attempts ----- */
@@ -18895,6 +19315,24 @@ const SPECIES = [
     return (typeof id === 'string' && id && spots[id]) ? spots[id] : null;
   }
 
+  /** A zone slug (winter-cottage) as words for a menu label (Winter Cottage). */
+  function zoneTitle(slug) {
+    return String(slug || '').split(/[-_\s]+/).filter(Boolean).map(function (w) {
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    }).join(' ') || 'zone';
+  }
+
+  /** The menu text for one return spot. The dynamic `last-seat` spot names the saved seat it will
+   * walk to, or says plainly that no seat is saved yet. */
+  function returnSpotMenuLabel(id, spotDef) {
+    if (id !== 'last-seat') return spotDef.menuLabel || spotDef.label || spotDef.zoneLabel || id;
+    /** @type {any} */
+    var seat = null;
+    try { seat = (window.__fish && typeof window.__fish.lastSeat === 'function') ? window.__fish.lastSeat() : null; } catch (e) { seat = null; }
+    if (!seat) return 'Last seat — none saved yet';
+    return 'Last seat (' + zoneTitle(seat.zone) + ' · ' + Math.round(seat.x) + ', ' + Math.round(seat.y) + ')';
+  }
+
   function loadPrefs() {
     var p = readJSON(PREF_KEY, {});
     var prefs = {};
@@ -19507,7 +19945,7 @@ const SPECIES = [
 
   function pipPauseReasonText(reason) {
     if (reason === 'hidden') return 'The game tab is hidden — keep this window open';
-    if (reason === 'focus') return 'Focus session — use Resume to continue';
+    if (reason === 'focus') return 'Focus session — fishing resumes when the session ends';
     if (reason === 'result-missing') return 'Reload the game tab to clear the stuck catch';
     if (reason === 'cast-stall') return 'Cast stalled — use Resume or reload the game tab';
     return reason ? ('Paused: ' + reason + ' — use Resume to continue') : 'Use Resume to continue';
@@ -19829,13 +20267,19 @@ const SPECIES = [
       pipToastHidden = true;
     }
 
+    // Fishing is only active while a run is running or waiting on its window. In focus, idle,
+    // cooldown or a user pause the chip collapses to one status row; catch count, flow clock,
+    // rate and last catch describe fishing the user is not doing, so CSS hides them there.
+    var fishingNow = phase === 'running' || phase === 'waiting';
+    var focusHold = phase === 'paused' && reason === 'focus';
     var phaseSuffix = slow ? ' · slow PiP'
-      : (phase === 'paused' && reason ? ' · ' + pipReasonLabel(reason) : '');
-    var chipPhaseText = phaseText + phaseSuffix + (pipFrozen ? ' · preview frozen' : '');
+      : (phase === 'paused' && reason && !focusHold ? ' · ' + pipReasonLabel(reason) : '');
+    var phaseLabel = focusHold ? 'Focus session' : phaseText + phaseSuffix;
+    var chipPhaseText = phaseLabel + (pipFrozen ? ' · preview frozen' : '');
     if (pipEls.chipPhase.textContent !== chipPhaseText) pipEls.chipPhase.textContent = chipPhaseText;
     if (pipEls.chipCatches.textContent !== catchText) pipEls.chipCatches.textContent = catchText;
 
-    var cardPhaseText = phaseText + phaseSuffix;
+    var cardPhaseText = phaseLabel;
     if (pipEls.phase.textContent !== cardPhaseText) pipEls.phase.textContent = cardPhaseText;
     if (pipEls.catches.textContent !== catchText) pipEls.catches.textContent = catchText;
 
@@ -19860,9 +20304,12 @@ const SPECIES = [
       fullNow ? 'Switch to the action crop around the dial and prompt' : 'Switch to the full lofi.town view');
 
     var pausedNow = phase === 'paused';
-    var canPause = phase === 'running' || (phase === 'paused' && !missing);
+    // A focus hold is released by the focus session ending (or the Focus toggle), not by Resume:
+    // a PiP Resume here would run one tick and re-pause on focus, so the button stays disabled.
+    var canPause = !focusHold && (phase === 'running' || (phase === 'paused' && !missing));
     if (pipEls.pauseBtn.disabled !== !canPause) pipEls.pauseBtn.disabled = !canPause;
-    var pauseTitle = missing ? 'Reload the game tab to clear the stuck catch'
+    var pauseTitle = focusHold ? 'Focus session — fishing resumes when the session ends'
+      : missing ? 'Reload the game tab to clear the stuck catch'
       : phase === 'running' ? 'Pause AutoFish'
       : phase === 'paused' ? 'Resume AutoFish'
       : 'Start AutoFish from the main panel first';
@@ -19898,10 +20345,12 @@ const SPECIES = [
     var shadeClass = 'af-pip-shade' + (shadeTitle ? ' show' : '');
     if (pipEls.shade.className !== shadeClass) pipEls.shade.className = shadeClass;
 
-    var dotClass = 'pip-dot' + (slow || pipFrozen || phase === 'paused' ? ' warn' : phase === 'running' ? ' on' : '');
+    var dotClass = 'pip-dot' + (focusHold ? '' : slow || pipFrozen || phase === 'paused' ? ' warn' : phase === 'running' ? ' on' : '');
     if (pipEls.dot.className !== dotClass) pipEls.dot.className = dotClass;
 
     var cls = 'pip-root ' + (pipFallback ? 'fallback' : 'preview');
+    if (!fishingNow) cls += ' not-fishing';
+    if (focusHold) cls += ' focus-hold';
     if (!pipFallback) {
       if (pipStats && pipStats.ready === true) cls += ' has-frame';
       if (pipToastHidden) cls += ' toast-hide';
@@ -19964,6 +20413,11 @@ const SPECIES = [
       '#af-pip-chip-catches::before{content:"·";margin-right:4px;color:#7c8794}',
       '#af-pip-chip-meta,#af-pip-chip-last{color:#aab4bf;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '#af-pip-chip-meta:empty,#af-pip-chip-last:empty{display:none}',
+      // Not fishing (focus, idle, cooldown, user pause): one status row only. The nodes keep their
+      // text so the next running frame is immediate; CSS just hides the fishing metrics.
+      '#af-pip.not-fishing #af-pip-chip-catches,#af-pip.not-fishing #af-pip-chip-meta,#af-pip.not-fishing #af-pip-chip-last{display:none}',
+      '#af-pip.not-fishing #af-pip-catches,#af-pip.not-fishing #af-pip-meta,#af-pip.not-fishing #af-pip-last{display:none}',
+      '#af-pip.focus-hold #af-pip-chip-phase{color:#c9d6e3}',
       '#af-pip-shade{position:absolute;inset:0;z-index:3;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(8,12,16,.38);pointer-events:none;text-align:center}',
       '#af-pip-shade.show{display:flex}',
       '.af-pip-shade-box{padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(10,14,19,.8);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.3)}',
@@ -20356,7 +20810,18 @@ const SPECIES = [
         await loadScriptFrom(server + '/overnight.js?t=' + Date.now());
       } catch (e) {
         captureState = 'error';
-        captureError = 'no answer at ' + server + ' — start "node fishserve.js", then retry; you can leave Local capture off';
+        captureError = 'no answer at ' + server + ' — start "node fishserve.js"; retrying on its own, click to change the address';
+        return false;
+      }
+      if (!overnightPref || captureServer() !== server) {
+        // The toggle went off (or the address changed) while the script was loading: stop the
+        // sampler that just installed itself, so an off capture never keeps posting. A changed
+        // address is re-armed by the heal from the new origin.
+        try { if (window.__overnight) window.__overnight.stop(); } catch (e) {}
+        window.__overnight = null;
+        captureState = 'off';
+        captureError = '';
+        captureClearBackoff();
         return false;
       }
       if (!captureStatus()) {
@@ -20520,6 +20985,14 @@ const SPECIES = [
     armOvernight();
   }
 
+  /** The tab came back: a capture that is down retries now instead of after the backoff. A
+   * healthy capture is left alone (healCapture clears the backoff and returns). */
+  function captureRetryNow() {
+    if (!overnightPref || captureArming || !captureServer()) return;
+    captureRetryAt = Date.now() - 1;
+    healCapture();
+  }
+
   /** Eleven minutes is two missed five-minute posts: armed-but-dead, said out loud. */
   function renderCapture() {
     if (ui.captureToggle) {
@@ -20555,6 +21028,10 @@ const SPECIES = [
       if (captureStale(st)) { line += ' · stale (fishserve gone?)'; tone = 'warn'; }
       else tone = 'on';
       armed = true;
+    }
+    if (tone === 'warn' && captureRetryAt > Date.now()) {
+      var retryIn = Math.max(1, Math.ceil((captureRetryAt - Date.now()) / 1000));
+      if (retryIn <= 300) line += ' · retry in ' + retryIn + ' s';
     }
     captureEditReady = !!(overnightPref && !BASE && tone === 'warn');
     captureDashReady = !!(overnightPref && armed && !captureEditReady && captureServer());
@@ -21410,6 +21887,16 @@ const SPECIES = [
     });
   }
 
+  // Bump when the saved-card pass learns a new cleanup step (2: white snow particles). A card
+  // saved or cleaned by an older build carries no cleanRev and is offered to Clean once more.
+  var TROPHY_CLEAN_REV = 2;
+
+  function trophyCleanRev(rec) {
+    if (!rec) return 0;
+    if (rec.cleanRev) return Number(rec.cleanRev) || 0;
+    return (rec.captureClean && Number(rec.captureClean.cleanRev)) || 0;
+  }
+
   async function saveTrophyCard(row, blob, reason, meta) {
     if (!row || !isTrophyCatchRow(row)) return;
     await withTrophyStore(async function (store, tx) {
@@ -21445,7 +21932,9 @@ const SPECIES = [
         captureClean: meta && meta.scrubbed ? {
           scrimPixels: Number(meta.scrimPixels) || 0,
           edgeSpecks: Number(meta.edgeSpecks) || 0,
+          whiteSpecks: Number(meta.whiteSpecks) || 0,
           removed: Number(meta.removed) || 0,
+          cleanRev: TROPHY_CLEAN_REV,
           scrubbedAt: Date.now(),
         } : null,
         captureMeta: meta ? {
@@ -21590,7 +22079,7 @@ const SPECIES = [
       var stats = Object.assign({}, cleaned.stats, {
         scrimPixels: (scrim.stats && scrim.stats.scrimPixels) || 0,
       });
-      if (!cleaned.stats.removed && !cleaned.stats.edgeSpecks && !stats.scrimPixels) return { skipped: true, stats: stats };
+      if (!cleaned.stats.removed && !cleaned.stats.edgeSpecks && !cleaned.stats.whiteSpecks && !stats.scrimPixels) return { skipped: true, stats: stats };
       var out = document.createElement('canvas');
       out.width = cleaned.w;
       out.height = cleaned.h;
@@ -21635,7 +22124,7 @@ const SPECIES = [
       rec.scrubCheckedAt = Date.now();
       if (result.skipped) {
         rec.captureClean = {
-          scrimPixels: 0, edgeSpecks: 0, removed: 0, backfilled: true,
+          scrimPixels: 0, edgeSpecks: 0, whiteSpecks: 0, removed: 0, cleanRev: TROPHY_CLEAN_REV, backfilled: true,
         };
       }
       await withTrophyStore(async function (store, tx) {
@@ -21646,11 +22135,10 @@ const SPECIES = [
     }
   }
 
-  /** Cards never cleaned, or cleaned before the attached-edge pass, need one run. */
+  /** Cards never cleaned, or cleaned before the newest cleanup step, need one run. */
   function needsTrophyClean(rec) {
-    if (!rec || !rec.blob || rec.captureClean) return false;
-    return !rec.cleanedAt || !rec.cleanStats ||
-      rec.cleanStats.edgeSpecks == null || rec.cleanStats.scrimPixels == null;
+    if (!rec || !rec.blob) return false;
+    return trophyCleanRev(rec) < TROPHY_CLEAN_REV;
   }
 
   async function cleanSavedTrophies(prof) {
@@ -21659,8 +22147,8 @@ const SPECIES = [
     if (ui.trophyClean) ui.trophyClean.disabled = true;
     try {
       var rows = (await listTrophyCards(prof)).concat(await listKeptTrophyCards(prof));
-      // Cards cleaned before the attached-edge pass have stats without edgeSpecks. Include
-      // them so the fix can reach the existing store; new-version cleans skip normally.
+      // Cards saved or cleaned by an older build have an older cleanRev. Include them so the
+      // newest pass can reach the existing store; current-version cards skip normally.
       var targets = rows.filter(needsTrophyClean);
       if (!targets.length) {
         showTrophyStatus('No saved cards need cleaning.', 4000);
@@ -21676,7 +22164,7 @@ const SPECIES = [
         if (finished.skipped) {
           await withTrophyStore(async function (store, tx) {
             var txDone = new Promise(function (res) { tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
-            store.put(Object.assign({}, rec, { cleanedAt: Date.now(), cleanStats: finished.stats }));
+            store.put(Object.assign({}, rec, { cleanedAt: Date.now(), cleanStats: finished.stats, cleanRev: TROPHY_CLEAN_REV }));
             await txDone;
           }, undefined);
           already++;
@@ -21689,6 +22177,7 @@ const SPECIES = [
             blob: finished.blob,
             cleanedAt: Date.now(),
             cleanStats: finished.stats,
+            cleanRev: TROPHY_CLEAN_REV,
             captureError: null,
           }));
           await txDone;
@@ -21724,6 +22213,7 @@ const SPECIES = [
             backupBlob: null,
             cleanedAt: null,
             cleanStats: null,
+            cleanRev: null,
           }));
         });
         await txDone;
@@ -23092,6 +23582,9 @@ const SPECIES = [
     // offers Continue Flow (whose final stop row keeps the same run) or posts the one reload row
     // before starting clean. Posting before navigation as well double-counted the run whenever the
     // POST won the race against location.reload().
+    // Remember the current water-facing seat before the reload, so the Repair return spot can
+    // walk the reloaded page back to it. Best-effort: no core or no readable seat keeps the old one.
+    try { if (window.__fish && typeof window.__fish.saveLastSeat === 'function') window.__fish.saveLastSeat(); } catch (e) {}
     writeJSON(LIVE_KEY, Object.assign(liveHeartbeat(), {
       pauseReason: 'result-missing',
       autoReload: true,
@@ -23429,6 +23922,7 @@ const SPECIES = [
   /** Manual reload for the result-missing hold: records the reload and keeps the draft. */
   function reloadStuckCatch() {
     var at = Date.now();
+    try { if (window.__fish && typeof window.__fish.saveLastSeat === 'function') window.__fish.saveLastSeat(); } catch (e) {}
     recordReceiptReload('result-missing', 'reloaded', true, at);
     persistReceiptDraft(at);
     try { window.location.reload(); } catch (e) {
@@ -23466,6 +23960,7 @@ const SPECIES = [
     if (opts.clearBanner !== false) banner = '';
     autoReloadAt = at;
     heartbeatAt = at;
+    try { if (window.__fish && typeof window.__fish.saveLastSeat === 'function') window.__fish.saveLastSeat(); } catch (e) {}
     writeRepairHeartbeat(why);
     recordReceiptReload(why, 'reloaded', true, at);
     persistReceiptDraft(at);
@@ -24038,6 +24533,7 @@ const SPECIES = [
     var done = ext.navType === 'reload' ? 'page reloaded externally · run continued' : 'page restored · run continued';
     if (ret.armed && ret.spot) showTempBanner(done + ' · returning to the ' + ret.spot.label, '', 12000);
     else if (ret.spot && ret.seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
+    else if (ret.spot && ret.spot.dynamic) showTempBanner(done + ' · no saved seat yet — sit by the water once to remember it; sit manually', 'warn', 12000);
     else if (ret.spotId) showTempBanner(done + ' · unknown return seat "' + ret.spotId + '" — not travelling; sit manually', 'warn', 12000);
     else showTempBanner(done, 'success', 8000);
     return state.phase === 'waiting' ? done + ' — waiting for the clock window' : done;
@@ -24156,6 +24652,7 @@ const SPECIES = [
                 : 'game reloaded after a stuck catch · run continued';
         if (armed && spot) showTempBanner(done + ' · returning to the ' + spot.label, '', 12000);
         else if (spot && seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
+        else if (spot && spot.dynamic) showTempBanner(done + ' · no saved seat yet — sit by the water once to remember it; sit manually', 'warn', 12000);
         else if (spotId) showTempBanner(done + ' · unknown return seat "' + spotId + '" — not travelling; sit manually', 'warn', 12000);
         else showTempBanner(done, 'success', 8000);
         return done;
@@ -24744,7 +25241,8 @@ const SPECIES = [
     '.chime-tier:hover{background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035) 38%,transparent 62%),rgba(17,23,28,.84);border-color:rgba(255,255,255,.26);color:#e8ecef;transform:translateY(-1px)}',
     '.chime-tier:focus-visible{outline:2px solid rgba(90,209,139,.72);outline-offset:2px;border-color:rgba(90,209,139,.52)}',
     '.chime-tier:disabled{opacity:.42;cursor:default;background:linear-gradient(145deg,rgba(255,255,255,.035),transparent 55%),rgba(17,23,28,.80);border-color:rgba(255,255,255,.08);color:#7f8993}',
-    '.focus-status{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
+    '.focus-status,.row-hint{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
+    '.row-hint{line-height:1.35}',
     '.focus-status.on{color:#5ad18b}',
     '.focus-status.warn{color:#f2c14e}',
     '.pip-status{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
@@ -25096,25 +25594,32 @@ const SPECIES = [
     reloadRow.append(reloadLabel, reloadSelect);
     setSec.body.appendChild(reloadRow);
 
+    // Two stages of one stuck-catch recovery, so they read as one group: in-place first (opt-in,
+    // 8 s), then the bounded reload (on by default, 60 s) when the catch is still stuck. In-place
+    // cannot turn the reload off: if it fails, the latch and the 60 s reload stay exactly as they
+    // were. The hint under the pair states that order so the two switches do not look like rivals.
+    setSec.body.appendChild(el('div', 'subhead', 'Stuck-game recovery'));
     // The only exit from a game that never sends its fishing result is a reload, so it is a guard
     // of its own: on by default, bounded (<=2/h), and the run continues where it left off.
     var recoverRow = el('div', 'row');
     var recoverLabel = el('div', 'label', 'Auto-recover a stuck game');
     var recoverToggle = el('button', 'icon', (window.__panel && window.__panel.autoRecover === false) ? 'off' : 'on');
     recoverToggle.type = 'button';
-    recoverToggle.title = 'after 60 s with no result, or a cast that never lands, reload the game tab (<=2/h) and continue the same run; off leaves the clock held for a manual Reload game';
+    recoverToggle.title = 'when a catch is still stuck after in-place recovery (if on), or a cast never lands, reload the game tab after 60 s (<=2/h) and continue the same run; off leaves the clock held for a manual Reload game';
     recoverRow.append(recoverLabel, recoverToggle);
     setSec.body.appendChild(recoverRow);
 
-    // The opt-in alternative (spec 2026-12-20): for a catch that gets no result, let the core call
+    // The opt-in first stage (spec 2026-12-20): for a catch that gets no result, let the core call
     // the no-result handler built into the game once, so fishing continues without a reload.
     var inPlaceRow = el('div', 'row');
     var inPlaceLabel = el('div', 'label', 'Recover a stuck catch without reloading');
     var inPlaceToggle = el('button', 'icon', inPlaceOn() ? 'on' : 'off');
     inPlaceToggle.type = 'button';
-    inPlaceToggle.title = 'when a catch gets no result for 8 s, call the no-result handler built into the game once, so fishing continues without a reload (at most 3 an hour); this is the only place the bot calls the game';
+    inPlaceToggle.title = 'tries first: when a catch gets no result for 8 s, call the no-result handler built into the game once, so fishing continues without a reload (at most 3 an hour); this is the only place the bot calls the game';
     inPlaceRow.append(inPlaceLabel, inPlaceToggle);
     setSec.body.appendChild(inPlaceRow);
+    var recoverHint = el('div', 'row-hint', 'In-place recovery tries first at 8 s; if the catch is still stuck, Auto-recover reloads the game at 60 s and continues the run here.');
+    setSec.body.appendChild(recoverHint);
 
     // Where a repair reload walks back to. A native select keeps the 264 px glass panel and its
     // keyboard behaviour; Off writes no returnSpot, so the repair reload still continues the run
@@ -25129,7 +25634,7 @@ const SPECIES = [
       var spotDef = seatSpots[id];
       var opt = document.createElement('option');
       opt.value = id;
-      opt.textContent = spotDef.menuLabel || spotDef.label || spotDef.zoneLabel || id;
+      opt.textContent = returnSpotMenuLabel(id, spotDef);
       seatSelect.appendChild(opt);
     });
     var seatOff = document.createElement('option');
@@ -28436,6 +28941,22 @@ const SPECIES = [
       var tail = ' — reload the game to recover';
       if (reloadBlocked) tail = ' — reload cap (2/hour) reached; reload the game to recover';
       else if (recovering) tail = ' — reloading to recover';
+      // In-place recovery runs before the reload. Name its state instead of promising a reload
+      // while it is verifying, and say why the reload is still coming when it failed. Only the
+      // current latch's evidence counts; an older catch's call never describes this hold.
+      var ipEv = status ? status.resultMissingAttempt : null;
+      var ipAtt = status ? status.inPlaceUnlockAttempt : null;
+      var ipLast = status ? status.lastInPlaceUnlock : null;
+      var ipTried = !!(ipEv && ipAtt && ipAtt.n === ipEv.n);
+      var ipDone = !!(ipEv && ipAtt && ipLast && ipLast.n === ipAtt.n);
+      var ipWhy = (ipEv && ipEv.recoverWhy) ? String(ipEv.recoverWhy) : '';
+      if (inPlaceOn() && ipTried && !ipDone && !ipWhy) {
+        tail = ' — trying in-place recovery first';
+      } else if (inPlaceOn() && ipWhy) {
+        tail = ' — in-place recovery failed (' + ipWhy + '); ' +
+          (reloadBlocked ? 'reload cap (2/hour) reached, reload the game to recover'
+            : recovering ? 'reloading to recover' : 'reload the game to recover');
+      }
       resultNote = 'no result for ' + heldSecs + ' s — the game has not answered the last catch; the clock is held' + tail;
     }
     var giftNote = giftNoteFor(status, phase, focusOn);
@@ -29718,6 +30239,8 @@ const SPECIES = [
         catch (e) { noteTickError('hidden-return', e); }
       }
       if (state && (state.phase === 'running' || state.phase === 'waiting')) acquireWakeLock();
+      // Returning to the tab is the moment a stopped fishserve has usually been started again.
+      try { captureRetryNow(); } catch (e) {}
       markPanelDirty();
     } else {
       hiddenAt = fishingVisibleNow() ? null : Date.now();

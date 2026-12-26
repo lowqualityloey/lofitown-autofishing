@@ -387,8 +387,14 @@ function createServer() {
           const dir = RUNS();
           fs.mkdirSync(dir, { recursive: true });
           const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-          const name = 'export-' + stamp + '.json';
-          fs.writeFileSync(path.join(dir, name), JSON.stringify(rec));
+          // One snapshot per post, never overwritten: two posts in the same millisecond (or from
+          // two tabs) get a numbered suffix instead of clobbering each other.
+          let name = 'export-' + stamp + '.json';
+          for (let n = 1; fs.existsSync(path.join(dir, name)); n++) name = 'export-' + stamp + '-' + n + '.json';
+          // Write then rename, so a crash mid-write never leaves a torn snapshot in data/runs.
+          const tmp = path.join(dir, '.' + name + '.tmp');
+          fs.writeFileSync(tmp, JSON.stringify(rec));
+          fs.renameSync(tmp, path.join(dir, name));
           pruneRuns(dir);
           console.log(['export', rec.attempts.length + ' attempts', rec.profile || '-', name].join('  '));
           json(res, 200, { ok: true, file: name });

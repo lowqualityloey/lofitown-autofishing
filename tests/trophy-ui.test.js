@@ -379,7 +379,10 @@ test('capture-time scrubbing is recorded and never counts as legacy cleanup', ()
   assert.ok(src.includes('captureClean: meta && meta.scrubbed ?'), 'a scrubbed capture stores its own marker');
   assert.match(src, /scrimPixels: Number\(meta\.scrimPixels\) \|\| 0/, 'the marker keeps the real scrim count');
   assert.match(src, /edgeSpecks: Number\(meta\.edgeSpecks\) \|\| 0/, 'the marker keeps the real speck count');
-  assert.ok(src.includes('if (!rec || !rec.blob || rec.captureClean) return false;'), 'the footer skips capture-scrubbed cards');
+  assert.match(src, /whiteSpecks: Number\(meta\.whiteSpecks\) \|\| 0/, 'the marker keeps the real white-particle count');
+  assert.match(src, /cleanRev: TROPHY_CLEAN_REV/, 'the marker names the cleanup revision that produced it');
+  assert.ok(src.includes('if (!rec || !rec.blob) return false;'), 'the footer skips blob-less records');
+  assert.ok(src.includes('return trophyCleanRev(rec) < TROPHY_CLEAN_REV;'), 'the footer offers cards cleaned before the newest pass');
   assert.ok(src.includes('async function markAlreadyScrubbed(rows)'), 'older scrubbed cards get a one-time backfill');
   assert.ok(src.includes('!rec.captureClean && !rec.cleanedAt && !rec.scrubCheckedAt'), 'already cleaned cards are not decoded again');
   assert.ok(src.includes('rec.captureClean = {'), 'the backfill writes the same marker');
@@ -388,9 +391,11 @@ test('capture-time scrubbing is recorded and never counts as legacy cleanup', ()
 });
 
 function backfillHelpers(clean) {
-  const start = src.indexOf('async function markAlreadyScrubbed(rows)');
+  const start = src.indexOf('var TROPHY_CLEAN_REV');
+  const blobEnd = src.indexOf('async function cleanTrophyBlob(');
+  const markStart = src.indexOf('async function markAlreadyScrubbed(');
   const end = src.indexOf('async function cleanSavedTrophies(');
-  assert.ok(start > 0 && end > start, 'the scrub backfill has stable sentinels');
+  assert.ok(start > 0 && blobEnd > start && markStart > blobEnd && end > markStart, 'the scrub backfill has stable sentinels');
   const writes = [];
   const calls = [];
   const sandbox = {
@@ -403,8 +408,9 @@ function backfillHelpers(clean) {
       return run;
     },
   };
+  // Skip the real cleanTrophyBlob so the mocked one above stays in place.
   vm.runInNewContext(
-    src.slice(start, end) + '\nthis.api = { markAlreadyScrubbed, needsTrophyClean };',
+    src.slice(start, blobEnd) + '\n' + src.slice(markStart, end) + '\nthis.api = { markAlreadyScrubbed, needsTrophyClean };',
     sandbox
   );
   return { api: sandbox.api, writes, calls };
@@ -434,7 +440,8 @@ test('the scrub backfill clears only cards a clean pass would leave untouched', 
   assert.equal(unreadable.captureClean, undefined, 'a card that could not be read is not vouched for');
   assert.equal(unreadable.scrubCheckedAt, undefined, 'and is not filed as checked');
   assert.equal(api.needsTrophyClean(unreadable), true, 'so Clean still offers it');
-  assert.equal(api.needsTrophyClean(cleaned), false, 'an already-cleaned card is never legacy work');
+  assert.equal(fresh.captureClean.cleanRev, 2, 'the backfill names the cleanup revision');
+  assert.equal(api.needsTrophyClean(cleaned), true, 'a card cleaned by an older build is offered the new pass once');
   assert.equal(api.needsTrophyClean(clipped), false, 'a record without a blob has nothing to clean');
 
   calls.length = 0;
@@ -494,7 +501,8 @@ test('saved-card cleanup is opt-in, backed up and reversible', () => {
   const fn = src.slice(src.indexOf('async function cleanSavedTrophies'), src.indexOf('async function restoreTrophyOriginals'));
   assert.ok(fn.includes('trophyCleanBusy'), 'one cleanup run at a time');
   assert.ok(fn.includes('cleaning ') && fn.includes('targets.length'), 'progress names each card');
-  assert.match(src, /function needsTrophyClean\(rec\)[\s\S]{0,180}edgeSpecks == null/, 'old cleans are reprocessed once for the attached-edge pass');
+  assert.match(src, /function needsTrophyClean\(rec\)[\s\S]{0,120}trophyCleanRev\(rec\) < TROPHY_CLEAN_REV/, 'old cleans are reprocessed once for each new cleanup revision');
+  assert.ok(fn.includes('cleanRev: TROPHY_CLEAN_REV'), 'both clean paths record the revision they ran');
   assert.ok(fn.includes('rows.filter(needsTrophyClean)'), 'the cleanup targets the shared eligibility check');
   assert.ok(src.includes('var cleanable = everyRow.filter(needsTrophyClean).length'), 'the clean control is enabled for legacy cleaned cards');
   assert.ok(fn.includes('if (!result) { failed++; continue; }'), 'a failed decode leaves the saved blob untouched');
@@ -504,12 +512,12 @@ test('saved-card cleanup is opt-in, backed up and reversible', () => {
   const imageFn = src.slice(src.indexOf('async function cleanTrophyBlob'), src.indexOf('async function cleanSavedTrophies'));
   assert.match(imageFn, /stripCardScrim\(\{ d: frame\.data, w: w, h: h \}, \{ pad: 8 \}\)/, 'the saved-card pass clears enclosed scrim pockets first');
   assert.match(imageFn, /stripCardSpecks\(\{ d: scrim\.d, w: scrim\.w, h: scrim\.h \}, \{ pad: 8, minFrac: 0\.01 \}\)/, 'the saved-card pass uses the capture cleanup');
-  assert.match(imageFn, /!cleaned\.stats\.removed && !cleaned\.stats\.edgeSpecks && !stats\.scrimPixels/, 'scrim-only cleanup still saves the new PNG');
+  assert.match(imageFn, /!cleaned\.stats\.removed && !cleaned\.stats\.edgeSpecks && !cleaned\.stats\.whiteSpecks && !stats\.scrimPixels/, 'a white-particle cleanup and a scrim-only cleanup still save the new PNG');
   assert.ok(fn.includes('already clean'), 'clean cards are reported separately');
   const restore = src.slice(src.indexOf('async function restoreTrophyOriginals'), src.indexOf('async function refreshTrophyCounts'));
   assert.ok(restore.includes('r.backupBlob'), 'restore selects only backed-up cards');
   assert.ok(restore.includes('blob: rec.backupBlob') && restore.includes('backupBlob: null'), 'restore swaps the original back');
-  assert.ok(restore.includes('cleanedAt: null'), 'restored cards can be cleaned again');
+  assert.ok(restore.includes('cleanedAt: null') && restore.includes('cleanRev: null'), 'restored cards can be cleaned again');
   assert.ok(src.includes("trophyRestore.addEventListener('click'"), 'the restore control is wired');
   assert.ok(src.includes('No original card images to restore.'), 'an empty restore is explained');
 });

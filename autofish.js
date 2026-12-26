@@ -1715,30 +1715,125 @@
 
   /** Fresh observations for the planner. A throwing read must not end the route. */
   function travelObserve() {
-    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, cameraLeft: null, playerX: null, seated: false, prompt: false, fps: null };
-    const label = travelLabel(Travel.spotOf(F.travel.spot).zoneLabel);
+    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, cameraLeft: null, playerX: null, playerY: null, facing: null, zone: null, seated: false, prompt: false, fps: null };
+    const cur = Travel.spotOf(F.travel.spot);
+    const label = cur && cur.zoneLabel ? travelLabel(cur.zoneLabel) : null;
     let seated = null;
     try { seated = F.seatState(); } catch (e) { seated = null; }
     let prompt = false;
     try { prompt = !!F.findBubble(); } catch (e) { prompt = false; }
-    // The player's world x is the zoom-independent walk reference; the camera is the fallback for
+    // The player's world x/y is the zoom-independent walk reference; the camera is the fallback for
     // a page where the game object cannot be read. F.playerPos() is the same read Diagnostics shows.
     let playerX = null;
+    let playerY = null;
     try {
       const pp = F.playerPos ? F.playerPos() : null;
       if (pp && typeof pp.x === 'number' && isFinite(pp.x)) playerX = pp.x;
-    } catch (e) { playerX = null; }
+      if (pp && typeof pp.y === 'number' && isFinite(pp.y)) playerY = pp.y;
+    } catch (e) { playerX = null; playerY = null; }
     return {
       playVisible: !!travelButton('Play'),
       hud: !!travelButton('World Map'),
       mapOpen: !!label,
       cameraLeft: travelCameraLeft(),
       playerX: playerX,
+      playerY: playerY,
+      facing: travelFacing(),
+      zone: travelZone(),
       seated: seated === true,
       prompt: prompt,
       fps: travelFps(),
     };
   }
+
+  /* ------------------------------------ last saved seat (3.9.133 candidate) ---- */
+  /* The Repair return spot `last-seat` walks back to where the character last sat facing water,
+   * after the reload lands in the same zone's spawn point. The core saves that seat while it runs
+   * and synchronously before every reload; the record is plain data and is re-validated on read. */
+
+  const LAST_SEAT_KEY = 'autofish.lastSeat.v1';
+  const LAST_SEAT_DIRS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+  const LAST_SEAT_EVERY_MS = 2000;
+  /** @type {number} */
+  var lastSeatWriteAt = 0;
+
+  /** The saved last seat, or null. Only finite coordinates, a zone key and an optional known
+   * facing survive the read; anything else is refused rather than guessed. */
+  function readLastSeat() {
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      const raw = localStorage.getItem(LAST_SEAT_KEY);
+      if (!raw) return null;
+      const rec = JSON.parse(raw);
+      if (!rec || typeof rec.x !== 'number' || !isFinite(rec.x)) return null;
+      if (typeof rec.y !== 'number' || !isFinite(rec.y)) return null;
+      if (typeof rec.zone !== 'string' || !rec.zone) return null;
+      return {
+        x: rec.x,
+        y: rec.y,
+        zone: rec.zone,
+        direction: typeof rec.direction === 'string' && LAST_SEAT_DIRS[rec.direction] ? rec.direction : null,
+        anim: typeof rec.anim === 'string' ? rec.anim : null,
+        seat: typeof rec.seat === 'string' ? rec.seat : null,
+        at: typeof rec.at === 'number' && isFinite(rec.at) ? rec.at : null,
+      };
+    } catch (e) { return null; }
+  }
+  F.lastSeat = readLastSeat;
+
+  /** The active scene key (e.g. winter-cottage), or null when no game object is readable. */
+  function travelZone() {
+    try {
+      const game = castGame();
+      const scene = game && game.currentScene;
+      const key = scene && (scene.name || (scene.sys && scene.sys.settings && scene.sys.settings.key));
+      return typeof key === 'string' && key ? key : null;
+    } catch (e) { return null; }
+  }
+
+  /** The local player's facing direction (up|down|left|right), or null. */
+  function travelFacing() {
+    try {
+      const game = castGame();
+      const lp = game && game.localPlayer;
+      const dir = lp && lp.direction;
+      return typeof dir === 'string' && LAST_SEAT_DIRS[dir] ? dir : null;
+    } catch (e) { return null; }
+  }
+
+  /** Save the current seat when the character is seated and the game says it faces water (raycast
+   * or CAST prompt). A dry or wrong-facing seat is never saved. Best-effort: returns the record,
+   * or false when nothing was saved. @param {number} [t] */
+  F.saveLastSeat = function (t) {
+    try {
+      if (F.seatState() !== true) return false;
+      if (seatWater() !== true && facePrompt() !== true) return false;
+      const pp = F.playerPos ? F.playerPos() : null;
+      const zone = travelZone();
+      if (!pp || typeof pp.x !== 'number' || !isFinite(pp.x) || typeof pp.y !== 'number' || !isFinite(pp.y) || !zone) return false;
+      const rec = {
+        x: Math.round(pp.x * 10) / 10,
+        y: Math.round(pp.y * 10) / 10,
+        zone: zone,
+        direction: travelFacing(),
+        anim: pp.anim || null,
+        seat: pp.seat || null,
+        at: Date.now(),
+      };
+      if (typeof localStorage !== 'undefined') localStorage.setItem(LAST_SEAT_KEY, JSON.stringify(rec));
+      lastSeatWriteAt = typeof t === 'number' && isFinite(t) ? t : now();
+      return rec;
+    } catch (e) { return false; }
+  };
+
+  /** The throttled per-frame save the core step calls: at most one attempt every 2 s. The throttle
+   * advances on the attempt itself, so a dry or standing frame does not re-check every tick. */
+  F.noteLastSeat = function (t) {
+    const at = typeof t === 'number' && isFinite(t) ? t : now();
+    if (at - lastSeatWriteAt < LAST_SEAT_EVERY_MS) return false;
+    lastSeatWriteAt = at;
+    return F.saveLastSeat(at);
+  };
 
   /** The armed spot, or null when the id is not one this build knows. */
   function travelSpot() {
@@ -1783,17 +1878,26 @@
   }
 
   /** Arm the route. Called by the panel before the continued run's startCore. An id this build
-   * does not know is refused and logged instead of defaulting to another zone. */
+   * does not know is refused and logged instead of defaulting to another zone. The dynamic
+   * `last-seat` spot also needs a saved seat; without one it is refused, never guessed. */
   F.returnToSpot = function (spotId) {
     if (!Travel) { L('travel unavailable', {}); return false; }
     travelRelease();
     const wanted = (typeof spotId === 'string' && spotId) ? spotId : Travel.DEFAULT_SPOT;
     const spot = Travel.trySpot ? Travel.trySpot(wanted) : null;
     if (!spot) { L('travel unknown spot', { spot: wanted }); return false; }
+    /** @type {any} */
+    let target = null;
+    if (spot.dynamic) {
+      target = readLastSeat();
+      if (!target) { L('travel no saved seat', { spot: spot.id }); return false; }
+    }
     const t = now();
-    F.travel = { spot: spot.id, state: Travel.start(spot.id, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
+    F.travel = { spot: spot.id, target: target, state: Travel.start(spot.id, t, target), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
     pageFrameSample();   // frame history from the first tick, before the walk needs a reading
-    L('travel start', { spot: spot.id });
+    L('travel start', target
+      ? { spot: spot.id, seat: target.zone + ' ' + Math.round(target.x) + ',' + Math.round(target.y) + ' ' + (target.direction || '?') }
+      : { spot: spot.id });
     return true;
   };
 
@@ -2944,6 +3048,7 @@
             scrubbed: true,
             scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
+            whiteSpecks: (cleaned.stats && cleaned.stats.whiteSpecks) || 0,
             removed: (cleaned.stats && cleaned.stats.removed) || 0
           }
         ), 'image/png');
@@ -6037,6 +6142,9 @@
 
   function step() {
     stepFrame(F, now(), loopIo);
+    // Remember the last water-facing seat while the run is active (one write per 2 s), so the
+    // Repair return spot `last-seat` can walk back to it after a reload.
+    try { if (typeof F.noteLastSeat === 'function') F.noteLastSeat(now()); } catch (e) {}
   }
 
   /* -------------------------------------------------------- attempts ----- */

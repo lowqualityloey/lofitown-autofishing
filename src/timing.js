@@ -795,7 +795,7 @@
     // A sparkle can touch the card border and still be one alpha component. Erode the
     // solid card by two pixels; what survives as a small, warm, edge-adjacent island is FX,
     // not card art. The threshold is deliberately tiny so fins and card trim stay intact.
-    let edgeSpecks = 0, edgePixels = 0;
+    let edgeSpecks = 0, edgePixels = 0, whiteSpecks = 0, whitePixels = 0;
     const coreR = 2;
     const edgeMax = 256;
     const core = new Uint8Array(n);
@@ -898,6 +898,124 @@
           d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
         }
       }
+
+      // Cool white ambient particles (winter snow, sparkles) are drawn behind the card, so they
+      // survive the dark-scrim pass as opaque pure-white blobs sticking out of the frame edge.
+      // Live 3.9.133 card PNGs carried them on Epic and Event cards (Marlin, Octopus, Horseshoe
+      // Crab): re-measuring with this pass found 2-3 specks and 570-774 white pixels per card,
+      // and 0 on an older card. (The unit test uses 21x21 and 12x12 synthetic dots.) A particle
+      // touches the frame, so it stays in the card's main alpha component; match it by shape:
+      // near-white, 4-connected, compact, small, touching transparency and mostly outside the
+      // card body rebuilt without near-white pixels. White art highlights are smaller, thinner,
+      // or sit inside that body, so they stay.
+      const whiteMin = 236, whiteMinSide = 10, whiteMaxSide = 28, whiteMinArea = 64, whiteMaxArea = 512;
+      const whiteAt = new Int32Array(n);
+      const white = new Uint8Array(n);
+      let nearWhite = 0;
+      for (let p = 0; p < n; p++) {
+        if (d[p * 4 + 3] <= minAlpha) continue;
+        if (d[p * 4] >= whiteMin && d[p * 4 + 1] >= whiteMin && d[p * 4 + 2] >= whiteMin) { white[p] = 1; nearWhite++; }
+      }
+      let whiteCount = 0;
+      const whiteCandidates = [];
+      for (let p0 = 0; p0 < n && nearWhite; p0++) {
+        if (whiteAt[p0] || !white[p0]) continue;
+        const id = ++whiteCount;
+        let area = 0, touches = false;
+        let wMinX = w, wMinY = h, wMaxX = -1, wMaxY = -1;
+        let head = 0, tail = 1;
+        whiteAt[p0] = id;
+        stack[0] = p0;
+        while (head < tail) {
+          const at = stack[head++];
+          const x = at % w, y = (at - x) / w;
+          area++;
+          if (x < wMinX) wMinX = x;
+          if (x > wMaxX) wMaxX = x;
+          if (y < wMinY) wMinY = y;
+          if (y > wMaxY) wMaxY = y;
+          if (!touches) {
+            if (!x || !y || x + 1 >= w || y + 1 >= h) touches = true;
+            else if (d[(at - 1) * 4 + 3] <= minAlpha || d[(at + 1) * 4 + 3] <= minAlpha ||
+                     d[(at - w) * 4 + 3] <= minAlpha || d[(at + w) * 4 + 3] <= minAlpha) touches = true;
+          }
+          if (x > 0) { const q = at - 1; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
+          if (x + 1 < w) { const q = at + 1; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
+          if (y > 0) { const q = at - w; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
+          if (y + 1 < h) { const q = at + w; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
+        }
+        const bw = wMaxX - wMinX + 1, bh = wMaxY - wMinY + 1;
+        if (touches && area >= whiteMinArea && area <= whiteMaxArea &&
+            bw >= whiteMinSide && bh >= whiteMinSide && bw <= whiteMaxSide && bh <= whiteMaxSide &&
+            Math.max(bw, bh) <= Math.min(bw, bh) * 2 && area * 100 >= bw * bh * 55) {
+          whiteCandidates.push({ id, area });
+        }
+      }
+      if (whiteCandidates.length) {
+        // Card body with near-white pixels left out: erode by coreR, keep the largest core,
+        // dilate by coreR. Only built when a shape candidate exists, so cards without particles
+        // pay one cheap near-white scan.
+        const wCore = new Uint8Array(n), wAt = new Int32Array(n);
+        let wLargest = 0, wLargestArea = 0, wAreas = 0;
+        for (let y = coreR; y < h - coreR; y++) {
+          for (let x = coreR; x < w - coreR; x++) {
+            const p = y * w + x;
+            if (white[p] || d[p * 4 + 3] <= minAlpha) continue;
+            let solid = true;
+            for (let dy = -coreR; dy <= coreR && solid; dy++) {
+              for (let dx = -coreR; dx <= coreR; dx++) {
+                const q = p + dy * w + dx;
+                if (white[q] || d[q * 4 + 3] <= minAlpha) { solid = false; break; }
+              }
+            }
+            if (solid) wCore[p] = 1;
+          }
+        }
+        for (let p = 0; p < n; p++) {
+          if (wAt[p] || !wCore[p]) continue;
+          const id = ++wAreas;
+          wAt[p] = id;
+          let head = 0, tail = 1, area = 0;
+          stack[0] = p;
+          while (head < tail) {
+            const at = stack[head++];
+            area++;
+            const x = at % w, y = (at - x) / w;
+            if (x > 0) { const q = at - 1; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
+            if (x + 1 < w) { const q = at + 1; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
+            if (y > 0) { const q = at - w; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
+            if (y + 1 < h) { const q = at + w; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
+          }
+          if (area > wLargestArea) { wLargestArea = area; wLargest = id; }
+        }
+        if (wLargest) {
+          const wBody = new Uint8Array(n);
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              if (wAt[y * w + x] !== wLargest) continue;
+              for (let dy = -coreR; dy <= coreR; dy++) {
+                for (let dx = -coreR; dx <= coreR; dx++) {
+                  const nx = x + dx, ny = y + dy;
+                  if (nx >= 0 && nx < w && ny >= 0 && ny < h) wBody[ny * w + nx] = 1;
+                }
+              }
+            }
+          }
+          const whiteClear = new Uint8Array(whiteCount + 1);
+          for (const c of whiteCandidates) {
+            let outside = 0;
+            for (let p = 0; p < n; p++) if (whiteAt[p] === c.id && !wBody[p]) outside++;
+            if (outside * 2 >= c.area) { whiteClear[c.id] = 1; whiteSpecks++; whitePixels += c.area; }
+          }
+          if (whiteSpecks) {
+            for (let p = 0; p < n; p++) {
+              if (!whiteAt[p] || !whiteClear[whiteAt[p]]) continue;
+              const i = p * 4;
+              d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
+            }
+          }
+        }
+      }
     }
 
     let minX = w, minY = h, maxX = -1, maxY = -1;
@@ -926,7 +1044,7 @@
     return {
       d: out, w: cw, h: ch,
       crop: { x: cx, y: cy, w: cw, h: ch },
-      stats: { components: areas.length - 1, kept, removed, largest: largestArea, maxRemoved, minFrac, edgeSpecks, edgePixels },
+      stats: { components: areas.length - 1, kept, removed, largest: largestArea, maxRemoved, minFrac, edgeSpecks, edgePixels, whiteSpecks, whitePixels },
     };
   }
 

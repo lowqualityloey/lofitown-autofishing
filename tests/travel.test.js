@@ -408,3 +408,373 @@ test('travel: a finished route does not plan another action', () => {
   assert.equal(r.action, null);
   assert.equal(r.state.step, 'done');
 });
+
+/* ------------------------------- dynamic last-seat spot (2026-12-26) ---- */
+
+const LAST = 'last-seat';
+const SEAT = { x: 362.5, y: 609.8, zone: 'winter-cottage', direction: 'down' };
+const LAST_SPOT = Travel.SPOTS[LAST];
+
+/** A scripted clock around one last-seat planning state. */
+function runSeat(target) {
+  const h = {
+    now: 0,
+    s: Travel.start(LAST, 0, target === undefined ? SEAT : target),
+    acts: [],
+    at(t, obs) {
+      h.now = t;
+      const r = Travel.next(h.s, obs || {}, t);
+      h.s = r.state;
+      const a = r.action;
+      if (a && a.kind !== 'wait') h.acts.push(Object.assign({ t: t }, a));
+      return a;
+    },
+  };
+  return h;
+}
+
+test('travel: the last-seat spot is dynamic and never replaces the calibrated default', () => {
+  assert.equal(Travel.DEFAULT_SPOT, SPOT, 'Vivid Swamp stays the default spot');
+  assert.ok(LAST_SPOT && LAST_SPOT.dynamic === true, 'last-seat is marked dynamic');
+  assert.equal(LAST_SPOT.label, 'last seat', 'the banner reads "returning to the last seat"');
+  assert.equal(Travel.trySpot(LAST).id, LAST);
+  assert.equal(LAST_SPOT.zoneLabel, null, 'no map tile is clicked for the saved zone');
+});
+
+test('travel: the last-seat route refuses a missing or unusable saved seat', () => {
+  const none = Travel.start(LAST, 0, null);
+  assert.equal(none.step, 'failed');
+  assert.equal(none.reason, 'no saved seat');
+  const bad = [
+    { x: NaN, y: 1, zone: 'winter-cottage' },
+    { x: 1, y: Infinity, zone: 'winter-cottage' },
+    { x: 1, y: 2, zone: '' },
+    { x: -5, y: 2, zone: 'winter-cottage' },
+    { x: 1, y: 99999, zone: 'winter-cottage' },
+    'winter-cottage',
+  ];
+  for (const t of bad) {
+    const s = Travel.start(LAST, 0, t);
+    assert.equal(s.step, 'failed', JSON.stringify(t));
+    assert.equal(s.reason, 'no saved seat');
+  }
+  const ok = Travel.start(LAST, 0, { x: 362.5, y: 609.8, zone: 'winter-cottage', direction: 'sideways' });
+  assert.equal(ok.target.direction, null, 'an unknown facing is dropped, not guessed');
+  assert.equal(ok.target.x, 362.5);
+  assert.equal(ok.target.y, 609.8);
+});
+
+test('travel: the last-seat route walks both axes closed-loop to the saved seat and sits facing the saved direction', () => {
+  const h = runSeat();
+  assert.equal(h.at(0, { playVisible: true }).kind, 'clickPlay');
+  assert.equal(h.at(1200, { playVisible: true }).kind, 'wait');
+  assert.equal(h.at(1700, { hud: true }).kind, 'wait', 'the HUD leads to locate, not the World Map');
+  assert.equal(h.s.step, 'locate');
+  assert.equal(h.at(2100, { hud: true, zone: 'winter-cottage' }).kind, 'wait', 'waits for a readable position');
+  assert.ok(!h.acts.some((a) => a.kind === 'clickMap' || a.kind === 'clickZone'), 'the saved zone is never picked from the map');
+
+  const tol = LAST_SPOT.walkTolPx;
+  let x = 300, y = 400, facing = 'right';
+  const obs = () => ({ zone: 'winter-cottage', playerX: x, playerY: y, facing: facing, fps: 60 });
+  const walkKeys = [];
+  let held = 0, guard = 0;
+  let a = h.at(2500, obs());
+  while (a && a.kind === 'hold' && guard++ < 100) {
+    const within = Math.abs(SEAT.x - x) <= tol && Math.abs(SEAT.y - y) <= tol;
+    if (within) break;   // this hold is the facing turn, not a walk step
+    walkKeys.push(a.key + ' ' + a.ms);
+    assert.ok(a.ms >= LAST_SPOT.walkMinMs && a.ms <= LAST_SPOT.walkStepMs, `hold ${a.ms} ms stays inside the tap window`);
+    held += a.ms;
+    const d = LAST_SPOT.walkPxPerMs * a.ms;
+    if (a.key === 'ArrowRight') { x += d; facing = 'right'; }
+    else if (a.key === 'ArrowLeft') { x -= d; facing = 'left'; }
+    else if (a.key === 'ArrowDown') { y += d; facing = 'down'; }
+    else if (a.key === 'ArrowUp') { y -= d; facing = 'up'; }
+    else assert.fail('unexpected key ' + a.key);
+    a = h.at(h.now + a.ms + 110, obs());
+  }
+  assert.ok(Math.abs(x - SEAT.x) <= tol && Math.abs(y - SEAT.y) <= tol, `closed loop lands within ${tol} px: (${x}, ${y})`);
+  assert.ok(held < LAST_SPOT.walkCapMs, `the walk (${held} ms held) fits the cap`);
+  assert.ok(walkKeys.some((k) => k.startsWith('ArrowDown')), 'the far y axis walks down first');
+  assert.ok(walkKeys.some((k) => k.startsWith('ArrowRight')), 'the x axis then walks right');
+  assert.ok(walkKeys.some((k) => { const ms = Number(k.split(' ')[1]); return ms < LAST_SPOT.walkStepMs && ms >= LAST_SPOT.walkMinMs; }), 'the closed loop scales its last holds down');
+  assert.equal(a.kind, 'sit', 'the walk ended moving down, so the character already faces the saved direction');
+  assert.equal(h.s.step, 'sitWait');
+  assert.equal(h.at(h.now + 2600, { seated: true, facing: 'down' }).kind, 'wait');
+  assert.equal(h.s.step, 'verify');
+  assert.equal(h.at(h.now + 400, { seated: true, prompt: true }).kind, 'done');
+  assert.equal(Travel.phaseOf(h.s), 'done');
+  assert.equal(h.acts.filter((k) => k.kind === 'sit').length, 1, 'exactly one seat click on the happy path');
+});
+
+test('travel: a last-seat arrival facing another direction turns to the saved facing before sitting', () => {
+  const h = runSeat();
+  h.at(0, { hud: true });
+  const tol = LAST_SPOT.walkTolPx;
+  let x = 300, y = 609.5, facing = 'right';
+  const obs = () => ({ zone: 'winter-cottage', playerX: x, playerY: y, facing: facing, fps: 60 });
+  let a = h.at(400, obs());
+  let guard = 0;
+  while (a && a.kind === 'hold' && guard++ < 20) {
+    if (Math.abs(SEAT.x - x) <= tol && Math.abs(SEAT.y - y) <= tol) break;   // this hold is the facing turn
+    assert.equal(a.key, 'ArrowRight', 'only the x axis is left to walk');
+    const d = LAST_SPOT.walkPxPerMs * a.ms;
+    x += d;
+    assert.ok(x <= SEAT.x + 0.01, 'the closed loop does not overshoot the saved x');
+    a = h.at(h.now + a.ms + 110, obs());
+  }
+  assert.ok(Math.abs(x - SEAT.x) <= tol, `x lands within ${tol} px: ${x}`);
+  assert.equal(a.kind, 'hold', 'arrival turns to the saved facing');
+  assert.equal(a.key, 'ArrowDown', 'the saved direction, not the walk key');
+  assert.equal(a.ms, LAST_SPOT.faceMs);
+  assert.equal(h.s.step, 'seatFace');
+  assert.equal(h.at(h.now + LAST_SPOT.faceMs + 150, { seated: false, facing: 'down' }).kind, 'sit');
+  assert.equal(h.s.step, 'sitWait');
+});
+
+test('travel: a last-seat walk that arrives already facing the saved direction sits without a turn', () => {
+  const h = runSeat();
+  h.at(0, { hud: true });
+  assert.equal(h.s.step, 'locate');
+  const a = h.at(400, { zone: 'winter-cottage', playerX: 360, playerY: 608, facing: 'down' });
+  assert.equal(a.kind, 'sit');
+  assert.equal(h.s.step, 'sitWait');
+  assert.ok(!h.acts.some((k) => k.kind === 'hold'), 'no facing hold when the walk already faces the saved direction');
+  assert.equal(h.at(3000, { seated: true, facing: 'down' }).kind, 'wait');
+  assert.equal(h.at(3400, { seated: true, prompt: true }).kind, 'done');
+});
+
+test('travel: a last-seat route that lands in another zone fails by name instead of walking there', () => {
+  const h = runSeat();
+  h.at(0, { hud: true });
+  assert.equal(h.at(400, { zone: 'vivid-swamp', playerX: 300, playerY: 400, facing: 'up' }).kind, 'wait');
+  const fail = h.at(400 + LAST_SPOT.zoneCapMs + 100, { zone: 'vivid-swamp', playerX: 300, playerY: 400, facing: 'up' });
+  assert.equal(fail.kind, 'fail');
+  assert.equal(fail.reason, 'not in the saved zone (winter-cottage)');
+  assert.ok(!h.acts.some((a) => a.kind === 'hold'), 'no walk is spent in the wrong zone');
+});
+
+test('travel: a last-seat route whose zone never becomes readable fails by name', () => {
+  const h = runSeat();
+  h.at(0, { hud: true });
+  assert.equal(h.at(400, { playerX: 300, playerY: 400 }).kind, 'wait');
+  const fail = h.at(400 + LAST_SPOT.zoneCapMs + 100, { playerX: 300, playerY: 400 });
+  assert.equal(fail.kind, 'fail');
+  assert.equal(fail.reason, 'zone did not load');
+});
+
+test('travel: a last-seat seat that does not take nudges with the saved facing key', () => {
+  const h = runSeat();
+  h.at(0, { hud: true });
+  h.at(400, { zone: 'winter-cottage', playerX: 362, playerY: 610, facing: 'down' });
+  assert.equal(h.s.step, 'sitWait');
+  const nudge = h.at(3000, { seated: false });
+  assert.equal(nudge.kind, 'hold');
+  assert.equal(nudge.key, 'ArrowDown', 'the saved facing, not the static spot ArrowUp');
+  assert.equal(nudge.ms, LAST_SPOT.nudgeUpMs);
+  assert.equal(h.at(3800, { seated: true }).kind, 'sit', 'the retry sits again');
+  assert.equal(h.at(6400, { seated: true }).kind, 'wait', 'seated now, verify starts');
+  const verifyNudge = h.at(6400 + LAST_SPOT.verifyCapMs, { seated: true });
+  assert.equal(verifyNudge.kind, 'hold');
+  assert.equal(verifyNudge.key, 'ArrowDown', 'the no-prompt nudge uses the saved facing too');
+});
+
+test('travel: the last-seat walk bails on a starved page instead of spending its cap', () => {
+  const h = runSeat();
+  h.at(0, { hud: true });
+  const wait = h.at(400, { zone: 'winter-cottage', playerX: 300, playerY: 400, facing: 'down', fps: 1 });
+  assert.equal(wait.kind, 'wait', 'one low reading is a hitch');
+  const fail = h.at(900, { zone: 'winter-cottage', playerX: 300, playerY: 400, facing: 'down', fps: 1 });
+  assert.equal(fail.kind, 'fail');
+  assert.equal(fail.reason, 'the game is barely rendering (1 fps)');
+  assert.equal(h.s.walk.ms, 0, 'no hold is spent on a page that cannot move');
+});
+
+test('travel: a last-seat walk that never reaches the saved seat runs out of cap and names it', () => {
+  const h = runSeat();
+  h.at(0, { hud: true });
+  let x = 300, y = 400;
+  let a = h.at(400, { zone: 'winter-cottage', playerX: x, playerY: y, facing: 'down', fps: 60 });
+  let guard = 0;
+  // Moving on every hold but never converging (e.g. a sliding surface that overshoots the seat).
+  while (a.kind === 'hold' && guard++ < 120) {
+    if (a.key === 'ArrowRight') x += 35;
+    else if (a.key === 'ArrowLeft') x -= 35;
+    else if (a.key === 'ArrowDown') y += 35;
+    else if (a.key === 'ArrowUp') y -= 35;
+    a = h.at(h.now + a.ms + 120, { zone: 'winter-cottage', playerX: x, playerY: y, facing: 'down', fps: 60 });
+  }
+  assert.equal(a.kind, 'fail');
+  assert.equal(a.reason, 'did not reach the saved seat');
+  assert.ok(h.s.walk.ms >= LAST_SPOT.walkCapMs, 'the cap is spent before failing');
+  assert.ok(guard < 80, 'bounded by walkCapMs');
+});
+
+test('travel: a water edge blocks one axis, so the walk aligns the other axis and sits over the water', () => {
+  // Live 2026-12-26 (Winter Cottage): the standing character stops at the shoreline y 587 while
+  // the saved seated position is over the water at (362.5, 609.8). The walk must not burn its cap
+  // holding into the water; it marks y blocked, walks x to the seat column, faces down and sits.
+  const h = runSeat();
+  h.at(0, { hud: true });
+  const EDGE = 587;
+  let x = 350, y = EDGE, facing = 'down';
+  let a = h.at(400, { zone: 'winter-cottage', playerX: x, playerY: y, facing: facing, fps: 60 });
+  const keys = [];
+  let guard = 0;
+  while (a.kind === 'hold' && guard++ < 20) {
+    if (Math.abs(x - SEAT.x) <= LAST_SPOT.walkTolPx && a.key === 'ArrowDown' && a.ms === LAST_SPOT.faceMs) break;   // the facing turn, not a walk step
+    keys.push(a.key + ' ' + a.ms);
+    const d = LAST_SPOT.walkPxPerMs * a.ms;
+    if (a.key === 'ArrowRight') { x += d; facing = 'right'; }
+    else if (a.key === 'ArrowLeft') { x -= d; facing = 'left'; }
+    else if (a.key === 'ArrowDown') { y = Math.min(y + d, EDGE); facing = 'down'; }   // water stops a standing character at the edge
+    else if (a.key === 'ArrowUp') { y = Math.max(y - d, 0); facing = 'up'; }
+    else assert.fail('unexpected key ' + a.key);
+    a = h.at(h.now + a.ms + 110, { zone: 'winter-cottage', playerX: x, playerY: y, facing: facing, fps: 60 });
+  }
+  assert.equal(y, EDGE, 'the character never walks into the water');
+  assert.ok(Math.abs(x - SEAT.x) <= LAST_SPOT.walkTolPx, `x aligns with the saved seat column: ${x}`);
+  assert.equal(keys.filter((k) => k === 'ArrowDown ' + Math.round((SEAT.y - EDGE) / LAST_SPOT.walkPxPerMs)).length, 2, 'two blocked holds mark y blocked');
+  assert.ok(keys.some((k) => k.startsWith('ArrowRight ')), 'the open x axis is walked after y blocks');
+  const heldWalkMs = keys.reduce((n, k) => n + Number(k.split(' ')[1]), 0);
+  assert.ok(heldWalkMs < 1000, `the blocked walk stays inside a second of held keys (${heldWalkMs} ms)`);
+  assert.equal(a.kind, 'sit', 'the final approach already faces down, so no turn hold is needed');
+  assert.equal(h.s.step, 'sitWait');
+  assert.equal(h.at(h.now + 2600, { seated: true, facing: 'down' }).kind, 'wait');
+  assert.equal(h.at(h.now + 3000, { seated: true, prompt: true }).kind, 'done');
+  assert.equal(h.acts.filter((k) => k.kind === 'sit').length, 1, 'one seat click');
+});
+
+test('travel: a last-seat walk aligns across the saved facing first, so an uneven shoreline is met on the seat column', () => {
+  // Live 2026-12-26: the walkable shoreline is not level. The saved seat (362.5, 609.8) faces
+  // down, so the walk must reach x 362.5 before it approaches the water edge; walking down at
+  // x 350 first stopped 12 px short of the seat depth.
+  const h = runSeat();
+  h.at(0, { hud: true });
+  const edgeAt = (x) => (x >= 358 ? 599 : 587);
+  let x = 350, y = 580, facing = 'left';
+  let a = h.at(400, { zone: 'winter-cottage', playerX: x, playerY: y, facing: facing, fps: 60 });
+  const keys = [];
+  let guard = 0;
+  while (a.kind === 'hold' && guard++ < 30) {
+    if (Math.abs(x - SEAT.x) <= LAST_SPOT.walkTolPx && a.key === 'ArrowDown' && a.ms === LAST_SPOT.faceMs) break;   // the facing turn
+    keys.push(a.key + ' ' + a.ms);
+    const d = LAST_SPOT.walkPxPerMs * a.ms;
+    if (a.key === 'ArrowRight') { x += d; facing = 'right'; }
+    else if (a.key === 'ArrowLeft') { x -= d; facing = 'left'; }
+    else if (a.key === 'ArrowDown') { assert.ok(Math.abs(x - SEAT.x) <= LAST_SPOT.walkTolPx, 'no down walk before the seat column is reached'); y = Math.min(y + d, edgeAt(x)); facing = 'down'; }
+    else if (a.key === 'ArrowUp') { y = Math.max(y - d, 0); facing = 'up'; }
+    else assert.fail('unexpected key ' + a.key);
+    a = h.at(h.now + a.ms + 110, { zone: 'winter-cottage', playerX: x, playerY: y, facing: facing, fps: 60 });
+  }
+  assert.ok(keys[0].startsWith('ArrowRight '), 'the across-facing axis walks first');
+  assert.equal(keys.filter((k) => k === 'ArrowRight ' + Math.round((SEAT.x - 350) / LAST_SPOT.walkPxPerMs)).length, 1, 'x reaches the saved column in one scaled hold');
+  assert.ok(y > 587, `the deeper shoreline on the seat column is walked (y ${y})`);
+  assert.equal(y, edgeAt(x), 'the walk stops at the water edge on the saved column');
+  assert.ok(Math.abs(y - SEAT.y) < 12, `the walk gets within a few px of the saved seat depth (y ${y})`);
+  assert.equal(a.kind, 'sit', 'the final approach already faces down, so it sits without a turn');
+  assert.equal(h.s.step, 'sitWait');
+  assert.equal(h.at(h.now + 2600, { seated: true, facing: 'down' }).kind, 'wait');
+  assert.equal(h.at(h.now + 3000, { seated: true, prompt: true }).kind, 'done');
+});
+
+test('travel: a saved seat blocked on both axes fails early without holding the other axis', () => {
+  const h = runSeat();
+  h.at(0, { hud: true });
+  const x = 300, y = 587;
+  let a = h.at(400, { zone: 'winter-cottage', playerX: x, playerY: y, facing: 'down', fps: 60 });
+  let guard = 0;
+  while (a.kind === 'hold' && guard++ < 20) {
+    // Both axes are walled off: the character never moves whatever key is held. The walk tries
+    // the across-facing x axis first (the seat faces down), and its block fails the route.
+    assert.equal(a.key, 'ArrowRight');
+    a = h.at(h.now + a.ms + 110, { zone: 'winter-cottage', playerX: x, playerY: y, facing: 'down', fps: 60 });
+  }
+  assert.equal(a.kind, 'fail');
+  assert.equal(a.reason, 'the saved seat is out of reach');
+  assert.equal(guard, 2, 'two blocked x holds mark x blocked and fail at once');
+  assert.deepEqual(h.s.walk.stuck, { x: 2, y: 0 }, 'only the held axis counts its stalls');
+  assert.equal(h.s.walk.blocked.x, true);
+  assert.equal(h.s.walk.blocked.y, false, 'y was never held, so it is not blocked');
+  assert.ok(h.s.walk.ms < LAST_SPOT.walkCapMs, 'the cap is not spent');
+});
+
+test('travel: a blocked across-facing axis fails instead of sitting off the seat column', () => {
+  // Saved seat faces down (y is the saved-facing axis). A wall stops x at 310, 52 px short of
+  // the saved column 362.5, while y already sits at the saved depth: the blocked across-facing
+  // axis must not count as arrival (the old rule accepted it and sat 50 px off the seat).
+  const h = runSeat();
+  h.at(0, { hud: true });
+  const WALL = 310;
+  let x = 300;
+  const y = 609.5;
+  let a = h.at(400, { zone: 'winter-cottage', playerX: x, playerY: y, facing: 'down', fps: 60 });
+  let guard = 0;
+  while (a.kind === 'hold' && guard++ < 10) {
+    assert.equal(a.key, 'ArrowRight', 'only the x axis is left to walk');
+    x = Math.min(x + LAST_SPOT.walkPxPerMs * a.ms, WALL);
+    a = h.at(h.now + a.ms + 110, { zone: 'winter-cottage', playerX: x, playerY: y, facing: 'down', fps: 60 });
+  }
+  assert.equal(a.kind, 'fail');
+  assert.equal(a.reason, 'the saved seat is out of reach');
+  assert.ok(!h.acts.some((k) => k.kind === 'sit'), 'never sits on the wrong column');
+  assert.ok(!h.acts.some((k) => k.key === 'ArrowDown'), 'never walks the saved-facing axis after x walls off');
+  assert.equal(x, WALL);
+  assert.equal(h.s.walk.blocked.x, true, 'x is marked blocked after two stalled holds');
+  assert.equal(h.s.walk.blocked.y, false, 'y is never held: it is already at the saved depth');
+  assert.ok(guard <= 4, `fails after a few blocked holds (${guard})`);
+});
+
+test('travel: one stalled hold on the across-facing axis does not block it after the water edge blocked the saved-facing axis', () => {
+  // Saved seat faces down. The character sits at the water edge y 587 with x inside the x
+  // tolerance; two down holds stall (the edge blocks the saved-facing y axis) while the character
+  // drifts to x 368.9, outside the x tolerance. A first left hold then stalls once (transient
+  // obstacle): the blocked counter is per axis, so one x stall must not mark x blocked (the old
+  // shared counter did and failed the route); the next left hold moves and the route sits.
+  const h = runSeat();
+  h.at(0, { hud: true });
+  const EDGE = 587;
+  let x = 362.5, y = EDGE, facing = 'down';
+  const obs = () => ({ zone: 'winter-cottage', playerX: x, playerY: y, facing: facing, fps: 60 });
+  let a = h.at(400, obs());
+  for (let i = 0; i < 2; i++) {
+    assert.equal(a.key, 'ArrowDown');
+    assert.equal(h.s.walk.blocked.y, false);
+    x += 3.2;   // sideways drift out of the x tolerance
+    y = Math.min(y + LAST_SPOT.walkPxPerMs * a.ms, EDGE);
+    facing = 'down';
+    a = h.at(h.now + a.ms + 110, obs());
+  }
+  assert.ok(Math.abs(x - SEAT.x) > LAST_SPOT.walkTolPx, 'x drifted out of tolerance');
+  assert.equal(h.s.walk.blocked.y, true, 'the water edge marks the saved-facing y axis blocked');
+  assert.equal(h.s.walk.blocked.x, false);
+  assert.equal(a.key, 'ArrowLeft', 'the open x axis walks back to the seat column');
+  // First left hold stalls once: x is not blocked yet.
+  facing = 'left';
+  a = h.at(h.now + a.ms + 110, obs());
+  assert.equal(h.s.step, 'seatWalk', 'one x stall does not fail the route');
+  assert.equal(h.s.walk.blocked.x, false, 'one stalled x hold does not block x');
+  assert.equal(h.s.walk.stuck.x, 1, 'x keeps its own stall count');
+  assert.equal(h.s.walk.stuck.y, 2, 'y keeps its own stall count');
+  assert.equal(a.key, 'ArrowLeft', 'x tries again');
+  // Second left hold moves freely to the seat column.
+  x -= LAST_SPOT.walkPxPerMs * a.ms;
+  a = h.at(h.now + a.ms + 110, obs());
+  assert.ok(Math.abs(x - SEAT.x) <= LAST_SPOT.walkTolPx, `x reaches the seat column (${x})`);
+  assert.equal(h.s.walk.stuck.x, 0, 'a moving hold resets only its own axis');
+  assert.equal(a.kind, 'hold', 'arrival turns to the saved facing');
+  assert.equal(a.key, 'ArrowDown');
+  assert.equal(a.ms, LAST_SPOT.faceMs);
+  assert.equal(h.s.step, 'seatFace');
+  assert.equal(h.at(h.now + LAST_SPOT.faceMs + 150, { seated: false, facing: 'down' }).kind, 'sit');
+});
+
+test('travel: a last-seat walk without a position fails instead of walking blind', () => {
+  const h = runSeat();
+  h.at(0, { hud: true });
+  assert.equal(h.at(400, { zone: 'winter-cottage', playerX: 300, playerY: 400 }).kind, 'hold');
+  assert.equal(h.s.step, 'seatWalk');
+  const fail = h.at(900, { zone: 'winter-cottage', playerX: 300, playerY: null });
+  assert.equal(fail.kind, 'fail');
+  assert.equal(fail.reason, 'no player position');
+});

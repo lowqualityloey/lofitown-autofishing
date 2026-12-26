@@ -508,7 +508,7 @@ test('a blob-less clipped record saves and opens without touching a blob URL or 
     trophyPopOpen: false,
   };
   vm.runInNewContext(
-    section('async function saveTrophyCard(', 'async function listTrophyCards(') +
+    section('var TROPHY_CLEAN_REV', 'async function listTrophyCards(') +
       '\nthis.api = { saveTrophyCard };',
     saveSandbox
   );
@@ -640,13 +640,16 @@ test('the trophy list wiring keeps a blob-less clipped row usable and disables i
 test('a blob-less clipped record offers no image-only cleanup and no honest download', () => {
   const cleanSandbox = {};
   vm.runInNewContext(
-    section('function needsTrophyClean(', 'async function cleanSavedTrophies(') +
+    section('var TROPHY_CLEAN_REV', 'async function cleanSavedTrophies(') +
       '\nthis.api = { needsTrophyClean };',
     cleanSandbox
   );
   assert.equal(cleanSandbox.api.needsTrophyClean(clippedRecord()), false);
   assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {} }), true);
-  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, captureClean: { scrimPixels: 0 } }), false, 'a capture-time scrub is not legacy work');
+  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, captureClean: { scrimPixels: 0 } }), true, 'a capture scrubbed by an older build is offered the new pass once');
+  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, captureClean: { scrimPixels: 0, cleanRev: 2 } }), false, 'a current-revision capture scrub is not legacy work');
+  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, cleanRev: 2 }), false, 'a current-revision saved-card clean is not legacy work');
+  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, cleanRev: 1 }), true, 'an older saved-card clean is offered the new pass');
   assert.ok(src.includes("el('button', 'trophy-lb-download', 'Download art')"), 'the dock offers the saved full-art download');
   assert.match(src, /function downloadTrophyPng\(rec\) \{\s*if \(!rec \|\| rec\.captureClipped \|\| !rec\.blob\) return;/, 'the download refuses a clipped or blob-less record instead of saving the wrong image');
 });
@@ -745,7 +748,7 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
     trophyPopOpen: false,
   };
   vm.runInNewContext(
-    section('async function saveTrophyCard(', 'async function listTrophyCards(') +
+    section('var TROPHY_CLEAN_REV', 'async function listTrophyCards(') +
       '\nthis.api = { saveTrophyCard };',
     saveSandbox
   );
@@ -954,7 +957,7 @@ test('a fallback record keeps its flag, stays downloadable, and paints without t
     trophyPopOpen: false,
   };
   vm.runInNewContext(
-    section('async function saveTrophyCard(', 'async function listTrophyCards(') +
+    section('var TROPHY_CLEAN_REV', 'async function listTrophyCards(') +
       '\nthis.api = { saveTrophyCard };',
     saveSandbox
   );
