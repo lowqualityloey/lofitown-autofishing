@@ -107,6 +107,60 @@ test('analyze protects aquarium, sold, Epic+, top quality, shiny, shards, unknow
   assert.ok(!tieBy.c.reasons.includes('best'));
 });
 
+test('analyze memo reuses unchanged rows and refreshes on changes; no memo stays fresh', () => {
+  const raw = [
+    fish('Tuna', 5, { id: 'a' }),
+    fish('Tuna', 1, { id: 'b' }),
+    fish('Betta', 1, { id: 'e' }),
+    fish('Sardine', 0, { id: 'n' })
+  ];
+  const memo = {};
+  const first = Inv.analyze(snap(raw), null, CATALOG, memo);
+  const same = Inv.analyze(snap(raw), null, CATALOG, memo);
+  assert.equal(same, first, 'fresh normalized fish with the same values reuse the memo rows (NaN weight included)');
+
+  const plainA = Inv.analyze(snap(raw), null, CATALOG);
+  const plainB = Inv.analyze(snap(raw), null, CATALOG);
+  assert.notEqual(plainB, plainA, 'without a memo every call returns fresh rows');
+  plainA[0].coins = 999;
+  const plainC = Inv.analyze(snap(raw), null, CATALOG);
+  assert.notEqual(plainC[0].coins, 999, 'mutating rows without a memo never poisons later calls');
+
+  let mutableRarity = 'Common';
+  const mutableCatalog = { speciesInfo(name) {
+    const info = CATALOG.speciesInfo(name);
+    return name === 'Tuna' ? Object.assign({}, info, { rarity: mutableRarity }) : info;
+  } };
+  assert.equal(Inv.analyze(snap(raw), null, mutableCatalog)[0].rarity, 'Common');
+  mutableRarity = 'Legendary';
+  assert.equal(Inv.analyze(snap(raw), null, mutableCatalog)[0].rarity, 'Legendary', 'without a memo a mutated catalogue is read fresh');
+
+  const sameArray = snap(raw);
+  const cachedArray = Inv.analyze(sameArray, null, CATALOG, memo);
+  sameArray.fish[1].isSold = true;
+  const mutated = Inv.analyze(sameArray, null, CATALOG, memo);
+  assert.notEqual(mutated, cachedArray, 'a same-array field change invalidates the memo rows');
+  assert.equal(mutated.find(r => r.key === 'b').isSold, true);
+
+  const changedRaw = raw.map(f => Object.assign({}, f, f.id === 'a' ? { weight: 6 } : {}));
+  const changed = Inv.analyze(snap(changedRaw), null, CATALOG, memo);
+  assert.notEqual(changed, cachedArray, 'a weight change invalidates the memo rows');
+  assert.equal(changed.find(r => r.key === 'a').coins > cachedArray.find(r => r.key === 'a').coins, true);
+
+  const allowEpic = Inv.analyze(snap(raw), Inv.rulesFromOverrides({ allowEpic: true }), CATALOG, memo);
+  assert.notEqual(allowEpic, changed, 'a rules change invalidates the memo rows');
+  assert.equal(allowEpic.find(r => r.key === 'e').rarity, 'Epic');
+  assert.equal(allowEpic.find(r => r.key === 'e').protected, true, 'the best Epic is still kept');
+
+  const otherCatalog = { speciesInfo(name) {
+    const info = CATALOG.speciesInfo(name);
+    return name === 'Tuna' ? Object.assign({}, info, { rarity: 'Rare' }) : info;
+  } };
+  const other = Inv.analyze(snap(raw), null, otherCatalog, memo);
+  assert.notEqual(other, allowEpic, 'a new catalogue object invalidates the memo rows');
+  assert.equal(other.find(r => r.key === 'a').rarity, 'Rare');
+});
+
 test('smart sell picks only unprotected Common/Uncommon/Rare Fine/Decent, lowest coins first', () => {
   const rows = Inv.analyze(snap([
     fish('Sardine', 1, { id: 'c1' }),        // Decent, 80 coins, sellable

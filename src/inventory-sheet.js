@@ -171,6 +171,8 @@
     var invRows = [];
     /** @type {any[] | null} */
     var invPrevRows = null;
+    /** @type {any} */
+    var invAnalyzeMemo = {};
     /** @type {{ view: 'inventory' | 'aquarium', query: string, rarities: string[], qualities: string[], shinyOnly: boolean, shardsOnly: boolean, keptOnly: boolean, sort: string, dir: 'asc' | 'desc' }} */
     var invState = { view: 'inventory', query: '', rarities: [], qualities: [], shinyOnly: false, shardsOnly: false, keptOnly: false, sort: 'value', dir: 'desc' };
     var invOverrides = { allowEpic: false, allowShiny: false, allowShards: false, keepBest: true };
@@ -294,7 +296,7 @@
         return;
       }
       invStatus = { ok: true, reason: '', count: snap.fish.length, skipped: snap.skipped, truncated: snap.truncated };
-      var newRows = Inv.analyze(snap, rules, window.AutoFishLedger) || [];
+      var newRows = Inv.analyze(snap, rules, window.AutoFishLedger, invAnalyzeMemo) || [];
       var sameRows = invSameRows(newRows, invPrevRows);
       invRows = sameRows && invPrevRows ? invPrevRows : newRows;
       var inv = 0, aq = 0, sold = 0, disp = 0, kept = 0;
@@ -1488,6 +1490,7 @@
         invCloseProgress();
         invJobCancel = true;
         invSheetOpen = false;
+        invAnalyzeMemo = {};
       }
     };
   }

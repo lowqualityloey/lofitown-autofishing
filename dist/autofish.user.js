@@ -2686,16 +2686,44 @@ const SPECIES = [
   }
 
   /**
+   * Exact equality for the fish fields read by analyze(). Compares the incoming fish with the
+   * fields kept on the last analyzed rows, so a fresh normalization with the same values hits.
+   * @param {any[]} fish
+   * @param {InvRow[]} rows
+   */
+  function sameAnalyzeFish(fish, rows) {
+    if (!Array.isArray(fish) || !rows || fish.length !== rows.length) return false;
+    for (var i = 0; i < fish.length; i++) {
+      var f = fish[i], row = rows[i];
+      if (!f || !row) return false;
+      if (f.id !== row.id || f.name !== row.name || f.isShiny !== row.isShiny ||
+        f.isInAquarium !== row.isInAquarium || f.isSold !== row.isSold ||
+        f.createdAt !== row.createdAt || f.shardsSellPrice !== row.shardsSellPrice) return false;
+      if (!(f.weight === row.weight || (f.weight !== f.weight && row.weight !== row.weight))) return false;
+    }
+    return true;
+  }
+
+  /**
    * Build the analyzed rows for a snapshot under the given rules. Pure: no DOM, no storage.
+   * An optional caller-owned `memo` object reuses its last result when fish fields, normalized
+   * rules and ledger identity match; the returned rows are then shared and read-only. Without
+   * `memo`, every call returns fresh mutable rows. A custom catalogue must be replaced (new
+   * object) if its species data changes, because its identity is part of the memo check.
    * @param {any} snapshot
    * @param {any} [rules]
    * @param {any} [catalog]
+   * @param {any} [memo]
    * @returns {InvRow[]}
    */
-  function analyze(snapshot, rules, catalog) {
+  function analyze(snapshot, rules, catalog, memo) {
     if (!snapshot || !snapshot.ok || !Array.isArray(snapshot.fish)) return [];
     var r = normalizeRules(rules);
+    var rulesKey = JSON.stringify(r);
     var ledger = ledgerFrom(catalog);
+    var fish = snapshot.fish;
+    if (memo && memo.rows && memo.ledger === ledger && memo.rulesKey === rulesKey &&
+      sameAnalyzeFish(fish, memo.rows)) return memo.rows;
     var infoCache = Object.create(null);
     /** @param {string} name */
     function infoFor(name) {
@@ -2706,7 +2734,19 @@ const SPECIES = [
       }
       return infoCache[name];
     }
-    var fish = snapshot.fish;
+    var nameKeys = Object.create(null);
+    /** @param {string} name */
+    function nameKeyFor(name) {
+      var key = nameKeys[name];
+      if (key === undefined) { key = nameKeys[name] = nameKeyOf(name); }
+      return key;
+    }
+    /** @type {Record<string, boolean>} */
+    var protectRarity = Object.create(null);
+    for (var pr = 0; pr < r.protectRarities.length; pr++) protectRarity[r.protectRarities[pr]] = true;
+    /** @type {Record<string, boolean>} */
+    var protectQuality = Object.create(null);
+    for (var pq = 0; pq < r.protectQualities.length; pq++) protectQuality[r.protectQualities[pq]] = true;
     var displayKeys = Object.create(null);
     var displayList = aquariumDisplayIds(fish, ledger);
     for (var d = 0; d < displayList.length; d++) displayKeys[displayList[d]] = true;
@@ -2715,7 +2755,7 @@ const SPECIES = [
     for (var b = 0; b < fish.length; b++) {
       var bf = fish[b];
       if (!bf || bf.isSold) continue;
-      var nk = nameKeyOf(bf.name);
+      var nk = nameKeyFor(bf.name);
       var cur = bestBySpecies[nk];
       var bw = isFiniteNumber(bf.weight) ? bf.weight : -Infinity;
       if (!cur) { bestBySpecies[nk] = { key: String(bf.id), weight: bw, id: bf.id }; continue; }
@@ -2723,6 +2763,11 @@ const SPECIES = [
         bestBySpecies[nk] = { key: String(bf.id), weight: bw, id: bf.id };
       }
     }
+    var keepBest = r.keepBestPerSpecies;
+    var protectShiny = r.protectShiny;
+    var protectShards = r.protectShards;
+    var qualityText = Object.create(null);
+    var rarityText = Object.create(null);
     /** @type {InvRow[]} */
     var rows = [];
     for (var i = 0; i < fish.length; i++) {
@@ -2730,9 +2775,10 @@ const SPECIES = [
       var key = String(f.id);
       var info = infoFor(f.name);
       var known = !!(info && info.known);
-      var weightValid = isFiniteNumber(f.weight);
-      var quality = qualityOf(info, f.weight);
-      var coins = goldOf(info, f.weight, f.isShiny);
+      var weight = f.weight;
+      var weightValid = isFiniteNumber(weight);
+      var quality = qualityOf(info, weight);
+      var coins = goldOf(info, weight, f.isShiny);
       var rarity = known && info.rarity ? String(info.rarity) : '';
       var shards = f.shardsSellPrice > 0 ? f.shardsSellPrice : 0;
       var onDisplay = !!displayKeys[key];
@@ -2746,23 +2792,30 @@ const SPECIES = [
       } else {
         if (f.isInAquarium) { reasons.push('aquarium'); reasonsText.push(REASON_LABELS.aquarium); }
         if (!known || !weightValid) { reasons.push('unknown'); reasonsText.push(REASON_LABELS.unknown); }
-        if (known && rarity && r.protectRarities.indexOf(rarity) >= 0) {
-          reasons.push('rarity'); reasonsText.push(rarity + ' rarity');
+        if (known && rarity && protectRarity[rarity]) {
+          reasons.push('rarity');
+          var rarText = rarityText[rarity];
+          if (rarText === undefined) rarText = rarityText[rarity] = rarity + ' rarity';
+          reasonsText.push(rarText);
         }
-        if (quality !== 'Unknown' && r.protectQualities.indexOf(quality) >= 0) {
-          reasons.push('quality'); reasonsText.push(quality + ' quality');
+        if (quality !== 'Unknown' && protectQuality[quality]) {
+          reasons.push('quality');
+          var qualText = qualityText[quality];
+          if (qualText === undefined) qualText = qualityText[quality] = quality + ' quality';
+          reasonsText.push(qualText);
         }
-        if (f.isShiny && r.protectShiny) { reasons.push('shiny'); reasonsText.push(REASON_LABELS.shiny); }
-        if (shards > 0 && r.protectShards) { reasons.push('shards'); reasonsText.push(REASON_LABELS.shards); }
-        if (r.keepBestPerSpecies && bestBySpecies[nameKeyOf(f.name)] && bestBySpecies[nameKeyOf(f.name)].key === key) {
-          reasons.push('best'); reasonsText.push(REASON_LABELS.best);
+        if (f.isShiny && protectShiny) { reasons.push('shiny'); reasonsText.push(REASON_LABELS.shiny); }
+        if (shards > 0 && protectShards) { reasons.push('shards'); reasonsText.push(REASON_LABELS.shards); }
+        if (keepBest) {
+          var best = bestBySpecies[nameKeyFor(f.name)];
+          if (best && best.key === key) { reasons.push('best'); reasonsText.push(REASON_LABELS.best); }
         }
       }
       rows.push({
         key: key,
         id: f.id,
         name: f.name,
-        weight: f.weight,
+        weight: weight,
         weightValid: weightValid,
         isShiny: f.isShiny,
         isInAquarium: f.isInAquarium,
@@ -2779,6 +2832,7 @@ const SPECIES = [
         reasonsText: reasonsText
       });
     }
+    if (memo) { memo.rows = rows; memo.rulesKey = rulesKey; memo.ledger = ledger; }
     return rows;
   }
 
@@ -4155,6 +4209,8 @@ const SPECIES = [
     var invRows = [];
     /** @type {any[] | null} */
     var invPrevRows = null;
+    /** @type {any} */
+    var invAnalyzeMemo = {};
     /** @type {{ view: 'inventory' | 'aquarium', query: string, rarities: string[], qualities: string[], shinyOnly: boolean, shardsOnly: boolean, keptOnly: boolean, sort: string, dir: 'asc' | 'desc' }} */
     var invState = { view: 'inventory', query: '', rarities: [], qualities: [], shinyOnly: false, shardsOnly: false, keptOnly: false, sort: 'value', dir: 'desc' };
     var invOverrides = { allowEpic: false, allowShiny: false, allowShards: false, keepBest: true };
@@ -4278,7 +4334,7 @@ const SPECIES = [
         return;
       }
       invStatus = { ok: true, reason: '', count: snap.fish.length, skipped: snap.skipped, truncated: snap.truncated };
-      var newRows = Inv.analyze(snap, rules, window.AutoFishLedger) || [];
+      var newRows = Inv.analyze(snap, rules, window.AutoFishLedger, invAnalyzeMemo) || [];
       var sameRows = invSameRows(newRows, invPrevRows);
       invRows = sameRows && invPrevRows ? invPrevRows : newRows;
       var inv = 0, aq = 0, sold = 0, disp = 0, kept = 0;
@@ -5472,6 +5528,7 @@ const SPECIES = [
         invCloseProgress();
         invJobCancel = true;
         invSheetOpen = false;
+        invAnalyzeMemo = {};
       }
     };
   }
