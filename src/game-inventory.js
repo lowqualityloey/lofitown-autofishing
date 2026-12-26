@@ -70,7 +70,7 @@
 
   /** @param {any} value */
   function isFiniteNumber(value) {
-    return typeof value === 'number' && isFinite(value);
+    return Number.isFinite(value);
   }
 
   /** @param {any} value */
@@ -212,6 +212,39 @@
   }
 
   /**
+   * Fast path for the game's canonical `YYYY-MM-DDTHH:mm:ss.sssZ` timestamps. Any other string
+   * falls back to Date.parse, so the result matches Date.parse for every input.
+   * @param {string} s
+   */
+  function parseIsoTimestamp(s) {
+    if (s.length !== 24 || s.charCodeAt(4) !== 45 || s.charCodeAt(7) !== 45 ||
+      s.charCodeAt(10) !== 84 || s.charCodeAt(13) !== 58 || s.charCodeAt(16) !== 58 ||
+      s.charCodeAt(19) !== 46 || s.charCodeAt(23) !== 90) return Date.parse(s);
+    var a0 = s.charCodeAt(0), a1 = s.charCodeAt(1), a2 = s.charCodeAt(2), a3 = s.charCodeAt(3);
+    var a5 = s.charCodeAt(5), a6 = s.charCodeAt(6), a8 = s.charCodeAt(8), a9 = s.charCodeAt(9);
+    var a11 = s.charCodeAt(11), a12 = s.charCodeAt(12), a14 = s.charCodeAt(14), a15 = s.charCodeAt(15);
+    var a17 = s.charCodeAt(17), a18 = s.charCodeAt(18), a20 = s.charCodeAt(20), a21 = s.charCodeAt(21), a22 = s.charCodeAt(22);
+    if (((a0 - 48) >>> 0) > 9 || ((a1 - 48) >>> 0) > 9 || ((a2 - 48) >>> 0) > 9 || ((a3 - 48) >>> 0) > 9 ||
+      ((a5 - 48) >>> 0) > 9 || ((a6 - 48) >>> 0) > 9 || ((a8 - 48) >>> 0) > 9 || ((a9 - 48) >>> 0) > 9 ||
+      ((a11 - 48) >>> 0) > 9 || ((a12 - 48) >>> 0) > 9 || ((a14 - 48) >>> 0) > 9 || ((a15 - 48) >>> 0) > 9 ||
+      ((a17 - 48) >>> 0) > 9 || ((a18 - 48) >>> 0) > 9 || ((a20 - 48) >>> 0) > 9 || ((a21 - 48) >>> 0) > 9 ||
+      ((a22 - 48) >>> 0) > 9) return Date.parse(s);
+    var y = (a0 - 48) * 1000 + (a1 - 48) * 100 + (a2 - 48) * 10 + a3 - 48;
+    var mo = (a5 - 48) * 10 + a6 - 48, d = (a8 - 48) * 10 + a9 - 48;
+    var h = (a11 - 48) * 10 + a12 - 48, mi = (a14 - 48) * 10 + a15 - 48;
+    var se = (a17 - 48) * 10 + a18 - 48, ms = (a20 - 48) * 100 + (a21 - 48) * 10 + a22 - 48;
+    if (y < 100 || mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || se > 59) return Date.parse(s);
+    // Civil date to days since 1970-01-01 (Howard Hinnant's algorithm), matching Date.UTC/Date.parse.
+    var yy = y - (mo <= 2 ? 1 : 0);
+    var era = (yy / 400) | 0;
+    var yoe = yy - era * 400;
+    var doy = (((153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5) | 0) + d - 1;
+    var doe = yoe * 365 + ((yoe / 4) | 0) - ((yoe / 100) | 0) + doy;
+    var days = era * 146097 + doe - 719468;
+    return days * 86400000 + h * 3600000 + mi * 60000 + se * 1000 + ms;
+  }
+
+  /**
    * Normalize one cached fish row. Returns null for a row with no usable name or id.
    * @param {any} raw
    * @returns {InvFish | null}
@@ -221,13 +254,14 @@
     if (raw.id === null || raw.id === undefined) return null;
     if (typeof raw.id === 'string' && raw.id.trim() === '') return null;
     if (typeof raw.name !== 'string') return null;
-    var name = raw.name.trim().slice(0, MAX_NAME_LEN);
+    var name = raw.name.trim();
+    if (name.length > MAX_NAME_LEN) name = name.slice(0, MAX_NAME_LEN);
     if (!name) return null;
     var weight = isFiniteNumber(raw.weight) && raw.weight > 0 ? raw.weight : NaN;
     var createdAt = 0;
-    if (typeof raw.createdAt === 'number' && isFinite(raw.createdAt)) createdAt = raw.createdAt;
+    if (typeof raw.createdAt === 'number' && isFiniteNumber(raw.createdAt)) createdAt = raw.createdAt;
     else if (typeof raw.createdAt === 'string') {
-      var parsed = Date.parse(raw.createdAt);
+      var parsed = parseIsoTimestamp(raw.createdAt);
       if (isFinite(parsed)) createdAt = parsed;
     }
     var shards = isFiniteNumber(raw.shardsSellPrice) && raw.shardsSellPrice > 0 ? raw.shardsSellPrice : 0;
@@ -262,18 +296,12 @@
    * Every account id carried by the live game queries: `fishInventory`/`aquarium`/
    * `fishingJournal` key[1], `lobbyPlayer`/`pagedLobbyList` key[2], and `burrow-preview` key[1]
    * JSON first element. Mirrors the Species reader's scope list and adds the inventory queries.
-   * @param {any} client
+   * @param {any[]} queries
    * @returns {string[]}
    */
-  function collectScopes(client) {
+  function collectScopesFromQueries(queries) {
     /** @type {string[]} */
     var scopes = [];
-    if (!looksLikeQueryClient(client)) return scopes;
-    var queries = [];
-    try {
-      var cache = client.getQueryCache();
-      queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
-    } catch (e) { return scopes; }
     for (var i = 0; i < queries.length; i++) {
       var key = queries[i] && queries[i].queryKey;
       if (!Array.isArray(key)) continue;
@@ -291,6 +319,17 @@
       if (scope && scopes.indexOf(scope) < 0) scopes.push(scope);
     }
     return scopes;
+  }
+
+  /** @param {any} client @returns {string[]} */
+  function collectScopes(client) {
+    if (!looksLikeQueryClient(client)) return [];
+    var queries = [];
+    try {
+      var cache = client.getQueryCache();
+      queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
+    } catch (e) { return []; }
+    return collectScopesFromQueries(queries);
   }
 
   /**
@@ -315,7 +354,7 @@
       var cache = client.getQueryCache();
       queries = cache && typeof cache.getAll === 'function' ? cache.getAll() : [];
     } catch (e) { return { ok: false, reason: 'no-client' }; }
-    var scopes = collectScopes(client);
+    var scopes = collectScopesFromQueries(queries);
     /** @type {any[] | null} */
     var best = null;
     var bestAt = -1, sawInventory = false;

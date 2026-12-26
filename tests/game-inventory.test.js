@@ -347,6 +347,39 @@ test('createReader uses the journal findQueryClient and keeps no cached rows', (
   assert.deepEqual(Inv.createReader({}, {}, null, null).read(), { ok: false, reason: 'no-client' });
 });
 
+test('createdAt fast parse matches Date.parse for canonical ISO and falls back for other strings', () => {
+  const samples = [
+    '2026-01-01T00:00:00.000Z', '2026-12-31T23:59:59.999Z', '1970-01-01T00:00:00.000Z',
+    '0100-01-01T00:00:00.000Z', '0999-12-31T23:59:59.999Z', '9999-12-31T23:59:59.999Z',
+    '2026-02-29T00:00:00.000Z', '2026-02-31T00:00:00.000Z', '2026-04-31T00:00:00.000Z',
+    '2026-13-01T00:00:00.000Z', '2026-00-01T00:00:00.000Z', '2026-01-32T00:00:00.000Z',
+    '2026-01-01T24:00:00.000Z', '2026-01-01T00:60:00.000Z', '2026-01-01T00:00:60.000Z',
+    '0000-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000+00:00', '2026-01-01T00:00:00.000z',
+    '2026-1-01T00:00:00.000Z', '2026-0a-01T00:00:00.000Z', '2026-01-01T00:00:00.000:',
+    '2026-01-01T00:00:00.00Z', 'not a date', ' 2026-01-01T00:00:00.000Z'
+  ];
+  for (const s of samples) {
+    const row = Inv.normalizeFish({ id: '1', name: 'Sardine', weight: 2, createdAt: s });
+    const parsed = Date.parse(s);
+    assert.equal(row.createdAt, Number.isFinite(parsed) ? parsed : 0, s);
+  }
+  for (const bad of [Number.NaN, Infinity, -Infinity, 'nope', null, undefined, {}]) {
+    const row = Inv.normalizeFish({ id: '1', name: 'Sardine', weight: 2, createdAt: bad });
+    assert.equal(row.createdAt, 0, 'invalid createdAt falls back to 0: ' + String(bad));
+  }
+  assert.equal(Inv.normalizeFish({ id: '1', name: 'Sardine', weight: 2, createdAt: 1234 }).createdAt, 1234);
+  const pad = (n, w) => String(n).padStart(w, '0');
+  for (const y of [100, 400, 1900, 2000, 2026, 9999]) {
+    for (let mo = 1; mo <= 12; mo++) {
+      for (const d of [1, 28, 29, 30, 31]) {
+        const s = pad(y, 4) + '-' + pad(mo, 2) + '-' + pad(d, 2) + 'T23:59:59.999Z';
+        const row = Inv.normalizeFish({ id: '1', name: 'Sardine', weight: 2, createdAt: s });
+        assert.equal(row.createdAt, Date.parse(s), s);
+      }
+    }
+  }
+});
+
 test('normalizeRules and normalizeInventory bound input', () => {
   const rules = Inv.normalizeRules({ protectRarities: ['Epic', 7], protectShiny: 'yes', allowRarities: ['Epic'] });
   assert.deepEqual(rules.protectRarities, ['Epic']);
