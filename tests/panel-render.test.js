@@ -4340,6 +4340,11 @@ test('inventory card sections and controls use inline Lucide icons without text 
     }
     assert.equal(card.querySelector('.inv-m-coins').textContent, '11,000 coins');
     assert.equal(card.querySelector('.inv-m-weight').textContent, '68.82 kg');
+    const metaTop = card.querySelector('.inv-meta .inv-m-row-top');
+    const metaBottom = card.querySelector('.inv-meta .inv-m-row-bottom');
+    assert.ok(metaTop && metaBottom, 'card meta has two separate flex rows');
+    assert.deepEqual(Array.from(metaTop.children).map((node) => node.className), ['inv-m-rarity', 'inv-m-quality', 'inv-m-date'], 'row 1 holds rarity, quality and date');
+    assert.deepEqual(Array.from(metaBottom.children).map((node) => node.className), ['inv-m-weight', 'inv-m-coins'], 'row 2 holds weight and coins');
 
     const iconIn = (selector) => {
       const svg = root.querySelector(selector);

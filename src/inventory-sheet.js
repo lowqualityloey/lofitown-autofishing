@@ -98,12 +98,15 @@
     '.inv-grid .inv-name{font-size:11.5px;line-height:1.35}',
     '.inv-grid .inv-badges{gap:3px}',
     '.inv-grid .inv-badge{font-size:10px;line-height:1.5;padding:0 5px}',
-    '.inv-grid .inv-meta{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;gap:2px 6px;flex:none;font-size:10.5px;line-height:1.35}',
-    '.inv-grid .inv-m-rarity{grid-column:1;grid-row:1;font-weight:600;white-space:nowrap}',
-    '.inv-grid .inv-m-quality{grid-column:2;grid-row:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-    '.inv-grid .inv-m-date{grid-column:3;grid-row:1;text-align:right;white-space:nowrap;color:#94a1ac}',
-    '.inv-grid .inv-m-weight{grid-column:1 / span 2;grid-row:2;text-align:left;white-space:nowrap}',
-    '.inv-grid .inv-m-coins{grid-column:2 / -1;grid-row:2;text-align:right;color:#ffe8b0;font-weight:600;white-space:nowrap}',
+    '.inv-m-row{display:contents}',
+    '.inv-meta .inv-m-date{order:5}',
+    '.inv-grid .inv-meta{display:flex;flex-direction:column;align-items:stretch;gap:2px;flex:none;font-size:10.5px;line-height:1.35}',
+    '.inv-grid .inv-m-row{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px;min-width:0}',
+    '.inv-grid .inv-m-rarity{flex:none;font-weight:600;white-space:nowrap}',
+    '.inv-grid .inv-m-quality{flex:0 1 auto;min-width:0;white-space:nowrap}',
+    '.inv-grid .inv-m-date{flex:none;margin-left:auto;text-align:right;white-space:nowrap;color:#94a1ac}',
+    '.inv-grid .inv-m-weight{flex:none;text-align:left;white-space:nowrap}',
+    '.inv-grid .inv-m-coins{flex:none;margin-left:auto;text-align:right;color:#ffe8b0;font-weight:600;white-space:nowrap}',
     '.inv-main{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}',
     '.inv-name-line{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto;max-width:100%}',
     '.inv-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;min-width:0}',
@@ -159,7 +162,7 @@
     '.inv-progress-note{margin:0;font-size:11px;color:#94a1ac}',
     '.inv-progress-acts{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}',
     '@media (max-width:620px){.inv-toolbar-end{margin-left:0}.inv-list.inv-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}',
-    '@media (max-width:480px){.inv-grid .inv-row{padding:8px 7px}.inv-grid .inv-meta{gap:2px 3px}.inv-tab{gap:4px;padding:0 8px}.inv-search-field{flex-basis:100%}}',
+    '@media (max-width:480px){.inv-grid .inv-row{padding:8px 7px}.inv-grid .inv-m-row{gap:2px 3px}.inv-tab{gap:4px;padding:0 8px}.inv-search-field{flex-basis:100%}}',
   ].join('\n');
 
   /**
@@ -735,12 +738,17 @@
       }
       main.appendChild(badges);
       var meta = el('div', 'inv-meta');
-      meta.appendChild(el('span', 'inv-m-rarity', row.rarity || 'Unknown'));
-      if (row.rarity && TIER_COLORS[row.rarity]) meta.lastChild.style.color = TIER_COLORS[row.rarity];
-      meta.appendChild(el('span', 'inv-m-quality', row.quality));
-      meta.appendChild(el('span', 'inv-m-weight', invWeightText(row.weight)));
-      meta.appendChild(el('span', 'inv-m-coins', invCoinsText(row.coins)));
-      meta.appendChild(el('span', 'inv-m-date', invDateText(row.createdAt)));
+      var metaTop = el('div', 'inv-m-row inv-m-row-top');
+      var rarityEl = el('span', 'inv-m-rarity', row.rarity || 'Unknown');
+      if (row.rarity && TIER_COLORS[row.rarity]) rarityEl.style.color = TIER_COLORS[row.rarity];
+      metaTop.appendChild(rarityEl);
+      metaTop.appendChild(el('span', 'inv-m-quality', row.quality));
+      metaTop.appendChild(el('span', 'inv-m-date', invDateText(row.createdAt)));
+      var metaBottom = el('div', 'inv-m-row inv-m-row-bottom');
+      metaBottom.appendChild(el('span', 'inv-m-weight', invWeightText(row.weight)));
+      metaBottom.appendChild(el('span', 'inv-m-coins', invCoinsText(row.coins)));
+      meta.appendChild(metaTop);
+      meta.appendChild(metaBottom);
       main.appendChild(meta);
       li.appendChild(main);
       li.addEventListener('click', function (e) {
