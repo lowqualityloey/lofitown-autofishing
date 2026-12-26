@@ -4,7 +4,7 @@
 ## 1. Executive Summary & Current Position
 - **Project**: lofitown-autofishing; autofish 3.9.133 published 2026-12-26 (tag v3.9.133 → fddc14c; CI 51934026469 green; source/mirror 1,446,097 / c07fb9e9…; release.js --check 0; fresh-profile PASS 12.7 s; live ego(lite) PASS; base 3.9.132 published, archived; three waivers deferred to 3.9.134, not passed). Earlier history in `docs/STATE-ARCHIVE.md`.
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.133 PUBLISHED 2026-12-26** — Fish inventory rules/picks/Select visible/filled icons; live ego(lite) PASS; focused 104/104; full 1232/1232; typecheck 0; build 1,446,097 / `c07fb9e9…`; validator VALID; manifest published; release commit fddc14c; tag v3.9.133; CI 51934026469 green; source 10:23:13Z, mirror 10:23:54Z; stable URL HTTP 200; release.js --check 0; fresh-profile PASS 12.7 s; publication recorded.
+- **Status**: **3.9.133 PUBLISHED 2026-12-26** — Fish inventory rules/picks/Select visible/filled icons; live ego(lite) PASS; focused 104/104; full 1232/1232; typecheck 0; build 1,446,097 / `c07fb9e9…`; validator VALID; manifest published; release commit fddc14c; tag v3.9.133; CI 51934026469 green; source 10:23:13Z, mirror 10:23:54Z; stable URL HTTP 200; release.js --check 0; fresh-profile PASS 12.7 s; publication c848d55; final CI 51936691702 green.
 - **Branch**: `release/3.9.132` at `fddc14c` (tag `v3.9.133` → `fddc14c`; prior tag `v3.9.132` → `71e3b7d`); **Updated**: 2026-12-26.
 - **Engine Version**: v2.13.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
