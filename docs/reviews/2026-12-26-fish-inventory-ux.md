@@ -2,9 +2,9 @@
 
 - **Task**: `TASK-2026-12-26-fish-inventory-ux` (L2 follow-up, `pk:auto until pr`; draft PR only)
 - **Spec**: `docs/specs/2026-12-25-fish-inventory-and-smart-sell.md` (approved, unchanged, 52,008 bytes / `0de13d6a…`); owner follow-up request of 2026-12-26 adds the optional grid view and asks for the UX/UI review and Lucide icons.
-- **Branch / PR**: `freebuff/fish-inventory-ux-grid` → draft PR #42 (https://github.com/lowqualityloey/lofitown-autofishing/pull/42); code+tests CI run `51905776190` green (`test`, `typecheck`; `release` skipped on PR, expected for a candidate); closure docs commit CI verified at handoff.
+- **Branch / PR**: `freebuff/fish-inventory-ux-grid` → draft PR #42 (https://github.com/lowqualityloey/lofitown-autofishing/pull/42); code+tests CI run `51908019771` green (`test`, `typecheck`; `release` skipped on PR, expected for a candidate); closure docs commit CI verified at handoff.
 - **Version**: 3.9.132 candidate, unreleased; base 3.9.131 published 2026-12-26 (`v3.9.131` → `e788b58`; CI `51888351370`).
-- **Code commits**: `86904f10d2a73541c91fa64b628bae64bd1ab7ed` (overlay fix + List/Grid + focused tests), `b04acf08deb3af86d2f513433b4622450e15bc75` (grid overlap fix + UX/UI polish + Lucide icons + tests); build 1,434,968 bytes / `0ee3caa8daeb215b8f14732ab82c87a6d337e69188c4d5e518b343a707b42254` (two builds identical; `node --check` passes; built from `b04acf0`).
+- **Code commits**: `86904f10d2a73541c91fa64b628bae64bd1ab7ed` (overlay fix + List/Grid + focused tests), `04a8ef66dc313a543fcbd174cedf71604c0e0e35` (grid overlap fix + UX/UI polish + Lucide icons + tests); build 1,434,968 bytes / `c643c97662bb38f3d25b014d6d25369f9dfbe019f356a92d45a77ffd654998f3` (two builds identical; `node --check` passes; built from `04a8ef6`).
 
 ## What was wrong
 
@@ -20,7 +20,7 @@
 | Empty banner / empty state | Blank bar and "No fish loaded yet" shown over loaded rows | Hidden when empty/rows present; no-match search shows fish icon tile, "No fish match these filters." and Clear filters with eraser icon, list hidden; Open game inventory uses external-link icon | Chromium fixture, jsdom, earlier live |
 | Search clear | Floating text glyph kept its slot | Inside `.inv-search-field` wrapper with leading search icon; in-field X button hidden when empty, shown with text; search input unchanged | Chromium fixture, jsdom, earlier live |
 | Escape / focus | Escape closed sheet even with menu open | First Escape closes open menu and returns focus to trigger; second Escape closes sheet; X/backdrop close and restore inventory row `aria-expanded=false` | Chromium fixture, jsdom, earlier live |
-| Grid layout | 4 columns, 177×132 cards; coins/date line overflowed cards with Shiny+Kept badges | `grid-auto-rows:max-content`; cards 143.86px high at 1170×874 (4 cols), 3 cols at 600×800, 2 cols of 172px at 420×760; badges in own `.inv-badges` row; name full-width ellipsis; grid meta 3-column/2-row with quality ellipsis; 0 overlaps, 0 name/meta/badge overflow, 8px content inset | Chromium measurements 1170/600/420, jsdom, CSS test |
+| Grid layout | 4 columns, 177×132 cards; coins/date line overflowed cards with Shiny+Kept badges | `grid-auto-rows:max-content`; cards 143.86px high at 1170×874 (4 cols), 3 cols at 600×800, 2 cols at 420×760; badges in own `.inv-badges` row; name full-width ellipsis; grid meta 3-column/2-row `auto minmax(0,1fr) auto` (quality flexible, weight/date intrinsic) with 160px narrow minimum; 0 overlaps, 0 clipped meta, 0 name/meta/badge overflow, 8px content inset across a 380–1170px sweep | Chromium measurements 1170/600/420, jsdom, CSS test |
 | Controls density | Four stacked control rows; sort/direction at far right; sort direction read `↓`/`↑` | Search + tabs one row; toolbar one row; Smart-sell picks/Clear/Selected + Select visible/List-Grid merged in `.inv-controls-row`; sort select + icon-only direction in `.inv-toolbar-end`; direction uses `arrow_down_narrow_wide`/`arrow_up_narrow_wide` with `aria-label`/`title`/`data-dir` | Chromium 1170/600/420, jsdom |
 | Card hierarchy | Name + badges inline in one wrapping line; meta one wrapping flex row | Sprite band → name (full width, ellipsis + `title`) → badges row (Shiny, shards, On display/Not on display, Kept with reasons title) → tidy meta: rarity, quality, weight / coins, date; selected card green border/background; selected text mint bold | Chromium screenshots/measurements, jsdom |
 | Native controls / states | Native checkbox and select followed OS light styling | `color-scheme:dark` on `.inv-sheet`; green `accent-color:#5ad18b`; explicit `:focus-visible` cyan ring; hover/active/disabled states; menu items focus-within highlight | Chromium computed style, CSS test |
@@ -49,15 +49,16 @@
 ## Verification
 
 - Focused: `node --test tests/inventory-sheet.test.js tests/panel-render.test.js` → 4/4 and 85/85 (89/89 combined). New tests cover CSS grid auto-row max-content/focus ring/dark scheme/native accent/controls row, and Lucide icon names, card `.inv-badges` separation, filter label count, sort direction icon-only state and no external icon images.
-- Full: `A4_REQUIRE_TAGS=1 node --test` → 1230 tests, 1230 passed, 0 failed, 0 skipped; typecheck exit 0; docs tests 7/7; `git diff --check` clean; build twice → 1,434,968 bytes / `0ee3caa8…`.
+- Full: `A4_REQUIRE_TAGS=1 node --test` → 1230 tests, 1230 passed, 0 failed, 0 skipped; typecheck exit 0; docs tests 7/7; `git diff --check` clean; build twice → 1,434,968 bytes / `c643c976…`.
 - Candidate: manifest check passes; validator `VALID` (candidate, 3 owners, 0 waivers); doctor exit 0 (`docs-drift OK(10/10)`, `state-freshness OK`); spec unchanged (52,008 bytes / `0de13d6a…`).
 - Real Chromium via BrowserOS Neo, local harness with a 140-row fixture:
   - Baseline before fix: grid tracks 132px; Clownfish-like card height 132, content bottom 14.8px below border; probe with `gridAutoRows='max-content'` gave 147.75px rows.
   - 1170×874 final: panel 760×760; grid 4 columns; 80 cards; height 143.86px; card-to-card overlaps 0; content inset 8px; overflow counters 0; Rarity menu 180×290 with scrollHeight 288 = clientHeight 288 (no scrollbar) inside panel; selected card checked box `rgb(90, 209, 139)`, background `rgba(90, 209, 139, 0.12)`, selected text mint 600; empty state fish tile 40×40, Clear filters eraser icon, list head and Show more hidden; filter label `Rarity (1)`, caret rotates while open.
   - 600×800: panel 568×720; 3 columns (173px); 143.86px cards; 0 overlaps; single-row search/tabs, toolbar, controls; list rows 40px; no horizontal overflow.
   - 420×760: panel 388×684; 2 columns (172px); 0 overlaps; 0 meta overflow; toolbar/controls 2 rows; list rows 40px; no horizontal overflow.
+  - Post-audit sweep at 380, 420, 480, 500, 520, 540, 560, 600, 620, 640, 760 and 1170px (760px tall): all widths 0 card overlaps, 0 clipped meta fields, 0 meta overflow, 0 card internal horizontal overflow, no horizontal scroll; 520–560px 2 columns (222/232/242px); 380px 2 columns (160.4px). The fix: `.inv-grid .inv-meta` tracks `auto minmax(0,1fr) auto` and ≤620px grid minimum 160px; tests assert the track order and every Lucide SVG has at least one shape.
 - Live (earlier 3.9.132 build `f4b023b6…`, commit `86904f1`): temporary injection into the owner's lofi.town tab without reload (local CORS server; open-shadow patch restored; Tampermonkey 3.9.131 loads on reload) on 26,460 rows (26,388 inventory / 72 aquarium / 50 on display / 14,643 kept / 11,745 sellable): closed overlays hidden; Rarity/Quality/rules menus and filters work; search/Clear filters restore 80 rows; Grid 4 columns with 80/80 real fish sprites loaded (later 240/240); selection, Sell disabled/Move enabled gating checked without clicking Sell or Move; X/Escape/backdrop close reset state. The game sell screen closed during that swap (before: gameOpen:true, sellOpen:true; after: gameOpen:false, sellOpen:false) and the game UI was not reopened or clicked.
-- Limits: the follow-up layout/icons build (`0ee3caa8…`) was verified in local Chromium + jsdom, not re-captured on live 26k rows; temporary injection is not persistent across reload; 26k-row timing was not re-measured; moves and sells were not run and their code paths are unchanged.
+- Limits: the follow-up layout/icons build (`c643c976…`) was verified in local Chromium + jsdom, not re-captured on live 26k rows; temporary injection is not persistent across reload; 26k-row timing was not re-measured; moves and sells were not run and their code paths are unchanged.
 
 ## Deviations and limits (disclosed)
 
@@ -73,7 +74,7 @@
 | Area | Result |
 | :--- | :--- |
 | Stuck overlays fixed (closed overlays stay hidden) | pass — CSS scope + jsdom + Chromium + earlier live |
-| Grid card overlap fixed (`grid-auto-rows:max-content`, badges row, meta grid) | pass — Chromium 1170/600/420 measurements (0 overlaps, 0 overflow) + jsdom + CSS test |
+| Grid card overlap fixed (`grid-auto-rows:max-content`, badges row, meta `auto minmax(0,1fr) auto`) | pass — Chromium 1170/600/420 measurements plus 380–1170px post-audit sweep (0 overlaps, 0 clipped meta, 0 overflow) + jsdom + CSS test |
 | UX/UI polish (controls row, search wrapper, dark scheme, focus rings, hover/active/disabled, footer, empty state) | pass — Chromium screenshots/computed styles + jsdom |
 | Lucide icons inline, labelled/labelled-or-tooltipped, no external assets | pass — jsdom icon inventory (20+ SVGs, 24px viewBox, aria-hidden, data-icon) + Chromium |
 | Menu open/swap/outside/Escape/focus + aria-expanded | pass — Chromium + jsdom + earlier live |
@@ -82,6 +83,6 @@
 | Sheet close paths reset state | pass — Chromium fixture |
 | Existing reader/bridge/sell/move behavior | unchanged, not rerun live (Sell/Move not clicked) |
 | Full checks | 1230/1230 tests, focused 89/89, typecheck 0, docs 7/7, validator candidate VALID, manifest check, doctor 0, diff check clean, build twice identical |
-| PR #42 CI | run `51905776190` green for code+tests (`test`, `typecheck`; `release` skipped on PR, expected for candidate); closure docs commit CI verified at handoff |
+| PR #42 CI | run `51908019771` green for code+tests (`test`, `typecheck`; `release` skipped on PR, expected for candidate); closure docs commit CI verified at handoff |
 | Live candidate on owner's 26k-row account | earlier build `f4b023b6` (commit `86904f1`) passed via temporary injection — 26,460 rows, menus/rules/filters, 80/80 real sprites, selection, close; no move or sell; follow-up build verified locally, not re-captured live; not persistent after reload; 26k timing not re-measured |
 | Review state | draft PR only; no merge, tag, release or publish |
