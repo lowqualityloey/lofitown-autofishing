@@ -27,6 +27,7 @@ const Ledger = require(path.join(ROOT, 'src', 'ledger.js'));
 const Missions = require(path.join(ROOT, 'src', 'missions.js'));
 const Timing = require(path.join(ROOT, 'src', 'timing.js'));
 const Receipt = require(path.join(ROOT, 'src', 'receipt.js'));
+const InventorySheet = require(path.join(ROOT, 'src', 'inventory-sheet.js'));
 
 const TROPHY_DB = 'autofish:trophies:v1';
 const TROPHY_STORE = 'cards';
@@ -226,6 +227,7 @@ async function mount() {
   window.AutoFishMissions = Missions;
   window.AutoFishTiming = Timing;
   window.AutoFishReceipt = Receipt;
+  window.AutoFishInventorySheet = InventorySheet;
   window.__fish = makeFish();
 
   const attachShadow = window.Element.prototype.attachShadow;

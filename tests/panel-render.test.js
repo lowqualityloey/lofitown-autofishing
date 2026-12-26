@@ -28,6 +28,7 @@ const Receipt = require('../src/receipt.js');
 const DetectorHealth = require('../src/detector-health.js');
 const Diagnostics = require('../src/diagnostics.js');
 const Vision = require('../src/vision.js');
+const InventorySheet = require('../src/inventory-sheet.js');
 
 const TROPHY_DB = 'autofish:trophies:v1';
 const THUMB_W = 46;
@@ -192,6 +193,7 @@ async function mountPanel(options = {}) {
     window.AutoFishMissions = Missions;
     window.AutoFishTiming = Timing;
     window.AutoFishReceipt = Receipt;
+    window.AutoFishInventorySheet = InventorySheet;
     window.__fish = makeFish();
     if (options.playerPos !== undefined) window.__fish.playerPos = options.playerPos;
     if (options.log) window.__fish.log = options.log;
@@ -3791,6 +3793,120 @@ test('a single-batch sell keeps the old flow without a progress card', async () 
     assert.equal(root.querySelector('.inv-sheet').classList.contains('hide'), false, 'the sheet returns after the job');
     const banner = root.querySelector('.inv-banner');
     assert.equal(banner.querySelector('.inv-banner-text').textContent, 'Sold 2 fish for 8 coins.');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('the 26,000-row inventory reuses its filtered list, plan and summary across ticks', async () => {
+  const h = await mountPanel();
+  try {
+    const GameInventory = require('../src/game-inventory.js');
+    const total = 26000;
+    const fish = [];
+    for (let i = 0; i < total; i++) {
+      fish.push({
+        id: i + 1,
+        name: i % 2 ? 'Anchovy' : 'Tuna',
+        weight: 0.1 + (i % 50) / 100,
+        isShiny: false, isInAquarium: false, isSold: false,
+        createdAt: Date.UTC(2026, 11, 25) + i, shardsSellPrice: 0,
+      });
+    }
+    const snap = { ok: true, scope: 'u1', fish, skipped: 0, truncated: 0 };
+    const calls = { reads: 0, analyzes: 0, filters: 0, sorts: 0, plans: 0 };
+    h.window.AutoFishGameInventory = Object.assign({}, GameInventory, {
+      createReader: () => ({ read: () => { calls.reads += 1; return snap; } }),
+      analyze: (s, rules, catalog) => { calls.analyzes += 1; return GameInventory.analyze(s, rules, catalog); },
+      filterRows: (rows, state) => { calls.filters += 1; return GameInventory.filterRows(rows, state); },
+      sortRows: (rows, key, dir) => { calls.sorts += 1; return GameInventory.sortRows(rows, key, dir); },
+      smartSellPlan: (rows, rules) => { calls.plans += 1; return GameInventory.smartSellPlan(rows, rules); },
+    });
+    const root = h.root;
+    h.window.__panel.openInventory();
+    assert.equal(h.window.__panel.inventoryState().rows, total, 'all rows are analyzed');
+    assert.equal(calls.reads, 1);
+    assert.equal(calls.analyzes, 1);
+    assert.equal(calls.filters, 1, 'one filter pass on open');
+    assert.equal(calls.sorts, 1, 'one sort pass on open');
+    assert.equal(calls.plans, 1, 'one smart-sell plan on open');
+    assert.equal(root.querySelectorAll('.inv-row').length, 80, 'the first page keeps the 80-row limit');
+    assert.match(root.querySelector('.inv-summary').textContent, /26,000 fish/);
+
+    await tick(650);
+    assert.ok(calls.analyzes >= 2, 'the 500 ms tick reads and analyzes the snapshot again');
+    assert.equal(calls.filters, 1, 'an unchanged tick reuses the filtered list');
+    assert.equal(calls.sorts, 1, 'an unchanged tick does not sort 26,000 rows again');
+    assert.equal(calls.plans, 1, 'an unchanged tick reuses the smart-sell plan');
+
+    const check = root.querySelector('.inv-row .inv-check');
+    check.checked = true;
+    check.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.match(root.querySelector('.inv-sel-text').textContent, /Selected: 1 fish/);
+    assert.equal(calls.filters, 1, 'a row selection reuses the filtered list');
+    assert.equal(calls.sorts, 1, 'a row selection does not sort again');
+    assert.equal(calls.plans, 1, 'a row selection reuses the plan');
+
+    const search = root.querySelector('.inv-search');
+    search.value = 'Tuna';
+    search.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    assert.equal(calls.filters, 2, 'a new query filters once');
+    assert.equal(calls.sorts, 2, 'a new query sorts once');
+    assert.equal(calls.plans, 1, 'a new query does not rebuild the plan');
+    assert.equal(root.querySelectorAll('.inv-row').length, 80, 'the filtered page still caps at 80 rows');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory filter, plan and row caches refresh on a rule or filter change', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [0, 1, 2].map(i => ({
+      key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent',
+      weight: 0.12, coins: 4, shards: 0, isShiny: false, isSold: false, isInAquarium: false, onDisplay: false,
+      protected: false, reasonsText: [], createdAt: Date.UTC(2026, 11, 25),
+    }));
+    const snap = { ok: true, scope: 'u1', fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: false, isInAquarium: false, isSold: false, createdAt: r.createdAt, shardsSellPrice: 0 })), skipped: 0, truncated: 0 };
+    const calls = { analyzes: 0, filters: 0, sorts: 0, plans: 0 };
+    h.window.AutoFishGameInventory = {
+      createReader: () => ({ read: () => snap }),
+      analyze: () => { calls.analyzes += 1; return rows.slice(); },
+      rulesFromOverrides: (o) => ({ allowEpic: !!o.allowEpic, allowShiny: !!o.allowShiny, allowShards: !!o.allowShards, keepBest: !!o.keepBest }),
+      smartSellPlan: (list, rules) => { calls.plans += 1; return { count: rules && rules.allowEpic ? list.length : 0, picks: [] }; },
+      filterRows: (list) => { calls.filters += 1; return list.slice(); },
+      sortRows: (list) => { calls.sorts += 1; return list.slice(); },
+    };
+    const root = h.root;
+    h.window.__panel.openInventory();
+    assert.equal(calls.filters, 1);
+    assert.equal(calls.sorts, 1);
+    assert.equal(calls.plans, 1);
+    assert.match(root.querySelector('.inv-summary').textContent, /0 sellable/, 'the default plan protects all rows');
+
+    root.querySelector('button.inv-link').click();
+    const epicBox = root.querySelectorAll('.inv-rules-pop input[type="checkbox"]')[0];
+    epicBox.checked = true;
+    epicBox.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(calls.plans, 2, 'allowing Epic recomputes the plan once');
+    assert.match(root.querySelector('.inv-summary').textContent, /3 sellable/, 'the summary uses the new plan');
+    root.querySelectorAll('.inv-sel-row .inv-act')[0].click();
+    assert.equal(calls.plans, 2, 'smart-sell picks reuse the cached plan');
+
+    await tick(650);
+    assert.ok(calls.analyzes >= 2, 'the tick refreshes the data');
+    assert.equal(calls.plans, 3, 'the changed rules refresh the plan from the new analyzed rows once');
+    const afterRules = { filters: calls.filters, sorts: calls.sorts, plans: calls.plans };
+
+    root.querySelector('button.inv-toggle').click();
+    assert.equal(calls.filters, afterRules.filters + 1, 'a Shiny toggle filters again');
+    assert.equal(calls.sorts, afterRules.sorts + 1, 'a Shiny toggle sorts again');
+    assert.equal(calls.plans, afterRules.plans, 'a Shiny toggle reuses the plan');
+
+    await tick(650);
+    assert.equal(calls.filters, afterRules.filters + 1, 'an unchanged tick reuses the filtered list');
+    assert.equal(calls.sorts, afterRules.sorts + 1, 'an unchanged tick reuses the sorted order');
+    assert.equal(calls.plans, afterRules.plans, 'an unchanged tick reuses the plan');
   } finally {
     closePanel(h);
   }
