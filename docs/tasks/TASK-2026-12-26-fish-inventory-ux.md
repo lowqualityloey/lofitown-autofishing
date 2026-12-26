@@ -5,7 +5,7 @@
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Mapped `pk:tasks` Status**: in progress — draft PR; candidate 3.9.132 unreleased; three 3.9.131 waivers remain not passed
-- **Status**: **IMPLEMENTED — draft PR for review** (candidate 3.9.132, unreleased; code commit `86904f1`; build 1,419,816 / `f4b023b6…`; full 1225/1225; no merge, tag, release or publish).
+- **Status**: **IMPLEMENTED — draft PR #42 for review** (candidate 3.9.132, unreleased; code commit `86904f1`; build 1,419,816 / `f4b023b6…`; full 1225/1225; no merge, tag, release or publish).
 - **Task Record**: this file
 - **Specification**: `docs/specs/2026-12-25-fish-inventory-and-smart-sell.md` (approved, unchanged, 52,008 bytes / `0de13d6a…`); the owner follow-up of 2026-12-26 adds the optional grid view and fixes the sheet overlays.
 - **Active Task Pointer**: `TASK-2026-12-26-fish-inventory-ux` (in progress — draft PR)
@@ -34,7 +34,7 @@
   - **List/Grid view**: a two-button segmented switch (`List`, `Grid`, `aria-pressed`, 28 px minimum height) sits at the right of the list-head controls. Default stays the existing list. Grid uses `repeat(auto-fill, minmax(168px, 1fr))` cards (sprite 48 px, checkbox top-right, name with `title`, Kept badges, rarity/quality/weight/coins/date metadata); selected card is highlighted. Under 620 px the grid uses `minmax(140px, 1fr)`.
   - Selection, smart-sell picks, filters, search and sort work the same in both layouts; switching layout keeps selection and shows the same rows. Layout choice is kept in panel memory across close/reopen and resets on reload; closing the sheet still clears selection.
 - `tests/inventory-sheet.test.js`: CSS assertions for the scoped hidden rule, grid container/cards and pressed view button.
-- `tests/panel-render.test.js`: fixture helpers plus two new tests covering closed overlays, menu open/swap, outside click, Escape and focus return, list/grid toggle, selection kept across layout, pressed state and aria-label, search clear visibility, empty-filter state, and layout kept across reopen.
+- `tests/panel-render.test.js`: fixture helpers plus two new tests covering closed overlays, menu open/swap, outside click, Escape and focus return, list/grid toggle, selection kept across layout, pressed state and aria-label, search clear visibility, no-results empty state with Clear filters restoring rows in the chosen layout, and layout kept across reopen.
 - `dist/autofish.user.js`: rebuilt at 3.9.132 for the candidate (1,419,816 bytes / `f4b023b65d26268de9f2ae538f19ed993c3901e621aa047648ad7a44d359f646`; two builds identical; `node --check` passes).
 - Candidate prep 3.9.132: version bumped in `package.json`/`package-lock.json`; 3.9.131 manifest archived unchanged; candidate manifest/release note added; 3.9.131 release note status block removed; owner docs projected.
 
@@ -56,8 +56,9 @@
   - Rarity menu opens display flex (162×226 at x218 y220); ticking Common filters rows 80 → 16 and the button reads "Rarity (1) ▾"; Quality click closes Rarity and opens Quality; outside click closes; Edit rules popover display flex, 185×118 at x767 y696, inside panel bounds (x205..965, y77..797).
   - Grid: 4 columns, cards 177×132, selection works (Sell enabled "Sell 1 selected…", Move disabled with sell screen open), pressed/aria-label correct; card click toggles and selected card highlights.
   - Search "zzzz": list display none, empty state "No fish match these filters." and Clear filters; clear × visible; Clear filters restores 80 rows and grid; X, Escape and backdrop close the sheet and reset row `aria-expanded`.
+  - Tabs, sort and paging probe: Aquarium tab shows 9 aquarium rows and disables Sell; sort Value → Name gives "Tuna 7" first, direction ↓ → ↑ (title "Sort direction: ascending") gives "Anchovy 2" first; Show 51 more renders 131 rows and hides the button; Clear filters restores the grid rows.
   - 600×800 viewport: sheet 568×720, grid 3 columns, cards 173×132, `scrollWidth == clientWidth` on document and panel (no horizontal overflow).
-- Live tab: the original live 3.9.131 sheet screenshot showed the three open menus, empty banner and empty state over rows. The owner's game tab was reloaded during testing and ended on the loading/disconnected screen ("You have been disconnected from the server"); the new candidate was **not** clicked on live 26k-row data. No move or sell ran in this follow-up.
+- Live tab: the original live 3.9.131 sheet screenshot showed the three open menus, empty banner and empty state over rows. The owner's game tab was reloaded during testing and later reconnected on the old 3.9.131 sheet (26,460 rows, sell screen open); the new 3.9.132 candidate was not injected into the live tab, so it was **not** clicked on live 26k-row data. No move or sell ran in this follow-up.
 
 ## Acceptance checklist
 
@@ -66,7 +67,7 @@
 - [x] Escape closes a menu first with focus return; second Escape/X/backdrop close the sheet and reset selection.
 - [x] Search clear shows only with text; no-results state hides the list and Clear filters restores rows.
 - [x] Optional List/Grid view with default list, selection kept, layout kept across reopen, pressed state and aria-label; 4 columns at 1170×874, 3 at 600×800, no horizontal overflow.
-- [x] Existing sheet actions (tabs, filters, sort, paging, selection, Sell/Move disabled states and hint) verified in the Chromium fixture and focused tests; underlying reader/bridge/sell/move logic unchanged.
-- [ ] Live click test of the 3.9.132 candidate on the owner's 26k-row account (game tab was disconnected/loading; not run).
+- [x] Existing sheet actions verified: tabs, sort/direction and Show more/Aquarium Sell state in the Chromium probes; filters, selection, Sell/Move disabled states and hint in the fixture and focused tests; underlying reader/bridge/sell/move logic unchanged.
+- [ ] Live click test of the 3.9.132 candidate on the owner's 26k-row account (game tab reconnected on the old 3.9.131 sheet; new build not injected; not run).
 - [x] Candidate prep: 3.9.131 manifest archived unchanged, 3.9.132 candidate manifest/release note, version bump, deterministic build, spec unchanged, no tag/release/publish.
-- [x] Draft PR opened with the code, tests, candidate and docs; CI result recorded in the review note.
+- [x] Draft PR #42 opened with the code, tests, candidate and docs (https://github.com/lowqualityloey/lofitown-autofishing/pull/42); CI run `51895715255` green (`test`, `typecheck`; `release` skipped on PR, expected for a candidate) recorded in the review note; closure follow-up CI verified at handoff.

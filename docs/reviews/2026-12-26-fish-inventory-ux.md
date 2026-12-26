@@ -2,7 +2,7 @@
 
 - **Task**: `TASK-2026-12-26-fish-inventory-ux` (L2 follow-up, `pk:auto until pr`; draft PR only)
 - **Spec**: `docs/specs/2026-12-25-fish-inventory-and-smart-sell.md` (approved, unchanged, 52,008 bytes / `0de13d6a…`); owner follow-up request of 2026-12-26 adds the optional grid view.
-- **Branch / PR**: `freebuff/fish-inventory-ux-grid` → draft PR (number and CI added after opening)
+- **Branch / PR**: `freebuff/fish-inventory-ux-grid` → draft PR #42 (https://github.com/lowqualityloey/lofitown-autofishing/pull/42); CI run `51895715255` green (`test`, `typecheck`; `release` skipped on PR, expected for a candidate); closure follow-up CI verified at handoff.
 - **Version**: 3.9.132 candidate, unreleased; base 3.9.131 published 2026-12-26 (`v3.9.131` → `e788b58`; CI `51888351370`).
 - **Code commit**: `86904f10d2a73541c91fa64b628bae64bd1ab7ed`; build 1,419,816 bytes / `f4b023b65d26268de9f2ae538f19ed993c3901e621aa047648ad7a44d359f646` (two builds identical; `node --check` passes).
 
@@ -28,11 +28,11 @@ On v3.9.131, opening Fish inventory in BrowserOS Neo at Marlin's sell shack show
 
 ## Verification
 
-- Focused: `node --test tests/inventory-sheet.test.js tests/panel-render.test.js` → 3/3 and 81/81 (84/84 combined).
+- Focused: `node --test tests/inventory-sheet.test.js tests/panel-render.test.js` → 3/3 and 81/81 (84/84 combined); the second panel test asserts the no-results empty state, hidden list, Clear filters button and restored rows/layout.
 - Full: `A4_REQUIRE_TAGS=1 node --test` → 1225 tests, 1225 passed, 0 failed, 0 skipped; typecheck exit 0; docs tests 7/7; `git diff --check` clean.
 - Candidate: manifest check passes; validator `VALID` (candidate, 3 owners, 0 waivers); doctor exit 0 (`docs-drift OK(10/10)`, `state-freshness OK`); spec unchanged (52,008 bytes / `0de13d6a…`).
-- Real Chromium via BrowserOS Neo, local harness with a 140-row sell-shack fixture at 1170×874: sheet 760×720; 80 rows rendered; Common filter → 16 rows; quality swap; outside click; rules popover inside bounds; grid 4 columns 177×132; select one row → Sell "Sell 1 selected…", Move disabled; search nonsense hides list and shows Clear filters; Clear filters restores 80 rows; X, Escape, backdrop close. At 600×800: 568×720 sheet, 3 grid columns, no document or panel horizontal overflow.
-- Live tab: reproduced the old overlays on the owner's 3.9.131 tab in BrowserOS Neo before the fix. The tab was reloaded during testing to recover a hung injection and ended on the game's loading/disconnected screen ("You have been disconnected from the server"); the new build was **not** clicked on live 26k-row data. No move or sell ran.
+- Real Chromium via BrowserOS Neo, local harness with a 140-row sell-shack fixture at 1170×874: sheet 760×720; 80 rows rendered; Common filter → 16 rows; quality swap; outside click; rules popover inside bounds; grid 4 columns 177×132; select one row → Sell "Sell 1 selected…", Move disabled; search nonsense hides list and shows Clear filters; Clear filters restores 80 rows; X, Escape, backdrop close. At 600×800: 568×720 sheet, 3 grid columns, no document or panel horizontal overflow. Additional Chromium probe: Aquarium tab (9 rows, Sell disabled); sort Value → Name desc first row "Tuna 7", direction ↑ first row "Anchovy 2" (title "Sort direction: ascending"); Show 51 more rendered 131 rows and hid the button; a second audit probe also exercised inside-label menu clicks and confirmed the tab, sort, paging and Clear filters flows.
+- Live tab: reproduced the old overlays on the owner's 3.9.131 tab in BrowserOS Neo before the fix. The tab was reloaded during testing to recover a hung injection, later reconnected on the old 3.9.131 sheet (26,460 rows, sell screen open), and the new build was not injected, so it was **not** clicked on live 26k-row data. No move or sell ran.
 
 ## Deviations and limits (disclosed)
 
@@ -41,7 +41,7 @@ On v3.9.131, opening Fish inventory in BrowserOS Neo at Marlin's sell shack show
 3. **Escape layering**: the first Escape now closes an open menu instead of the whole sheet; documented in the task as a UX refinement.
 4. **Live click test not run**: the owner's game tab lost its server connection during BrowserOS testing. The fixed build was verified in a real Chromium render with a mock fixture and in jsdom, not on the live 26,460-row sheet. 26k-row rendering performance was not re-measured; the 80-row pagination and caches are unchanged.
 5. **Moves and sells not run** in this follow-up; those code paths are unchanged.
-6. **Old feature records**: the 2026-12-25 task/review notes said the sheet UI had no automated panel test. `tests/panel-render.test.js` now covers sheet open, row render, closed overlays, menus, search clear, empty-filter state and List/Grid selection. The old live-manual limits (500-fish batch, full sale, hand clicks) still stand.
+6. **Old feature records**: the 2026-12-25 task/review notes said the sheet UI had no automated panel test. `tests/panel-render.test.js` now covers sheet open, row render, closed overlays, menus, search clear, no-results empty state with Clear filters, and List/Grid selection. The old live-manual limits (500-fish batch, full sale, hand clicks) still stand.
 
 ## Scorecard
 
@@ -55,5 +55,6 @@ On v3.9.131, opening Fish inventory in BrowserOS Neo at Marlin's sell shack show
 | Sheet close paths reset state | pass — Chromium fixture |
 | Existing reader/bridge/sell/move behavior | unchanged, not rerun live |
 | Full checks | 1225/1225 tests, typecheck 0, docs 7/7, validator candidate VALID, manifest check, doctor 0, diff check clean |
-| Live candidate on owner's 26k-row account | not run — tab disconnected/loading at handoff |
+| PR #42 CI | run `51895715255` green (`test`, `typecheck`; `release` skipped on PR, expected for candidate); closure follow-up commit CI verified at handoff |
+| Live candidate on owner's 26k-row account | not run — live tab reconnected on old 3.9.131 sheet; new build not injected |
 | Review state | draft PR only; no merge, tag, release or publish |

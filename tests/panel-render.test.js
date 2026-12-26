@@ -4175,6 +4175,23 @@ test('inventory sheet toggles list and grid layouts, keeps selection, and hides 
     assert.equal(root.querySelectorAll('.inv-row').length, 4);
     assert.equal(h.window.getComputedStyle(clearBtn).display, 'none');
 
+    search.value = 'zzzz';
+    search.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    const empty = root.querySelector('.inv-empty');
+    const emptyBtn = empty.querySelector('button.inv-act');
+    assert.equal(root.querySelectorAll('.inv-row').length, 0, 'no-match search hides every row');
+    assert.equal(h.window.getComputedStyle(list).display, 'none', 'the empty list box is not drawn under the no-results state');
+    assert.equal(h.window.getComputedStyle(empty).display, 'flex', 'the no-results empty state is shown');
+    assert.match(root.querySelector('.inv-empty-text').textContent, /No fish match these filters/);
+    assert.equal(emptyBtn.textContent, 'Clear filters', 'the no-results state offers Clear filters');
+    assert.notEqual(h.window.getComputedStyle(emptyBtn).display, 'none', 'Clear filters is visible');
+    emptyBtn.click();
+    assert.equal(search.value, '', 'Clear filters clears the search box');
+    assert.equal(root.querySelectorAll('.inv-row').length, 4, 'Clear filters restores the rows');
+    assert.equal(h.window.getComputedStyle(empty).display, 'none', 'the empty state hides again after Clear filters');
+    assert.equal(h.window.__panel.inventoryState().layout, 'grid', 'Clear filters keeps the chosen layout');
+    assert.equal(h.window.getComputedStyle(clearBtn).display, 'none', 'the search clear hides again after Clear filters');
+
     h.window.__panel.closeInventory();
     h.window.__panel.openInventory();
     await tick(10);
