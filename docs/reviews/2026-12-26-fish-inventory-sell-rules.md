@@ -1,8 +1,8 @@
 # Review — Fish inventory smart-sell rules, filter-aware picks, Select visible clarity and filled icons (2026-12-26)
 
-- **Status**: 3.9.133 approved 2026-12-26, release preparation; publication pending; live ego(lite) check PASS 2026-12-26; publication plan approved; base 3.9.132 published 2026-12-26.
+- **Status**: 3.9.133 published 2026-12-26 (tag `v3.9.133` → `fddc14c`; CI `51934026469` green; source/mirror 1,446,097 / `c07fb9e9…`; release.js --check 0; fresh-profile PASS 12.7 s); live ego(lite) check PASS 2026-12-26; base 3.9.132 published 2026-12-26.
 - **Task**: `docs/tasks/TASK-2026-12-26-fish-inventory-sell-rules.md`.
-- **Publication Plan**: `docs/releases/3.9.133-publication-plan.md` (approved 2026-12-26).
+- **Publication Plan**: `docs/releases/3.9.133-publication-plan.md` (executed — published 2026-12-26).
 - **Specification**: `docs/specs/2026-12-25-fish-inventory-and-smart-sell.md` unchanged (52,008 bytes / `0de13d6a…`); owner follow-up deviation disclosed below.
 
 ## Findings and root cause
@@ -43,9 +43,9 @@
 - `node --test tests/game-inventory.test.js tests/inventory-sheet.test.js tests/panel-render.test.js` → 104 tests, 104 passed, 0 failed (2026-12-26).
 - `tests/game-inventory.test.js` adds rarity-aware quality gates and a rewritten smart-sell plan test using real module logic with a fixture catalogue that includes Rare Shrimp.
 - `tests/panel-render.test.js` uses the real `GameInventory` module and real `Ledger` species catalogue with Common/Uncommon/Rare/Epic/Legendary fixtures; covers exact pick keys, banners, labels/disabled/title state, Allow Shiny on/off immediate refresh, the rule-cache test asserting synchronous re-analysis and no extra plan rebuild on the next tick, and filled icon CSS/class assertions.
-- Build: two builds same bytes/hash **1,446,097 / `c07fb9e9eb7f60c6da662cea8264ab2a37944d02175f4ad41bd2eed118c68056`**; `node --check` passes.
-- Full suite: `A4_REQUIRE_TAGS=1 node --test` → 1232 tests, 1232 passed, 0 failed, 0 skipped; `npm run typecheck` exit 0; docs tests pass in the full suite; validator `VALID` (approved, 3 owners, 3 waivers deferred to 3.9.134); `check-release-manifest.js` consistent (`asset=deferred until tagged`, `mirror=deferred`); `git diff --check` clean; spec unchanged (52,008 bytes / `0de13d6a…`).
-- Live ego(lite): PASS 2026-12-26 (cached inventory 26,465 records; Shiny/Rare filters, Allow Shiny, 24 filled sheet icons; sell screen not opened; no sell/move). Publication plan approved 2026-12-26: `docs/releases/3.9.133-publication-plan.md`.
+- Build: two builds same bytes/hash **1,446,097 / `c07fb9e95ff1a5190bbcfcc742b4f466ea261c83281de6ea797b37cf8c584975`**; `node --check` passes.
+- Full suite: `A4_REQUIRE_TAGS=1 node --test` → 1232 tests, 1232 passed, 0 failed, 0 skipped; `npm run typecheck` exit 0; docs tests pass in the full suite; validator `VALID` (published, 3 owners, 3 waivers deferred to 3.9.134); `check-release-manifest.js --mirror` verified; release-commit CI `51934026469` green (test, typecheck, release); `git diff --check` clean; spec unchanged (52,008 bytes / `0de13d6a…`).
+- Live ego(lite): PASS 2026-12-26 (cached inventory 26,465 records; Shiny/Rare filters, Allow Shiny, 24 filled sheet icons; sell screen not opened; no sell/move). Publication plan executed — published 2026-12-26: `docs/releases/3.9.133-publication-plan.md`.
 
 ## Deviations and limits
 
