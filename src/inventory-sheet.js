@@ -28,6 +28,7 @@
     '.inv-count{flex:1;min-width:0;text-align:right;font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.inv-sheet{position:fixed;inset:0;z-index:20;background:var(--af-scrim);display:flex;align-items:center;justify-content:center;padding:16px;font:12px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--af-text);user-select:none;-webkit-user-select:none}',
     '.inv-sheet.hide{display:none}',
+    '.inv-sheet .hide{display:none}',
     '.inv-panel{display:flex;flex-direction:column;gap:8px;width:min(760px,96vw);max-height:min(720px,90vh);box-sizing:border-box;padding:12px;border-radius:18px;border:1px solid var(--af-stroke);background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015) 40%,transparent 70%),var(--af-glass-strong);box-shadow:var(--af-shadow),var(--af-highlight);backdrop-filter:blur(16px) saturate(1.15);-webkit-backdrop-filter:blur(16px) saturate(1.15);cursor:default;outline:none}',
     '.inv-head{display:flex;align-items:center;justify-content:space-between;gap:8px}',
     '.inv-head-title{font-size:14px;font-weight:600}',
@@ -51,15 +52,28 @@
     '.inv-sort{height:28px;font-size:11.5px;margin-left:auto}',
     '.inv-sel-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap}',
     '.inv-sel-text{font-size:11px;color:#aab4bf;font-variant-numeric:tabular-nums;margin-left:auto}',
-    '.inv-list-head{display:flex;align-items:center;font-size:11px;color:#aab4bf}',
+    '.inv-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#aab4bf}',
     '.inv-select-visible{display:inline-flex;align-items:center;gap:5px;cursor:pointer;min-height:28px}',
+    '.inv-view-switch{display:inline-flex;gap:2px;padding:2px;border-radius:9px;border:1px solid var(--af-stroke);background:rgba(0,0,0,.2);margin-left:auto}',
+    '.inv-view-btn{min-height:28px;padding:0 8px;border-radius:7px;border:1px solid transparent;background:transparent;color:var(--af-muted);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}',
+    '.inv-view-btn:hover{color:var(--af-text);background:rgba(255,255,255,.06)}',
+    '.inv-view-btn[aria-pressed="true"]{background:rgba(90,209,139,.2);border-color:rgba(90,209,139,.55);color:#e6fff0;font-weight:600}',
     '.inv-list{list-style:none;margin:0;padding:0;flex:1 1 auto;min-height:120px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}',
+    '.inv-list.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:6px;align-content:start;align-items:stretch}',
+    '.inv-list:empty{display:none}',
     '.inv-row{display:flex;align-items:center;gap:8px;padding:5px 6px;min-height:40px;box-sizing:border-box;border-radius:8px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.03);cursor:pointer}',
     '.inv-row:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16)}',
     '.inv-row.on{background:rgba(90,209,139,.12);border-color:rgba(90,209,139,.4)}',
     '.inv-check{width:16px;height:16px;flex:none;margin:0;cursor:pointer}',
     '.inv-sprite{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:6px;background:rgba(0,0,0,.28);font-size:12px;overflow:hidden}',
     '.inv-sprite-img{max-width:100%;max-height:100%;object-fit:contain;image-rendering:pixelated}',
+    '.inv-grid .inv-row{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:5px;min-height:132px;padding:8px}',
+    '.inv-grid .inv-check{position:absolute;top:8px;right:8px;z-index:1}',
+    '.inv-grid .inv-sprite{width:100%;height:48px;font-size:22px}',
+    '.inv-grid .inv-main{flex:1 1 auto;gap:4px}',
+    '.inv-grid .inv-name-line{gap:3px;padding-right:22px}',
+    '.inv-grid .inv-name{font-size:11.5px}',
+    '.inv-grid .inv-meta{gap:2px 8px;font-size:11px}',
     '.inv-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}',
     '.inv-name-line{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0}',
     '.inv-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}',
@@ -77,7 +91,7 @@
     '.inv-rules-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#aab4bf}',
     '.inv-rules-line{min-width:0;overflow:hidden;text-overflow:ellipsis}',
     '.inv-link{min-height:28px;padding:0 6px;font-size:11px;border-color:transparent;background:transparent;color:#8be9fd;text-decoration:underline}',
-    '.inv-rules-wrap .inv-menu{left:auto;right:0}',
+    '.inv-rules-wrap .inv-menu{left:auto;right:0;top:auto;bottom:calc(100% + 4px)}',
     '.inv-foot-acts{display:flex;gap:6px;flex-wrap:wrap}',
     '.inv-primary{background:rgba(90,209,139,.2);border-color:rgba(90,209,139,.55);color:#e6fff0;font-weight:600}',
     '.inv-sell{background:rgba(242,193,78,.16);border-color:rgba(242,193,78,.5);color:#ffeec4;font-weight:600}',
@@ -103,7 +117,7 @@
     '.inv-progress-bar{height:100%;width:100%;transform:scaleX(0);transform-origin:left center;background:linear-gradient(90deg,rgba(90,209,139,.75),rgba(139,233,253,.8));transition:transform .2s ease}',
     '.inv-progress-note{margin:0;font-size:11px;color:#94a1ac}',
     '.inv-progress-acts{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}',
-    '@media (max-width:620px){.inv-toolbar .inv-sort{margin-left:0}.inv-meta{gap:6px 10px}}',
+    '@media (max-width:620px){.inv-toolbar .inv-sort{margin-left:0}.inv-meta{gap:6px 10px}.inv-list.inv-grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}}',
   ].join('\n');
 
   /**
@@ -173,8 +187,8 @@
     var invPrevRows = null;
     /** @type {any} */
     var invAnalyzeMemo = {};
-    /** @type {{ view: 'inventory' | 'aquarium', query: string, rarities: string[], qualities: string[], shinyOnly: boolean, shardsOnly: boolean, keptOnly: boolean, sort: string, dir: 'asc' | 'desc' }} */
-    var invState = { view: 'inventory', query: '', rarities: [], qualities: [], shinyOnly: false, shardsOnly: false, keptOnly: false, sort: 'value', dir: 'desc' };
+    /** @type {{ view: 'inventory' | 'aquarium', layout: 'list' | 'grid', query: string, rarities: string[], qualities: string[], shinyOnly: boolean, shardsOnly: boolean, keptOnly: boolean, sort: string, dir: 'asc' | 'desc' }} */
+    var invState = { view: 'inventory', layout: 'list', query: '', rarities: [], qualities: [], shinyOnly: false, shardsOnly: false, keptOnly: false, sort: 'value', dir: 'desc' };
     var invOverrides = { allowEpic: false, allowShiny: false, allowShards: false, keepBest: true };
     /** @type {Record<string, boolean>} */
     var invSelection = {};
@@ -433,7 +447,7 @@
       var selected = invSelectedRows();
       return {
         open: invSheetOpen, busy: invJobBusy, ok: invStatus.ok, reason: invStatus.reason, rows: invRows.length,
-        view: invState.view, selected: selected.length, sellOpen: invGameSellOpen, gameOpen: invGameOpen,
+        view: invState.view, layout: invState.layout, selected: selected.length, sellOpen: invGameSellOpen, gameOpen: invGameOpen,
         rendered: invRendered, banner: invBanner ? invBanner.text : '', progress: invProgressState(), lastJob: window.__panel ? window.__panel.lastInventoryJob || null : null
       };
     }
@@ -461,6 +475,7 @@
       });
       if (ui.invRarityBtn) ui.invRarityBtn.setAttribute('aria-expanded', 'false');
       if (ui.invQualityBtn) ui.invQualityBtn.setAttribute('aria-expanded', 'false');
+      if (ui.invRulesBtn) ui.invRulesBtn.setAttribute('aria-expanded', 'false');
     }
 
     function invResetFilters() {
@@ -490,6 +505,9 @@
       if (ui.invShinyBtn) ui.invShinyBtn.setAttribute('aria-pressed', invState.shinyOnly ? 'true' : 'false');
       if (ui.invShardsBtn) ui.invShardsBtn.setAttribute('aria-pressed', invState.shardsOnly ? 'true' : 'false');
       if (ui.invKeptBtn) ui.invKeptBtn.setAttribute('aria-pressed', invState.keptOnly ? 'true' : 'false');
+      if (ui.invSearchClear) ui.invSearchClear.classList.toggle('hide', !invState.query);
+      if (ui.invViewList) ui.invViewList.setAttribute('aria-pressed', invState.layout === 'list' ? 'true' : 'false');
+      if (ui.invViewGrid) ui.invViewGrid.setAttribute('aria-pressed', invState.layout === 'grid' ? 'true' : 'false');
       if (ui.invSortSel) ui.invSortSel.value = invState.sort;
       if (ui.invDirBtn) {
         ui.invDirBtn.textContent = invState.dir === 'desc' ? '↓' : '↑';
@@ -536,8 +554,11 @@
       var viewRows = invViewRows(invState.view);
       var filtered = invFilteredRows();
       var rulesKey = invRulesKey();
-      var key = [invSig, invState.view, invState.query, invState.rarities.join(','), invState.qualities.join(','), invState.shinyOnly ? 1 : 0, invState.shardsOnly ? 1 : 0, invState.keptOnly ? 1 : 0, invState.sort, invState.dir, rulesKey].join('|');
+      var key = [invSig, invState.view, invState.layout, invState.query, invState.rarities.join(','), invState.qualities.join(','), invState.shinyOnly ? 1 : 0, invState.shardsOnly ? 1 : 0, invState.keptOnly ? 1 : 0, invState.sort, invState.dir, rulesKey].join('|');
       var list = ui.invList;
+      list.classList.toggle('inv-grid', invState.layout === 'grid');
+      var listLabel = invState.layout === 'grid' ? 'Fish inventory cards' : 'Fish inventory rows';
+      if (list.getAttribute('aria-label') !== listLabel) list.setAttribute('aria-label', listLabel);
       var prevScroll = 0;
       try { prevScroll = list.scrollTop || 0; } catch (e) {}
       if (key !== invListKey) { invListKey = key; invRendered = INV_PAGE; reset = true; }
@@ -633,7 +654,9 @@
       li.appendChild(sprite);
       var main = el('div', 'inv-main');
       var nameLine = el('div', 'inv-name-line');
-      nameLine.appendChild(el('span', 'inv-name', row.name));
+      var nameEl = el('span', 'inv-name', row.name);
+      nameEl.title = row.name + (row.isShiny ? ' (Shiny)' : '');
+      nameLine.appendChild(nameEl);
       if (row.isShiny) nameLine.appendChild(el('span', 'inv-badge shiny', 'Shiny'));
       if (row.shards > 0) nameLine.appendChild(el('span', 'inv-badge', '★ ' + row.shards));
       if (row.isInAquarium && row.onDisplay) nameLine.appendChild(el('span', 'inv-badge disp', '★ On display'));
@@ -718,6 +741,15 @@
       if (invState.view === next) return;
       invState.view = next;
       invPruneSelection();
+      invCloseMenus();
+      invRender(true);
+    }
+
+    function invSetLayout(layout) {
+      /** @type {'list' | 'grid'} */
+      var next = layout === 'grid' ? 'grid' : 'list';
+      if (invState.layout === next) return;
+      invState.layout = next;
       invCloseMenus();
       invRender(true);
     }
@@ -1125,10 +1157,18 @@
         if (invProgress) return;
         if (invReview) { invCloseReview(); return; }
         var menuOpen = false;
+        /** @type {any} */
+        var menuTrigger = null;
         if (ui) {
-          ['invRarityMenu', 'invQualityMenu', 'invRulesPop'].forEach(function (name) { if (ui[name] && !ui[name].classList.contains('hide')) menuOpen = true; });
+          if (ui.invRarityMenu && !ui.invRarityMenu.classList.contains('hide')) { menuOpen = true; menuTrigger = ui.invRarityBtn; }
+          else if (ui.invQualityMenu && !ui.invQualityMenu.classList.contains('hide')) { menuOpen = true; menuTrigger = ui.invQualityBtn; }
+          else if (ui.invRulesPop && !ui.invRulesPop.classList.contains('hide')) { menuOpen = true; menuTrigger = ui.invRulesBtn; }
         }
-        if (menuOpen) { invCloseMenus(); return; }
+        if (menuOpen) {
+          invCloseMenus();
+          if (menuTrigger) { try { menuTrigger.focus(); } catch (err) {} }
+          return;
+        }
         invCloseSheet();
         return;
       }
@@ -1214,7 +1254,7 @@
       invSearch.spellcheck = false;
       invSearch.maxLength = 80;
       invSearch.setAttribute('aria-label', 'Search fish');
-      var invSearchClear = /** @type {HTMLButtonElement} */ (el('button', 'icon inv-search-clear'));
+      var invSearchClear = /** @type {HTMLButtonElement} */ (el('button', 'icon inv-search-clear hide'));
       invSearchClear.type = 'button';
       invSearchClear.appendChild(uiIcon('close', 'sm'));
       invSearchClear.setAttribute('aria-label', 'Clear search');
@@ -1252,6 +1292,8 @@
       var invRarityMenu = el('div', 'inv-menu hide');
       invRarityMenu.setAttribute('role', 'group');
       invRarityMenu.setAttribute('aria-label', 'Filter by rarity');
+      invRarityMenu.id = 'inv-rarity-menu';
+      invRarityBtn.setAttribute('aria-controls', 'inv-rarity-menu');
       TIER_NAMES.forEach(function (tier) {
         invRarityMenu.appendChild(invMenuCheck(INV_RARITY_LABELS[tier] || tier, false, function (on) {
           var idx = invState.rarities.indexOf(tier);
@@ -1269,6 +1311,8 @@
       var invQualityMenu = el('div', 'inv-menu hide');
       invQualityMenu.setAttribute('role', 'group');
       invQualityMenu.setAttribute('aria-label', 'Filter by quality');
+      invQualityMenu.id = 'inv-quality-menu';
+      invQualityBtn.setAttribute('aria-controls', 'inv-quality-menu');
       ['Pristine', 'Exquisite', 'Impressive', 'Fine', 'Decent', 'Unknown'].forEach(function (quality) {
         invQualityMenu.appendChild(invMenuCheck(quality, false, function (on) {
           var idx = invState.qualities.indexOf(quality);
@@ -1315,6 +1359,19 @@
       invSelectVisible.type = 'checkbox';
       invSelectWrap.append(invSelectVisible, document.createTextNode('Select visible'));
       invListHead.appendChild(invSelectWrap);
+      var invViewSwitch = el('div', 'inv-view-switch');
+      invViewSwitch.setAttribute('role', 'group');
+      invViewSwitch.setAttribute('aria-label', 'Fish layout');
+      var invViewList = /** @type {HTMLButtonElement} */ (el('button', 'inv-view-btn', 'List'));
+      invViewList.type = 'button';
+      invViewList.setAttribute('aria-pressed', 'true');
+      invViewList.title = 'List view';
+      var invViewGrid = /** @type {HTMLButtonElement} */ (el('button', 'inv-view-btn', 'Grid'));
+      invViewGrid.type = 'button';
+      invViewGrid.setAttribute('aria-pressed', 'false');
+      invViewGrid.title = 'Grid view';
+      invViewSwitch.append(invViewList, invViewGrid);
+      invListHead.appendChild(invViewSwitch);
       var invList = el('ul', 'inv-list');
       invList.setAttribute('aria-label', 'Fish inventory rows');
       var invMore = /** @type {HTMLButtonElement} */ (el('button', 'inv-more hide'));
@@ -1341,6 +1398,8 @@
       var invRulesPop = el('div', 'inv-menu inv-rules-pop hide');
       invRulesPop.setAttribute('role', 'group');
       invRulesPop.setAttribute('aria-label', 'Smart-sell rule overrides');
+      invRulesPop.id = 'inv-rules-pop';
+      invRulesBtn.setAttribute('aria-controls', 'inv-rules-pop');
       invRulesPop.appendChild(invMenuCheck('Also allow Epic', false, function (on) { invOverrides.allowEpic = on; invRender(true); }));
       invRulesPop.appendChild(invMenuCheck('Allow Shiny', false, function (on) { invOverrides.allowShiny = on; invRender(true); }));
       invRulesPop.appendChild(invMenuCheck('Allow Shard fish', false, function (on) { invOverrides.allowShards = on; invRender(true); }));
@@ -1365,7 +1424,7 @@
         invRarityBtn: invRarityBtn, invRarityMenu: invRarityMenu, invQualityBtn: invQualityBtn, invQualityMenu: invQualityMenu,
         invShinyBtn: invShinyBtn, invShardsBtn: invShardsBtn, invKeptBtn: invKeptBtn, invSortSel: invSortSel, invDirBtn: invDirBtn,
         invSmartBtn: invSmartBtn, invClearBtn: invClearBtn, invSelText: invSelText,
-        invListHead: invListHead, invSelectVisible: invSelectVisible, invList: invList, invMore: invMore,
+        invListHead: invListHead, invSelectVisible: invSelectVisible, invViewList: invViewList, invViewGrid: invViewGrid, invList: invList, invMore: invMore,
         invEmpty: invEmpty, invEmptyText: invEmptyText, invEmptyBtn: invEmptyBtn, invOpenGameBtn: invOpenGameBtn,
         invRulesLine: invRulesLine, invRulesBtn: invRulesBtn, invRulesPop: invRulesPop,
         invMoveBtn: invMoveBtn, invSellBtn: invSellBtn, invHint: invHint, invReviewHost: invReviewHost
@@ -1388,6 +1447,8 @@
       });
       invTabInv.addEventListener('click', function () { invSetView('inventory'); });
       invTabAq.addEventListener('click', function () { invSetView('aquarium'); });
+      invViewList.addEventListener('click', function () { invSetLayout('list'); });
+      invViewGrid.addEventListener('click', function () { invSetLayout('grid'); });
       invRarityBtn.addEventListener('click', function (e) {
         e.stopPropagation();
         var open = invRarityMenu.classList.contains('hide');

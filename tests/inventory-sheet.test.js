@@ -16,6 +16,9 @@ test('the inventory sheet module owns its CSS, paging limits and factory', () =>
   for (const rule of ['.inv-sheet{', '.inv-panel{', '.inv-progress-card{', '.inv-review{', '@media (max-width:620px){.inv-toolbar']) {
     assert.ok(Sheet.CSS.includes(rule), 'module CSS contains ' + rule);
   }
+  for (const rule of ['.inv-sheet .hide{display:none}', '.inv-list.inv-grid{', '.inv-view-btn[aria-pressed="true"]{', '.inv-grid .inv-row{']) {
+    assert.ok(Sheet.CSS.includes(rule), 'module CSS contains ' + rule);
+  }
   assert.ok(!Sheet.CSS.includes('.trophy-lightbox'), 'panel lightbox CSS stays in panel.js');
   assert.ok(!/(^|\n)\s*\.hide\{display:none\}/.test(Sheet.CSS), 'shared hide utility stays in panel.js');
 });

@@ -4013,6 +4013,179 @@ test('inventory select visible, clear and close reuse cached lists and reset sel
   }
 });
 
+function inventoryRow(i, overrides) {
+  return Object.assign({
+    key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent',
+    weight: 0.12, coins: 4, shards: 0, shardsSellPrice: 0, isShiny: false, isSold: false, isInAquarium: false,
+    onDisplay: false, protected: false, reasons: [], reasonsText: [], createdAt: Date.UTC(2026, 11, 25),
+  }, overrides || {});
+}
+
+function installInventoryFixture(h, rows) {
+  const snap = {
+    ok: true, scope: 'u1', skipped: 0, truncated: 0,
+    fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: r.isShiny, isInAquarium: r.isInAquarium, isSold: r.isSold, createdAt: r.createdAt, shardsSellPrice: r.shardsSellPrice || 0 })),
+  };
+  h.window.AutoFishGameInventory = {
+    createReader: () => ({ read: () => snap }),
+    analyze: () => rows.map(r => Object.assign({}, r, { reasons: [], reasonsText: [] })),
+    rulesFromOverrides: (o) => ({ allowEpic: !!o.allowEpic, allowShiny: !!o.allowShiny, allowShards: !!o.allowShards, keepBest: o.keepBest !== false }),
+    smartSellPlan: (list) => {
+      const picks = list.filter(r => !r.protected).map(r => r.key);
+      return { count: picks.length, picks, coins: 0 };
+    },
+    filterRows: (list, state) => list
+      .filter(r => (state.view === 'aquarium') === !!r.isInAquarium)
+      .filter(r => !state.query || r.name.toLowerCase().includes(state.query.toLowerCase()))
+      .filter(r => !state.rarities.length || state.rarities.includes(r.rarity))
+      .filter(r => !state.qualities.length || state.qualities.includes(r.quality))
+      .filter(r => !state.shinyOnly || r.isShiny)
+      .filter(r => !state.shardsOnly || r.shards > 0)
+      .filter(r => !state.keptOnly || r.protected),
+    sortRows: (list) => list.slice(),
+  };
+  h.window.AutoFishGameInventoryBridge = {
+    MAX_JOB_IDS: 500,
+    ABORT_COPY: { 'hidden-tab': 'hidden tab' },
+    findGameInventory: () => null,
+    openGameInventory: async () => ({ present: true }),
+  };
+}
+
+test('inventory sheet keeps closed menus, the empty banner and the empty state hidden', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [
+      inventoryRow(0),
+      inventoryRow(1, { name: 'Shrimp', rarity: 'Rare', quality: 'Fine', coins: 30 }),
+      inventoryRow(2, { name: 'Tuna', rarity: 'Epic', quality: 'Exquisite', coins: 200 }),
+    ];
+    installInventoryFixture(h, rows);
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(20);
+    assert.equal(h.window.__panel.inventoryState().open, true, 'the sheet opens');
+    assert.equal(root.querySelectorAll('.inv-row').length, 3, 'all rows render');
+    assert.match(root.querySelector('.inv-summary').textContent, /3 fish/);
+
+    const menus = Array.from(root.querySelectorAll('.inv-menu'));
+    assert.equal(menus.length, 3, 'rarity, quality and rules menus exist');
+    for (const menu of menus) {
+      assert.ok(menu.classList.contains('hide'), 'menu starts hidden');
+      assert.equal(h.window.getComputedStyle(menu).display, 'none', 'a closed menu is not painted over the rows');
+    }
+    for (const selector of ['.inv-banner', '.inv-empty']) {
+      const node = root.querySelector(selector);
+      assert.ok(node.classList.contains('hide'), selector + ' starts hidden');
+      assert.equal(h.window.getComputedStyle(node).display, 'none', selector + ' stays out of the layout until needed');
+    }
+
+    const rarityBtn = root.querySelector('button[aria-controls="inv-rarity-menu"]');
+    const qualityBtn = root.querySelector('button[aria-controls="inv-quality-menu"]');
+    const rarityMenu = root.querySelector('#inv-rarity-menu');
+    const qualityMenu = root.querySelector('#inv-quality-menu');
+    rarityBtn.click();
+    assert.equal(rarityBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(h.window.getComputedStyle(rarityMenu).display, 'flex', 'opening Rarity shows only that menu');
+    assert.equal(h.window.getComputedStyle(qualityMenu).display, 'none');
+    qualityBtn.click();
+    assert.equal(rarityBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(h.window.getComputedStyle(rarityMenu).display, 'none', 'opening Quality closes Rarity');
+    assert.equal(qualityBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(h.window.getComputedStyle(qualityMenu).display, 'flex');
+
+    const firstQuality = qualityMenu.querySelector('input[type="checkbox"]');
+    firstQuality.focus();
+    firstQuality.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(qualityBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(h.window.getComputedStyle(qualityMenu).display, 'none', 'Escape closes the open filter menu');
+    assert.equal(h.window.__panel.inventoryState().open, true, 'the first Escape does not close the sheet');
+    assert.equal((root.activeElement || h.window.document.activeElement), qualityBtn, 'focus returns to the filter button');
+
+    const rulesBtn = root.querySelector('button[aria-controls="inv-rules-pop"]');
+    const rulesPop = root.querySelector('#inv-rules-pop');
+    rulesBtn.click();
+    assert.equal(rulesBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(h.window.getComputedStyle(rulesPop).display, 'flex', 'the rules popover opens on click');
+    root.querySelector('.inv-summary').click();
+    assert.equal(rulesBtn.getAttribute('aria-expanded'), 'false', 'a click outside closes the rules popover');
+    assert.equal(h.window.getComputedStyle(rulesPop).display, 'none');
+
+    rarityBtn.click();
+    assert.equal(h.window.getComputedStyle(rarityMenu).display, 'flex');
+    root.querySelector('.inv-sheet').dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(h.window.getComputedStyle(rarityMenu).display, 'none');
+    assert.equal(h.window.__panel.inventoryState().open, true);
+    root.querySelector('.inv-sheet').dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(h.window.__panel.inventoryState().open, false, 'the next Escape closes the sheet');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory sheet toggles list and grid layouts, keeps selection, and hides the empty search clear', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [
+      inventoryRow(0),
+      inventoryRow(1, { name: 'Shrimp', rarity: 'Rare', quality: 'Fine', coins: 30 }),
+      inventoryRow(2, { name: 'Tuna', rarity: 'Epic', quality: 'Exquisite', coins: 200 }),
+      inventoryRow(3, { name: 'Salmon', rarity: 'Uncommon', quality: 'Impressive', coins: 80 }),
+    ];
+    installInventoryFixture(h, rows);
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(20);
+    assert.equal(h.window.__panel.inventoryState().layout, 'list');
+    const listBtn = root.querySelector('button.inv-view-btn[title="List view"]');
+    const gridBtn = root.querySelector('button.inv-view-btn[title="Grid view"]');
+    const list = root.querySelector('.inv-list');
+    assert.ok(listBtn && gridBtn, 'both layout options exist');
+    assert.equal(listBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(gridBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(list.classList.contains('inv-grid'), false);
+
+    gridBtn.click();
+    assert.equal(h.window.__panel.inventoryState().layout, 'grid');
+    assert.equal(gridBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(listBtn.getAttribute('aria-pressed'), 'false');
+    assert.ok(list.classList.contains('inv-grid'), 'the grid layout class is applied');
+    assert.equal(list.getAttribute('aria-label'), 'Fish inventory cards');
+    assert.equal(root.querySelectorAll('.inv-row').length, 4, 'every row renders in the grid');
+    assert.equal(cssRule(root, '.inv-list.inv-grid').style.display, 'grid', 'the grid CSS rule is active');
+
+    root.querySelector('.inv-row').click();
+    assert.equal(h.window.__panel.inventoryState().selected, 1, 'row selection works in the grid');
+    listBtn.click();
+    assert.equal(h.window.__panel.inventoryState().layout, 'list');
+    assert.equal(list.classList.contains('inv-grid'), false);
+    assert.equal(h.window.__panel.inventoryState().selected, 1, 'selection survives the layout switch');
+    gridBtn.click();
+
+    const clearBtn = root.querySelector('.inv-search-clear');
+    const search = root.querySelector('.inv-search');
+    assert.equal(h.window.getComputedStyle(clearBtn).display, 'none', 'the search clear button stays hidden with an empty query');
+    search.value = 'shrimp';
+    search.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    assert.equal(h.window.__panel.inventoryState().rows, 4, 'the snapshot row count is unchanged by search');
+    assert.equal(root.querySelectorAll('.inv-row').length, 1, 'search filters the grid');
+    assert.notEqual(h.window.getComputedStyle(clearBtn).display, 'none', 'the search clear button shows with a query');
+    clearBtn.click();
+    assert.equal(search.value, '');
+    assert.equal(root.querySelectorAll('.inv-row').length, 4);
+    assert.equal(h.window.getComputedStyle(clearBtn).display, 'none');
+
+    h.window.__panel.closeInventory();
+    h.window.__panel.openInventory();
+    await tick(10);
+    assert.equal(h.window.__panel.inventoryState().layout, 'grid', 'the chosen layout stays in memory across reopen');
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'closing still resets selection');
+    assert.ok(root.querySelector('.inv-list').classList.contains('inv-grid'));
+  } finally {
+    closePanel(h);
+  }
+});
+
 test('the panel mounts without the inventory sheet module and keeps the rest usable', async () => {
   const h = await mountPanel({ noInventorySheet: true });
   try {
