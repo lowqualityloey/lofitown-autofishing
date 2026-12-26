@@ -4023,7 +4023,7 @@ function inventoryRow(i, overrides) {
 
 function installInventoryFixture(h, rows, options) {
   const opts = options || {};
-  const GameInventory = opts.gameInventory ? require('../src/game-inventory.js') : null;
+  const GameInventory = require('../src/game-inventory.js');
   const snap = {
     ok: true, scope: 'u1', skipped: 0, truncated: 0,
     fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: r.isShiny, isInAquarium: r.isInAquarium, isSold: r.isSold, createdAt: r.createdAt, shardsSellPrice: r.shardsSellPrice || 0 })),
@@ -4036,19 +4036,8 @@ function installInventoryFixture(h, rows, options) {
       const picks = list.filter(r => !r.protected).map(r => r.key);
       return { count: picks.length, picks, coins: 0 };
     },
-    filterRows: GameInventory
-      ? (list, state) => GameInventory.filterRows(list, state)
-      : (list, state) => list
-        .filter(r => (state.view === 'aquarium') === !!r.isInAquarium)
-        .filter(r => !state.query || r.name.toLowerCase().includes(state.query.toLowerCase()))
-        .filter(r => !state.rarities.length || state.rarities.includes(r.rarity))
-        .filter(r => !state.qualities.length || state.qualities.includes(r.quality))
-        .filter(r => !state.shinyOnly || r.isShiny)
-        .filter(r => !state.shardsOnly || r.shards > 0)
-        .filter(r => !state.keptOnly || r.protected),
-    sortRows: GameInventory
-      ? (list, sort, dir) => GameInventory.sortRows(list, sort, dir)
-      : (list) => list.slice(),
+    filterRows: (list, state) => GameInventory.filterRows(list, state),
+    sortRows: (list, sort, dir) => GameInventory.sortRows(list, sort, dir),
   };
   h.window.AutoFishGameInventoryBridge = {
     MAX_JOB_IDS: 500,
@@ -4218,7 +4207,7 @@ test('inventory tabs show the aquarium view and hide Sell while the aquarium tab
       inventoryRow(2, { name: 'Guppy', coins: 20, isInAquarium: true }),
       inventoryRow(3, { name: 'Angelfish', coins: 80, rarity: 'Epic', quality: 'Exquisite', isInAquarium: true }),
     ];
-    installInventoryFixture(h, rows, { gameInventory: true, sellOpen: true });
+    installInventoryFixture(h, rows, { sellOpen: true });
     const root = h.root;
     h.window.__panel.openInventory();
     await tick(10);
@@ -4285,7 +4274,7 @@ test('inventory sort select and direction button reorder the rows', async () => 
       inventoryRow(2, { name: 'Mid', coins: 30, weight: 2, rarity: 'Epic', quality: 'Exquisite' }),
       inventoryRow(3, { name: 'Beta', coins: 20, weight: 0.5, rarity: 'Uncommon', quality: 'Impressive' }),
     ];
-    installInventoryFixture(h, rows, { gameInventory: true });
+    installInventoryFixture(h, rows);
     const root = h.root;
     h.window.__panel.openInventory();
     await tick(10);
