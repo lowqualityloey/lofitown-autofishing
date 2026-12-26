@@ -14,7 +14,8 @@ const CATALOG = {
       Tuna: { name: 'Tuna', base: 'Tuna', rarity: 'Uncommon', minWeight: 2, maxWeight: 10, baseGold: 50, known: true },
       Kraken: { name: 'Kraken', base: 'Kraken', rarity: 'Legendary', minWeight: 100, maxWeight: 200, baseGold: 800, known: true },
       "Pink Canny": { name: "Pink Canny", base: "Pink Canny", rarity: 'Legendary', minWeight: 50, maxWeight: 300, baseGold: 60, known: true },
-      Betta: { name: 'Betta', base: 'Betta', rarity: 'Epic', minWeight: 1, maxWeight: 5, baseGold: 45, known: true }
+      Betta: { name: 'Betta', base: 'Betta', rarity: 'Epic', minWeight: 1, maxWeight: 5, baseGold: 45, known: true },
+      Shrimp: { name: 'Shrimp', base: 'Shrimp', rarity: 'Rare', minWeight: 1, maxWeight: 5, baseGold: 80, known: true }
     };
     return table[name] || { name, base: name, rarity: '', minWeight: 0, maxWeight: 0, baseGold: 0, known: false };
   }
@@ -69,7 +70,7 @@ test('coins follow the game formula, shiny x50 and the three exceptions', () => 
   assert.equal(Inv.goldOf({ known: true, minWeight: 2, maxWeight: 2, baseGold: 10 }, 2, false), 8);
 });
 
-test('analyze protects aquarium, sold, Epic+, top quality, shiny, shards, unknown and best copy', () => {
+test('analyze protects aquarium, sold, Epic+, kept qualities, shiny, shards, unknown and best copy', () => {
   const best = fish('Sardine', 4.99, { id: '20' });
   const second = fish('Sardine', 1.1, { id: '10' });
   const aqua = fish('Sardine', 0.5, { id: '30', aquarium: true });
@@ -82,7 +83,7 @@ test('analyze protects aquarium, sold, Epic+, top quality, shiny, shards, unknow
   const rows = Inv.analyze(snap([best, second, aqua, epic, shiny, shard, unknown, noWeight, sold]), null, CATALOG);
   const by = Object.fromEntries(rows.map(r => [r.key, r]));
   assert.ok(by['20'].protected && by['20'].reasons.includes('best'));
-  assert.ok(by['20'].reasons.includes('quality'));
+  assert.ok(!by['20'].reasons.includes('quality'), 'Common Pristine has no quality reason; the best-copy rule keeps it');
   assert.equal(by['10'].protected, false, 'a plain Common Decent non-best fish is sellable');
   assert.ok(!by['10'].reasons.includes('best'));
   assert.ok(by['30'].reasons.includes('aquarium'));
@@ -161,38 +162,89 @@ test('analyze memo reuses unchanged rows and refreshes on changes; no memo stays
   assert.equal(other.find(r => r.key === 'a').rarity, 'Rare');
 });
 
-test('smart sell picks only unprotected Common/Uncommon/Rare Fine/Decent, lowest coins first', () => {
+test('rarity-aware quality rules: Common/Uncommon sell any quality, Rare keeps Pristine and Exquisite', () => {
   const rows = Inv.analyze(snap([
-    fish('Sardine', 1, { id: 'c1' }),        // Decent, 80 coins, sellable
-    fish('Sardine', 2, { id: 'c2' }),        // Decent, 94 coins, tied weight? keep order by coins
-    fish('Sardine', 4.8, { id: 'p1' }),      // Pristine -> protected
-    fish('Tuna', 3, { id: 'u1' }),           // Uncommon, Decent? weight 3 of 2..10 -> weight 3 >= 2+1.8=3.8? no -> Decent 55 coins
-    fish('Kraken', 150, { id: 'k1' }),       // Legendary -> protected
-    fish('Betta', 1, { id: 'e1' }),          // Epic -> protected by default
-    fish('Tuna', 3, { id: 's1', shiny: true }), // Shiny -> protected
-    fish('Tuna', 3, { id: 'sh1', shards: 1 }),  // Shards -> protected
-    fish('Tuna', 3, { id: 'aq1', aquarium: true }), // aquarium
-    fish('Tuna', 3, { id: 'sold1', sold: true })
-  ]), null, CATALOG);
+    fish('Sardine', 4.99, { id: 'c-pristine' }),
+    fish('Tuna', 9.5, { id: 'u-pristine' }),
+    fish('Tuna', 2.5, { id: 'u-decent' }),
+    fish('Shrimp', 4.99, { id: 'r-pristine' }),
+    fish('Shrimp', 3.8, { id: 'r-exquisite' }),
+    fish('Shrimp', 2.9, { id: 'r-impressive' }),
+    fish('Shrimp', 2.0, { id: 'r-fine' }),
+    fish('Shrimp', 1.2, { id: 'r-decent' })
+  ]), Inv.rulesFromOverrides({ keepBest: false }), CATALOG);
+  const by = Object.fromEntries(rows.map(r => [r.key, r]));
+  for (const id of ['c-pristine', 'u-pristine', 'u-decent']) {
+    assert.equal(by[id].protected, false, id + ' is sellable at Common/Uncommon regardless of quality');
+    assert.ok(!by[id].reasons.includes('quality'), id + ' has no quality keep reason');
+  }
+  for (const id of ['r-pristine', 'r-exquisite']) {
+    assert.ok(by[id].protected && by[id].reasons.includes('quality'), id + ' is kept at Rare');
+  }
+  for (const id of ['r-impressive', 'r-fine', 'r-decent']) {
+    assert.equal(by[id].protected, false, id + ' is below the Rare top qualities and sellable');
+    assert.ok(!by[id].reasons.includes('quality'));
+  }
+});
+
+test('smart sell picks Common/Uncommon any quality and Rare below Pristine/Exquisite, excluding Shiny and kept fish, lowest coins first', () => {
+  const raw = [
+    fish('Sardine', 5, { id: 'c-best' }),              // Common Pristine, best copy -> kept
+    fish('Sardine', 4.99, { id: 'c-pristine' }),       // Common Pristine, not best -> pick
+    fish('Sardine', 1, { id: 'c-decent' }),            // Common Decent -> pick
+    fish('Sardine', 4, { id: 'c-shiny', shiny: true }),// Common Exquisite Shiny -> kept by shiny
+    fish('Tuna', 9.5, { id: 'u-best' }),               // Uncommon Pristine, best Tuna -> kept
+    fish('Tuna', 5.7, { id: 'u-impressive' }),         // Uncommon Impressive -> pick
+    fish('Tuna', 2.5, { id: 'u-decent' }),             // Uncommon Decent -> pick
+    fish('Tuna', 5.7, { id: 'u-shiny', shiny: true }), // Shiny -> kept
+    fish('Tuna', 2.5, { id: 'u-shards', shards: 1 }),  // Shards -> kept
+    fish('Tuna', 2.5, { id: 'u-aq', aquarium: true }), // aquarium -> kept
+    fish('Tuna', 2.5, { id: 'u-sold', sold: true }),   // sold -> out
+    fish('Shrimp', 5, { id: 'r-best' }),               // Rare Pristine, best -> kept
+    fish('Shrimp', 4.99, { id: 'r-pristine' }),        // Rare Pristine -> kept by quality
+    fish('Shrimp', 3.8, { id: 'r-exquisite' }),        // Rare Exquisite -> kept by quality
+    fish('Shrimp', 2.9, { id: 'r-impressive' }),       // Rare Impressive -> pick
+    fish('Shrimp', 2.0, { id: 'r-fine' }),             // Rare Fine -> pick
+    fish('Shrimp', 1.2, { id: 'r-decent' }),           // Rare Decent -> pick
+    fish('Shrimp', 4.0, { id: 'r-shiny', shiny: true }), // Rare Exquisite Shiny -> kept
+    fish('Betta', 2.0, { id: 'e-fine' }),              // Epic -> kept by rarity
+    fish('Kraken', 150, { id: 'k1' })                  // Legendary -> kept
+  ];
+  const rows = Inv.analyze(snap(raw), null, CATALOG);
+  const byKey = Object.fromEntries(rows.map(r => [r.key, r]));
   const plan = Inv.smartSellPlan(rows, null);
-  assert.deepEqual(plan.picks.slice(0, 3), ['u1', 'c1', 'c2']);
-  assert.ok(!plan.picks.includes('e1'));
-  assert.equal(plan.count, plan.picks.length);
-  const sum = rows.filter(r => plan.picks.includes(r.key)).reduce((s, r) => s + r.coins, 0);
-  assert.equal(plan.coins, sum);
-  // The Epic override keeps fail-closed gates for everything else.
+  const selected = new Set(plan.picks);
+  const expected = ['c-pristine', 'c-decent', 'u-impressive', 'u-decent', 'r-impressive', 'r-fine', 'r-decent'];
+  assert.deepEqual([...selected].sort(), expected.slice().sort(), 'Common/Uncommon any quality; Rare Impressive/Fine/Decent only');
+  for (const id of ['c-best', 'c-shiny', 'u-best', 'u-shiny', 'u-shards', 'u-aq', 'u-sold', 'r-best', 'r-pristine', 'r-exquisite', 'r-shiny', 'e-fine', 'k1']) {
+    assert.ok(!selected.has(id), id + ' stays out of smart-sell picks');
+  }
+  const pickCoins = plan.picks.map(k => byKey[k].coins);
+  assert.deepEqual(pickCoins, pickCoins.slice().sort((a, b) => a - b), 'picks are sorted lowest coins first');
+  assert.equal(plan.count, expected.length);
+  assert.equal(plan.coins, plan.picks.reduce((s, k) => s + byKey[k].coins, 0));
+  // The Epic override keeps fail-closed gates for everything else, including top qualities.
   const rules = Inv.rulesFromOverrides({ allowEpic: true });
   assert.ok(!rules.protectRarities.includes('Epic'));
   assert.deepEqual(rules.allowRarities, ['Epic']);
-  const withEpic = Inv.analyze(snap([fish('Betta', 1, { id: 'e1' }), fish('Betta', 1, { id: 'e2' })]), rules, CATALOG);
+  const withEpic = Inv.analyze(snap([
+    fish('Betta', 4.0, { id: 'e-best' }),       // Epic Exquisite, best -> kept
+    fish('Betta', 2.0, { id: 'e-fine' }),       // Epic Fine, non-best -> pick
+    fish('Betta', 2.9, { id: 'e-impressive' })  // Epic Impressive, non-best -> kept by quality
+  ]), rules, CATALOG);
   const byEpic = Object.fromEntries(withEpic.map(r => [r.key, r]));
-  assert.ok(byEpic.e1.reasons.includes('best'));
+  assert.ok(byEpic['e-best'].reasons.includes('best'));
+  assert.ok(byEpic['e-impressive'].reasons.includes('quality'), 'Impressive stays kept on an allowed Epic');
   const epicPlan = Inv.smartSellPlan(withEpic, rules);
-  assert.deepEqual(epicPlan.picks, ['e2'], 'only the non-best Epic becomes eligible');
+  assert.deepEqual(epicPlan.picks, ['e-fine'], 'only a non-best lower-quality Epic becomes eligible');
   // Best-copy override off lets the heaviest copy go too.
   const noBest = Inv.rulesFromOverrides({ allowEpic: true, keepBest: false });
-  const pickAll = Inv.smartSellPlan(Inv.analyze(snap([fish('Betta', 1, { id: 'e1' })]), noBest, CATALOG), noBest);
+  const pickAll = Inv.smartSellPlan(Inv.analyze(snap([fish('Betta', 2.0, { id: 'e1' })]), noBest, CATALOG), noBest);
   assert.deepEqual(pickAll.picks, ['e1']);
+  // Shiny is protected by default and becomes eligible only when explicitly allowed.
+  const allowShiny = Inv.rulesFromOverrides({ allowShiny: true, keepBest: false });
+  const shinyPlan = Inv.smartSellPlan(Inv.analyze(snap([fish('Sardine', 1, { id: 's1', shiny: true })]), allowShiny, CATALOG), allowShiny);
+  assert.deepEqual(shinyPlan.picks, ['s1'], 'Allow Shiny explicitly lets a Shiny pick through');
 });
 
 test('filter and sort: AND filters, unknown values last, tie-break name then key', () => {

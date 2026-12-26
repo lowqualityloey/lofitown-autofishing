@@ -1,0 +1,56 @@
+{
+  "schema_version": "2",
+  "repository": "lowqualityloey/lofitown-autofishing",
+  "version": "3.9.133",
+  "tag": "v3.9.133",
+  "commit_sha": "9a249e3594b125da2dd96123fc8b536d67dc9a4e",
+  "status": "approved",
+  "created_at": "2026-12-26T09:06:28Z",
+  "approved_at": "2026-12-26T10:15:11Z",
+  "tagged_at": "",
+  "published_at": "",
+  "approval_ref": "docs/releases/3.9.133-publication-plan.md",
+  "ci_run_url": "",
+  "asset_path": "",
+  "asset_size_bytes": 0,
+  "asset_sha256": "",
+  "source_url": "",
+  "mirror_url": "",
+  "status_owners": [
+    "README.md",
+    "docs/STATE.md",
+    "docs/releases/3.9.133.md"
+  ],
+  "approval_recorded_at": "2026-12-26T10:15:11Z",
+  "source_published_at": "",
+  "mirror_published_at": "",
+  "waivers": [
+    {
+      "gate": "speed-calibration-matrix",
+      "status": "waived",
+      "reason": "Carried from 3.9.132 as not passed. 3.9.133 ships fish inventory smart-sell rules, filter-aware picks, Select visible clarity and filled inventory icons; it changes no detector, threshold, calibration, throttle or snapshot-cache path. Live evidence on the chain: W1 idle PASS; A2 PASSED (owner accepted 2026-12-21 on the 3.9.128 chain, 3/3 windows p95 3.0/2.0/1.8 ms); A3 Option B re-capture on 3.9.129 PASSED C1-C5 (2 windows/side, 0 rejected; lockDial +10.75%, clean 60 s profile 8.22%). W1 overall still awaits owner acceptance and the matrix was not rerun for 3.9.133, so the gate is not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-26T10:15:11Z",
+      "defer_to": "3.9.134",
+      "evidence_ref": "docs/releases/3.9.133-publication-plan.md"
+    },
+    {
+      "gate": "field-watch-runbook",
+      "status": "waived",
+      "reason": "Carried from 3.9.132 as not passed. 3.9.133 ships fish inventory smart-sell rules, filter-aware picks, Select visible clarity and filled icons; the 3.9.133 live ego(lite) check covered the inventory sheet in the owner's 26k-row tab (cached 26,465 records; temporary injection; sell screen not opened, no move or sell), not a W2 field-watch session, and no new W2 field-watch session ran for 3.9.133. The 2026-12-20 live-gate run on published 3.9.127 passed L-09 download art and the field-only catches; L-01/L-03/L-04/L-08 keep the 3.9.120 pass, and every remaining Session A/B item stays re-held under D2. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-26T10:15:11Z",
+      "defer_to": "3.9.134",
+      "evidence_ref": "docs/releases/3.9.133-publication-plan.md"
+    },
+    {
+      "gate": "secret-trophy-live-capture",
+      "status": "waived",
+      "reason": "Carried from 3.9.132 as not passed. Live next-Secret gate E1 is pending: no Secret occurred in the sandbox or available live runs for 3.9.133. Secret trophy card capture (3.9.130) is unchanged in 3.9.133 and remains covered by unit and fixture tests; the next live Secret can confirm capture on the diagnostic ring. Owner instruction 'Approve and execute the 3.9.133 publication plan: commit the reviewed set, tag and push v3.9.133, publish the source and mirror releases, run the checks, and record the publication.' directs the release with E1 open, not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-26T10:15:11Z",
+      "defer_to": "3.9.134",
+      "evidence_ref": "docs/releases/3.9.133-publication-plan.md"
+    }
+  ]
+}

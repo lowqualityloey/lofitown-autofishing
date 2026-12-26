@@ -42,7 +42,17 @@
   var QUALITIES = ['Pristine', 'Exquisite', 'Impressive', 'Fine', 'Decent'];
   var QUALITY_RANK = { Pristine: 5, Exquisite: 4, Impressive: 3, Fine: 2, Decent: 1 };
   var SELLABLE_RARITIES = ['Common', 'Uncommon', 'Rare'];
-  var SELLABLE_QUALITIES = ['Fine', 'Decent'];
+  /** Rare keeps its two top qualities; Common and Uncommon can sell any known quality. */
+  var RARE_KEEP_QUALITIES = ['Pristine', 'Exquisite'];
+  /** @param {string[]} list @returns {Record<string, boolean>} */
+  function stringSet(list) {
+    /** @type {Record<string, boolean>} */
+    var out = Object.create(null);
+    for (var i = 0; i < list.length; i++) out[list[i]] = true;
+    return out;
+  }
+  var KNOWN_QUALITY_SET = stringSet(QUALITIES);
+  var RARE_KEEP_QUALITY_SET = stringSet(RARE_KEEP_QUALITIES);
   /** The three species whose Shiny form does not get the x50 value multiplier. */
   var SHINY_NO_MULTIPLIER = ["Marlin's Boot", 'Lofee Bean Can', 'Pink Canny'];
   var AQUARIUM_DISPLAY_CAP = 50;
@@ -138,6 +148,21 @@
     if (typeof rules.protectShards === 'boolean') out.protectShards = rules.protectShards;
     if (typeof rules.keepBestPerSpecies === 'boolean') out.keepBestPerSpecies = rules.keepBestPerSpecies;
     return out;
+  }
+
+  /**
+   * Whether a known quality is kept at a rarity. Common and Uncommon have no quality protection
+   * (any known quality is sellable); Rare keeps only Pristine and Exquisite; every other rarity
+   * uses protectQualities (top three by default), so an explicit allow-tier override still keeps
+   * its top qualities. Used by both analyze() and smartSellPlan() so both gates agree.
+   * @param {string} rarity
+   * @param {string} quality
+   * @param {Record<string, boolean>} protectQuality
+   */
+  function qualityKeptFor(rarity, quality, protectQuality) {
+    if (rarity === 'Common' || rarity === 'Uncommon') return false;
+    if (rarity === 'Rare') return RARE_KEEP_QUALITY_SET[quality] === true;
+    return protectQuality[quality] === true;
   }
 
   /**
@@ -566,7 +591,7 @@
           if (rarText === undefined) rarText = rarityText[rarity] = rarity + ' rarity';
           reasonsText.push(rarText);
         }
-        if (quality !== 'Unknown' && protectQuality[quality]) {
+        if (quality !== 'Unknown' && qualityKeptFor(rarity, quality, protectQuality)) {
           reasons.push('quality');
           var qualText = qualityText[quality];
           if (qualText === undefined) qualText = qualityText[quality] = quality + ' quality';
@@ -607,8 +632,10 @@
   /**
    * Smart-sell plan from analyzed rows. Fail closed: picks are inventory rows that carry no
    * protection reason, have a sellable rarity (Common/Uncommon/Rare, or an explicitly allowed
-   * tier such as Epic) and a sellable quality (Fine/Decent). Sorted lowest coins first, then
-   * weight asc, name, key. `skipped` counts unsold rows by each reason code they carry.
+   * tier such as Epic) and a known quality that is not kept at that rarity: any quality for
+   * Common/Uncommon, Impressive/Fine/Decent for Rare, and Fine/Decent for allowed higher tiers.
+   * Shiny fish stay protected unless protectShiny is explicitly false. Sorted lowest coins
+   * first, then weight asc, name, key. `skipped` counts unsold rows by each reason code.
    * @param {InvRow[]} rows
    * @param {any} [rules]
    */
@@ -616,6 +643,9 @@
     var r = normalizeRules(rules);
     var list = Array.isArray(rows) ? rows : [];
     var pickRows = [];
+    /** @type {Record<string, boolean>} */
+    var protectQuality = Object.create(null);
+    for (var pq = 0; pq < r.protectQualities.length; pq++) protectQuality[r.protectQualities[pq]] = true;
     /** @type {Record<string, number>} */
     var skipped = {};
     for (var s = 0; s < RULE_REASON_ORDER.length; s++) skipped[RULE_REASON_ORDER[s]] = 0;
@@ -629,7 +659,7 @@
       if (row.protected || row.isInAquarium) continue;
       var rarityOk = row.rarity !== '' && (SELLABLE_RARITIES.indexOf(row.rarity) >= 0 || r.allowRarities.indexOf(row.rarity) >= 0);
       if (!rarityOk) { skipped.rarity += (row.reasons.indexOf('rarity') >= 0 ? 0 : 1); continue; }
-      if (SELLABLE_QUALITIES.indexOf(row.quality) < 0) {
+      if (KNOWN_QUALITY_SET[row.quality] !== true || qualityKeptFor(row.rarity, row.quality, protectQuality)) {
         skipped.quality += (row.reasons.indexOf('quality') >= 0 ? 0 : 1);
         continue;
       }
@@ -798,7 +828,7 @@
     QUALITIES: QUALITIES,
     QUALITY_RANK: QUALITY_RANK,
     SELLABLE_RARITIES: SELLABLE_RARITIES,
-    SELLABLE_QUALITIES: SELLABLE_QUALITIES,
+    RARE_KEEP_QUALITIES: RARE_KEEP_QUALITIES,
     SHINY_NO_MULTIPLIER: SHINY_NO_MULTIPLIER,
     AQUARIUM_DISPLAY_CAP: AQUARIUM_DISPLAY_CAP,
     REASON_LABELS: REASON_LABELS,

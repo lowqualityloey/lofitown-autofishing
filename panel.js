@@ -5839,9 +5839,44 @@
     ]
   };
 
-  /** @param {Element} svg @param {string} name */
-  function fillIcon(svg, name) {
-    (UI_ICONS[name] || []).forEach(function (def) {
+  // Filled 24x24 icons for the fish inventory sheet and its panel row (Material Icons, Apache-2.0;
+  // https://github.com/google/material-design-icons). Same internal names as UI_ICONS so data-icon
+  // and tests stay stable, but the sheet renders these solid glyphs with `.msi.fill` instead of
+  // the outline Lucide set used by the rest of the panel.
+  var UI_FILLED_ICONS = {
+    close: [['path', { d: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z' }]],
+    search: [['path', { d: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z' }]],
+    package: [['path', { d: 'M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4h16v3z' }]],
+    waves: [['path', { d: 'M17 16.99c-1.35 0-2.2.42-2.95.8-.65.33-1.18.6-2.05.6-.9 0-1.4-.25-2.05-.6-.75-.38-1.57-.8-2.95-.8s-2.2.42-2.95.8c-.65.33-1.17.6-2.05.6v1.95c1.35 0 2.2-.42 2.95-.8.65-.33 1.17-.6 2.05-.6s1.4.25 2.05.6c.75.38 1.57.8 2.95.8s2.2-.42 2.95-.8c.65-.33 1.18-.6 2.05-.6.9 0 1.4.25 2.05.6.75.38 1.58.8 2.95.8v-1.95c-.9 0-1.4-.25-2.05-.6-.75-.38-1.6-.8-2.95-.8zm0-4.45c-1.35 0-2.2.43-2.95.8-.65.32-1.18.6-2.05.6-.9 0-1.4-.25-2.05-.6-.75-.38-1.57-.8-2.95-.8s-2.2.43-2.95.8c-.65.32-1.17.6-2.05.6v1.95c1.35 0 2.2-.43 2.95-.8.65-.35 1.15-.6 2.05-.6s1.4.25 2.05.6c.75.38 1.57.8 2.95.8s2.2-.43 2.95-.8c.65-.35 1.15-.6 2.05-.6s1.4.25 2.05.6c.75.38 1.58.8 2.95.8v-1.95c-.9 0-1.4-.25-2.05-.6-.75-.38-1.6-.8-2.95-.8zm2.95-8.08c-.75-.38-1.58-.8-2.95-.8s-2.2.42-2.95.8c-.65.32-1.18.6-2.05.6-.9 0-1.4-.25-2.05-.6-.75-.37-1.57-.8-2.95-.8s-2.2.42-2.95.8c-.65.33-1.17.6-2.05.6v1.93c1.35 0 2.2-.43 2.95-.8.65-.33 1.17-.6 2.05-.6s1.4.25 2.05.6c.75.38 1.57.8 2.95.8s2.2-.43 2.95-.8c.65-.32 1.18-.6 2.05-.6.9 0 1.4.25 2.05.6.75.38 1.58.8 2.95.8V5.04c-.9 0-1.4-.25-2.05-.58zM17 8.09c-1.35 0-2.2.43-2.95.8-.65.35-1.15.6-2.05.6s-1.4-.25-2.05-.6c-.75-.38-1.57-.8-2.95-.8s-2.2.43-2.95.8c-.65.35-1.15.6-2.05.6v1.95c1.35 0 2.2-.43 2.95-.8.65-.32 1.18-.6 2.05-.6s1.4.25 2.05.6c.75.38 1.57.8 2.95.8s2.2-.43 2.95-.8c.65-.32 1.18-.6 2.05-.6.9 0 1.4.25 2.05.6.75.38 1.58.8 2.95.8V9.49c-.9 0-1.4-.25-2.05-.6-.75-.38-1.6-.8-2.95-.8z' }]],
+    chevron_down: [['path', { d: 'M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z' }]],
+    chevron_right: [['path', { d: 'M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z' }]],
+    sparkles: [['path', { d: 'm19 9 1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z' }]],
+    gem: [['path', { d: 'M12.16 3h-.32L9.21 8.25h5.58zm4.3 5.25h5.16L19 3h-5.16zm4.92 1.5h-8.63V20.1zM11.25 20.1V9.75H2.62zM7.54 8.25 10.16 3H5L2.38 8.25z' }]],
+    bookmark: [['path', { d: 'M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z' }]],
+    arrow_down_narrow_wide: [['path', { d: 'm20 12-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z' }]],
+    arrow_up_narrow_wide: [['path', { d: 'm4 12 1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z' }]],
+    list: [['path', { d: 'M3 14h4v-4H3v4zm0 5h4v-4H3v4zM3 9h4V5H3v4zm5 5h13v-4H8v4zm0 5h13v-4H8v4zM8 5v4h13V5H8z' }]],
+    layout_grid: [
+      ['rect', { x: '3', y: '3', width: '8', height: '8', rx: '1.5' }],
+      ['rect', { x: '13', y: '3', width: '8', height: '8', rx: '1.5' }],
+      ['rect', { x: '13', y: '13', width: '8', height: '8', rx: '1.5' }],
+      ['rect', { x: '3', y: '13', width: '8', height: '8', rx: '1.5' }]
+    ],
+    eraser: [['path', { d: 'M15 16h4v2h-4zm0-8h7v2h-7zm0 4h6v2h-6zM3 18c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z' }]],
+    refresh_cw: [['path', { d: 'M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z' }]],
+    external_link: [['path', { d: 'M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z' }]],
+    fish: [['path', { d: 'm21.05 17.56-17.97.94L3 17l17.98-.94.07 1.5zM21 19.48H3v1.5h18v-1.5zM22 5v7c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h16c1.1 0 2 .9 2 2zm-2 1c-1.68 0-3.04.98-3.21 2.23-.64-.73-2.73-2.73-6.54-2.73-4.67 0-6.75 3-6.75 3s2.08 3 6.75 3c3.81 0 5.9-2 6.54-2.73C16.96 10.02 18.32 11 20 11V6z' }]],
+    pencil: [['path', { d: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z' }]],
+    arrow_right_left: [['path', { d: 'M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z' }]],
+    coins: [['path', { d: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm.88 15.76V19h-1.75v-1.29c-.74-.18-2.39-.77-3.02-2.96l1.65-.67c.06.22.58 2.09 2.4 2.09.93 0 1.98-.48 1.98-1.61 0-.96-.7-1.46-2.28-2.03-1.1-.39-3.35-1.03-3.35-3.31 0-.1.01-2.4 2.62-2.96V5h1.75v1.24c1.84.32 2.51 1.79 2.66 2.23l-1.58.67c-.11-.35-.59-1.34-1.9-1.34-.7 0-1.81.37-1.81 1.39 0 .95.86 1.31 2.64 1.9 2.4.83 3.01 2.05 3.01 3.45 0 2.63-2.5 3.13-3.02 3.22z' }]],
+    info: [['path', { d: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z' }]]
+  };
+
+  /** @param {Element} svg @param {string} name @param {boolean} [filled] */
+  function fillIcon(svg, name, filled) {
+    var filledDefs = filled ? UI_FILLED_ICONS[name] : null;
+    var defs = filledDefs && filledDefs.length ? filledDefs : (UI_ICONS[name] || []);
+    defs.forEach(function (def) {
       var node = document.createElementNS('http://www.w3.org/2000/svg', def[0]);
       Object.keys(def[1]).forEach(function (key) { node.setAttribute(key, def[1][key]); });
       svg.appendChild(node);
@@ -5851,14 +5886,16 @@
   /**
    * @param {string} name
    * @param {string} [cls]
+   * @param {boolean} [filled]
    */
-  function uiIcon(name, cls) {
+  function uiIcon(name, cls, filled) {
+    var useFill = filled === true && !!(UI_FILLED_ICONS[name] && UI_FILLED_ICONS[name].length);
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('focusable', 'false');
-    svg.setAttribute('class', 'msi' + (cls ? ' ' + cls : ''));
-    fillIcon(svg, name);
+    svg.setAttribute('class', 'msi' + (useFill ? ' fill' : '') + (cls ? ' ' + cls : ''));
+    fillIcon(svg, name, useFill);
     return svg;
   }
 
@@ -5874,9 +5911,10 @@
     if (anyBtn.__afAction === key) return;
     anyBtn.__afAction = key;
     var icon = btn.querySelector('.msi');
-    if (icon && UI_ICONS[iconName]) {
+    var filled = !!(icon && icon.classList.contains('fill'));
+    if (icon && ((filled && UI_FILLED_ICONS[iconName]) || (!filled && UI_ICONS[iconName]))) {
       while (icon.firstChild) icon.removeChild(icon.firstChild);
-      fillIcon(icon, iconName);
+      fillIcon(icon, iconName, filled);
     }
     var lab = btn.querySelector('.btn-label');
     if (lab && lab.textContent !== label) lab.textContent = label;
@@ -5938,6 +5976,7 @@
     '.icon{border:0;background:transparent;color:var(--af-muted);font-size:13px;cursor:pointer;padding:2px 4px;min-height:28px;min-width:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:3px;transition:var(--af-ctl)}',
     '.icon:active{transform:scale(.96)}',
     '.msi{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}',
+    '.msi.fill{fill:currentColor;stroke:none}',
     '.msi.sm{width:12px;height:12px}',
     '.msi.lg{width:18px;height:18px}',
     '.btn-label{min-width:0}',

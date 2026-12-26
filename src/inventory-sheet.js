@@ -131,6 +131,8 @@
     '.inv-link[aria-expanded="true"]{background:rgba(139,233,253,.1);border-color:rgba(139,233,253,.35)}',
     '.inv-link[aria-expanded="true"] .inv-caret{transform:rotate(180deg)}',
     '.inv-rules-wrap .inv-menu{left:auto;right:0;top:auto;bottom:calc(100% + 4px)}',
+    '.inv-rules-pop{min-width:210px}',
+    '.inv-rules-note{padding:4px 7px 2px;font-size:10.5px;line-height:1.4;color:#94a1ac;white-space:normal}',
     '.inv-foot-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}',
     '.inv-act{min-height:32px;padding:0 11px;border-radius:9px}',
     '.inv-primary{background:rgba(90,209,139,.2);border-color:rgba(90,209,139,.55);color:#e6fff0;font-weight:600}',
@@ -179,7 +181,7 @@
     var uiIcon = deps.icon;
     /** @param {string} name @param {string} [cls] */
     function invIcon(name, cls) {
-      var svg = typeof uiIcon === 'function' ? uiIcon(name, cls) : null;
+      var svg = typeof uiIcon === 'function' ? uiIcon(name, cls, true) : null;
       if (svg && typeof svg.setAttribute === 'function') svg.setAttribute('data-icon', name);
       return svg || document.createTextNode('');
     }
@@ -253,6 +255,8 @@
     var INV_CAP = CAP;
     function invTouchSelection() { invSelectionVersion += 1; }
     var INV_RARITY_LABELS = { Common: 'Common', Uncommon: 'Uncommon', Rare: 'Rare', Epic: 'Epic', Legendary: 'Legendary', Secret: 'Secret', Halloween: 'Halloween', Christmas: 'Christmas' };
+    var INV_QUALITY_RULE_TEXT = 'Sells Common/Uncommon any quality · Keeps Rare Pristine/Exquisite';
+    var INV_SHINY_KEEP_NOTE = 'Shiny fish stay kept unless Allow Shiny is checked.';
 
     /** @param {any} el */
     function invGridVisible(el) {
@@ -446,13 +450,49 @@
       return invFilterCache;
     }
 
+    function invHasActiveFilters() {
+      return !!(invState.query || invState.rarities.length || invState.qualities.length || invState.shinyOnly || invState.shardsOnly || invState.keptOnly);
+    }
+
+    /** Smart-sell plan picks that also match the current filters, in the current sorted order. */
+    function invFilteredSmartPicks(plan) {
+      if (!plan || !Array.isArray(plan.picks) || !plan.picks.length) return [];
+      var inPlan = Object.create(null);
+      for (var p = 0; p < plan.picks.length; p++) inPlan[plan.picks[p]] = true;
+      var filtered = invFilteredRows();
+      var out = [];
+      for (var i = 0; i < filtered.length; i++) {
+        if (inPlan[filtered[i].key]) out.push(filtered[i].key);
+      }
+      return out;
+    }
+
     function invRuleLine() {
-      var parts = ['Top qualities', 'Epic+ event', 'Shiny', 'Shards', 'Best copy'];
+      var parts = [INV_QUALITY_RULE_TEXT, 'Epic+ event', 'Shiny', 'Shards', 'Best copy'];
       if (invOverrides.allowEpic) parts.push('Allow Epic');
       if (invOverrides.allowShiny) parts.push('Allow Shiny');
       if (invOverrides.allowShards) parts.push('Allow Shard fish');
       if (!invOverrides.keepBest) parts.push('No best-copy keep');
       return 'Rules: ' + parts.join(' · ');
+    }
+
+    /**
+     * Apply a rule-popover toggle and re-analyze immediately so protection flags,
+     * plan picks, filtered rows and Select-visible never wait for the 500 ms tick.
+     * @param {'allowEpic' | 'allowShiny' | 'allowShards' | 'keepBest'} key
+     * @param {boolean} on
+     */
+    function invSetRuleOverride(key, on) {
+      if (invOverrides[key] === on) return;
+      invOverrides[key] = on;
+      invRefreshData();
+      invPruneSelection();
+      invRender(true);
+    }
+
+    /** Banner note for smart-sell picks: warn explicitly when Allow Shiny is on. */
+    function invSmartKeepNote() {
+      return invOverrides.allowShiny ? 'Allow Shiny is on; review Shiny fish before selling.' : 'Shiny fish and kept fish stay unselected.';
     }
 
     function invWeightText(w) {
@@ -642,18 +682,7 @@
         }
         if (ui.invMoreLabel) ui.invMoreLabel.textContent = moreText; else ui.invMore.textContent = moreText;
       }
-      // Select-visible checkbox state (visible unprotected rows only).
-      if (ui.invSelectVisible) {
-        var vis = 0, sel = 0;
-        for (var v = 0; v < page.length; v++) {
-          if (page[v].protected) continue;
-          vis += 1;
-          if (invSelection[page[v].key]) sel += 1;
-        }
-        ui.invSelectVisible.disabled = vis === 0;
-        ui.invSelectVisible.checked = vis > 0 && sel === vis;
-        ui.invSelectVisible.indeterminate = sel > 0 && sel < vis;
-      }
+      invSyncSelectVisible();
       // Empty / error state.
       /** @type {any} */
       var empty = null;
@@ -782,21 +811,46 @@
       if (input) input.checked = on;
       if (li) li.classList.toggle('on', on);
       invUpdateChrome();
-      invUpdateSelectVisible();
+      invSyncSelectVisible();
     }
 
-    function invUpdateSelectVisible() {
-      if (!ui || !ui.invSelectVisible) return;
+    /** Unprotected rows on the rendered page; shared by Select visible rendering and its change handler. */
+    function invSelectablePageRows() {
       var page = invFilteredRows().slice(0, invRendered);
-      var vis = 0, sel = 0;
+      var out = [];
       for (var v = 0; v < page.length; v++) {
-        if (page[v].protected) continue;
-        vis += 1;
-        if (invSelection[page[v].key]) sel += 1;
+        if (!page[v].protected) out.push(page[v]);
       }
-      ui.invSelectVisible.disabled = vis === 0;
-      ui.invSelectVisible.checked = vis > 0 && sel === vis;
-      ui.invSelectVisible.indeterminate = sel > 0 && sel < vis;
+      return out;
+    }
+
+    /** Select-visible checkbox covers loaded rows in the current filtered view that are not protected. */
+    function invSelectableVisible() {
+      var rows = invSelectablePageRows();
+      var sel = 0;
+      for (var v = 0; v < rows.length; v++) {
+        if (invSelection[rows[v].key]) sel += 1;
+      }
+      return { vis: rows.length, sel: sel };
+    }
+
+    function invSyncSelectVisible() {
+      if (!ui || !ui.invSelectVisible) return;
+      var st = invSelectableVisible();
+      ui.invSelectVisible.disabled = st.vis === 0;
+      ui.invSelectVisible.checked = st.vis > 0 && st.sel === st.vis;
+      ui.invSelectVisible.indeterminate = st.sel > 0 && st.sel < st.vis;
+      if (ui.invSelectLabel) {
+        var label = 'Select visible (' + invCountText(st.vis) + ')';
+        if (ui.invSelectLabel.textContent !== label) ui.invSelectLabel.textContent = label;
+      }
+      var keepNote = invOverrides.allowShiny ? 'Kept fish stay unselected' : 'Shiny and other kept fish stay unselected';
+      var title = st.vis === 0
+        ? 'No selectable fish shown: ' + keepNote
+        : 'Select ' + invCountText(st.vis) + ' unprotected fish shown on this page. ' + keepNote;
+      if (ui.invSelectVisible.title !== title) ui.invSelectVisible.title = title;
+      if (ui.invSelectWrap && ui.invSelectWrap.title !== title) ui.invSelectWrap.title = title;
+      if (ui.invSelectVisible.getAttribute('aria-label') !== title) ui.invSelectVisible.setAttribute('aria-label', title);
     }
 
     function invSyncControls() {
@@ -1278,11 +1332,11 @@
       var invRowBtn = el('button', 'trophy-bar inv-bar');
       wireSpecular(invRowBtn);
       invRowBtn.type = 'button';
-      invRowBtn.appendChild(uiIcon('fish', 'sm'));
+      invRowBtn.appendChild(invIcon('fish', 'sm'));
       invRowBtn.appendChild(el('span', 'trophy-bar-label', 'Fish inventory'));
       var invRowCount = el('span', 'trophy-bar-count inv-count', 'Open game inventory');
       invRowBtn.appendChild(invRowCount);
-      invRowBtn.appendChild(uiIcon('chevron_right', 'sm'));
+      invRowBtn.appendChild(invIcon('chevron_right', 'sm'));
       invRowBtn.title = 'view the fish in your game inventory and aquarium, filter, sort, search, and plan aquarium moves and smart sells';
       invRowBtn.setAttribute('aria-label', 'Open fish inventory');
       invRowBtn.setAttribute('aria-expanded', 'false');
@@ -1453,7 +1507,7 @@
       var invSelRow = el('div', 'inv-sel-row');
       var invSmartBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act'));
       invSmartBtn.type = 'button';
-      invSmartBtn.title = 'Select safe sell candidates: Common, Uncommon or Rare; Fine or Decent; nothing protected';
+      invSmartBtn.title = 'Select smart-sell picks that match the current filters. ' + INV_QUALITY_RULE_TEXT + '; Shiny and kept fish stay out';
       invSmartBtn.append(invIcon('sparkles', 'sm'), el('span', 'inv-btn-label', 'Smart-sell picks'));
       var invClearBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act'));
       invClearBtn.type = 'button';
@@ -1465,7 +1519,8 @@
       var invSelectWrap = el('label', 'inv-select-visible');
       var invSelectVisible = /** @type {HTMLInputElement} */ (el('input'));
       invSelectVisible.type = 'checkbox';
-      invSelectWrap.append(invSelectVisible, document.createTextNode('Select visible'));
+      var invSelectLabel = el('span', 'inv-select-label', 'Select visible (0)');
+      invSelectWrap.append(invSelectVisible, invSelectLabel);
       invListHead.appendChild(invSelectWrap);
       var invViewSwitch = el('div', 'inv-view-switch');
       invViewSwitch.setAttribute('role', 'group');
@@ -1510,7 +1565,7 @@
       invEmpty.append(invEmptyIcon, invEmptyText, invEmptyActs);
       var invFoot = el('div', 'inv-foot');
       var invRulesRow = el('div', 'inv-rules-row');
-      var invRulesLine = el('span', 'inv-rules-line', 'Rules: Top qualities · Epic+ event · Shiny · Shards · Best copy');
+      var invRulesLine = el('span', 'inv-rules-line', invRuleLine());
       var invRulesWrap = el('div', 'inv-menu-wrap inv-rules-wrap');
       var invRulesBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-link'));
       invRulesBtn.type = 'button';
@@ -1522,10 +1577,11 @@
       invRulesPop.setAttribute('aria-label', 'Smart-sell rule overrides');
       invRulesPop.id = 'inv-rules-pop';
       invRulesBtn.setAttribute('aria-controls', 'inv-rules-pop');
-      invRulesPop.appendChild(invMenuCheck('Also allow Epic', false, function (on) { invOverrides.allowEpic = on; invRender(true); }));
-      invRulesPop.appendChild(invMenuCheck('Allow Shiny', false, function (on) { invOverrides.allowShiny = on; invRender(true); }));
-      invRulesPop.appendChild(invMenuCheck('Allow Shard fish', false, function (on) { invOverrides.allowShards = on; invRender(true); }));
-      invRulesPop.appendChild(invMenuCheck('Keep best copy per species', true, function (on) { invOverrides.keepBest = on; invRender(true); }));
+      invRulesPop.appendChild(invMenuCheck('Also allow Epic', false, function (on) { invSetRuleOverride('allowEpic', on); }));
+      invRulesPop.appendChild(invMenuCheck('Allow Shiny', false, function (on) { invSetRuleOverride('allowShiny', on); }));
+      invRulesPop.appendChild(invMenuCheck('Allow Shard fish', false, function (on) { invSetRuleOverride('allowShards', on); }));
+      invRulesPop.appendChild(invMenuCheck('Keep best copy per species', true, function (on) { invSetRuleOverride('keepBest', on); }));
+      invRulesPop.appendChild(el('div', 'inv-rules-note', INV_SHINY_KEEP_NOTE));
       invRulesWrap.append(invRulesBtn, invRulesPop);
       invRulesRow.append(invRulesLine, invRulesWrap);
       var invFootActs = el('div', 'inv-foot-acts');
@@ -1554,7 +1610,7 @@
         invRarityBtn: invRarityBtn, invRarityLabel: invRarityLabel, invRarityMenu: invRarityMenu, invQualityBtn: invQualityBtn, invQualityLabel: invQualityLabel, invQualityMenu: invQualityMenu,
         invShinyBtn: invShinyBtn, invShardsBtn: invShardsBtn, invKeptBtn: invKeptBtn, invSortSel: invSortSel, invDirBtn: invDirBtn, invToolbarEnd: invToolbarEnd,
         invSmartBtn: invSmartBtn, invClearBtn: invClearBtn, invSelText: invSelText,
-        invListHead: invListHead, invControlsRow: invControlsRow, invSelectVisible: invSelectVisible, invViewList: invViewList, invViewGrid: invViewGrid, invList: invList, invMore: invMore, invMoreLabel: invMoreLabel,
+        invListHead: invListHead, invControlsRow: invControlsRow, invSelectWrap: invSelectWrap, invSelectVisible: invSelectVisible, invSelectLabel: invSelectLabel, invViewList: invViewList, invViewGrid: invViewGrid, invList: invList, invMore: invMore, invMoreLabel: invMoreLabel,
         invEmpty: invEmpty, invEmptyIcon: invEmptyIcon, invEmptyText: invEmptyText, invEmptyBtn: invEmptyBtn, invEmptyBtnIcon: invEmptyBtnIcon, invEmptyBtnLabel: invEmptyBtnLabel, invOpenGameBtn: invOpenGameBtn,
         invRulesLine: invRulesLine, invRulesBtn: invRulesBtn, invRulesPop: invRulesPop,
         invMoveBtn: invMoveBtn, invMoveLabel: invMoveLabel, invSellBtn: invSellBtn, invSellLabel: invSellLabel, invHint: invHint, invHintText: invHintText, invReviewHost: invReviewHost
@@ -1605,11 +1661,21 @@
       invSmartBtn.addEventListener('click', function () {
         var plan = invPlan();
         if (!plan) return;
-        invState.view = 'inventory';
+        if (invState.view !== 'inventory') {
+          invState.view = 'inventory';
+          invPruneSelection();
+        }
+        var picks = invFilteredSmartPicks(plan);
         invSelection = {};
-        for (var i = 0; i < plan.picks.length; i++) invSelection[plan.picks[i]] = true;
+        for (var i = 0; i < picks.length; i++) invSelection[picks[i]] = true;
         invTouchSelection();
         invPruneSelection();
+        if (picks.length) {
+          invSetBanner('Selected ' + invCountText(picks.length) + ' smart-sell pick' + (picks.length === 1 ? '' : 's') +
+            (invHasActiveFilters() ? ' from the current filters' : '') + '. ' + invSmartKeepNote(), 'success');
+        } else {
+          invSetBanner('No smart-sell picks match the current filters. ' + invSmartKeepNote(), 'warn');
+        }
         invRender(true);
       });
       invClearBtn.addEventListener('click', function () {
@@ -1618,11 +1684,11 @@
         invRender(false);
       });
       invSelectVisible.addEventListener('change', function () {
-        var page = invFilteredRows().slice(0, invRendered);
+        var rows = invSelectablePageRows();
         if (invSelectVisible.checked) {
-          for (var i = 0; i < page.length; i++) if (!page[i].protected) invSelection[page[i].key] = true;
+          for (var i = 0; i < rows.length; i++) invSelection[rows[i].key] = true;
         } else {
-          for (var j = 0; j < page.length; j++) if (!page[j].protected) delete invSelection[page[j].key];
+          for (var j = 0; j < rows.length; j++) delete invSelection[rows[j].key];
         }
         invTouchSelection();
         invRender(false);

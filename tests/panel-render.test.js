@@ -3884,18 +3884,20 @@ test('inventory filter, plan and row caches refresh on a rule or filter change',
     assert.equal(calls.plans, 1);
     assert.match(root.querySelector('.inv-summary').textContent, /0 sellable/, 'the default plan protects all rows');
 
+    const analysesBeforeToggle = calls.analyzes;
     root.querySelector('button.inv-link').click();
     const epicBox = root.querySelectorAll('.inv-rules-pop input[type="checkbox"]')[0];
     epicBox.checked = true;
     epicBox.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(calls.analyzes, analysesBeforeToggle + 1, 'a rule toggle re-analyzes rows synchronously');
     assert.equal(calls.plans, 2, 'allowing Epic recomputes the plan once');
     assert.match(root.querySelector('.inv-summary').textContent, /3 sellable/, 'the summary uses the new plan');
     root.querySelectorAll('.inv-sel-row .inv-act')[0].click();
     assert.equal(calls.plans, 2, 'smart-sell picks reuse the cached plan');
 
     await tick(650);
-    assert.ok(calls.analyzes >= 2, 'the tick refreshes the data');
-    assert.equal(calls.plans, 3, 'the changed rules refresh the plan from the new analyzed rows once');
+    assert.ok(calls.analyzes >= analysesBeforeToggle + 2, 'the tick refreshes the data');
+    assert.equal(calls.plans, 2, 'the rule toggle already refreshed; an unchanged tick reuses the plan');
     const afterRules = { filters: calls.filters, sorts: calls.sorts, plans: calls.plans };
 
     root.querySelector('button.inv-toggle').click();
@@ -3986,15 +3988,23 @@ test('inventory select visible, clear and close reuse cached lists and reset sel
     h.window.__panel.openInventory();
     const base = { filters: calls.filters, sorts: calls.sorts, plans: calls.plans };
     const selectAll = root.querySelector('.inv-select-visible input');
+    assert.equal(root.querySelector('.inv-select-label').textContent, 'Select visible (3)', 'the label counts only selectable visible rows');
+    assert.equal(selectAll.disabled, false, 'Select visible is enabled when a visible row is selectable');
+    assert.match(selectAll.title, /Select 3 unprotected fish shown on this page/);
+    assert.match(selectAll.title, /Shiny and other kept fish stay unselected/);
+    assert.equal(selectAll.getAttribute('aria-label'), selectAll.title, 'the checkbox title also names it for assistive tech');
     selectAll.checked = true;
     selectAll.dispatchEvent(new h.window.Event('change', { bubbles: true }));
     assert.equal(h.window.__panel.inventoryState().selected, 3, 'Select visible skips the protected row');
+    assert.equal(selectAll.checked, true, 'the checkbox stays checked when every selectable visible row is selected');
     assert.equal(calls.filters, base.filters, 'Select visible reuses the filtered list');
     assert.equal(calls.sorts, base.sorts, 'Select visible reuses the sorted list');
     assert.equal(calls.plans, base.plans, 'Select visible reuses the plan');
 
     Array.from(root.querySelectorAll('.inv-sel-row button')).find(b => b.textContent === 'Clear').click();
     assert.equal(h.window.__panel.inventoryState().selected, 0, 'Clear drops the selection');
+    assert.equal(selectAll.checked, false, 'Clear unchecks Select visible');
+    assert.equal(root.querySelector('.inv-select-label').textContent, 'Select visible (3)', 'the label still shows the selectable visible count after Clear');
     assert.equal(calls.filters, base.filters, 'Clear reuses the filtered list');
     assert.equal(calls.plans, base.plans, 'Clear reuses the plan');
 
@@ -4314,7 +4324,7 @@ test('inventory sort select and direction button reorder the rows', async () => 
   }
 });
 
-test('inventory card sections and controls use inline Lucide icons without text glyphs', async () => {
+test('inventory card sections and controls use inline filled icons without text glyphs', async () => {
   const h = await mountPanel();
   try {
     const rows = [
@@ -4351,12 +4361,12 @@ test('inventory card sections and controls use inline Lucide icons without text 
       return svg && svg.getAttribute('data-icon');
     };
     assert.equal(iconIn('.inv-search-icon svg'), 'search');
-    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-tab svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['package', 'waves'], 'tabs use Lucide package and waves icons');
+    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-tab svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['package', 'waves'], 'tabs use filled package and waves icons');
     assert.equal(iconIn('button[aria-controls="inv-rarity-menu"] svg'), 'chevron_down');
     assert.equal(iconIn('button[aria-controls="inv-quality-menu"] svg'), 'chevron_down');
-    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-toggle svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['sparkles', 'gem', 'bookmark'], 'Shiny, Shards and Kept toggles use Lucide icons');
-    assert.deepEqual(Array.from(root.querySelectorAll('.inv-sel-row button.inv-act svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['sparkles', 'eraser'], 'Smart-sell picks and Clear use Lucide icons');
-    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-view-btn svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['list', 'layout_grid'], 'List and Grid use Lucide icons');
+    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-toggle svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['sparkles', 'gem', 'bookmark'], 'Shiny, Shards and Kept toggles use filled icons');
+    assert.deepEqual(Array.from(root.querySelectorAll('.inv-sel-row button.inv-act svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['sparkles', 'eraser'], 'Smart-sell picks and Clear use filled icons');
+    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-view-btn svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['list', 'layout_grid'], 'List and Grid use filled icons');
     assert.equal(iconIn('.inv-more svg'), 'chevron_down');
     assert.equal(iconIn('.inv-rules-row button.inv-link svg'), 'pencil');
     assert.equal(iconIn('.inv-foot button.inv-primary svg'), 'arrow_right_left');
@@ -4381,15 +4391,148 @@ test('inventory card sections and controls use inline Lucide icons without text 
     assert.equal(root.querySelector('.inv-empty button.inv-act').textContent, 'Clear filters');
     assert.equal(iconIn('.inv-empty-acts button.inv-act:nth-child(2) svg'), 'external_link');
 
+    const fillCss = cssRule(root, '.msi.fill');
+    assert.match(fillCss.cssText, /fill:\s*currentcolor/i, 'filled icons paint solid with the current text color');
+    assert.match(fillCss.cssText, /stroke:\s*none/, 'filled icons do not also draw an outline');
+    assert.ok(root.querySelector('.inv-foot button.inv-primary svg').classList.contains('fill'), 'sheet icons carry the fill class');
+    const panelIcon = root.querySelector('.ver svg.msi');
+    assert.ok(panelIcon && !panelIcon.classList.contains('fill'), 'icons outside the sheet keep the outline set');
+
     const svgs = Array.from(root.querySelectorAll('.inv-sheet svg'));
-    assert.ok(svgs.length >= 20, 'the sheet renders inline Lucide icons');
+    assert.ok(svgs.length >= 20, 'the sheet renders inline filled icons');
     for (const svg of svgs) {
-      assert.equal(svg.getAttribute('viewBox'), '0 0 24 24', 'each icon is a Lucide 24px viewBox');
+      assert.equal(svg.getAttribute('viewBox'), '0 0 24 24', 'each icon is a 24px viewBox');
       assert.equal(svg.getAttribute('aria-hidden'), 'true', 'decorative icons stay out of the accessibility tree');
-      assert.ok(svg.getAttribute('data-icon'), 'each icon carries its Lucide name');
-      assert.ok(svg.children.length > 0, 'each Lucide icon has at least one shape');
+      assert.ok(svg.getAttribute('data-icon'), 'each icon carries its stable name');
+      assert.ok(svg.classList.contains('msi') && svg.classList.contains('fill'), 'each sheet icon uses the filled style');
+      assert.ok(svg.children.length > 0, 'each filled icon has at least one shape');
     }
     assert.equal(root.querySelectorAll('.inv-sheet img').length, 0, 'the sheet does not load external icon images');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('smart-sell picks follow rarity/quality rules and current filters and keep Shiny fish out by default', async () => {
+  const h = await mountPanel();
+  try {
+    const GameInventory = require('../src/game-inventory.js');
+    const defs = [
+      // Anchovy (Common, 0.1..0.3): Pristine >= .28, Exquisite >= .235, Impressive >= .19, Fine >= .145.
+      ['Anchovy', 0.3, 'c-best'],
+      ['Anchovy', 0.29, 'c-pristine'],
+      ['Anchovy', 0.12, 'c-decent'],
+      ['Anchovy', 0.24, 'c-shiny', { isShiny: true }],
+      // Arctic Char (Uncommon, 1..10): Pristine >= 9.1, Exquisite >= 7.075, Impressive >= 5.05.
+      ['Arctic Char', 10, 'u-best'],
+      ['Arctic Char', 5.1, 'u-impressive'],
+      ['Arctic Char', 1.2, 'u-decent'],
+      ['Arctic Char', 5.1, 'u-shiny', { isShiny: true }],
+      ['Arctic Char', 1.2, 'u-shards', { shardsSellPrice: 3 }],
+      ['Arctic Char', 1.2, 'u-aq', { isInAquarium: true }],
+      ['Arctic Char', 1.2, 'u-sold', { isSold: true }],
+      // Anemone (Rare, 1..10): Pristine >= 9.1, Exquisite >= 7.075, Impressive >= 5.05, Fine >= 3.025.
+      ['Anemone', 10, 'r-best'],
+      ['Anemone', 9.1, 'r-pristine'],
+      ['Anemone', 7.1, 'r-exquisite'],
+      ['Anemone', 5.1, 'r-impressive'],
+      ['Anemone', 3.1, 'r-fine'],
+      ['Anemone', 1.2, 'r-decent'],
+      ['Anemone', 7.1, 'r-shiny', { isShiny: true }],
+      // American Alligator (Epic) and A Penguin? (Legendary) stay protected by rarity.
+      ['American Alligator', 500, 'e-fine'],
+      ['A Penguin?', 5, 'k1'],
+    ];
+    const fish = defs.map(([name, weight, id, extra], n) => Object.assign({
+      id, name, weight, isShiny: false, isSold: false, isInAquarium: false,
+      createdAt: Date.UTC(2026, 11, 25) + n * 1000, shardsSellPrice: 0,
+    }, extra || {}));
+    const snap = { ok: true, scope: 'u1', fish, skipped: 0, truncated: 0 };
+    h.window.AutoFishGameInventory = Object.assign({}, GameInventory, {
+      createReader: () => ({ read: () => snap }),
+    });
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(20);
+    const selectedKeys = () => Array.from(root.querySelectorAll('.inv-row.on')).map(li => li.dataset.key).sort();
+    const smartBtn = root.querySelectorAll('.inv-sel-row .inv-act')[0];
+    const selectBox = root.querySelector('.inv-select-visible input');
+    assert.equal(root.querySelectorAll('.inv-row').length, 18, 'inventory view hides the aquarium and sold rows');
+    assert.equal(root.querySelector('.inv-select-label').textContent, 'Select visible (7)', 'only the 7 unprotected visible fish count');
+
+    smartBtn.click();
+    assert.deepEqual(selectedKeys(), ['c-decent', 'c-pristine', 'r-decent', 'r-fine', 'r-impressive', 'u-decent', 'u-impressive'], 'Common/Uncommon any quality and Rare below Pristine/Exquisite; Shiny, top Rare, Epic, best and special rows stay out');
+    assert.equal(selectBox.checked, true, 'all selectable visible rows are now selected');
+    assert.match(root.querySelector('.inv-banner-text').textContent, /Selected 7 smart-sell picks\. Shiny fish and kept fish stay unselected\./);
+
+    const shinyBtn = root.querySelector('button.inv-toggle[title="Show Shiny fish only"]');
+    shinyBtn.click();
+    assert.equal(root.querySelectorAll('.inv-row').length, 3, 'Shiny filter shows only the three Shiny fish');
+    assert.equal(root.querySelector('.inv-select-label').textContent, 'Select visible (0)', 'Shiny rows are protected, so none are selectable');
+    assert.equal(selectBox.disabled, true, 'Select visible is disabled when every visible row is kept');
+    assert.match(root.querySelector('.inv-select-visible').title, /No selectable fish shown: Shiny and other kept fish stay unselected/);
+    smartBtn.click();
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'Shiny-only filter produces no smart-sell picks by default');
+    assert.equal(root.querySelectorAll('.inv-row.on').length, 0);
+    assert.match(root.querySelector('.inv-banner-text').textContent, /No smart-sell picks match the current filters\. Shiny fish and kept fish stay unselected\./);
+    assert.ok(root.querySelector('.inv-banner').classList.contains('warn'), 'the zero-pick banner uses the warning tone');
+
+    const rulesBtn = root.querySelector('button[aria-controls="inv-rules-pop"]');
+    const rulesPop = root.querySelector('#inv-rules-pop');
+    const openRules = () => { if (rulesPop.classList.contains('hide')) rulesBtn.click(); };
+    const ruleBox = (name) => Array.from(rulesPop.querySelectorAll('.inv-menu-item')).find((l) => l.textContent.trim() === name).querySelector('input');
+    openRules();
+    let allowShinyBox = ruleBox('Allow Shiny');
+    allowShinyBox.checked = true;
+    allowShinyBox.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.match(root.querySelector('.inv-rules-line').textContent, /Allow Shiny/, 'the rules line updates at once');
+    assert.equal(root.querySelector('.inv-select-label').textContent, 'Select visible (2)', 'Allow Shiny makes the two unprotected Shiny rows selectable immediately');
+    assert.equal(selectBox.disabled, false);
+    assert.match(selectBox.title, /Select 2 unprotected fish shown on this page\. Kept fish stay unselected/, 'the tooltip stops claiming Shiny stays unselected when Allow Shiny is on');
+    smartBtn.click();
+    assert.deepEqual(selectedKeys(), ['c-shiny', 'u-shiny'], 'Allow Shiny lets Shiny picks through immediately; the Rare Exquisite Shiny stays kept');
+    assert.match(root.querySelector('.inv-banner-text').textContent, /Selected 2 smart-sell picks from the current filters\. Allow Shiny is on; review Shiny fish before selling\./);
+    openRules();
+    allowShinyBox = ruleBox('Allow Shiny');
+    allowShinyBox.checked = false;
+    allowShinyBox.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.match(root.querySelector('.inv-rules-line').textContent, /^Rules: Sells Common\/Uncommon any quality · Keeps Rare Pristine\/Exquisite/);
+    assert.equal(root.querySelector('.inv-select-label').textContent, 'Select visible (0)', 'unchecking Allow Shiny re-protects the Shiny rows at once');
+    assert.equal(selectBox.disabled, true);
+    smartBtn.click();
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'Shiny picks disappear immediately after Allow Shiny is unchecked');
+    assert.match(root.querySelector('.inv-banner-text').textContent, /No smart-sell picks match the current filters\. Shiny fish and kept fish stay unselected\./);
+
+    shinyBtn.click();
+    const rarityBtn = root.querySelector('button[aria-controls="inv-rarity-menu"]');
+    rarityBtn.click();
+    const rareBox = Array.from(root.querySelectorAll('#inv-rarity-menu .inv-menu-item')).find((l) => l.textContent.trim() === 'Rare').querySelector('input');
+    rareBox.checked = true;
+    rareBox.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    const qualityBtn = root.querySelector('button[aria-controls="inv-quality-menu"]');
+    const checkQuality = (name) => {
+      const label = Array.from(root.querySelectorAll('#inv-quality-menu .inv-menu-item')).find((l) => l.textContent.trim() === name);
+      const box = label.querySelector('input');
+      box.checked = true;
+      box.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    };
+    qualityBtn.click();
+    for (const name of ['Pristine', 'Exquisite']) checkQuality(name);
+    assert.equal(root.querySelectorAll('.inv-row').length, 4, 'Rare Pristine/Exquisite filter leaves the best, two top-quality and Shiny rows');
+    assert.equal(root.querySelector('.inv-select-label').textContent, 'Select visible (0)');
+    assert.equal(selectBox.disabled, true);
+    smartBtn.click();
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'Rare Pristine/Exquisite stay kept under the screenshot filters');
+    assert.match(root.querySelector('.inv-banner-text').textContent, /No smart-sell picks match the current filters/);
+
+    for (const name of ['Impressive', 'Fine', 'Decent', 'Unknown']) checkQuality(name);
+    assert.equal(root.querySelector('.inv-select-label').textContent, 'Select visible (3)', 'Rare Impressive/Fine/Decent are the only selectable rows');
+    assert.equal(selectBox.disabled, false);
+    smartBtn.click();
+    assert.deepEqual(selectedKeys(), ['r-decent', 'r-fine', 'r-impressive'], 'with Rare and all qualities selected, only lower-quality Rare fish are picked; Pristine, Exquisite, best and Shiny stay kept');
+    assert.match(root.querySelector('.inv-banner-text').textContent, /Selected 3 smart-sell picks from the current filters\. Shiny fish and kept fish stay unselected\./);
+    assert.equal(root.querySelector('.inv-select-label').textContent, 'Select visible (3)');
+    assert.equal(selectBox.checked, true, 'the checkbox shows the three visible selectable Rare fish are selected');
   } finally {
     closePanel(h);
   }

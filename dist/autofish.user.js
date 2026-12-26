@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.132
+// @version      3.9.133
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -2313,7 +2313,17 @@ const SPECIES = [
   var QUALITIES = ['Pristine', 'Exquisite', 'Impressive', 'Fine', 'Decent'];
   var QUALITY_RANK = { Pristine: 5, Exquisite: 4, Impressive: 3, Fine: 2, Decent: 1 };
   var SELLABLE_RARITIES = ['Common', 'Uncommon', 'Rare'];
-  var SELLABLE_QUALITIES = ['Fine', 'Decent'];
+  /** Rare keeps its two top qualities; Common and Uncommon can sell any known quality. */
+  var RARE_KEEP_QUALITIES = ['Pristine', 'Exquisite'];
+  /** @param {string[]} list @returns {Record<string, boolean>} */
+  function stringSet(list) {
+    /** @type {Record<string, boolean>} */
+    var out = Object.create(null);
+    for (var i = 0; i < list.length; i++) out[list[i]] = true;
+    return out;
+  }
+  var KNOWN_QUALITY_SET = stringSet(QUALITIES);
+  var RARE_KEEP_QUALITY_SET = stringSet(RARE_KEEP_QUALITIES);
   /** The three species whose Shiny form does not get the x50 value multiplier. */
   var SHINY_NO_MULTIPLIER = ["Marlin's Boot", 'Lofee Bean Can', 'Pink Canny'];
   var AQUARIUM_DISPLAY_CAP = 50;
@@ -2409,6 +2419,21 @@ const SPECIES = [
     if (typeof rules.protectShards === 'boolean') out.protectShards = rules.protectShards;
     if (typeof rules.keepBestPerSpecies === 'boolean') out.keepBestPerSpecies = rules.keepBestPerSpecies;
     return out;
+  }
+
+  /**
+   * Whether a known quality is kept at a rarity. Common and Uncommon have no quality protection
+   * (any known quality is sellable); Rare keeps only Pristine and Exquisite; every other rarity
+   * uses protectQualities (top three by default), so an explicit allow-tier override still keeps
+   * its top qualities. Used by both analyze() and smartSellPlan() so both gates agree.
+   * @param {string} rarity
+   * @param {string} quality
+   * @param {Record<string, boolean>} protectQuality
+   */
+  function qualityKeptFor(rarity, quality, protectQuality) {
+    if (rarity === 'Common' || rarity === 'Uncommon') return false;
+    if (rarity === 'Rare') return RARE_KEEP_QUALITY_SET[quality] === true;
+    return protectQuality[quality] === true;
   }
 
   /**
@@ -2837,7 +2862,7 @@ const SPECIES = [
           if (rarText === undefined) rarText = rarityText[rarity] = rarity + ' rarity';
           reasonsText.push(rarText);
         }
-        if (quality !== 'Unknown' && protectQuality[quality]) {
+        if (quality !== 'Unknown' && qualityKeptFor(rarity, quality, protectQuality)) {
           reasons.push('quality');
           var qualText = qualityText[quality];
           if (qualText === undefined) qualText = qualityText[quality] = quality + ' quality';
@@ -2878,8 +2903,10 @@ const SPECIES = [
   /**
    * Smart-sell plan from analyzed rows. Fail closed: picks are inventory rows that carry no
    * protection reason, have a sellable rarity (Common/Uncommon/Rare, or an explicitly allowed
-   * tier such as Epic) and a sellable quality (Fine/Decent). Sorted lowest coins first, then
-   * weight asc, name, key. `skipped` counts unsold rows by each reason code they carry.
+   * tier such as Epic) and a known quality that is not kept at that rarity: any quality for
+   * Common/Uncommon, Impressive/Fine/Decent for Rare, and Fine/Decent for allowed higher tiers.
+   * Shiny fish stay protected unless protectShiny is explicitly false. Sorted lowest coins
+   * first, then weight asc, name, key. `skipped` counts unsold rows by each reason code.
    * @param {InvRow[]} rows
    * @param {any} [rules]
    */
@@ -2887,6 +2914,9 @@ const SPECIES = [
     var r = normalizeRules(rules);
     var list = Array.isArray(rows) ? rows : [];
     var pickRows = [];
+    /** @type {Record<string, boolean>} */
+    var protectQuality = Object.create(null);
+    for (var pq = 0; pq < r.protectQualities.length; pq++) protectQuality[r.protectQualities[pq]] = true;
     /** @type {Record<string, number>} */
     var skipped = {};
     for (var s = 0; s < RULE_REASON_ORDER.length; s++) skipped[RULE_REASON_ORDER[s]] = 0;
@@ -2900,7 +2930,7 @@ const SPECIES = [
       if (row.protected || row.isInAquarium) continue;
       var rarityOk = row.rarity !== '' && (SELLABLE_RARITIES.indexOf(row.rarity) >= 0 || r.allowRarities.indexOf(row.rarity) >= 0);
       if (!rarityOk) { skipped.rarity += (row.reasons.indexOf('rarity') >= 0 ? 0 : 1); continue; }
-      if (SELLABLE_QUALITIES.indexOf(row.quality) < 0) {
+      if (KNOWN_QUALITY_SET[row.quality] !== true || qualityKeptFor(row.rarity, row.quality, protectQuality)) {
         skipped.quality += (row.reasons.indexOf('quality') >= 0 ? 0 : 1);
         continue;
       }
@@ -3069,7 +3099,7 @@ const SPECIES = [
     QUALITIES: QUALITIES,
     QUALITY_RANK: QUALITY_RANK,
     SELLABLE_RARITIES: SELLABLE_RARITIES,
-    SELLABLE_QUALITIES: SELLABLE_QUALITIES,
+    RARE_KEEP_QUALITIES: RARE_KEEP_QUALITIES,
     SHINY_NO_MULTIPLIER: SHINY_NO_MULTIPLIER,
     AQUARIUM_DISPLAY_CAP: AQUARIUM_DISPLAY_CAP,
     REASON_LABELS: REASON_LABELS,
@@ -4208,6 +4238,8 @@ const SPECIES = [
     '.inv-link[aria-expanded="true"]{background:rgba(139,233,253,.1);border-color:rgba(139,233,253,.35)}',
     '.inv-link[aria-expanded="true"] .inv-caret{transform:rotate(180deg)}',
     '.inv-rules-wrap .inv-menu{left:auto;right:0;top:auto;bottom:calc(100% + 4px)}',
+    '.inv-rules-pop{min-width:210px}',
+    '.inv-rules-note{padding:4px 7px 2px;font-size:10.5px;line-height:1.4;color:#94a1ac;white-space:normal}',
     '.inv-foot-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}',
     '.inv-act{min-height:32px;padding:0 11px;border-radius:9px}',
     '.inv-primary{background:rgba(90,209,139,.2);border-color:rgba(90,209,139,.55);color:#e6fff0;font-weight:600}',
@@ -4256,7 +4288,7 @@ const SPECIES = [
     var uiIcon = deps.icon;
     /** @param {string} name @param {string} [cls] */
     function invIcon(name, cls) {
-      var svg = typeof uiIcon === 'function' ? uiIcon(name, cls) : null;
+      var svg = typeof uiIcon === 'function' ? uiIcon(name, cls, true) : null;
       if (svg && typeof svg.setAttribute === 'function') svg.setAttribute('data-icon', name);
       return svg || document.createTextNode('');
     }
@@ -4330,6 +4362,8 @@ const SPECIES = [
     var INV_CAP = CAP;
     function invTouchSelection() { invSelectionVersion += 1; }
     var INV_RARITY_LABELS = { Common: 'Common', Uncommon: 'Uncommon', Rare: 'Rare', Epic: 'Epic', Legendary: 'Legendary', Secret: 'Secret', Halloween: 'Halloween', Christmas: 'Christmas' };
+    var INV_QUALITY_RULE_TEXT = 'Sells Common/Uncommon any quality · Keeps Rare Pristine/Exquisite';
+    var INV_SHINY_KEEP_NOTE = 'Shiny fish stay kept unless Allow Shiny is checked.';
 
     /** @param {any} el */
     function invGridVisible(el) {
@@ -4523,13 +4557,49 @@ const SPECIES = [
       return invFilterCache;
     }
 
+    function invHasActiveFilters() {
+      return !!(invState.query || invState.rarities.length || invState.qualities.length || invState.shinyOnly || invState.shardsOnly || invState.keptOnly);
+    }
+
+    /** Smart-sell plan picks that also match the current filters, in the current sorted order. */
+    function invFilteredSmartPicks(plan) {
+      if (!plan || !Array.isArray(plan.picks) || !plan.picks.length) return [];
+      var inPlan = Object.create(null);
+      for (var p = 0; p < plan.picks.length; p++) inPlan[plan.picks[p]] = true;
+      var filtered = invFilteredRows();
+      var out = [];
+      for (var i = 0; i < filtered.length; i++) {
+        if (inPlan[filtered[i].key]) out.push(filtered[i].key);
+      }
+      return out;
+    }
+
     function invRuleLine() {
-      var parts = ['Top qualities', 'Epic+ event', 'Shiny', 'Shards', 'Best copy'];
+      var parts = [INV_QUALITY_RULE_TEXT, 'Epic+ event', 'Shiny', 'Shards', 'Best copy'];
       if (invOverrides.allowEpic) parts.push('Allow Epic');
       if (invOverrides.allowShiny) parts.push('Allow Shiny');
       if (invOverrides.allowShards) parts.push('Allow Shard fish');
       if (!invOverrides.keepBest) parts.push('No best-copy keep');
       return 'Rules: ' + parts.join(' · ');
+    }
+
+    /**
+     * Apply a rule-popover toggle and re-analyze immediately so protection flags,
+     * plan picks, filtered rows and Select-visible never wait for the 500 ms tick.
+     * @param {'allowEpic' | 'allowShiny' | 'allowShards' | 'keepBest'} key
+     * @param {boolean} on
+     */
+    function invSetRuleOverride(key, on) {
+      if (invOverrides[key] === on) return;
+      invOverrides[key] = on;
+      invRefreshData();
+      invPruneSelection();
+      invRender(true);
+    }
+
+    /** Banner note for smart-sell picks: warn explicitly when Allow Shiny is on. */
+    function invSmartKeepNote() {
+      return invOverrides.allowShiny ? 'Allow Shiny is on; review Shiny fish before selling.' : 'Shiny fish and kept fish stay unselected.';
     }
 
     function invWeightText(w) {
@@ -4719,18 +4789,7 @@ const SPECIES = [
         }
         if (ui.invMoreLabel) ui.invMoreLabel.textContent = moreText; else ui.invMore.textContent = moreText;
       }
-      // Select-visible checkbox state (visible unprotected rows only).
-      if (ui.invSelectVisible) {
-        var vis = 0, sel = 0;
-        for (var v = 0; v < page.length; v++) {
-          if (page[v].protected) continue;
-          vis += 1;
-          if (invSelection[page[v].key]) sel += 1;
-        }
-        ui.invSelectVisible.disabled = vis === 0;
-        ui.invSelectVisible.checked = vis > 0 && sel === vis;
-        ui.invSelectVisible.indeterminate = sel > 0 && sel < vis;
-      }
+      invSyncSelectVisible();
       // Empty / error state.
       /** @type {any} */
       var empty = null;
@@ -4859,21 +4918,46 @@ const SPECIES = [
       if (input) input.checked = on;
       if (li) li.classList.toggle('on', on);
       invUpdateChrome();
-      invUpdateSelectVisible();
+      invSyncSelectVisible();
     }
 
-    function invUpdateSelectVisible() {
-      if (!ui || !ui.invSelectVisible) return;
+    /** Unprotected rows on the rendered page; shared by Select visible rendering and its change handler. */
+    function invSelectablePageRows() {
       var page = invFilteredRows().slice(0, invRendered);
-      var vis = 0, sel = 0;
+      var out = [];
       for (var v = 0; v < page.length; v++) {
-        if (page[v].protected) continue;
-        vis += 1;
-        if (invSelection[page[v].key]) sel += 1;
+        if (!page[v].protected) out.push(page[v]);
       }
-      ui.invSelectVisible.disabled = vis === 0;
-      ui.invSelectVisible.checked = vis > 0 && sel === vis;
-      ui.invSelectVisible.indeterminate = sel > 0 && sel < vis;
+      return out;
+    }
+
+    /** Select-visible checkbox covers loaded rows in the current filtered view that are not protected. */
+    function invSelectableVisible() {
+      var rows = invSelectablePageRows();
+      var sel = 0;
+      for (var v = 0; v < rows.length; v++) {
+        if (invSelection[rows[v].key]) sel += 1;
+      }
+      return { vis: rows.length, sel: sel };
+    }
+
+    function invSyncSelectVisible() {
+      if (!ui || !ui.invSelectVisible) return;
+      var st = invSelectableVisible();
+      ui.invSelectVisible.disabled = st.vis === 0;
+      ui.invSelectVisible.checked = st.vis > 0 && st.sel === st.vis;
+      ui.invSelectVisible.indeterminate = st.sel > 0 && st.sel < st.vis;
+      if (ui.invSelectLabel) {
+        var label = 'Select visible (' + invCountText(st.vis) + ')';
+        if (ui.invSelectLabel.textContent !== label) ui.invSelectLabel.textContent = label;
+      }
+      var keepNote = invOverrides.allowShiny ? 'Kept fish stay unselected' : 'Shiny and other kept fish stay unselected';
+      var title = st.vis === 0
+        ? 'No selectable fish shown: ' + keepNote
+        : 'Select ' + invCountText(st.vis) + ' unprotected fish shown on this page. ' + keepNote;
+      if (ui.invSelectVisible.title !== title) ui.invSelectVisible.title = title;
+      if (ui.invSelectWrap && ui.invSelectWrap.title !== title) ui.invSelectWrap.title = title;
+      if (ui.invSelectVisible.getAttribute('aria-label') !== title) ui.invSelectVisible.setAttribute('aria-label', title);
     }
 
     function invSyncControls() {
@@ -5355,11 +5439,11 @@ const SPECIES = [
       var invRowBtn = el('button', 'trophy-bar inv-bar');
       wireSpecular(invRowBtn);
       invRowBtn.type = 'button';
-      invRowBtn.appendChild(uiIcon('fish', 'sm'));
+      invRowBtn.appendChild(invIcon('fish', 'sm'));
       invRowBtn.appendChild(el('span', 'trophy-bar-label', 'Fish inventory'));
       var invRowCount = el('span', 'trophy-bar-count inv-count', 'Open game inventory');
       invRowBtn.appendChild(invRowCount);
-      invRowBtn.appendChild(uiIcon('chevron_right', 'sm'));
+      invRowBtn.appendChild(invIcon('chevron_right', 'sm'));
       invRowBtn.title = 'view the fish in your game inventory and aquarium, filter, sort, search, and plan aquarium moves and smart sells';
       invRowBtn.setAttribute('aria-label', 'Open fish inventory');
       invRowBtn.setAttribute('aria-expanded', 'false');
@@ -5530,7 +5614,7 @@ const SPECIES = [
       var invSelRow = el('div', 'inv-sel-row');
       var invSmartBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act'));
       invSmartBtn.type = 'button';
-      invSmartBtn.title = 'Select safe sell candidates: Common, Uncommon or Rare; Fine or Decent; nothing protected';
+      invSmartBtn.title = 'Select smart-sell picks that match the current filters. ' + INV_QUALITY_RULE_TEXT + '; Shiny and kept fish stay out';
       invSmartBtn.append(invIcon('sparkles', 'sm'), el('span', 'inv-btn-label', 'Smart-sell picks'));
       var invClearBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-act'));
       invClearBtn.type = 'button';
@@ -5542,7 +5626,8 @@ const SPECIES = [
       var invSelectWrap = el('label', 'inv-select-visible');
       var invSelectVisible = /** @type {HTMLInputElement} */ (el('input'));
       invSelectVisible.type = 'checkbox';
-      invSelectWrap.append(invSelectVisible, document.createTextNode('Select visible'));
+      var invSelectLabel = el('span', 'inv-select-label', 'Select visible (0)');
+      invSelectWrap.append(invSelectVisible, invSelectLabel);
       invListHead.appendChild(invSelectWrap);
       var invViewSwitch = el('div', 'inv-view-switch');
       invViewSwitch.setAttribute('role', 'group');
@@ -5587,7 +5672,7 @@ const SPECIES = [
       invEmpty.append(invEmptyIcon, invEmptyText, invEmptyActs);
       var invFoot = el('div', 'inv-foot');
       var invRulesRow = el('div', 'inv-rules-row');
-      var invRulesLine = el('span', 'inv-rules-line', 'Rules: Top qualities · Epic+ event · Shiny · Shards · Best copy');
+      var invRulesLine = el('span', 'inv-rules-line', invRuleLine());
       var invRulesWrap = el('div', 'inv-menu-wrap inv-rules-wrap');
       var invRulesBtn = /** @type {HTMLButtonElement} */ (el('button', 'inv-link'));
       invRulesBtn.type = 'button';
@@ -5599,10 +5684,11 @@ const SPECIES = [
       invRulesPop.setAttribute('aria-label', 'Smart-sell rule overrides');
       invRulesPop.id = 'inv-rules-pop';
       invRulesBtn.setAttribute('aria-controls', 'inv-rules-pop');
-      invRulesPop.appendChild(invMenuCheck('Also allow Epic', false, function (on) { invOverrides.allowEpic = on; invRender(true); }));
-      invRulesPop.appendChild(invMenuCheck('Allow Shiny', false, function (on) { invOverrides.allowShiny = on; invRender(true); }));
-      invRulesPop.appendChild(invMenuCheck('Allow Shard fish', false, function (on) { invOverrides.allowShards = on; invRender(true); }));
-      invRulesPop.appendChild(invMenuCheck('Keep best copy per species', true, function (on) { invOverrides.keepBest = on; invRender(true); }));
+      invRulesPop.appendChild(invMenuCheck('Also allow Epic', false, function (on) { invSetRuleOverride('allowEpic', on); }));
+      invRulesPop.appendChild(invMenuCheck('Allow Shiny', false, function (on) { invSetRuleOverride('allowShiny', on); }));
+      invRulesPop.appendChild(invMenuCheck('Allow Shard fish', false, function (on) { invSetRuleOverride('allowShards', on); }));
+      invRulesPop.appendChild(invMenuCheck('Keep best copy per species', true, function (on) { invSetRuleOverride('keepBest', on); }));
+      invRulesPop.appendChild(el('div', 'inv-rules-note', INV_SHINY_KEEP_NOTE));
       invRulesWrap.append(invRulesBtn, invRulesPop);
       invRulesRow.append(invRulesLine, invRulesWrap);
       var invFootActs = el('div', 'inv-foot-acts');
@@ -5631,7 +5717,7 @@ const SPECIES = [
         invRarityBtn: invRarityBtn, invRarityLabel: invRarityLabel, invRarityMenu: invRarityMenu, invQualityBtn: invQualityBtn, invQualityLabel: invQualityLabel, invQualityMenu: invQualityMenu,
         invShinyBtn: invShinyBtn, invShardsBtn: invShardsBtn, invKeptBtn: invKeptBtn, invSortSel: invSortSel, invDirBtn: invDirBtn, invToolbarEnd: invToolbarEnd,
         invSmartBtn: invSmartBtn, invClearBtn: invClearBtn, invSelText: invSelText,
-        invListHead: invListHead, invControlsRow: invControlsRow, invSelectVisible: invSelectVisible, invViewList: invViewList, invViewGrid: invViewGrid, invList: invList, invMore: invMore, invMoreLabel: invMoreLabel,
+        invListHead: invListHead, invControlsRow: invControlsRow, invSelectWrap: invSelectWrap, invSelectVisible: invSelectVisible, invSelectLabel: invSelectLabel, invViewList: invViewList, invViewGrid: invViewGrid, invList: invList, invMore: invMore, invMoreLabel: invMoreLabel,
         invEmpty: invEmpty, invEmptyIcon: invEmptyIcon, invEmptyText: invEmptyText, invEmptyBtn: invEmptyBtn, invEmptyBtnIcon: invEmptyBtnIcon, invEmptyBtnLabel: invEmptyBtnLabel, invOpenGameBtn: invOpenGameBtn,
         invRulesLine: invRulesLine, invRulesBtn: invRulesBtn, invRulesPop: invRulesPop,
         invMoveBtn: invMoveBtn, invMoveLabel: invMoveLabel, invSellBtn: invSellBtn, invSellLabel: invSellLabel, invHint: invHint, invHintText: invHintText, invReviewHost: invReviewHost
@@ -5682,11 +5768,21 @@ const SPECIES = [
       invSmartBtn.addEventListener('click', function () {
         var plan = invPlan();
         if (!plan) return;
-        invState.view = 'inventory';
+        if (invState.view !== 'inventory') {
+          invState.view = 'inventory';
+          invPruneSelection();
+        }
+        var picks = invFilteredSmartPicks(plan);
         invSelection = {};
-        for (var i = 0; i < plan.picks.length; i++) invSelection[plan.picks[i]] = true;
+        for (var i = 0; i < picks.length; i++) invSelection[picks[i]] = true;
         invTouchSelection();
         invPruneSelection();
+        if (picks.length) {
+          invSetBanner('Selected ' + invCountText(picks.length) + ' smart-sell pick' + (picks.length === 1 ? '' : 's') +
+            (invHasActiveFilters() ? ' from the current filters' : '') + '. ' + invSmartKeepNote(), 'success');
+        } else {
+          invSetBanner('No smart-sell picks match the current filters. ' + invSmartKeepNote(), 'warn');
+        }
         invRender(true);
       });
       invClearBtn.addEventListener('click', function () {
@@ -5695,11 +5791,11 @@ const SPECIES = [
         invRender(false);
       });
       invSelectVisible.addEventListener('change', function () {
-        var page = invFilteredRows().slice(0, invRendered);
+        var rows = invSelectablePageRows();
         if (invSelectVisible.checked) {
-          for (var i = 0; i < page.length; i++) if (!page[i].protected) invSelection[page[i].key] = true;
+          for (var i = 0; i < rows.length; i++) invSelection[rows[i].key] = true;
         } else {
-          for (var j = 0; j < page.length; j++) if (!page[j].protected) delete invSelection[page[j].key];
+          for (var j = 0; j < rows.length; j++) delete invSelection[rows[j].key];
         }
         invTouchSelection();
         invRender(false);
@@ -10155,7 +10251,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.132" };
+  const F = { version: "3.9.133" };
   const now = () => performance.now();
   const PIP_MIN_FPS = 15;
   const PIP_FPS_WINDOW_MS = 5000;
@@ -24305,9 +24401,44 @@ const SPECIES = [
     ]
   };
 
-  /** @param {Element} svg @param {string} name */
-  function fillIcon(svg, name) {
-    (UI_ICONS[name] || []).forEach(function (def) {
+  // Filled 24x24 icons for the fish inventory sheet and its panel row (Material Icons, Apache-2.0;
+  // https://github.com/google/material-design-icons). Same internal names as UI_ICONS so data-icon
+  // and tests stay stable, but the sheet renders these solid glyphs with `.msi.fill` instead of
+  // the outline Lucide set used by the rest of the panel.
+  var UI_FILLED_ICONS = {
+    close: [['path', { d: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z' }]],
+    search: [['path', { d: 'M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z' }]],
+    package: [['path', { d: 'M20 2H4c-1 0-2 .9-2 2v3.01c0 .72.43 1.34 1 1.69V20c0 1.1 1.1 2 2 2h14c.9 0 2-.9 2-2V8.7c.57-.35 1-.97 1-1.69V4c0-1.1-1-2-2-2zm-5 12H9v-2h6v2zm5-7H4V4h16v3z' }]],
+    waves: [['path', { d: 'M17 16.99c-1.35 0-2.2.42-2.95.8-.65.33-1.18.6-2.05.6-.9 0-1.4-.25-2.05-.6-.75-.38-1.57-.8-2.95-.8s-2.2.42-2.95.8c-.65.33-1.17.6-2.05.6v1.95c1.35 0 2.2-.42 2.95-.8.65-.33 1.17-.6 2.05-.6s1.4.25 2.05.6c.75.38 1.57.8 2.95.8s2.2-.42 2.95-.8c.65-.33 1.18-.6 2.05-.6.9 0 1.4.25 2.05.6.75.38 1.58.8 2.95.8v-1.95c-.9 0-1.4-.25-2.05-.6-.75-.38-1.6-.8-2.95-.8zm0-4.45c-1.35 0-2.2.43-2.95.8-.65.32-1.18.6-2.05.6-.9 0-1.4-.25-2.05-.6-.75-.38-1.57-.8-2.95-.8s-2.2.43-2.95.8c-.65.32-1.17.6-2.05.6v1.95c1.35 0 2.2-.43 2.95-.8.65-.35 1.15-.6 2.05-.6s1.4.25 2.05.6c.75.38 1.57.8 2.95.8s2.2-.43 2.95-.8c.65-.35 1.15-.6 2.05-.6s1.4.25 2.05.6c.75.38 1.58.8 2.95.8v-1.95c-.9 0-1.4-.25-2.05-.6-.75-.38-1.6-.8-2.95-.8zm2.95-8.08c-.75-.38-1.58-.8-2.95-.8s-2.2.42-2.95.8c-.65.32-1.18.6-2.05.6-.9 0-1.4-.25-2.05-.6-.75-.37-1.57-.8-2.95-.8s-2.2.42-2.95.8c-.65.33-1.17.6-2.05.6v1.93c1.35 0 2.2-.43 2.95-.8.65-.33 1.17-.6 2.05-.6s1.4.25 2.05.6c.75.38 1.57.8 2.95.8s2.2-.43 2.95-.8c.65-.32 1.18-.6 2.05-.6.9 0 1.4.25 2.05.6.75.38 1.58.8 2.95.8V5.04c-.9 0-1.4-.25-2.05-.58zM17 8.09c-1.35 0-2.2.43-2.95.8-.65.35-1.15.6-2.05.6s-1.4-.25-2.05-.6c-.75-.38-1.57-.8-2.95-.8s-2.2.43-2.95.8c-.65.35-1.15.6-2.05.6v1.95c1.35 0 2.2-.43 2.95-.8.65-.32 1.18-.6 2.05-.6s1.4.25 2.05.6c.75.38 1.57.8 2.95.8s2.2-.43 2.95-.8c.65-.32 1.18-.6 2.05-.6.9 0 1.4.25 2.05.6.75.38 1.58.8 2.95.8V9.49c-.9 0-1.4-.25-2.05-.6-.75-.38-1.6-.8-2.95-.8z' }]],
+    chevron_down: [['path', { d: 'M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z' }]],
+    chevron_right: [['path', { d: 'M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z' }]],
+    sparkles: [['path', { d: 'm19 9 1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z' }]],
+    gem: [['path', { d: 'M12.16 3h-.32L9.21 8.25h5.58zm4.3 5.25h5.16L19 3h-5.16zm4.92 1.5h-8.63V20.1zM11.25 20.1V9.75H2.62zM7.54 8.25 10.16 3H5L2.38 8.25z' }]],
+    bookmark: [['path', { d: 'M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z' }]],
+    arrow_down_narrow_wide: [['path', { d: 'm20 12-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z' }]],
+    arrow_up_narrow_wide: [['path', { d: 'm4 12 1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z' }]],
+    list: [['path', { d: 'M3 14h4v-4H3v4zm0 5h4v-4H3v4zM3 9h4V5H3v4zm5 5h13v-4H8v4zm0 5h13v-4H8v4zM8 5v4h13V5H8z' }]],
+    layout_grid: [
+      ['rect', { x: '3', y: '3', width: '8', height: '8', rx: '1.5' }],
+      ['rect', { x: '13', y: '3', width: '8', height: '8', rx: '1.5' }],
+      ['rect', { x: '13', y: '13', width: '8', height: '8', rx: '1.5' }],
+      ['rect', { x: '3', y: '13', width: '8', height: '8', rx: '1.5' }]
+    ],
+    eraser: [['path', { d: 'M15 16h4v2h-4zm0-8h7v2h-7zm0 4h6v2h-6zM3 18c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z' }]],
+    refresh_cw: [['path', { d: 'M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z' }]],
+    external_link: [['path', { d: 'M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z' }]],
+    fish: [['path', { d: 'm21.05 17.56-17.97.94L3 17l17.98-.94.07 1.5zM21 19.48H3v1.5h18v-1.5zM22 5v7c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h16c1.1 0 2 .9 2 2zm-2 1c-1.68 0-3.04.98-3.21 2.23-.64-.73-2.73-2.73-6.54-2.73-4.67 0-6.75 3-6.75 3s2.08 3 6.75 3c3.81 0 5.9-2 6.54-2.73C16.96 10.02 18.32 11 20 11V6z' }]],
+    pencil: [['path', { d: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z' }]],
+    arrow_right_left: [['path', { d: 'M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z' }]],
+    coins: [['path', { d: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm.88 15.76V19h-1.75v-1.29c-.74-.18-2.39-.77-3.02-2.96l1.65-.67c.06.22.58 2.09 2.4 2.09.93 0 1.98-.48 1.98-1.61 0-.96-.7-1.46-2.28-2.03-1.1-.39-3.35-1.03-3.35-3.31 0-.1.01-2.4 2.62-2.96V5h1.75v1.24c1.84.32 2.51 1.79 2.66 2.23l-1.58.67c-.11-.35-.59-1.34-1.9-1.34-.7 0-1.81.37-1.81 1.39 0 .95.86 1.31 2.64 1.9 2.4.83 3.01 2.05 3.01 3.45 0 2.63-2.5 3.13-3.02 3.22z' }]],
+    info: [['path', { d: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z' }]]
+  };
+
+  /** @param {Element} svg @param {string} name @param {boolean} [filled] */
+  function fillIcon(svg, name, filled) {
+    var filledDefs = filled ? UI_FILLED_ICONS[name] : null;
+    var defs = filledDefs && filledDefs.length ? filledDefs : (UI_ICONS[name] || []);
+    defs.forEach(function (def) {
       var node = document.createElementNS('http://www.w3.org/2000/svg', def[0]);
       Object.keys(def[1]).forEach(function (key) { node.setAttribute(key, def[1][key]); });
       svg.appendChild(node);
@@ -24317,14 +24448,16 @@ const SPECIES = [
   /**
    * @param {string} name
    * @param {string} [cls]
+   * @param {boolean} [filled]
    */
-  function uiIcon(name, cls) {
+  function uiIcon(name, cls, filled) {
+    var useFill = filled === true && !!(UI_FILLED_ICONS[name] && UI_FILLED_ICONS[name].length);
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('focusable', 'false');
-    svg.setAttribute('class', 'msi' + (cls ? ' ' + cls : ''));
-    fillIcon(svg, name);
+    svg.setAttribute('class', 'msi' + (useFill ? ' fill' : '') + (cls ? ' ' + cls : ''));
+    fillIcon(svg, name, useFill);
     return svg;
   }
 
@@ -24340,9 +24473,10 @@ const SPECIES = [
     if (anyBtn.__afAction === key) return;
     anyBtn.__afAction = key;
     var icon = btn.querySelector('.msi');
-    if (icon && UI_ICONS[iconName]) {
+    var filled = !!(icon && icon.classList.contains('fill'));
+    if (icon && ((filled && UI_FILLED_ICONS[iconName]) || (!filled && UI_ICONS[iconName]))) {
       while (icon.firstChild) icon.removeChild(icon.firstChild);
-      fillIcon(icon, iconName);
+      fillIcon(icon, iconName, filled);
     }
     var lab = btn.querySelector('.btn-label');
     if (lab && lab.textContent !== label) lab.textContent = label;
@@ -24404,6 +24538,7 @@ const SPECIES = [
     '.icon{border:0;background:transparent;color:var(--af-muted);font-size:13px;cursor:pointer;padding:2px 4px;min-height:28px;min-width:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:3px;transition:var(--af-ctl)}',
     '.icon:active{transform:scale(.96)}',
     '.msi{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}',
+    '.msi.fill{fill:currentColor;stroke:none}',
     '.msi.sm{width:12px;height:12px}',
     '.msi.lg{width:18px;height:18px}',
     '.btn-label{min-width:0}',
