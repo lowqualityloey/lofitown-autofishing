@@ -687,3 +687,13 @@ Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the
 | Session | Turns | Measured in/out | Estimated context payload | Note |
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-21 (3.9.129 readUI frame cache + A3 re-capture) | not tracked | host telemetry unavailable | not measured | verification=focused perf+coords 59/59, full suite 1149/1149, typecheck 0, build 1,225,494 / `d01531c7…`, docs 4/4, doctor 0, git diff --check, live A3 Option B 2 windows/side 0 rejected C1–C5 PASS (lockDial +10.75%, clean profile 8.22%); W1 overall awaits owner acceptance; outcome=local-commit (`cfb6f3d`) |
+
+## Archived 2026-12-26
+
+Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the `state-retention:` rule in `PROMPTKIT.md` (§0). Pre-flush `docs/STATE.md`: 151 lines / 5940 tok. No row was renumbered, re-sorted or reworded.
+
+### Section 8 — Session Continuity Log
+
+| Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
+| :--- | :--- | :--- | :--- |
+| 2026-12-25 | Buffy | 3.9.130 release (published) | Owner instruction "prepare publish and release" recorded `2026-12-25T17:04:00Z`; PR #39 merged `95bd361`; release commit `a895a75` tagged `v3.9.130` (lightweight, `17:16:50Z`); CI `51820537306` green; source `17:19:24Z`, mirror `17:19:38Z`, both 1,247,703 / `d579375d…`; anonymous stable URL HTTP 200 same bytes/hash; fresh-profile check failed to launch in sandbox (`libglib-2.0.so.0` missing), not passed; release.js --check/local online doctor not run (no `gh`/token); three waivers (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture`) deferred to 3.9.131, not passed; publication plan EXECUTED; publication record `9566285`; final CI run `51821787362` green (test, typecheck, release; doctor `--release` passed); closeout commit `c3802c9`; final closeout CI `51822036514` green (test, typecheck, release; doctor `--release` passed). | `docs/releases/3.9.130*`; `docs/tasks/TASK-2026-12-25-3.9.130-release.md`; `README.md`; `AUTOFISH.md`; `docs/STATE.md`; `docs/README.md`; `docs/releases/CHECKLIST.md` |

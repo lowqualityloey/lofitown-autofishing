@@ -1,0 +1,50 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const Sheet = require('../src/inventory-sheet.js');
+const PANEL = fs.readFileSync(path.join(ROOT, 'panel.js'), 'utf8');
+
+test('the inventory sheet module owns its CSS, paging limits and factory', () => {
+  assert.equal(typeof Sheet.create, 'function');
+  assert.equal(Sheet.PAGE, 80);
+  assert.equal(Sheet.CAP, 500);
+  for (const rule of ['.inv-sheet{', '.inv-panel{', '.inv-progress-card{', '.inv-review{', '@media (max-width:620px){.inv-toolbar']) {
+    assert.ok(Sheet.CSS.includes(rule), 'module CSS contains ' + rule);
+  }
+  assert.ok(!Sheet.CSS.includes('.trophy-lightbox'), 'panel lightbox CSS stays in panel.js');
+  assert.ok(!/(^|\n)\s*\.hide\{display:none\}/.test(Sheet.CSS), 'shared hide utility stays in panel.js');
+});
+
+test('create returns the sheet API without touching the DOM', () => {
+  // create() only wires closures; the panel calls buildRow() and buildSheet() during build().
+  let touched = false;
+  const api = Sheet.create({
+    root: {}, window: {}, document: {},
+    el: () => { touched = true; return {}; },
+    icon: () => { touched = true; return {}; },
+  });
+  for (const name of ['buildRow', 'buildSheet', 'open', 'close', 'state', 'onGuard', 'dispose']) {
+    assert.equal(typeof api[name], 'function', 'create returns ' + name);
+  }
+  assert.equal(api.onGuard(true), undefined);
+  assert.equal(api.onGuard(false), undefined);
+  assert.equal(api.dispose(), undefined);
+  assert.equal(touched, false, 'no DOM work happens before buildRow/buildSheet');
+});
+
+test('panel.js delegates the inventory sheet, progress card and styles to the module', () => {
+  assert.match(PANEL, /window\.AutoFishInventorySheet/);
+  assert.match(PANEL, /Sheet\.create\(\{/);
+  assert.match(PANEL, /invSheetApi\.buildRow\(\)/);
+  assert.match(PANEL, /invSheetApi\.buildSheet\(\)/);
+  assert.match(PANEL, /style\.textContent = CSS \+ \(Sheet && Sheet\.CSS \? '\\n' \+ Sheet\.CSS : ''\);/);
+  assert.ok(!PANEL.includes('AutoFishInventorySheet is not loaded'), 'a missing module does not throw during build');
+  for (const moved of ['function invRefreshData', 'function invOpenSheet', 'function invShowProgress', 'function invHandleKey', "'.inv-sheet{"]) {
+    assert.ok(!PANEL.includes(moved), 'panel.js no longer carries ' + moved);
+  }
+});

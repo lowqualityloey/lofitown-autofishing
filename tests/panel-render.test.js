@@ -28,6 +28,7 @@ const Receipt = require('../src/receipt.js');
 const DetectorHealth = require('../src/detector-health.js');
 const Diagnostics = require('../src/diagnostics.js');
 const Vision = require('../src/vision.js');
+const InventorySheet = require('../src/inventory-sheet.js');
 
 const TROPHY_DB = 'autofish:trophies:v1';
 const THUMB_W = 46;
@@ -192,6 +193,7 @@ async function mountPanel(options = {}) {
     window.AutoFishMissions = Missions;
     window.AutoFishTiming = Timing;
     window.AutoFishReceipt = Receipt;
+    if (!options.noInventorySheet) window.AutoFishInventorySheet = InventorySheet;
     window.__fish = makeFish();
     if (options.playerPos !== undefined) window.__fish.playerPos = options.playerPos;
     if (options.log) window.__fish.log = options.log;
@@ -3571,6 +3573,456 @@ test('the in-place switch renders off unless the owner turns it on, and one clic
     assert.equal(tuned.length, 2, 'and tells the core again');
     assert.equal(tuned[1].inPlaceRecover, false);
     await waitFor(() => button.textContent === 'off', 'the toggle shows off again', 6000);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a batched sell shows live progress and a Cancel button that stops the run after the current batch', async () => {
+  const h = await mountPanel();
+  try {
+    const total = 1200;
+    const rows = [];
+    for (let i = 0; i < total; i++) {
+      rows.push({ key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent', weight: 0.12, coins: 4, shards: 0, isShiny: false, isSold: false, isInAquarium: false, onDisplay: false, protected: false, reasonsText: [], createdAt: Date.UTC(2026, 11, 25) });
+    }
+    const snap = { ok: true, scope: 'u1', fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: false, isInAquarium: false, isSold: false, createdAt: r.createdAt, shardsSellPrice: 0 })), skipped: 0, truncated: 0 };
+    h.window.AutoFishGameInventory = {
+      createReader: () => ({ read: () => snap }),
+      analyze: () => rows,
+      smartSellPlan: () => ({ count: total, picks: rows.map(r => r.key), coins: total * 4 }),
+      rulesFromOverrides: () => ({}),
+      filterRows: (list) => list,
+      sortRows: (list) => list
+    };
+    let resolveJob = null;
+    let progressCb = null;
+    let cancelCb = null;
+    let job = null;
+    h.window.AutoFishGameInventoryBridge = {
+      MAX_JOB_IDS: 500,
+      ABORT_COPY: { cancelled: 'Cancelled. No fish were changed.', error: 'AutoFish could not complete the game action.' },
+      BATCH_STOP_COPY: { cancelled: 'You cancelled the rest.' },
+      findGameInventory: () => ({ mode: 'sell' }),
+      apply: () => Promise.resolve({ status: 'failed', code: 'error', message: 'unused', doneIds: [], failedIds: [], opened: false, rateLimited: false }),
+      applyBatched: (j, io) => {
+        job = j;
+        progressCb = io.onProgress;
+        cancelCb = io.shouldCancel;
+        return new Promise((resolve) => { resolveJob = resolve; });
+      }
+    };
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(20);
+    assert.equal(h.window.__panel.inventoryState().rows, total, 'the sheet read all rows');
+    root.querySelectorAll('.inv-sel-row .inv-act')[0].click();
+    await tick(5);
+    assert.equal(h.window.__panel.inventoryState().selected, total, 'the smart-sell picks selected all 1,200 rows');
+    const sellBtn = root.querySelector('button.inv-sell');
+    assert.equal(sellBtn.disabled, false, 'sell is enabled with the sell screen open');
+    sellBtn.click();
+    await tick(5);
+    const review = root.querySelector('.inv-review-card');
+    assert.ok(review, 'the review dialog is open');
+    assert.match(review.textContent, /Runs in 3 batches of up to 500 fish/);
+    const confirm = review.querySelector('.inv-confirm');
+    assert.equal(confirm.disabled, false);
+    confirm.click();
+    await tick(5);
+    assert.ok(job && job.kind === 'sell' && job.ids.length === total, 'the panel sent one batched job');
+    const state0 = h.window.__panel.inventoryState();
+    assert.equal(state0.busy, true);
+    assert.equal(state0.progress.batchCount, 3);
+    assert.equal(state0.progress.total, total);
+    assert.equal(root.querySelector('.inv-sheet').classList.contains('hide'), false, 'the sheet stays visible while the batch runs');
+    const card = root.querySelector('.inv-progress-card');
+    assert.ok(card, 'the progress card is shown');
+    assert.equal(card.querySelector('.inv-progress-title').textContent, 'Selling fish…');
+    assert.match(card.querySelector('.inv-progress-line').textContent, /Starting batch 1 of 3 · 0 of 1,200 fish/);
+    const cancel = card.querySelector('.inv-cancel');
+    assert.equal(cancel.textContent, 'Cancel');
+    assert.equal(cancel.disabled, false);
+    progressCb({ kind: 'sell', batchIndex: 1, batchCount: 3, batchesDone: 1, total, done: 500, coins: 2000 });
+    await tick(5);
+    assert.match(card.querySelector('.inv-progress-line').textContent, /Sold 500 of 1,200 fish · 1 of 3 batches done · 2,000 coins/);
+    assert.equal(card.querySelector('.inv-progress-bar').style.transform, 'scaleX(0.42)');
+    assert.equal(h.window.__panel.inventoryState().progress.batchesDone, 1);
+    assert.equal(cancelCb(), false);
+    cancel.click();
+    await tick(5);
+    assert.equal(cancelCb(), true, 'the cancel flag reaches the bridge');
+    assert.equal(cancel.disabled, true);
+    assert.equal(cancel.textContent, 'Cancelling after this batch…');
+    assert.match(card.querySelector('.inv-progress-note').textContent, /finishes the batch already running, then stops/);
+    assert.equal(h.window.__panel.inventoryState().progress.cancelling, true);
+    resolveJob({ status: 'partial', code: 'partial', message: 'Sold 500 of 1200 fish.', doneIds: job.ids.slice(0, 500), failedIds: job.ids.slice(500), opened: false, rateLimited: false, coins: 2000, batchesDone: 1, batchCount: 3, lastErrorCode: 'cancelled' });
+    await waitFor(() => h.window.__panel.inventoryState().busy === false, 'the job finishes');
+    await tick(10);
+    const state1 = h.window.__panel.inventoryState();
+    assert.equal(state1.progress, null, 'the progress card is gone');
+    assert.ok(!root.querySelector('.inv-progress-card'), 'the progress overlay is removed');
+    assert.equal(root.querySelector('.inv-sheet').classList.contains('hide'), false, 'the sheet is still visible');
+    const banner = root.querySelector('.inv-banner');
+    assert.equal(banner.classList.contains('hide'), false, 'the result banner is shown');
+    assert.equal(banner.querySelector('.inv-banner-text').textContent, 'Sold 500 of 1200 fish. 700 did not sell. You cancelled the rest.');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a batched move shows progress, keeps focus inside on Cancel, and cancels on unmount', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [0, 1, 2].map(i => ({ key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent', weight: 0.12, coins: 4, shards: 0, isShiny: false, isSold: false, isInAquarium: false, onDisplay: false, protected: false, reasonsText: [], createdAt: Date.UTC(2026, 11, 25) }));
+    const snap = { ok: true, scope: 'u1', fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: false, isInAquarium: false, isSold: false, createdAt: r.createdAt, shardsSellPrice: 0 })), skipped: 0, truncated: 0 };
+    h.window.AutoFishGameInventory = {
+      createReader: () => ({ read: () => snap }),
+      analyze: () => rows,
+      smartSellPlan: () => ({ count: 0, picks: [], coins: 0 }),
+      rulesFromOverrides: () => ({}),
+      filterRows: (list) => list,
+      sortRows: (list) => list
+    };
+    let resolveJob = null;
+    let cancelCb = null;
+    let job = null;
+    h.window.AutoFishGameInventoryBridge = {
+      MAX_JOB_IDS: 1,
+      ABORT_COPY: { cancelled: 'Cancelled. No fish were changed.', error: 'AutoFish could not complete the game action.' },
+      BATCH_STOP_COPY: { cancelled: 'You cancelled the rest.' },
+      findGameInventory: () => null,
+      apply: () => Promise.resolve({ status: 'failed', code: 'error', message: 'unused', doneIds: [], failedIds: [], opened: false, rateLimited: false }),
+      applyBatched: (j, io) => {
+        job = j;
+        cancelCb = io.shouldCancel;
+        return new Promise((resolve) => { resolveJob = resolve; });
+      }
+    };
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(20);
+    assert.equal(h.window.__panel.inventoryState().rows, 3, 'the sheet read all rows');
+    const listRows = root.querySelectorAll('.inv-list li.inv-row');
+    assert.equal(listRows.length, 3, 'three rows are shown');
+    for (const li of listRows) li.click();
+    await tick(5);
+    assert.equal(h.window.__panel.inventoryState().selected, 3, 'three fish are selected');
+    const moveBtn = root.querySelector('button.inv-primary');
+    assert.equal(moveBtn.disabled, false, 'move is enabled');
+    moveBtn.click();
+    await tick(5);
+    const review = root.querySelector('.inv-review-card');
+    assert.ok(review, 'the move review dialog is open');
+    assert.match(review.textContent, /Runs in 3 batches of up to 1 fish/);
+    review.querySelector('.inv-confirm').click();
+    await tick(5);
+    assert.ok(job && job.kind === 'move-in' && job.ids.length === 3, 'the panel sent a batched move job');
+    const card = root.querySelector('.inv-progress-card');
+    assert.ok(card, 'the progress card is shown');
+    assert.equal(card.querySelector('.inv-progress-title').textContent, 'Moving fish to the aquarium…');
+    assert.match(card.querySelector('.inv-progress-line').textContent, /Starting batch 1 of 3 · 0 of 3 fish/);
+    const cancel = card.querySelector('.inv-cancel');
+    cancel.focus();
+    assert.equal(root.activeElement, cancel, 'focus starts on Cancel');
+    cancel.click();
+    await tick(5);
+    assert.equal(cancelCb(), true, 'the cancel flag reaches the bridge');
+    assert.equal(root.activeElement, card, 'focus moves to the progress card when Cancel disables so keys stay inside');
+    assert.equal(h.window.__panel.inventoryState().progress.cancelling, true);
+    resolveJob({ status: 'partial', code: 'partial', message: 'Moved 1 of 3 fish.', doneIds: job.ids.slice(0, 1), failedIds: job.ids.slice(1), opened: false, rateLimited: false, coins: 0, batchesDone: 1, batchCount: 3, lastErrorCode: 'cancelled' });
+    await waitFor(() => h.window.__panel.inventoryState().busy === false, 'the job finishes');
+    await tick(10);
+    const banner = root.querySelector('.inv-banner');
+    assert.equal(banner.querySelector('.inv-banner-text').textContent, 'Moved 1 of 3 fish to the aquarium. 2 did not move. You cancelled the rest.');
+    const move2 = root.querySelector('button.inv-primary');
+    assert.equal(move2.disabled, false, 'a second batched move can start');
+    move2.click();
+    await tick(5);
+    root.querySelector('.inv-review .inv-confirm').click();
+    await tick(5);
+    assert.ok(job.ids.length > 1, 'second batched move started');
+    assert.equal(cancelCb(), false);
+    h.window.__panel.unmount();
+    assert.equal(cancelCb(), true, 'unmount cancels the run between batches');
+    assert.ok(!root.querySelector('.inv-progress-card'), 'unmount removes the progress card');
+    resolveJob({ status: 'aborted', code: 'cancelled', message: 'Cancelled. No fish were changed.', doneIds: [], failedIds: job.ids.slice(), opened: false, rateLimited: false, coins: 0, batchesDone: 0, batchCount: 2, lastErrorCode: 'cancelled' });
+    await tick(10);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a single-batch sell keeps the old flow without a progress card', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [0, 1].map(i => ({ key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent', weight: 0.12, coins: 4, shards: 0, isShiny: false, isSold: false, isInAquarium: false, onDisplay: false, protected: false, reasonsText: [], createdAt: Date.UTC(2026, 11, 25) }));
+    const snap = { ok: true, scope: 'u1', fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: false, isInAquarium: false, isSold: false, createdAt: r.createdAt, shardsSellPrice: 0 })), skipped: 0, truncated: 0 };
+    h.window.AutoFishGameInventory = {
+      createReader: () => ({ read: () => snap }),
+      analyze: () => rows,
+      smartSellPlan: () => ({ count: 2, picks: rows.map(r => r.key), coins: 8 }),
+      rulesFromOverrides: () => ({}),
+      filterRows: (list) => list,
+      sortRows: (list) => list
+    };
+    h.window.AutoFishGameInventoryBridge = {
+      MAX_JOB_IDS: 500,
+      ABORT_COPY: { cancelled: 'Cancelled. No fish were changed.', error: 'AutoFish could not complete the game action.' },
+      BATCH_STOP_COPY: { cancelled: 'You cancelled the rest.' },
+      findGameInventory: () => ({ mode: 'sell' }),
+      apply: () => Promise.resolve({ status: 'failed', code: 'error', message: 'unused', doneIds: [], failedIds: [], opened: false, rateLimited: false }),
+      applyBatched: (j) => Promise.resolve({ status: 'done', code: 'done', message: 'Sold 2 fish for 8 dollars.', doneIds: j.ids.slice(), failedIds: [], opened: false, rateLimited: false, coins: 8, batchesDone: 1, batchCount: 1 })
+    };
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(20);
+    root.querySelectorAll('.inv-sel-row .inv-act')[0].click();
+    await tick(5);
+    assert.equal(h.window.__panel.inventoryState().selected, 2, 'the smart-sell picks selected both rows');
+    root.querySelector('button.inv-sell').click();
+    await tick(5);
+    const review = root.querySelector('.inv-review-card');
+    assert.ok(review, 'the review dialog is open');
+    assert.doesNotMatch(review.textContent, /Runs in \d+ batches/, 'a single-batch review has no batch note');
+    review.querySelector('.inv-confirm').click();
+    assert.equal(root.querySelector('.inv-sheet').classList.contains('hide'), true, 'the sheet hides for a single-batch job');
+    assert.ok(!root.querySelector('.inv-progress-card'), 'no progress card is shown for a single-batch job');
+    await waitFor(() => h.window.__panel.inventoryState().busy === false, 'the job finishes');
+    await tick(10);
+    assert.equal(root.querySelector('.inv-sheet').classList.contains('hide'), false, 'the sheet returns after the job');
+    const banner = root.querySelector('.inv-banner');
+    assert.equal(banner.querySelector('.inv-banner-text').textContent, 'Sold 2 fish for 8 coins.');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('the 26,000-row inventory reuses its filtered list, plan and summary across ticks', async () => {
+  const h = await mountPanel();
+  try {
+    const GameInventory = require('../src/game-inventory.js');
+    const total = 26000;
+    const fish = [];
+    for (let i = 0; i < total; i++) {
+      fish.push({
+        id: i + 1,
+        name: i % 2 ? 'Anchovy' : 'Tuna',
+        weight: 0.1 + (i % 50) / 100,
+        isShiny: false, isInAquarium: false, isSold: false,
+        createdAt: Date.UTC(2026, 11, 25) + i, shardsSellPrice: 0,
+      });
+    }
+    const snap = { ok: true, scope: 'u1', fish, skipped: 0, truncated: 0 };
+    const calls = { reads: 0, analyzes: 0, filters: 0, sorts: 0, plans: 0 };
+    h.window.AutoFishGameInventory = Object.assign({}, GameInventory, {
+      createReader: () => ({ read: () => { calls.reads += 1; return snap; } }),
+      analyze: (s, rules, catalog) => { calls.analyzes += 1; return GameInventory.analyze(s, rules, catalog); },
+      filterRows: (rows, state) => { calls.filters += 1; return GameInventory.filterRows(rows, state); },
+      sortRows: (rows, key, dir) => { calls.sorts += 1; return GameInventory.sortRows(rows, key, dir); },
+      smartSellPlan: (rows, rules) => { calls.plans += 1; return GameInventory.smartSellPlan(rows, rules); },
+    });
+    const root = h.root;
+    h.window.__panel.openInventory();
+    assert.equal(h.window.__panel.inventoryState().rows, total, 'all rows are analyzed');
+    assert.equal(calls.reads, 1);
+    assert.equal(calls.analyzes, 1);
+    assert.equal(calls.filters, 1, 'one filter pass on open');
+    assert.equal(calls.sorts, 1, 'one sort pass on open');
+    assert.equal(calls.plans, 1, 'one smart-sell plan on open');
+    assert.equal(root.querySelectorAll('.inv-row').length, 80, 'the first page keeps the 80-row limit');
+    assert.match(root.querySelector('.inv-summary').textContent, /26,000 fish/);
+
+    await tick(650);
+    assert.ok(calls.analyzes >= 2, 'the 500 ms tick reads and analyzes the snapshot again');
+    assert.equal(calls.filters, 1, 'an unchanged tick reuses the filtered list');
+    assert.equal(calls.sorts, 1, 'an unchanged tick does not sort 26,000 rows again');
+    assert.equal(calls.plans, 1, 'an unchanged tick reuses the smart-sell plan');
+
+    const check = root.querySelector('.inv-row .inv-check');
+    check.checked = true;
+    check.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.match(root.querySelector('.inv-sel-text').textContent, /Selected: 1 fish/);
+    assert.equal(calls.filters, 1, 'a row selection reuses the filtered list');
+    assert.equal(calls.sorts, 1, 'a row selection does not sort again');
+    assert.equal(calls.plans, 1, 'a row selection reuses the plan');
+
+    const search = root.querySelector('.inv-search');
+    search.value = 'Tuna';
+    search.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    assert.equal(calls.filters, 2, 'a new query filters once');
+    assert.equal(calls.sorts, 2, 'a new query sorts once');
+    assert.equal(calls.plans, 1, 'a new query does not rebuild the plan');
+    assert.equal(root.querySelectorAll('.inv-row').length, 80, 'the filtered page still caps at 80 rows');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory filter, plan and row caches refresh on a rule or filter change', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [0, 1, 2].map(i => ({
+      key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent',
+      weight: 0.12, coins: 4, shards: 0, isShiny: false, isSold: false, isInAquarium: false, onDisplay: false,
+      protected: false, reasonsText: [], createdAt: Date.UTC(2026, 11, 25),
+    }));
+    const snap = { ok: true, scope: 'u1', fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: false, isInAquarium: false, isSold: false, createdAt: r.createdAt, shardsSellPrice: 0 })), skipped: 0, truncated: 0 };
+    const calls = { analyzes: 0, filters: 0, sorts: 0, plans: 0 };
+    h.window.AutoFishGameInventory = {
+      createReader: () => ({ read: () => snap }),
+      analyze: () => { calls.analyzes += 1; return rows.slice(); },
+      rulesFromOverrides: (o) => ({ allowEpic: !!o.allowEpic, allowShiny: !!o.allowShiny, allowShards: !!o.allowShards, keepBest: !!o.keepBest }),
+      smartSellPlan: (list, rules) => { calls.plans += 1; return { count: rules && rules.allowEpic ? list.length : 0, picks: [] }; },
+      filterRows: (list) => { calls.filters += 1; return list.slice(); },
+      sortRows: (list) => { calls.sorts += 1; return list.slice(); },
+    };
+    const root = h.root;
+    h.window.__panel.openInventory();
+    assert.equal(calls.filters, 1);
+    assert.equal(calls.sorts, 1);
+    assert.equal(calls.plans, 1);
+    assert.match(root.querySelector('.inv-summary').textContent, /0 sellable/, 'the default plan protects all rows');
+
+    root.querySelector('button.inv-link').click();
+    const epicBox = root.querySelectorAll('.inv-rules-pop input[type="checkbox"]')[0];
+    epicBox.checked = true;
+    epicBox.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(calls.plans, 2, 'allowing Epic recomputes the plan once');
+    assert.match(root.querySelector('.inv-summary').textContent, /3 sellable/, 'the summary uses the new plan');
+    root.querySelectorAll('.inv-sel-row .inv-act')[0].click();
+    assert.equal(calls.plans, 2, 'smart-sell picks reuse the cached plan');
+
+    await tick(650);
+    assert.ok(calls.analyzes >= 2, 'the tick refreshes the data');
+    assert.equal(calls.plans, 3, 'the changed rules refresh the plan from the new analyzed rows once');
+    const afterRules = { filters: calls.filters, sorts: calls.sorts, plans: calls.plans };
+
+    root.querySelector('button.inv-toggle').click();
+    assert.equal(calls.filters, afterRules.filters + 1, 'a Shiny toggle filters again');
+    assert.equal(calls.sorts, afterRules.sorts + 1, 'a Shiny toggle sorts again');
+    assert.equal(calls.plans, afterRules.plans, 'a Shiny toggle reuses the plan');
+
+    await tick(650);
+    assert.equal(calls.filters, afterRules.filters + 1, 'an unchanged tick reuses the filtered list');
+    assert.equal(calls.sorts, afterRules.sorts + 1, 'an unchanged tick reuses the sorted order');
+    assert.equal(calls.plans, afterRules.plans, 'an unchanged tick reuses the plan');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory caches and selection refresh when the snapshot changes under the same counts', async () => {
+  const h = await mountPanel();
+  try {
+    const base = [0, 1, 2].map(i => ({
+      key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent',
+      weight: 0.12, coins: 4, shards: 0, isShiny: false, isSold: false, isInAquarium: false, onDisplay: false,
+      protected: false, reasons: [], reasonsText: [], createdAt: Date.UTC(2026, 11, 25),
+    }));
+    let mode = 0;
+    const current = () => base.map(r => Object.assign({}, r, {
+      protected: mode === 1 && r.key === 'fish-0',
+      reasons: mode === 1 && r.key === 'fish-0' ? ['quality'] : [],
+      reasonsText: mode === 1 && r.key === 'fish-0' ? ['Top quality'] : [],
+      isSold: mode === 2 && r.key === 'fish-0',
+    }));
+    const snap = { ok: true, scope: 'u1', fish: base.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: false, isInAquarium: false, isSold: false, createdAt: r.createdAt, shardsSellPrice: 0 })), skipped: 0, truncated: 0 };
+    const calls = { filters: 0, sorts: 0, plans: 0 };
+    h.window.AutoFishGameInventory = {
+      createReader: () => ({ read: () => snap }),
+      analyze: () => current(),
+      rulesFromOverrides: (o) => ({ allowEpic: !!o.allowEpic, allowShiny: !o.allowShiny, allowShards: !!o.allowShards, keepBest: !!o.keepBest }),
+      smartSellPlan: (list) => { calls.plans += 1; return { count: list.filter(r => !r.protected && !r.isSold).length, picks: [] }; },
+      filterRows: (list) => { calls.filters += 1; return list.slice(); },
+      sortRows: (list) => { calls.sorts += 1; return list.slice(); },
+    };
+    const root = h.root;
+    h.window.__panel.openInventory();
+    const openCalls = { filters: calls.filters, sorts: calls.sorts, plans: calls.plans };
+    const selectAll = root.querySelector('.inv-select-visible input');
+    selectAll.checked = true;
+    selectAll.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(h.window.__panel.inventoryState().selected, 3, 'all unprotected rows are selected');
+    assert.match(root.querySelector('.inv-summary').textContent, /0 kept by rules/);
+
+    mode = 1;
+    await tick(650);
+    assert.equal(calls.filters, openCalls.filters + 1, 'a same-counts protection change refreshes the filtered rows');
+    assert.equal(calls.sorts, openCalls.sorts + 1, 'a same-counts protection change sorts the fresh rows');
+    assert.equal(calls.plans, openCalls.plans + 1, 'a same-counts protection change refreshes the plan');
+    assert.match(root.querySelector('.inv-summary').textContent, /1 kept by rules/, 'the summary reflects the changed row');
+    assert.equal(h.window.__panel.inventoryState().selected, 3, 'selection stays on the fresh row objects');
+
+    mode = 2;
+    await tick(650);
+    assert.equal(h.window.__panel.inventoryState().selected, 2, 'a sold row is pruned from the selection');
+    assert.match(root.querySelector('.inv-summary').textContent, /2 fish · 0 in aquarium · 0 on display · 0 kept by rules · 2 sellable/);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory select visible, clear and close reuse cached lists and reset selection', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [0, 1, 2, 3].map(i => ({
+      key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent',
+      weight: 0.12, coins: 4, shards: 0, isShiny: false, isSold: false, isInAquarium: false, onDisplay: false,
+      protected: i === 3, reasons: i === 3 ? ['quality'] : [], reasonsText: i === 3 ? ['Top quality'] : [],
+      createdAt: Date.UTC(2026, 11, 25),
+    }));
+    const snap = { ok: true, scope: 'u1', fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: false, isInAquarium: false, isSold: false, createdAt: r.createdAt, shardsSellPrice: 0 })), skipped: 0, truncated: 0 };
+    const calls = { filters: 0, sorts: 0, plans: 0 };
+    h.window.AutoFishGameInventory = {
+      createReader: () => ({ read: () => snap }),
+      analyze: () => rows.map(r => Object.assign({}, r, { reasons: r.reasons.slice(), reasonsText: r.reasonsText.slice() })),
+      rulesFromOverrides: (o) => ({ allowEpic: !!o.allowEpic, allowShiny: !!o.allowShiny, allowShards: !!o.allowShards, keepBest: !!o.keepBest }),
+      smartSellPlan: (list) => { calls.plans += 1; return { count: list.filter(r => !r.protected).length, picks: [] }; },
+      filterRows: (list) => { calls.filters += 1; return list.slice(); },
+      sortRows: (list) => { calls.sorts += 1; return list.slice(); },
+    };
+    const root = h.root;
+    h.window.__panel.openInventory();
+    const base = { filters: calls.filters, sorts: calls.sorts, plans: calls.plans };
+    const selectAll = root.querySelector('.inv-select-visible input');
+    selectAll.checked = true;
+    selectAll.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(h.window.__panel.inventoryState().selected, 3, 'Select visible skips the protected row');
+    assert.equal(calls.filters, base.filters, 'Select visible reuses the filtered list');
+    assert.equal(calls.sorts, base.sorts, 'Select visible reuses the sorted list');
+    assert.equal(calls.plans, base.plans, 'Select visible reuses the plan');
+
+    Array.from(root.querySelectorAll('.inv-sel-row button')).find(b => b.textContent === 'Clear').click();
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'Clear drops the selection');
+    assert.equal(calls.filters, base.filters, 'Clear reuses the filtered list');
+    assert.equal(calls.plans, base.plans, 'Clear reuses the plan');
+
+    selectAll.checked = true;
+    selectAll.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(h.window.__panel.inventoryState().selected, 3);
+    h.window.__panel.closeInventory();
+    assert.equal(h.window.__panel.inventoryState().open, false, 'the sheet closes');
+    h.window.__panel.openInventory();
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'closing resets the selection');
+    assert.equal(calls.filters, base.filters, 'reopening with unchanged data reuses the filtered list');
+    assert.equal(calls.sorts, base.sorts, 'reopening with unchanged data reuses the sorted list');
+    assert.equal(calls.plans, base.plans, 'reopening with unchanged data reuses the plan');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('the panel mounts without the inventory sheet module and keeps the rest usable', async () => {
+  const h = await mountPanel({ noInventorySheet: true });
+  try {
+    assert.equal(h.window.AutoFishInventorySheet, undefined);
+    assert.equal(h.root.querySelector('.inv-sheet'), null, 'no sheet is built');
+    const labels = Array.from(h.root.querySelectorAll('.trophy-bar-label')).map(n => n.textContent);
+    assert.equal(labels.includes('Fish inventory'), false, 'no inventory row is built');
+    assert.equal(h.window.__panel.openInventory, undefined, 'no inventory API is exposed');
+    assert.ok(h.root.querySelector('.card'), 'the panel itself is built');
+    assert.doesNotThrow(() => h.panel.tick(), 'the tick guard hook tolerates the missing sheet');
   } finally {
     closePanel(h);
   }

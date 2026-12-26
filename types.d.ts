@@ -43,6 +43,7 @@ interface Rect {
     | 'cast-stall'
     | 'player-block'
     | 'profile-open'
+    | 'game-inventory'
     | 'result-missing';
 
   type StopReason =
@@ -148,6 +149,7 @@ interface Rect {
         sinceDialMs?: number | null;
         playerBlocked?: boolean;
         profileOpen?: boolean;
+        gameInventory?: boolean;
         focus?: boolean;
       };
 
@@ -284,6 +286,7 @@ interface Rect {
     lastInPlaceUnlock?: InPlaceUnlockOutcome | null;
     playerBlocked: boolean;
     profileOpen: boolean;
+    gameInventory?: boolean;
     lastBubbleCause?: unknown;
     lastDialCause?: unknown;
     lastAttemptLoss?: unknown;
@@ -414,6 +417,7 @@ interface Rect {
     needsSeat: boolean;
     seat: 'seated' | 'unknown';
     profileOpen: boolean;
+    gameInventory?: boolean;
     playerBlocked: boolean;
     typing: boolean;
     visible: boolean;
@@ -890,6 +894,9 @@ interface Rect {
     AutoFishTravel?: Record<string, any>;
     AutoFishLedger?: Record<string, any>;
     AutoFishGameJournal?: Record<string, any>;
+    AutoFishGameInventory?: Record<string, any>;
+    AutoFishGameInventoryBridge?: Record<string, any>;
+    AutoFishInventorySheet?: Record<string, any>;
     AutoFishMissions?: Record<string, any>;
     AutoFishGift?: Record<string, any>;
     AutoFishTrophyStar?: Record<string, any>;

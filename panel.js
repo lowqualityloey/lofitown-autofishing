@@ -280,6 +280,8 @@
   var root = null;
   /** @type {Record<string, any>} */
   var ui = {};
+  /** @type {any} */
+  var invSheetApi = null;
 
   /* ------------------------------------------------------------- deps ----- */
 
@@ -4549,7 +4551,7 @@
 
   /** One hold owns the frame: a blind or panel-error reload must not fire under it. */
   function repairHold(status) {
-    if (status && (status.needsSeat || status.typing || status.profileOpen || status.playerBlocked)) return true;
+    if (status && (status.needsSeat || status.typing || status.profileOpen || status.gameInventory || status.playerBlocked)) return true;
     if (status && status.gift && status.gift.open) return true;
     return !!(focusOn || inFocusSession());
   }
@@ -4571,7 +4573,7 @@
   function promptBlocksStop(reason) {
     return reason === 'detector' || reason === 'cast-stall' || reason === 'no-catch' ||
       reason === 'core-crash' || reason === 'player-block' || reason === 'profile-open' ||
-      reason === 'result-missing' || reason === 'repair-loop';
+      reason === 'game-inventory' || reason === 'result-missing' || reason === 'repair-loop';
   }
 
   /**
@@ -5699,6 +5701,12 @@
       ['path', { d: 'M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22' }],
       ['path', { d: 'M18 2H6v7a6 6 0 0 0 12 0V2Z' }]
     ],
+    fish: [
+      ['path', { d: 'M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z' }],
+      ['path', { d: 'M18 12v.5' }],
+      ['path', { d: 'M16 17.93a9.77 9.77 0 0 1 0-11.86' }],
+      ['path', { d: 'M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33' }]
+    ],
     download: [
       ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
       ['polyline', { points: '7 10 12 15 17 10' }],
@@ -6231,7 +6239,16 @@
     root = host.attachShadow({ mode: 'closed' });
 
     var style = document.createElement('style');
-    style.textContent = CSS;
+    var Sheet = window.AutoFishInventorySheet;
+    if (Sheet && typeof Sheet.create === 'function') {
+      invSheetApi = Sheet.create({
+        root: root, document: document, window: window, el: el, icon: uiIcon, wireSpecular: wireSpecular,
+        tierNames: TIER_NAMES, tierColors: TIER_COLORS, resolveSprite: resolveTrophySprite
+      });
+    } else {
+      invSheetApi = null;
+    }
+    style.textContent = CSS + (Sheet && Sheet.CSS ? '\n' + Sheet.CSS : '');
     root.appendChild(style);
 
 
@@ -6753,6 +6770,11 @@
     logBox.append(logHead, logTotal, strip, logMeta, lastCatch);
     body.appendChild(logBox);
 
+    if (invSheetApi) {
+      var invRowBtn = invSheetApi.buildRow();
+      body.appendChild(invRowBtn);
+    }
+
     // The frame report, on screen. DevTools is not always within reach - Zen takes no synthetic
     // keystrokes, so __fish.perf() cannot be read there - and these are the numbers that decide
     // whether a build needs another detour. Same source; a click expands the whole report.
@@ -7015,7 +7037,13 @@
     trophyLbShell.append(trophyLbRow, trophyLbFoot, trophyLbHint);
     trophyLightbox.appendChild(trophyLbShell);
 
-    root.append(wrap, trophyLightbox);
+
+    if (invSheetApi) {
+      var invSheet = invSheetApi.buildSheet();
+      root.append(wrap, trophyLightbox, invSheet);
+    } else {
+      root.append(wrap, trophyLightbox);
+    }
 
     document.documentElement.appendChild(host);
 
@@ -7070,6 +7098,12 @@
       if (e.key === 'Enter') { e.preventDefault(); inlinePromptOk.click(); }
       else if (e.key === 'Escape') { e.preventDefault(); hideInlinePrompt(); }
     });
+
+    if (window.__panel && invSheetApi) {
+      window.__panel.openInventory = invSheetApi.open;
+      window.__panel.closeInventory = invSheetApi.close;
+      window.__panel.inventoryState = invSheetApi.state;
+    }
 
     // stop the game seeing our clicks (bubble phase: our handlers already ran)
     // Keyboard events are part of the island: typing "betta" in the trophy search must not reach
@@ -8965,6 +8999,7 @@
       needsSeat: !!(status && status.needsSeat),
       seat: seat === true ? 'seated' : 'unknown',
       profileOpen: !!(status && status.profileOpen),
+      gameInventory: !!(status && status.gameInventory),
       playerBlocked: !!(status && status.playerBlocked),
       typing: !!(status && status.typing),
       visible: document.visibilityState === 'visible',
@@ -9334,6 +9369,7 @@
     'gift': 'a gift box is blocking the prompt',
     'player-block': 'a nearby player blocked the spot',
     'profile-open': 'a player profile was open',
+    'game-inventory': 'the game inventory was open',
     'result-missing': 'the game is waiting for a fishing result'
   };
 
@@ -9734,6 +9770,11 @@
     if ((status && (status.playerBlocked || status.profileOpen)) || state.pauseReason === 'player-block' || state.pauseReason === 'profile-open') {
       if (phase === 'running' || phase === 'paused') playerNote = 'player in the way — move spots or close the profile';
     }
+    // The game's own inventory open over the game: say so on the banner, in the same slot and
+    // style as the nearby-player note, so the notice chain keeps its existing precedence.
+    if (!playerNote && ((status && status.gameInventory) || state.pauseReason === 'game-inventory')) {
+      if (phase === 'running' || phase === 'paused') playerNote = 'game inventory open — close it to keep fishing';
+    }
     var castNote = '';
     if (state.pauseReason === 'cast-stall' && (phase === 'running' || phase === 'paused')) {
       // Say the measured silence and which retry this pause is waiting for. The old line guessed at
@@ -9823,6 +9864,9 @@
       if (hatch.blindMs != null) host.dataset.blind = '1'; else delete host.dataset.blind;
       if ((status && status.playerBlocked) || state.pauseReason === 'player-block') host.dataset.playerBlocked = '1'; else delete host.dataset.playerBlocked;
       if ((status && status.profileOpen) || state.pauseReason === 'profile-open') host.dataset.profileOpen = '1'; else delete host.dataset.profileOpen;
+      if ((status && status.gameInventory) || state.pauseReason === 'game-inventory') host.dataset.gameInventory = '1'; else delete host.dataset.gameInventory;
+      var invNowOpen = !!((status && status.gameInventory) || state.pauseReason === 'game-inventory');
+      if (invSheetApi) invSheetApi.onGuard(invNowOpen);
     }
 
     renderMark('banner');
@@ -10132,7 +10176,7 @@
       state.durationMs, state.cooldownUntil, state.window.on, state.stopReason, state.retries,
       status && status.running, status && status.stalled, status && status.needsSeat,
       status && status.giftOpen, status && status.resultMissing, status && status.playerBlocked,
-      status && status.profileOpen, status && status.typing, status && status.catchCount,
+      status && status.profileOpen, status && status.gameInventory, status && status.typing, status && status.catchCount,
       st.presses, st.errors, st.bubbles, st.dials,
       // The status line rounds these to minutes; a raw millisecond counter would repaint every tick
       // while the visible text never changed.
@@ -10669,6 +10713,7 @@
       sinceBubbleMs: status && typeof status.sinceBubbleMs === 'number' ? status.sinceBubbleMs : null,
       sinceDialMs: status && typeof status.sinceDialMs === 'number' ? status.sinceDialMs : null,
       playerBlocked: !!(status && status.playerBlocked),
+      gameInventory: !!(status && status.gameInventory),
       profileOpen: !!(status && status.profileOpen),
       // the focus hold: a Start pressed during a session must not fish, and a session ending
       // is what resumes. The reducer owns the clock; this fact only reports the hold's state.
@@ -11010,6 +11055,7 @@
     pageHiding = true;
     disposePip();
     closeTrophyPop();
+    if (invSheetApi) { invSheetApi.dispose(); invSheetApi = null; }
     if (trophyLbHintTimer) { clearTimeout(trophyLbHintTimer); trophyLbHintTimer = null; }
     if (trophyLbCloseTimer) { clearTimeout(trophyLbCloseTimer); trophyLbCloseTimer = null; }
     if (cardViewTimer) { clearTimeout(cardViewTimer); cardViewTimer = null; }

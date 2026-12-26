@@ -18,7 +18,9 @@ const ROOT = path.join(__dirname, '..');
 const VENDORED = path.join(ROOT, 'scripts', 'validate-release-manifest.sh');
 const KIT = path.join(ROOT, '.promptkit', 'scripts', 'validate-release-manifest.sh');
 
-const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+// Compare content, not working-tree line endings: git stores both copies with LF, while a Windows
+// checkout with core.autocrlf converts one copy and not the other.
+const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')).digest('hex');
 
 test('the vendored release validator matches the installed kit copy', (t) => {
   if (!fs.existsSync(KIT)) return t.skip('no .promptkit install in this checkout');

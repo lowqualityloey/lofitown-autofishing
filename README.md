@@ -24,14 +24,14 @@ One userscript holds the bot, the panel, the session clock and the catch ledger.
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.130 · published 2026-12-25 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.130 · published 2026-12-25 · 3.9.131 candidate (unreleased) · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.130
-tag: v3.9.130
-commit: a895a7533ed142d5d5d3494bd22c5a4ba23d2462
-status: published
-asset_size_bytes: 1247703
-asset_sha256: d579375d9d8061e25ae50061ff99813c587bfd93e893dc8de549f330b9021d35
+version: 3.9.131
+tag: v3.9.131
+commit: 7294a0264918490e268d24a7f4d3d97e0dd0e8fd
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not supported and is not claimed; browser support is Chrome/Edge only. The Firefox live gate was retired as not supported on 2026-12-18 (D1 Option B; never called passed); the [3.9.120 measured fail](docs/reviews/2026-12-17-firefox-live-3.9.120.md) stays historical.
@@ -139,6 +139,7 @@ The panel has four surfaces:
 
 - **Main controls** - `Start / Pause`, `Stop`, elapsed/remaining timer, catches, presses and today's time.
 - **Catch history** - clickable `LEG` / `SEC` / `shiny·golden` trophy cards saved in a rolling 24h IndexedDB store (cards expire 24h after catch; up to 250 cards, and at most three copies per species and variant, so one common event fish cannot fill the store) plus a separate unlimited **Kept** collection (press Keep in the card viewer to move a card out of the 24h store; kept cards have no expiry and no card cap, and the Kept tab pages large collections lazily), 1-click `CSV` export, and a header update check every 6 hours.
+- **Fish inventory** - a `Fish inventory` row under Catch history opens a window over the panel that reads the game's Town Almanac inventory cache (no fetch or token): search, tabs, rarity/quality/Shiny/Shards/Kept filters, sort, a 500-row cap with Show more, and a smart-sell plan that keeps protected fish (aquarium display top 50, Shiny, Epic and above, top qualities, shards, best copy per species, unknown). Move fish in or back and sell only through the game's own controls after a review and a Shiny confirmation tick; the game's inventory pause guard stops AutoFish while Town Almanac is open. The sheet, review/progress overlays and 500 ms timer live in `src/inventory-sheet.js`; view rows, filtered/sorted rows, selected rows and the smart-sell plan are cached until data, rules, filters, sort or selection change. On an unchanged snapshot, `analyze` reuses its last rows in memory. The reader stays stateless and fresh every tick; canonical ISO timestamps use a fast parse that falls back to `Date.parse`. Draft feature on a branch (3.9.131 candidate, unreleased).
 - **Session & guards** - `Mode` (`Flow` / `Timed`), `Keep running in PiP` (off by default; one click opens a small always-on-top Document PiP window with a live mirrored game view, a compact translucent status chip (phase, slow/paused reason, frozen warning, catches, run time, catches/hour and last catch), icon-only glass Focus/Full view, Pause/Resume, Stop and Reload game buttons that auto-hide until the PiP window is focused, hovered or keyboard-focused (Reload game shows only when a stuck, blind or panel-error hold needs it), so a hidden tab keeps rendering and fishing while that window stays open; it **stays on when you return to the lofi.town tab** until you turn the switch off; turning the switch off closes PiP, clears the preview, restores the game and leaves the run running; closing the PiP window with its own X also turns the switch off and needs a fresh click to reopen; closing it while hidden restores normal hidden pause), `Stop when hidden`, `Cozier popup`, `Pause & hide in focus` (pauses the run and clears the CAST!/REEL! bubble plus the lure/bait icon when the game keeps them on a separate UI layer), `Resume after reload` (also enabling bounded <=2/h recovery from `waiting-for-result` game locks), `Rare catch chime` with independent tier toggles (Epic, Legendary, Secret, Golden, Shiny and HAL/CHR; plain Rare is silent), `Local capture` and `Profile`.
 - **Diagnostics** - fps, frame times, accuracy and detector cost. Drag the header to move it; the `-` control collapses the panel to a small pill.
 

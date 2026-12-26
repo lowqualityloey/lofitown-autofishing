@@ -1367,6 +1367,50 @@
     return false;
   };
 
+  /** The game's own Town Almanac > Inventory grid (#fishing-inventory-grid). The same node is
+   * mounted for the normal inventory and the shop sell screen. Its own observer keeps this cache
+   * independent of profileScan. DOM-visible, so no readback. */
+  /** @type {{ doc: any, obs: any, dirty: boolean, value: boolean }} */
+  var invScan = { doc: null, obs: null, dirty: true, value: false };
+  function inventoryObserverFor(doc) {
+    if (typeof MutationObserver !== 'function') return null;
+    if (invScan.doc === doc && invScan.obs) return invScan.obs;
+    if (invScan.obs) { try { invScan.obs.disconnect(); } catch (e) {} }
+    invScan.doc = doc; invScan.obs = null; invScan.dirty = true; invScan.value = false;
+    try {
+      var target = doc.documentElement || doc;
+      if (!target) return null;
+      var obs = new MutationObserver(function () { invScan.dirty = true; });
+      obs.observe(target, { childList: true, subtree: true, characterData: true });
+      invScan.obs = obs;
+      return obs;
+    } catch (e) { return null; }
+  }
+  F.gameInventoryOpen = function () {
+    try {
+      if (typeof document === 'undefined' || !document.querySelector) return false;
+      var obs = inventoryObserverFor(document);
+      if (obs) {
+        var records = obs.takeRecords ? obs.takeRecords() : null;
+        if (records && records.length) invScan.dirty = true;
+        if (!invScan.dirty) return invScan.value;
+      }
+      var grid = /** @type {any} */ (document.querySelector('#fishing-inventory-grid'));
+      var open = false;
+      if (grid && !grid.hidden) {
+        // A hidden modal keeps the grid mounted with no layout boxes. In a DOM without any layout
+        // (tests), the node is not mounted at all when closed, so presence is the evidence.
+        var rects = typeof grid.getClientRects === 'function' ? grid.getClientRects() : null;
+        if (rects && rects.length > 0) open = true;
+        else if (grid.offsetWidth > 0 || grid.offsetHeight > 0) open = true;
+        else if (typeof grid.getClientRects !== 'function') open = true;
+      }
+      if (obs) { invScan.value = open; invScan.dirty = false; }
+      return open;
+    } catch (e) { if (invScan.doc === document) invScan.dirty = true; }
+    return false;
+  };
+
   /** A focused editable field (the game chat's "Send a message", the town search box) makes the
    * game ignore the synthetic Space. Only focus counts: an open, unfocused message log does not
    * block the keybind, so treating it as typing would hold a run that is fishing fine. */
@@ -4250,6 +4294,7 @@
     return {
       hidden: !fishingVisible(),
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
       focus: false,
       dialog: d || null,
       prompt: g.candidate && g.candidateAt && t - g.candidateAt <= fresh ? { kind: 'gift' } : null,
@@ -4790,6 +4835,7 @@
       viewport: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio },
       canvas: uiCanvas ? { w: uiCanvas.width, h: uiCanvas.height, rect: rect(uiCanvas) } : null,
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
       dialog: dom ? {
         text: dom.text, townKey: dom.townKey, paid: dom.paid, profile: dom.profile, upsell: dom.upsell,
         claim: dom.claim ? { text: String(dom.claim.textContent || '').trim(), rect: rect(dom.claim) } : null,
@@ -6122,6 +6168,7 @@
       // with only F/now in scope, so a closure call would not resolve there.
       playerBlocked: !!(F.bubblePrev && F.bubblePrev.blockedUntil && now() < F.bubblePrev.blockedUntil),
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
       gift: F.gift ? {
         open: !!F.giftOpen,
         stage: F.gift.stage || 'none',
@@ -6202,6 +6249,7 @@
       needsSeat: !!F.needsSeat,
       resultMissing: !!F.resultMissing,
       profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+      gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
       giftOpen: !!F.giftOpen,
       giftBlocked: !!F.giftBlocked,
       giftStage: F.gift ? F.gift.stage : 'none',
@@ -6392,6 +6440,7 @@
         giftBlocked: !!F.giftBlocked,
         typing: !!F.typing,
         profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+        gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
         traveling: typeof F.travelActive === 'function' ? !!F.travelActive() : false,
         resultMissing: !!F.resultMissing,
         runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,
@@ -6441,6 +6490,7 @@
         giftBlocked: !!F.giftBlocked,
         typing: !!F.typing,
         profileOpen: typeof F.profileOpen === 'function' ? !!F.profileOpen() : false,
+        gameInventory: typeof F.gameInventoryOpen === 'function' ? !!F.gameInventoryOpen() : false,
         traveling: typeof F.travelActive === 'function' ? !!F.travelActive() : false,
         resultMissing: !!F.resultMissing,
         runAgeMs: F.running && F.startedAt ? Math.round(t - F.startedAt) : null,

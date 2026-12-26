@@ -1036,3 +1036,13 @@ test('Flow ignores the cap while a cast-stall hold waits', () => {
   assert.equal(r.state.phase, 'running', 'Flow has no cap or window to spend');
   assert.equal(r.state.retries, 1);
 });
+
+test('an open game inventory pauses with the retryable game-inventory reason', () => {
+  let { state } = reduce(createState(), { type: 'start', at: T0 });
+  ({ state } = tick(state, T0 + 60_000));
+  const r = tick(state, T0 + 61_000, { gameInventory: true });
+  assert.equal(r.state.phase, 'paused');
+  assert.equal(r.state.pauseReason, 'game-inventory');
+  assert.ok(r.state.retryAt, 'the pause is retryable like other guard holds');
+  assert.ok(r.actions.some(a => a.type === 'pauseCore'), 'the core pauses while the inventory is open');
+});

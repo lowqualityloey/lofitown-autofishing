@@ -255,13 +255,14 @@
 
   var NO_CATCH_MS = 10 * 60 * 1000;   // nothing bites for this long -> check the page
   var CAST_STALL_MS = 90 * 1000;       // post-catch, no prompt and no dial this long -> the cast never landed
-  // cast-stall, player-block and profile-open share no-catch's bounded retry: pause, retry, then stop.
+  // cast-stall, player-block, profile-open and game-inventory share no-catch's bounded retry:
+  // pause, retry, then stop.
   /**
    * @param {PauseReason | null} reason
-   * @returns {reason is 'no-catch' | 'cast-stall' | 'player-block' | 'profile-open'}
+   * @returns {reason is 'no-catch' | 'cast-stall' | 'player-block' | 'profile-open' | 'game-inventory'}
    */
   function retryable(reason) {
-    return reason === 'no-catch' || reason === 'cast-stall' || reason === 'player-block' || reason === 'profile-open';
+    return reason === 'no-catch' || reason === 'cast-stall' || reason === 'player-block' || reason === 'profile-open' || reason === 'game-inventory';
   }
 
   /**
@@ -923,6 +924,11 @@
       // before the tap-suppression backstop below ever gets its three fruitless taps
       if (fact.profileOpen === true) {
         return paused(s, at, 'profile-open');
+      }
+      // The game's own Fish Inventory (Town Almanac > Inventory or the shop sell screen) is open
+      // over the game and swallows inputs: pause the clock with a named retryable reason.
+      if (fact.gameInventory === true) {
+        return paused(s, at, 'game-inventory');
       }
       if (fact.playerBlocked === true) {
         return paused(s, at, 'player-block');
