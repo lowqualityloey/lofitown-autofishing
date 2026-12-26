@@ -4021,7 +4021,9 @@ function inventoryRow(i, overrides) {
   }, overrides || {});
 }
 
-function installInventoryFixture(h, rows) {
+function installInventoryFixture(h, rows, options) {
+  const opts = options || {};
+  const GameInventory = opts.gameInventory ? require('../src/game-inventory.js') : null;
   const snap = {
     ok: true, scope: 'u1', skipped: 0, truncated: 0,
     fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: r.isShiny, isInAquarium: r.isInAquarium, isSold: r.isSold, createdAt: r.createdAt, shardsSellPrice: r.shardsSellPrice || 0 })),
@@ -4034,20 +4036,24 @@ function installInventoryFixture(h, rows) {
       const picks = list.filter(r => !r.protected).map(r => r.key);
       return { count: picks.length, picks, coins: 0 };
     },
-    filterRows: (list, state) => list
-      .filter(r => (state.view === 'aquarium') === !!r.isInAquarium)
-      .filter(r => !state.query || r.name.toLowerCase().includes(state.query.toLowerCase()))
-      .filter(r => !state.rarities.length || state.rarities.includes(r.rarity))
-      .filter(r => !state.qualities.length || state.qualities.includes(r.quality))
-      .filter(r => !state.shinyOnly || r.isShiny)
-      .filter(r => !state.shardsOnly || r.shards > 0)
-      .filter(r => !state.keptOnly || r.protected),
-    sortRows: (list) => list.slice(),
+    filterRows: GameInventory
+      ? (list, state) => GameInventory.filterRows(list, state)
+      : (list, state) => list
+        .filter(r => (state.view === 'aquarium') === !!r.isInAquarium)
+        .filter(r => !state.query || r.name.toLowerCase().includes(state.query.toLowerCase()))
+        .filter(r => !state.rarities.length || state.rarities.includes(r.rarity))
+        .filter(r => !state.qualities.length || state.qualities.includes(r.quality))
+        .filter(r => !state.shinyOnly || r.isShiny)
+        .filter(r => !state.shardsOnly || r.shards > 0)
+        .filter(r => !state.keptOnly || r.protected),
+    sortRows: GameInventory
+      ? (list, sort, dir) => GameInventory.sortRows(list, sort, dir)
+      : (list) => list.slice(),
   };
   h.window.AutoFishGameInventoryBridge = {
     MAX_JOB_IDS: 500,
     ABORT_COPY: { 'hidden-tab': 'hidden tab' },
-    findGameInventory: () => null,
+    findGameInventory: () => (opts.sellOpen ? { mode: 'sell' } : null),
     openGameInventory: async () => ({ present: true }),
   };
 }
@@ -4198,6 +4204,150 @@ test('inventory sheet toggles list and grid layouts, keeps selection, and hides 
     assert.equal(h.window.__panel.inventoryState().layout, 'grid', 'the chosen layout stays in memory across reopen');
     assert.equal(h.window.__panel.inventoryState().selected, 0, 'closing still resets selection');
     assert.ok(root.querySelector('.inv-list').classList.contains('inv-grid'));
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory tabs show the aquarium view and hide Sell while the aquarium tab is active', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [
+      inventoryRow(0, { name: 'Anchovy', coins: 10 }),
+      inventoryRow(1, { name: 'Tuna', coins: 50, rarity: 'Rare', quality: 'Fine' }),
+      inventoryRow(2, { name: 'Guppy', coins: 20, isInAquarium: true }),
+      inventoryRow(3, { name: 'Angelfish', coins: 80, rarity: 'Epic', quality: 'Exquisite', isInAquarium: true }),
+    ];
+    installInventoryFixture(h, rows, { gameInventory: true, sellOpen: true });
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(10);
+    const invTab = root.querySelector('button.inv-tab[aria-selected="true"]');
+    const tabs = Array.from(root.querySelectorAll('button.inv-tab'));
+    const inventoryTab = tabs.find(b => /Inventory/.test(b.textContent));
+    const aquariumTab = tabs.find(b => /Aquarium/.test(b.textContent));
+    assert.ok(inventoryTab && aquariumTab, 'both inventory tabs exist');
+    assert.equal(inventoryTab.textContent, 'Inventory 2', 'inventory count excludes aquarium fish');
+    assert.equal(aquariumTab.textContent, 'Aquarium 2', 'aquarium tab shows the aquarium count');
+    assert.equal(invTab, inventoryTab, 'the inventory tab starts selected');
+    assert.equal(aquariumTab.getAttribute('aria-selected'), 'false');
+    const rowNames = () => Array.from(root.querySelectorAll('.inv-row .inv-name')).map(n => n.textContent);
+    assert.deepEqual(rowNames(), ['Tuna', 'Anchovy'], 'the inventory tab lists only non-aquarium fish, highest value first');
+
+    const sellBtn = root.querySelector('.inv-foot button.inv-sell');
+    const moveBtn = root.querySelector('.inv-foot button.inv-primary');
+    const hint = root.querySelector('.inv-hint');
+    assert.equal(sellBtn.classList.contains('hide'), false, 'Sell shows on the inventory tab');
+    assert.equal(sellBtn.disabled, true, 'Sell starts disabled with nothing selected');
+    assert.match(hint.textContent, /Close the sell screen to move fish/, 'the sell-screen hint explains the paused Move');
+    root.querySelector('.inv-row').click();
+    assert.equal(h.window.__panel.inventoryState().selected, 1, 'an inventory fish can be selected');
+    assert.equal(sellBtn.disabled, false, 'Sell enables for a selected fish while the sell screen is open');
+    assert.equal(moveBtn.disabled, true, 'Move stays disabled while the sell screen is open');
+
+    aquariumTab.click();
+    await tick(10);
+    assert.equal(h.window.__panel.inventoryState().view, 'aquarium', 'the Aquarium tab switches the view');
+    assert.equal(aquariumTab.getAttribute('aria-selected'), 'true');
+    assert.equal(inventoryTab.getAttribute('aria-selected'), 'false');
+    assert.deepEqual(rowNames(), ['Angelfish', 'Guppy'], 'the Aquarium tab lists only aquarium fish');
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'switching tabs drops the inventory selection');
+    assert.equal(sellBtn.classList.contains('hide'), true, 'Sell is hidden on the Aquarium tab');
+    assert.equal(h.window.getComputedStyle(sellBtn).display, 'none', 'the hidden Aquarium Sell button is not painted');
+    assert.equal(moveBtn.textContent, 'Move 0 to inventory', 'the footer offers Move back on the Aquarium tab');
+    root.querySelector('.inv-row').click();
+    assert.equal(h.window.__panel.inventoryState().selected, 1, 'an aquarium fish can be selected');
+    assert.equal(sellBtn.classList.contains('hide'), true, 'Sell stays hidden after selecting an aquarium fish');
+    assert.equal(h.window.getComputedStyle(sellBtn).display, 'none', 'Sell is still not painted for a selected aquarium fish');
+    assert.equal(moveBtn.textContent, 'Move 1 to inventory', 'Move counts the selected aquarium fish');
+    assert.equal(moveBtn.disabled, true, 'Move stays disabled while the sell screen is open');
+    assert.match(hint.textContent, /Close the sell screen to move fish/);
+
+    inventoryTab.click();
+    await tick(10);
+    assert.equal(h.window.__panel.inventoryState().view, 'inventory');
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'switching back drops the aquarium selection');
+    assert.deepEqual(rowNames(), ['Tuna', 'Anchovy'], 'the Inventory tab restores its own fish');
+    assert.equal(sellBtn.classList.contains('hide'), false, 'Sell shows again on the Inventory tab');
+    assert.notEqual(h.window.getComputedStyle(sellBtn).display, 'none', 'Sell is painted again on the Inventory tab');
+    assert.equal(sellBtn.disabled, true, 'Sell is disabled again with nothing selected');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory sort select and direction button reorder the rows', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [
+      inventoryRow(0, { name: 'Zeta', coins: 10, weight: 1.2, rarity: 'Common', quality: 'Decent' }),
+      inventoryRow(1, { name: 'Alpha', coins: 50, weight: 3, rarity: 'Rare', quality: 'Fine' }),
+      inventoryRow(2, { name: 'Mid', coins: 30, weight: 2, rarity: 'Epic', quality: 'Exquisite' }),
+      inventoryRow(3, { name: 'Beta', coins: 20, weight: 0.5, rarity: 'Uncommon', quality: 'Impressive' }),
+    ];
+    installInventoryFixture(h, rows, { gameInventory: true });
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(10);
+    const rowNames = () => Array.from(root.querySelectorAll('.inv-row .inv-name')).map(n => n.textContent);
+    const sortSelect = root.querySelector('select.inv-sort');
+    const dirBtn = root.querySelector('button.inv-dir');
+    assert.equal(sortSelect.value, 'value', 'the default sort is value');
+    assert.equal(h.window.__panel.inventoryState().view, 'inventory');
+    assert.deepEqual(rowNames(), ['Alpha', 'Mid', 'Beta', 'Zeta'], 'the default sort is highest value first');
+    assert.equal(dirBtn.textContent, '↓');
+    assert.equal(dirBtn.title, 'Sort direction: descending');
+
+    sortSelect.value = 'name';
+    sortSelect.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.deepEqual(rowNames(), ['Zeta', 'Mid', 'Beta', 'Alpha'], 'choosing Name sorts descending while the direction stays desc');
+    assert.equal(sortSelect.value, 'name');
+    assert.equal(dirBtn.textContent, '↓');
+
+    dirBtn.click();
+    assert.deepEqual(rowNames(), ['Alpha', 'Beta', 'Mid', 'Zeta'], 'the direction button flips the name sort to ascending');
+    assert.equal(dirBtn.textContent, '↑');
+    assert.equal(dirBtn.title, 'Sort direction: ascending');
+
+    sortSelect.value = 'weight';
+    sortSelect.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.deepEqual(rowNames(), ['Beta', 'Zeta', 'Mid', 'Alpha'], 'changing the sort keeps the chosen ascending direction');
+    assert.equal(sortSelect.value, 'weight');
+    assert.equal(dirBtn.textContent, '↑');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory Show more adds 80 rows per click and hides when every row is shown', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [];
+    for (let i = 0; i < 165; i++) rows.push(inventoryRow(i, { name: 'Fish ' + String(i).padStart(3, '0') }));
+    installInventoryFixture(h, rows);
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(10);
+    const more = root.querySelector('.inv-more');
+    assert.equal(h.window.__panel.inventoryState().rows, 165);
+    assert.equal(root.querySelectorAll('.inv-row').length, 80, 'the first page renders 80 rows');
+    assert.equal(h.window.__panel.inventoryState().rendered, 80);
+    assert.equal(more.classList.contains('hide'), false, 'Show more shows while rows remain');
+    assert.equal(more.textContent, 'Show 80 more');
+
+    more.click();
+    await tick(10);
+    assert.equal(root.querySelectorAll('.inv-row').length, 160, 'the second page adds 80 rows');
+    assert.equal(h.window.__panel.inventoryState().rendered, 160);
+    assert.equal(more.classList.contains('hide'), false, 'Show more stays visible for the last 5 rows');
+    assert.equal(more.textContent, 'Show 5 more');
+
+    more.click();
+    await tick(10);
+    assert.equal(root.querySelectorAll('.inv-row').length, 165, 'the last page adds the remaining rows');
+    assert.equal(more.classList.contains('hide'), true, 'Show more hides when every row is shown');
+    assert.equal(more.textContent, '');
+    assert.equal(h.window.getComputedStyle(more).display, 'none', 'the hidden Show more button is not painted');
   } finally {
     closePanel(h);
   }
