@@ -4013,6 +4013,422 @@ test('inventory select visible, clear and close reuse cached lists and reset sel
   }
 });
 
+function inventoryRow(i, overrides) {
+  return Object.assign({
+    key: 'fish-' + i, id: 'fish-' + i, name: 'Anchovy', species: 'Anchovy', rarity: 'Common', quality: 'Decent',
+    weight: 0.12, coins: 4, shards: 0, shardsSellPrice: 0, isShiny: false, isSold: false, isInAquarium: false,
+    onDisplay: false, protected: false, reasons: [], reasonsText: [], createdAt: Date.UTC(2026, 11, 25),
+  }, overrides || {});
+}
+
+function installInventoryFixture(h, rows, options) {
+  const opts = options || {};
+  const GameInventory = require('../src/game-inventory.js');
+  const snap = {
+    ok: true, scope: 'u1', skipped: 0, truncated: 0,
+    fish: rows.map(r => ({ id: r.id, name: r.name, weight: r.weight, isShiny: r.isShiny, isInAquarium: r.isInAquarium, isSold: r.isSold, createdAt: r.createdAt, shardsSellPrice: r.shardsSellPrice || 0 })),
+  };
+  h.window.AutoFishGameInventory = {
+    createReader: () => ({ read: () => snap }),
+    analyze: () => rows.map(r => Object.assign({}, r, { reasons: [], reasonsText: [] })),
+    rulesFromOverrides: (o) => ({ allowEpic: !!o.allowEpic, allowShiny: !!o.allowShiny, allowShards: !!o.allowShards, keepBest: o.keepBest !== false }),
+    smartSellPlan: (list) => {
+      const picks = list.filter(r => !r.protected).map(r => r.key);
+      return { count: picks.length, picks, coins: 0 };
+    },
+    filterRows: (list, state) => GameInventory.filterRows(list, state),
+    sortRows: (list, sort, dir) => GameInventory.sortRows(list, sort, dir),
+  };
+  h.window.AutoFishGameInventoryBridge = {
+    MAX_JOB_IDS: 500,
+    ABORT_COPY: { 'hidden-tab': 'hidden tab' },
+    findGameInventory: () => (opts.sellOpen ? { mode: 'sell' } : null),
+    openGameInventory: async () => ({ present: true }),
+  };
+}
+
+test('inventory sheet keeps closed menus, the empty banner and the empty state hidden', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [
+      inventoryRow(0),
+      inventoryRow(1, { name: 'Shrimp', rarity: 'Rare', quality: 'Fine', coins: 30 }),
+      inventoryRow(2, { name: 'Tuna', rarity: 'Epic', quality: 'Exquisite', coins: 200 }),
+    ];
+    installInventoryFixture(h, rows);
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(20);
+    assert.equal(h.window.__panel.inventoryState().open, true, 'the sheet opens');
+    assert.equal(root.querySelectorAll('.inv-row').length, 3, 'all rows render');
+    assert.match(root.querySelector('.inv-summary').textContent, /3 fish/);
+
+    const menus = Array.from(root.querySelectorAll('.inv-menu'));
+    assert.equal(menus.length, 3, 'rarity, quality and rules menus exist');
+    for (const menu of menus) {
+      assert.ok(menu.classList.contains('hide'), 'menu starts hidden');
+      assert.equal(h.window.getComputedStyle(menu).display, 'none', 'a closed menu is not painted over the rows');
+    }
+    for (const selector of ['.inv-banner', '.inv-empty']) {
+      const node = root.querySelector(selector);
+      assert.ok(node.classList.contains('hide'), selector + ' starts hidden');
+      assert.equal(h.window.getComputedStyle(node).display, 'none', selector + ' stays out of the layout until needed');
+    }
+
+    const rarityBtn = root.querySelector('button[aria-controls="inv-rarity-menu"]');
+    const qualityBtn = root.querySelector('button[aria-controls="inv-quality-menu"]');
+    const rarityMenu = root.querySelector('#inv-rarity-menu');
+    const qualityMenu = root.querySelector('#inv-quality-menu');
+    rarityBtn.click();
+    assert.equal(rarityBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(h.window.getComputedStyle(rarityMenu).display, 'flex', 'opening Rarity shows only that menu');
+    assert.equal(h.window.getComputedStyle(qualityMenu).display, 'none');
+    qualityBtn.click();
+    assert.equal(rarityBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(h.window.getComputedStyle(rarityMenu).display, 'none', 'opening Quality closes Rarity');
+    assert.equal(qualityBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(h.window.getComputedStyle(qualityMenu).display, 'flex');
+
+    const firstQuality = qualityMenu.querySelector('input[type="checkbox"]');
+    firstQuality.focus();
+    firstQuality.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(qualityBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(h.window.getComputedStyle(qualityMenu).display, 'none', 'Escape closes the open filter menu');
+    assert.equal(h.window.__panel.inventoryState().open, true, 'the first Escape does not close the sheet');
+    assert.equal((root.activeElement || h.window.document.activeElement), qualityBtn, 'focus returns to the filter button');
+
+    const rulesBtn = root.querySelector('button[aria-controls="inv-rules-pop"]');
+    const rulesPop = root.querySelector('#inv-rules-pop');
+    rulesBtn.click();
+    assert.equal(rulesBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(h.window.getComputedStyle(rulesPop).display, 'flex', 'the rules popover opens on click');
+    root.querySelector('.inv-summary').click();
+    assert.equal(rulesBtn.getAttribute('aria-expanded'), 'false', 'a click outside closes the rules popover');
+    assert.equal(h.window.getComputedStyle(rulesPop).display, 'none');
+
+    rarityBtn.click();
+    assert.equal(h.window.getComputedStyle(rarityMenu).display, 'flex');
+    root.querySelector('.inv-sheet').dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(h.window.getComputedStyle(rarityMenu).display, 'none');
+    assert.equal(h.window.__panel.inventoryState().open, true);
+    root.querySelector('.inv-sheet').dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(h.window.__panel.inventoryState().open, false, 'the next Escape closes the sheet');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory sheet toggles list and grid layouts, keeps selection, and hides the empty search clear', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [
+      inventoryRow(0),
+      inventoryRow(1, { name: 'Shrimp', rarity: 'Rare', quality: 'Fine', coins: 30 }),
+      inventoryRow(2, { name: 'Tuna', rarity: 'Epic', quality: 'Exquisite', coins: 200 }),
+      inventoryRow(3, { name: 'Salmon', rarity: 'Uncommon', quality: 'Impressive', coins: 80 }),
+    ];
+    installInventoryFixture(h, rows);
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(20);
+    assert.equal(h.window.__panel.inventoryState().layout, 'list');
+    const listBtn = root.querySelector('button.inv-view-btn[title="List view"]');
+    const gridBtn = root.querySelector('button.inv-view-btn[title="Grid view"]');
+    const list = root.querySelector('.inv-list');
+    assert.ok(listBtn && gridBtn, 'both layout options exist');
+    assert.equal(listBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(gridBtn.getAttribute('aria-pressed'), 'false');
+    assert.equal(list.classList.contains('inv-grid'), false);
+
+    gridBtn.click();
+    assert.equal(h.window.__panel.inventoryState().layout, 'grid');
+    assert.equal(gridBtn.getAttribute('aria-pressed'), 'true');
+    assert.equal(listBtn.getAttribute('aria-pressed'), 'false');
+    assert.ok(list.classList.contains('inv-grid'), 'the grid layout class is applied');
+    assert.equal(list.getAttribute('aria-label'), 'Fish inventory cards');
+    assert.equal(root.querySelectorAll('.inv-row').length, 4, 'every row renders in the grid');
+    assert.equal(cssRule(root, '.inv-list.inv-grid').style.display, 'grid', 'the grid CSS rule is active');
+
+    root.querySelector('.inv-row').click();
+    assert.equal(h.window.__panel.inventoryState().selected, 1, 'row selection works in the grid');
+    listBtn.click();
+    assert.equal(h.window.__panel.inventoryState().layout, 'list');
+    assert.equal(list.classList.contains('inv-grid'), false);
+    assert.equal(h.window.__panel.inventoryState().selected, 1, 'selection survives the layout switch');
+    gridBtn.click();
+
+    const clearBtn = root.querySelector('.inv-search-clear');
+    const search = root.querySelector('.inv-search');
+    assert.equal(h.window.getComputedStyle(clearBtn).display, 'none', 'the search clear button stays hidden with an empty query');
+    search.value = 'shrimp';
+    search.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    assert.equal(h.window.__panel.inventoryState().rows, 4, 'the snapshot row count is unchanged by search');
+    assert.equal(root.querySelectorAll('.inv-row').length, 1, 'search filters the grid');
+    assert.notEqual(h.window.getComputedStyle(clearBtn).display, 'none', 'the search clear button shows with a query');
+    clearBtn.click();
+    assert.equal(search.value, '');
+    assert.equal(root.querySelectorAll('.inv-row').length, 4);
+    assert.equal(h.window.getComputedStyle(clearBtn).display, 'none');
+
+    search.value = 'zzzz';
+    search.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    const empty = root.querySelector('.inv-empty');
+    const emptyBtn = empty.querySelector('button.inv-act');
+    assert.equal(root.querySelectorAll('.inv-row').length, 0, 'no-match search hides every row');
+    assert.equal(h.window.getComputedStyle(list).display, 'none', 'the empty list box is not drawn under the no-results state');
+    assert.equal(h.window.getComputedStyle(empty).display, 'flex', 'the no-results empty state is shown');
+    assert.match(root.querySelector('.inv-empty-text').textContent, /No fish match these filters/);
+    assert.equal(emptyBtn.textContent, 'Clear filters', 'the no-results state offers Clear filters');
+    assert.notEqual(h.window.getComputedStyle(emptyBtn).display, 'none', 'Clear filters is visible');
+    emptyBtn.click();
+    assert.equal(search.value, '', 'Clear filters clears the search box');
+    assert.equal(root.querySelectorAll('.inv-row').length, 4, 'Clear filters restores the rows');
+    assert.equal(h.window.getComputedStyle(empty).display, 'none', 'the empty state hides again after Clear filters');
+    assert.equal(h.window.__panel.inventoryState().layout, 'grid', 'Clear filters keeps the chosen layout');
+    assert.equal(h.window.getComputedStyle(clearBtn).display, 'none', 'the search clear hides again after Clear filters');
+
+    h.window.__panel.closeInventory();
+    h.window.__panel.openInventory();
+    await tick(10);
+    assert.equal(h.window.__panel.inventoryState().layout, 'grid', 'the chosen layout stays in memory across reopen');
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'closing still resets selection');
+    assert.ok(root.querySelector('.inv-list').classList.contains('inv-grid'));
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory tabs show the aquarium view and hide Sell while the aquarium tab is active', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [
+      inventoryRow(0, { name: 'Anchovy', coins: 10 }),
+      inventoryRow(1, { name: 'Tuna', coins: 50, rarity: 'Rare', quality: 'Fine' }),
+      inventoryRow(2, { name: 'Guppy', coins: 20, isInAquarium: true }),
+      inventoryRow(3, { name: 'Angelfish', coins: 80, rarity: 'Epic', quality: 'Exquisite', isInAquarium: true }),
+    ];
+    installInventoryFixture(h, rows, { sellOpen: true });
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(10);
+    const invTab = root.querySelector('button.inv-tab[aria-selected="true"]');
+    const tabs = Array.from(root.querySelectorAll('button.inv-tab'));
+    const inventoryTab = tabs.find(b => /Inventory/.test(b.textContent));
+    const aquariumTab = tabs.find(b => /Aquarium/.test(b.textContent));
+    assert.ok(inventoryTab && aquariumTab, 'both inventory tabs exist');
+    assert.equal(inventoryTab.textContent, 'Inventory 2', 'inventory count excludes aquarium fish');
+    assert.equal(aquariumTab.textContent, 'Aquarium 2', 'aquarium tab shows the aquarium count');
+    assert.equal(invTab, inventoryTab, 'the inventory tab starts selected');
+    assert.equal(aquariumTab.getAttribute('aria-selected'), 'false');
+    const rowNames = () => Array.from(root.querySelectorAll('.inv-row .inv-name')).map(n => n.textContent);
+    assert.deepEqual(rowNames(), ['Tuna', 'Anchovy'], 'the inventory tab lists only non-aquarium fish, highest value first');
+
+    const sellBtn = root.querySelector('.inv-foot button.inv-sell');
+    const moveBtn = root.querySelector('.inv-foot button.inv-primary');
+    const hint = root.querySelector('.inv-hint');
+    assert.equal(sellBtn.classList.contains('hide'), false, 'Sell shows on the inventory tab');
+    assert.equal(sellBtn.disabled, true, 'Sell starts disabled with nothing selected');
+    assert.match(hint.textContent, /Close the sell screen to move fish/, 'the sell-screen hint explains the paused Move');
+    root.querySelector('.inv-row').click();
+    assert.equal(h.window.__panel.inventoryState().selected, 1, 'an inventory fish can be selected');
+    assert.equal(sellBtn.disabled, false, 'Sell enables for a selected fish while the sell screen is open');
+    assert.equal(moveBtn.disabled, true, 'Move stays disabled while the sell screen is open');
+
+    aquariumTab.click();
+    await tick(10);
+    assert.equal(h.window.__panel.inventoryState().view, 'aquarium', 'the Aquarium tab switches the view');
+    assert.equal(aquariumTab.getAttribute('aria-selected'), 'true');
+    assert.equal(inventoryTab.getAttribute('aria-selected'), 'false');
+    assert.deepEqual(rowNames(), ['Angelfish', 'Guppy'], 'the Aquarium tab lists only aquarium fish');
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'switching tabs drops the inventory selection');
+    assert.equal(sellBtn.classList.contains('hide'), true, 'Sell is hidden on the Aquarium tab');
+    assert.equal(h.window.getComputedStyle(sellBtn).display, 'none', 'the hidden Aquarium Sell button is not painted');
+    assert.equal(moveBtn.textContent, 'Move 0 to inventory', 'the footer offers Move back on the Aquarium tab');
+    root.querySelector('.inv-row').click();
+    assert.equal(h.window.__panel.inventoryState().selected, 1, 'an aquarium fish can be selected');
+    assert.equal(sellBtn.classList.contains('hide'), true, 'Sell stays hidden after selecting an aquarium fish');
+    assert.equal(h.window.getComputedStyle(sellBtn).display, 'none', 'Sell is still not painted for a selected aquarium fish');
+    assert.equal(moveBtn.textContent, 'Move 1 to inventory', 'Move counts the selected aquarium fish');
+    assert.equal(moveBtn.disabled, true, 'Move stays disabled while the sell screen is open');
+    assert.match(hint.textContent, /Close the sell screen to move fish/);
+
+    inventoryTab.click();
+    await tick(10);
+    assert.equal(h.window.__panel.inventoryState().view, 'inventory');
+    assert.equal(h.window.__panel.inventoryState().selected, 0, 'switching back drops the aquarium selection');
+    assert.deepEqual(rowNames(), ['Tuna', 'Anchovy'], 'the Inventory tab restores its own fish');
+    assert.equal(sellBtn.classList.contains('hide'), false, 'Sell shows again on the Inventory tab');
+    assert.notEqual(h.window.getComputedStyle(sellBtn).display, 'none', 'Sell is painted again on the Inventory tab');
+    assert.equal(sellBtn.disabled, true, 'Sell is disabled again with nothing selected');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory sort select and direction button reorder the rows', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [
+      inventoryRow(0, { name: 'Zeta', coins: 10, weight: 1.2, rarity: 'Common', quality: 'Decent' }),
+      inventoryRow(1, { name: 'Alpha', coins: 50, weight: 3, rarity: 'Rare', quality: 'Fine' }),
+      inventoryRow(2, { name: 'Mid', coins: 30, weight: 2, rarity: 'Epic', quality: 'Exquisite' }),
+      inventoryRow(3, { name: 'Beta', coins: 20, weight: 0.5, rarity: 'Uncommon', quality: 'Impressive' }),
+    ];
+    installInventoryFixture(h, rows);
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(10);
+    const rowNames = () => Array.from(root.querySelectorAll('.inv-row .inv-name')).map(n => n.textContent);
+    const sortSelect = root.querySelector('select.inv-sort');
+    const dirBtn = root.querySelector('button.inv-dir');
+    assert.equal(sortSelect.value, 'value', 'the default sort is value');
+    assert.equal(h.window.__panel.inventoryState().view, 'inventory');
+    assert.deepEqual(rowNames(), ['Alpha', 'Mid', 'Beta', 'Zeta'], 'the default sort is highest value first');
+    const dirIcon = () => dirBtn.querySelector('svg[data-icon]').getAttribute('data-icon');
+    assert.equal(dirBtn.textContent, '', 'the direction button is icon-only');
+    assert.equal(dirIcon(), 'arrow_down_narrow_wide');
+    assert.equal(dirBtn.getAttribute('data-dir'), 'desc');
+    assert.equal(dirBtn.getAttribute('aria-label'), 'Sort direction: descending');
+    assert.equal(dirBtn.title, 'Sort direction: descending');
+
+    sortSelect.value = 'name';
+    sortSelect.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.deepEqual(rowNames(), ['Zeta', 'Mid', 'Beta', 'Alpha'], 'choosing Name sorts descending while the direction stays desc');
+    assert.equal(sortSelect.value, 'name');
+    assert.equal(dirIcon(), 'arrow_down_narrow_wide');
+
+    dirBtn.click();
+    assert.deepEqual(rowNames(), ['Alpha', 'Beta', 'Mid', 'Zeta'], 'the direction button flips the name sort to ascending');
+    assert.equal(dirIcon(), 'arrow_up_narrow_wide');
+    assert.equal(dirBtn.getAttribute('data-dir'), 'asc');
+    assert.equal(dirBtn.getAttribute('aria-label'), 'Sort direction: ascending');
+    assert.equal(dirBtn.title, 'Sort direction: ascending');
+
+    sortSelect.value = 'weight';
+    sortSelect.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.deepEqual(rowNames(), ['Beta', 'Zeta', 'Mid', 'Alpha'], 'changing the sort keeps the chosen ascending direction');
+    assert.equal(sortSelect.value, 'weight');
+    assert.equal(dirIcon(), 'arrow_up_narrow_wide');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory card sections and controls use inline Lucide icons without text glyphs', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [
+      inventoryRow(0, { name: 'The Largest Mouth Bass', rarity: 'Epic', quality: 'Impressive', weight: 68.82, coins: 11000, isShiny: true, protected: true, reasons: ['quality'], reasonsText: ['Top quality'] }),
+      inventoryRow(1, { name: 'Ribbon Moray', rarity: 'Rare', quality: 'Impressive', weight: 28.27, coins: 3800, isShiny: true }),
+      inventoryRow(2, { name: 'Billy Bass', rarity: 'Secret', quality: 'Exquisite', weight: 4.41, coins: 3492, protected: true, reasons: ['secret'], reasonsText: ['Secret rarity'] }),
+      inventoryRow(3, { name: 'Garden Eel', rarity: 'Christmas', quality: 'Exquisite', weight: 10.82, coins: 6350 }),
+    ];
+    installInventoryFixture(h, rows);
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(10);
+    root.querySelector('button.inv-view-btn[title="Grid view"]').click();
+
+    const card = root.querySelector('.inv-row');
+    assert.equal(card.querySelector('.inv-name').textContent, 'The Largest Mouth Bass', 'the longest name card renders first');
+    assert.equal(card.querySelector('.inv-name-line .inv-badge'), null, 'badges sit outside the name line');
+    const badges = card.querySelector('.inv-badges');
+    assert.ok(badges, 'grid cards have a dedicated badges row');
+    assert.deepEqual(Array.from(badges.querySelectorAll('.inv-badge')).map((b) => b.textContent), ['Shiny', 'Kept'], 'Shiny and Kept wrap inside the badges row');
+    for (const cls of ['.inv-m-rarity', '.inv-m-quality', '.inv-m-weight', '.inv-m-coins', '.inv-m-date']) {
+      assert.ok(card.querySelector('.inv-meta ' + cls), 'the card meta keeps ' + cls);
+    }
+    assert.equal(card.querySelector('.inv-m-coins').textContent, '11,000 coins');
+    assert.equal(card.querySelector('.inv-m-weight').textContent, '68.82 kg');
+    const metaTop = card.querySelector('.inv-meta .inv-m-row-top');
+    const metaBottom = card.querySelector('.inv-meta .inv-m-row-bottom');
+    assert.ok(metaTop && metaBottom, 'card meta has two separate flex rows');
+    assert.deepEqual(Array.from(metaTop.children).map((node) => node.className), ['inv-m-rarity', 'inv-m-quality', 'inv-m-date'], 'row 1 holds rarity, quality and date');
+    assert.deepEqual(Array.from(metaBottom.children).map((node) => node.className), ['inv-m-weight', 'inv-m-coins'], 'row 2 holds weight and coins');
+
+    const iconIn = (selector) => {
+      const svg = root.querySelector(selector);
+      return svg && svg.getAttribute('data-icon');
+    };
+    assert.equal(iconIn('.inv-search-icon svg'), 'search');
+    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-tab svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['package', 'waves'], 'tabs use Lucide package and waves icons');
+    assert.equal(iconIn('button[aria-controls="inv-rarity-menu"] svg'), 'chevron_down');
+    assert.equal(iconIn('button[aria-controls="inv-quality-menu"] svg'), 'chevron_down');
+    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-toggle svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['sparkles', 'gem', 'bookmark'], 'Shiny, Shards and Kept toggles use Lucide icons');
+    assert.deepEqual(Array.from(root.querySelectorAll('.inv-sel-row button.inv-act svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['sparkles', 'eraser'], 'Smart-sell picks and Clear use Lucide icons');
+    assert.deepEqual(Array.from(root.querySelectorAll('button.inv-view-btn svg[data-icon]')).map((s) => s.getAttribute('data-icon')), ['list', 'layout_grid'], 'List and Grid use Lucide icons');
+    assert.equal(iconIn('.inv-more svg'), 'chevron_down');
+    assert.equal(iconIn('.inv-rules-row button.inv-link svg'), 'pencil');
+    assert.equal(iconIn('.inv-foot button.inv-primary svg'), 'arrow_right_left');
+    assert.equal(iconIn('.inv-foot button.inv-sell svg'), 'coins');
+    assert.equal(iconIn('.inv-hint svg'), 'info');
+
+    const rarityBtn = root.querySelector('button[aria-controls="inv-rarity-menu"]');
+    assert.equal(rarityBtn.textContent, 'Rarity', 'the dropdown caret is an icon, not a text glyph');
+    assert.equal(root.querySelector('button[aria-controls="inv-quality-menu"]').textContent, 'Quality');
+    rarityBtn.click();
+    const epicBox = Array.from(root.querySelectorAll('#inv-rarity-menu .inv-menu-item')).find((l) => l.textContent === 'Epic').querySelector('input');
+    epicBox.checked = true;
+    epicBox.dispatchEvent(new h.window.Event('change', { bubbles: true }));
+    assert.equal(rarityBtn.querySelector('.inv-filter-label').textContent, 'Rarity (1)', 'the filter count stays in the label span');
+    assert.equal(rarityBtn.querySelector('svg').getAttribute('data-icon'), 'chevron_down');
+
+    const search = root.querySelector('.inv-search');
+    search.value = 'zzzz';
+    search.dispatchEvent(new h.window.Event('input', { bubbles: true }));
+    assert.equal(iconIn('.inv-empty-icon svg'), 'fish');
+    assert.equal(iconIn('.inv-empty button.inv-act svg'), 'eraser', 'Clear filters uses the eraser icon');
+    assert.equal(root.querySelector('.inv-empty button.inv-act').textContent, 'Clear filters');
+    assert.equal(iconIn('.inv-empty-acts button.inv-act:nth-child(2) svg'), 'external_link');
+
+    const svgs = Array.from(root.querySelectorAll('.inv-sheet svg'));
+    assert.ok(svgs.length >= 20, 'the sheet renders inline Lucide icons');
+    for (const svg of svgs) {
+      assert.equal(svg.getAttribute('viewBox'), '0 0 24 24', 'each icon is a Lucide 24px viewBox');
+      assert.equal(svg.getAttribute('aria-hidden'), 'true', 'decorative icons stay out of the accessibility tree');
+      assert.ok(svg.getAttribute('data-icon'), 'each icon carries its Lucide name');
+      assert.ok(svg.children.length > 0, 'each Lucide icon has at least one shape');
+    }
+    assert.equal(root.querySelectorAll('.inv-sheet img').length, 0, 'the sheet does not load external icon images');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('inventory Show more adds 80 rows per click and hides when every row is shown', async () => {
+  const h = await mountPanel();
+  try {
+    const rows = [];
+    for (let i = 0; i < 165; i++) rows.push(inventoryRow(i, { name: 'Fish ' + String(i).padStart(3, '0') }));
+    installInventoryFixture(h, rows);
+    const root = h.root;
+    h.window.__panel.openInventory();
+    await tick(10);
+    const more = root.querySelector('.inv-more');
+    assert.equal(h.window.__panel.inventoryState().rows, 165);
+    assert.equal(root.querySelectorAll('.inv-row').length, 80, 'the first page renders 80 rows');
+    assert.equal(h.window.__panel.inventoryState().rendered, 80);
+    assert.equal(more.classList.contains('hide'), false, 'Show more shows while rows remain');
+    assert.equal(more.textContent, 'Show 80 more');
+
+    more.click();
+    await tick(10);
+    assert.equal(root.querySelectorAll('.inv-row').length, 160, 'the second page adds 80 rows');
+    assert.equal(h.window.__panel.inventoryState().rendered, 160);
+    assert.equal(more.classList.contains('hide'), false, 'Show more stays visible for the last 5 rows');
+    assert.equal(more.textContent, 'Show 5 more');
+
+    more.click();
+    await tick(10);
+    assert.equal(root.querySelectorAll('.inv-row').length, 165, 'the last page adds the remaining rows');
+    assert.equal(more.classList.contains('hide'), true, 'Show more hides when every row is shown');
+    assert.equal(more.textContent, '');
+    assert.equal(h.window.getComputedStyle(more).display, 'none', 'the hidden Show more button is not painted');
+  } finally {
+    closePanel(h);
+  }
+});
+
 test('the panel mounts without the inventory sheet module and keeps the rest usable', async () => {
   const h = await mountPanel({ noInventorySheet: true });
   try {
