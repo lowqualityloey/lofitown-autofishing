@@ -178,7 +178,8 @@ test('helper handshakes with the app ID, sends SET_ACTIVITY, suppresses identica
 
   const active = { active: true, details: 'Fishing · Winter Cottage', state: 'Flow · 21 min · 39 caught', start: 1798358182 };
   const first = await post(base, active);
-  assert.ok([200, 503].includes(first.status), 'the first post may race the asynchronous connect');
+  assert.equal(first.status, 200, 'the first post waits for the handshake and answers honestly');
+  assert.equal((await first.json()).ok, true);
   assert.ok(await waitFor(() => discord.state.activities.length === 1), 'the activity reaches the IPC socket');
   assert.deepEqual(discord.state.handshakes[0], { v: 1, client_id: APP_ID });
   assert.deepEqual(discord.state.activities[0], {
@@ -229,7 +230,7 @@ test('rate window sends at most rateMax at once and coalesces the newest pending
   t.after(async () => { await helper.close(); await discord.close(); });
 
   const make = (n) => ({ active: true, details: 'Fishing · Zone ' + n, state: 'Flow · ' + n + ' min · 1 caught' });
-  assert.ok([200, 503].includes((await post(base, make(1))).status));
+  assert.equal((await post(base, make(1))).status, 200);
   assert.ok(await waitFor(() => discord.state.activities.length === 1));
   assert.equal((await post(base, make(2))).status, 200);
   assert.ok(await waitFor(() => discord.state.activities.length === 2));
@@ -267,7 +268,8 @@ test('Discord CLOSE 4000 is reported as invalid-app-id', async (t) => {
 
   const first = await post(base, { active: true, details: 'At Winter Cottage', state: 'AutoFish idle' });
   assert.equal(first.status, 503);
-  assert.ok(await waitFor(() => helper.health().lastError === 'invalid-app-id'), 'the close reason is recorded');
+  assert.equal((await first.json()).code, 'invalid-app-id', 'CLOSE 4000 is mapped before the first response');
+  assert.equal(helper.health().lastError, 'invalid-app-id', 'the close reason is recorded');
   assert.equal(helper.health().connected, false);
   const second = await post(base, { active: true, details: 'At Winter Cottage', state: 'AutoFish idle' });
   assert.equal(second.status, 503);

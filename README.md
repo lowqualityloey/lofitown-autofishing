@@ -17,14 +17,14 @@ The script holds the bot, the panel, the session clock and the catch ledger. Ins
 https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 ```
 
-**Current release:** 3.9.135 · published 2026-12-27 · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
+**Current release:** 3.9.135 · published 2026-12-27 · 3.9.136 candidate (unreleased) · [what changed](#status) · [MIT](LICENSE) · not affiliated with lofi.town, use at your own risk.
 <!-- RELEASE-STATUS:START -->
-version: 3.9.135
-tag: v3.9.135
-commit: a96291b782c86bf7b96815c75cf929a4cff09163
-status: published
-asset_size_bytes: 1474263
-asset_sha256: b022b7abcd7d38d8920f37527eb62dfdd3f724f7b97cfb203786e8a72deae1e5
+version: 3.9.136
+tag: v3.9.136
+commit: b101071f5bf83568a33e2dc07a8e4b2427a136f7
+status: candidate
+asset_size_bytes: 0
+asset_sha256:
 <!-- RELEASE-STATUS:END -->
 
 Requires a desktop Chrome or Edge browser with [Tampermonkey](https://www.tampermonkey.net/), the game open, and a character you can seat. Firefox is not supported and is not claimed; browser support is Chrome/Edge only. The Firefox live gate was retired as not supported on 2026-12-18 (D1 Option B; never called passed); the [3.9.120 measured fail](docs/reviews/2026-12-17-firefox-live-3.9.120.md) stays historical.
@@ -86,6 +86,8 @@ There is no shell command for the basic install; step 3 is the URL. After instal
 
 ## Status
 
+**Candidate: 3.9.136, 2026-12-27, unreleased (draft PR).** Opt-in Discord status: a `Discord status` switch in `Session & guards` (off by default) shows Fishing, Focus session, Paused + reason, Walking back, Waiting, Cooling down or Idle plus the zone as Discord Rich Presence, through an optional zero-dependency local helper (`discord-presence.js`, loopback only, needs your own Discord application ID). Nothing is sent while the switch is off, and the payload holds the zone label, state text, counters and run start time only. Spec [docs/specs/2026-12-27-discord-presence.md](docs/specs/2026-12-27-discord-presence.md), task [docs/tasks/TASK-2026-12-27-discord-presence.md](docs/tasks/TASK-2026-12-27-discord-presence.md), review [docs/reviews/2026-12-27-discord-presence.md](docs/reviews/2026-12-27-discord-presence.md). No merge, tag, release or publish; 3.9.135 stays the published release.
+
 **Published release: 3.9.135, 2026-12-27.** PR #43 follow-ups: the saved-card scrub strips cool-white snow particles that stick out of old card frames, and the trophy drawer's two-step **Clean** pass re-offers cards saved or cleaned by older builds (`cleanRev` 2; originals stay in backups); `Session & guards` groups the two stuck-catch switches under a `Stuck-game recovery` subheading; Local capture retries one failed post after 20 s, publishes `nextAt` and writes unique atomic snapshots; the PiP chip collapses to one status row while not fishing. The published 3.9.134 last-seat code is kept unchanged. Tag `v3.9.135` → `a96291b`, CI `52060927107` green, both releases 1,474,263 bytes / `b022b7ab…`, and the live candidate check passed on 2026-12-27. Trophy Clean, PiP while not fishing, capture retry-on-failure and stuck-game reload were not exercised live. Full evidence, checks and limits: [3.9.135 release note](docs/releases/3.9.135.md).
 
 **Actively maintained, desktop only.** Three owner live gates (`speed-calibration-matrix`, `field-watch-runbook`, `secret-trophy-live-capture`) are waived, not passed, and deferred to 3.9.136; see the [3.9.135 manifest](docs/releases/3.9.135.json). [AUTOFISH.md](AUTOFISH.md) carries the measurements each version was accepted on.
@@ -101,7 +103,7 @@ The panel has four surfaces:
 - **Main controls** - `Start / Pause`, `Stop`, elapsed/remaining timer, catches, presses and today's time.
 - **Catch history** - clickable `LEG` / `SEC` / `shiny·golden` trophy cards saved in a rolling 24h IndexedDB store (cards expire 24h after catch; up to 250 cards, and at most three copies per species and variant, so one common event fish cannot fill the store) plus a separate unlimited **Kept** collection (press Keep in the card viewer to move a card out of the 24h store; kept cards have no expiry and no card cap, and the Kept tab pages large collections lazily), 1-click `CSV` export, and a header update check every 6 hours. The trophy drawer's two-step **Clean** pass also removes near-white snow particles at the frame edge from cards saved by older builds (`cleanRev` 2; originals stay in backups).
 - **Fish inventory** - a `Fish inventory` row under Catch history opens a window over the panel that reads the game's Town Almanac inventory cache (no fetch or token): search, tabs, rarity/quality/Shiny/Shards/Kept filters, sort, an optional List/Grid view switch, a 500-row cap with Show more, and a smart-sell plan that keeps protected fish (aquarium display top 50, Shiny, Epic and above, top qualities on Rare and higher, shards, best copy per species, unknown; Common and Uncommon sell any known quality, Rare keeps Pristine/Exquisite). Smart-sell picks respects the current filters/search, and Select visible counts only selectable rendered rows and explains why kept rows stay unselected. Move fish in or back and sell only through the game's own controls after a review and a Shiny confirmation tick; the game's inventory pause guard stops AutoFish while Town Almanac is open. Caching, view layout and icon details are in [AUTOFISH.md](AUTOFISH.md) and the [3.9.131](docs/releases/3.9.131.md)–[3.9.133](docs/releases/3.9.133.md) release notes.
-- **Session & guards** - `Mode` (`Flow` / `Timed`), `Keep running in PiP` (off by default; opens a small always-on-top window that mirrors the live game view so a hidden tab keeps fishing, stays on when you return to the tab, and closes when you turn the switch off or close the window), `Stop when hidden`, `Cozier popup`, `Pause & hide in focus` (pauses the run and clears the CAST!/REEL! bubble and lure/bait icon), `Resume after reload` (also enabling bounded <=2/h recovery from `waiting-for-result` game locks), `Stuck-game recovery` (groups **Auto-recover a stuck game**, on by default, reloads after 60 s; and **Recover a stuck catch without reloading**, off by default, tries the game's no-result handler first at 8 s), `Repair return spot` (default **Last seat (automatic)** walks a reloaded page back to the saved seat in any zone — direct when the page is already there, otherwise through the World Map; stored Vivid Swamp and Off values stay), `Rare catch chime` with independent tier toggles (Epic, Legendary, Secret, Golden, Shiny and HAL/CHR; plain Rare is silent), `Local capture` and `Profile`. PiP window details and limits are under [Limits and requirements](#limits-and-requirements).
+- **Session & guards** - `Mode` (`Flow` / `Timed`), `Keep running in PiP` (off by default; opens a small always-on-top window that mirrors the live game view so a hidden tab keeps fishing, stays on when you return to the tab, and closes when you turn the switch off or close the window), `Stop when hidden`, `Cozier popup`, `Pause & hide in focus` (pauses the run and clears the CAST!/REEL! bubble and lure/bait icon), `Resume after reload` (also enabling bounded <=2/h recovery from `waiting-for-result` game locks), `Stuck-game recovery` (groups **Auto-recover a stuck game**, on by default, reloads after 60 s; and **Recover a stuck catch without reloading**, off by default, tries the game's no-result handler first at 8 s), `Repair return spot` (default **Last seat (automatic)** walks a reloaded page back to the saved seat in any zone — direct when the page is already there, otherwise through the World Map; stored Vivid Swamp and Off values stay), `Rare catch chime` with independent tier toggles (Epic, Legendary, Secret, Golden, Shiny and HAL/CHR; plain Rare is silent), `Local capture`, `Discord status` (off by default; shows Fishing, Focus, Paused or Idle and the zone in Discord through the optional local helper) and `Profile`. PiP window details and limits are under [Limits and requirements](#limits-and-requirements).
 - **Diagnostics** - fps, frame times, accuracy and detector cost. Drag the header to move it; the `-` control collapses the panel to a small pill.
 
 The panel header turns green when an update is available (click to update in Tampermonkey). Console power users can still toggle `fastFirstPress` via `__fish.tune({ fastFirstPress: true })`. The icons ship inside the userscript (Lucide static paths, plus filled Material Icons in the inventory sheet), so there is no icon font, runtime package, or CDN request. The trophy lightbox keeps its card visible while the arrows and the glass dock (metadata plus Keep, Download, Close) fade after three idle seconds; moving the pointer, focusing the dock, or pressing a key brings them back, and the card itself never fades. Download saves the stored PNG only; a clipped or missing capture disables it. A card whose art reaches the screen edge shows species art with an honest clipped-capture note instead of a silently cut PNG.
@@ -145,9 +147,44 @@ node scripts/overnight-report.js
 
 It reports catch rate, width bands, losses, gaps, doctor verdicts and whether the night was recorded to the end. `--all`, `--hours N` and `--since ISO` change the window. The full contract is in [the capture spec](docs/specs/2026-11-18-overnight-capture.md); the live check is in [the capture review](docs/reviews/2026-11-18-capture-address-live.md). On WSL, fishserve can run as a systemd user unit; the service commands and reboot caveat are in [docs/STATE.md](docs/STATE.md).
 
+## Optional Discord status
+
+Show what AutoFish is doing in Discord Rich Presence. It is **off by default**: nothing leaves the page until you turn on **Session & guards** → **Discord status**, and fishing works without any of this.
+
+What friends see while the switch is on (Discord shows **Playing lofi.town AutoFish** once you name your Discord application that):
+
+| AutoFish state | `details` | `state` | Timer |
+| :--- | :--- | :--- | :--- |
+| Fishing, Flow | `Fishing · Winter Cottage` | `Flow · 21 min · 39 caught` | counts up from run start |
+| Fishing, Timed | `Fishing · Winter Cottage` | `Timed · 27 min left · 12 caught` | counts up from run start |
+| Focus session pause | `Focus session · Winter Cottage` | `Fishing paused until the session ends` | — |
+| Any other pause | `Paused · Winter Cottage` | `Tab hidden`, `Character standing`, `Gift box open`, `Waiting for the game result`, `Cast stalled`, `No bite for 10 min`, `Player in the way`, `Player profile open`, `Town Almanac open`, `Paused by you` | — |
+| Walking back to a seat | `Walking to last seat in Winter Cottage` | `AutoFish is on its way` | — |
+| Waiting for the window | `Waiting · Winter Cottage` | `Waiting for the next time window` | — |
+| Cooldown | `Cooling down · Winter Cottage` | `Next run in 12 min` | — |
+| Idle or stopped | `At Winter Cottage` | `AutoFish idle` | — |
+
+Only the zone label, those two lines and the run start time are sent to the helper. The profile name, character name, coordinates, catch stream and tokens are never included. Turning the switch off (or closing the page, or unmounting the panel) clears the card; the helper also clears it after 30 s with no post.
+
+**Setup (once):**
+
+1. Create a Discord application at <https://discord.com/developers/applications> (no bot, no OAuth, no secret needed) and copy its **Application ID**. Naming the app `lofi.town AutoFish` makes Discord read `Playing lofi.town AutoFish`.
+2. Start the helper from this checkout and keep it running while you play:
+
+   ```bash
+   node discord-presence.js --app-id <your Discord application ID>
+   # or: DISCORD_APP_ID=<id> node discord-presence.js   (npm run presence)
+   ```
+
+3. Keep Discord desktop open and signed in. In **Session & guards**, turn on **Discord status**: the line under the panel turns green (`discord: on · Fishing · Winter Cottage`) when Discord has the card. If Chromium asks to allow **local network access** for `app.lofi.town`, click **Allow** (the same loopback permission Local capture uses).
+
+If something is missing, the line stays amber and says what to do, e.g. `discord: helper is running — start it with --app-id <your Discord app ID>` or `discord: helper not answering — run node discord-presence.js`; click the line to retry at once. The helper listens on `127.0.0.1:8732` only (change with `--port`, or set the `discordBase` pref to a validated `http://host:port`), accepts POSTs from lofi.town origins only, and expects a registered Application ID; an invalid ID is rejected by Discord (`invalid-app-id`). A browser cannot set Rich Presence on its own, and Vencord/arRPC or bot tokens are not used — see the [spec](docs/specs/2026-12-27-discord-presence.md) for the feasibility notes.
+
+Limits: Rich Presence is desktop-only (stock Discord desktop app; web, phone and console do not show it); Discord allows 5 activity updates per 20 s, so the helper coalesces bursts to the newest state and skips identical heartbeats; with two tabs posting at once the last post wins; the helper carries no assets, buttons or images, and only shows while the helper and Discord desktop are running.
+
 ## Development
 
-Zero runtime dependencies - `dist/autofish.user.js` remains a single self-contained Tampermonkey script. Node.js 24 or later (CI uses Node 24) is used for tests, building the bundle, dev-only JSDoc type-checking (`typescript@7.0.2`), and the optional capture server.
+Zero runtime dependencies - `dist/autofish.user.js` remains a single self-contained Tampermonkey script; `discord-presence.js` is an optional zero-dependency Node helper and fishserve stays optional. Node.js 24 or later (CI uses Node 24) is used for tests, building the bundle, dev-only JSDoc type-checking (`typescript@7.0.2`), the optional capture server and the optional Discord status helper.
 
 ```bash
 npm ci                      # installs the three dev-only packages (typescript, jsdom, fake-indexeddb)
@@ -155,6 +192,7 @@ npm run typecheck           # tsc --noEmit across JS modules (// @ts-check + typ
 node --test                 # full suite; never "node --test tests/"
 node build-userscript.js    # assemble src/ modules + core/panel/session/layout into dist/
 npm run serve               # start optional local capture server (node fishserve.js)
+npm run presence -- --app-id <id>   # start the optional Discord status helper (node discord-presence.js)
 node scripts/release.js --check
 node scripts/fresh-profile-check.js   # Chrome for Testing + Tampermonkey + install URL
 ```
@@ -173,7 +211,7 @@ git config --local heyloey.vault /path/to/loey_space   # only when LOEY_SPACE_DI
 
 Copy the file instead of setting `core.hooksPath`: this repo also uses a personal `commit-msg` hook, and `core.hooksPath` would replace the whole hook directory. Re-sync the copy when the upstream hook changes.
 
-The committed `dist/autofish.user.js` is checked against `package.json`; rebuild it before committing browser changes. Shared domain logic lives under `src/` (`diagnostics.js`, `ledger.js`, `vision.js`, `timing.js`, `loop.js`) and is assembled alongside `autofish.js`, `session.js`, `layout.js`, and `panel.js`. The design record, measurements and every fix are in [AUTOFISH.md](AUTOFISH.md). Current position, specs and verification history are in [docs/STATE.md](docs/STATE.md).
+The committed `dist/autofish.user.js` is checked against `package.json`; rebuild it before committing browser changes. Shared domain logic lives under `src/` (`diagnostics.js`, `ledger.js`, `vision.js`, `timing.js`, `presence.js`, `loop.js`) and is assembled alongside `autofish.js`, `session.js`, `layout.js`, and `panel.js`; `discord-presence.js` is the optional loopback helper for Discord status. The design record, measurements and every fix are in [AUTOFISH.md](AUTOFISH.md). Current position, specs and verification history are in [docs/STATE.md](docs/STATE.md).
 
 ## Documentation
 

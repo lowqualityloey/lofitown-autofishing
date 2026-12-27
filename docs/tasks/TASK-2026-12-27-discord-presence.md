@@ -2,20 +2,20 @@
 
 - **Task ID**: `TASK-2026-12-27-discord-presence`
 - **Task Record**: `docs/tasks/TASK-2026-12-27-discord-presence.md`
-- **Status**: **IN PROGRESS — 3.9.136 candidate (unreleased, draft PR only).**
+- **Status**: **IMPLEMENTED — 3.9.136 candidate (unreleased, draft PR only).**
 - **Ceremony Level**: 2 (Controlled) — external Discord RPC integration (opt-in), userscript + local helper components, public opt-in prefs/HTTP contract, candidate 3.9.136 prep for green CI.
 - **Specification**: `docs/specs/2026-12-27-discord-presence.md`
 - **Work Type**: Code Work
 - **TDD Enforcement Mode**: disabled (project convention; behavior is covered by pure-module, helper integration and panel source/VM tests)
-- **Execution Scope**: `src/presence.js`, `discord-presence.js`, `panel.js`, `build-userscript.js`, `types.d.ts`, `package.json`, `package-lock.json`, `tests/presence.test.js`, `tests/discord-presence.test.js`, `tests/panel.test.js`, `dist/autofish.user.js`, `README.md`, `AUTOFISH.md`, `docs/specs/2026-12-27-discord-presence.md`, `docs/tasks/TASK-2026-12-27-discord-presence.md`, `docs/reviews/2026-12-27-discord-presence.md`, `docs/releases/3.9.136.md`, `docs/releases/3.9.136.json` (candidate), `docs/releases/archive/3.9.135.json` (moved unchanged), `docs/releases/3.9.135.md` (managed status block removal as in prior candidate prep), `docs/README.md`, `docs/STATE.md`, `docs/STATE-ARCHIVE.md` (archive flush if needed). No change to detector, timing, thresholds, fishserve, Local capture, or tags.
-- **Execution State**: implementing on `freebuff/discord-presence` from `main` at `045ffbc`; 3.9.135 remains published and immutable.
-- **Next Action**: implement M1–M5 per spec; verify; open draft PR; halt before merge/release.
-- **Mapped `pk:tasks` Status**: in progress (In Review once draft PR opens)
-- **Active Task Pointer**: `TASK-2026-12-27-discord-presence`
+- **Execution Scope**: `src/presence.js`, `discord-presence.js`, `panel.js`, `build-userscript.js`, `types.d.ts`, `package.json`, `package-lock.json`, `tests/{presence,discord-presence,panel,panel-render}.test.js`, `dist/autofish.user.js`, `README.md`, `AUTOFISH.md`, `docs/{specs,tasks,reviews}/2026-12-27-discord-presence.md`, `docs/releases/3.9.136.{md,json}`, `docs/releases/archive/3.9.135.json`, `docs/releases/3.9.135.md`, `docs/README.md`, `docs/STATE.md`; no detector/timing/fishserve/Local capture change; 3.9.135 records/tags unchanged.
+- **Execution State**: implemented on `freebuff/discord-presence` (feature commit `b101071`, candidate prep commit on top; draft PR only); verified and live-checked 2026-12-27; base 3.9.135 published 2026-12-27 remains immutable.
+- **Next Action**: owner reviews the draft PR; real Discord display with a registered app ID remains an owner check; no merge/tag/release/publish.
+- **Mapped `pk:tasks` Status**: implemented — draft PR (3.9.136 candidate)
+- **Active Task Pointer**: `TASK-2026-12-27-discord-presence` (3.9.136 candidate, draft PR)
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
-- **Start Time**: 2026-12-27 (NZST)
-- **Current Revision**: base `main` `045ffbc`; branch `freebuff/discord-presence`
+- **Start Time**: 2026-12-27 06:20 UTC
+- **Current Revision**: 3.9.136 candidate, feature commit `b101071`, build 1,491,527 / `6122a3d6…`; base 3.9.135 published 2026-12-27; draft PR only
 - **Owner instruction (2026-12-27)**: "pk:plan Brainstorm follow-up feature which is Discord integration opt-in, review what to decide the display about my behavior/status while im playing either fishing/focusing etc, or where am i , or when fishing whats good to display. investigate if capable for discord integration status. context im playing right now in ego(lite) browser use ego browserskill/agentic skill for you able to view, control, testing, install etc when you need, make it pk:auto until pr with no failing checks and use pk:perf and/or refactor when needed after implementation."
 - **Authorization Checkpoint `AUTH-2026-12-27-discord-presence`**: Declared boundary: `--until pr` (draft PR ready for human review). Permitted actions in this run: local commits, feature-branch push, draft-PR creation. Milestone scope: this Task Record (Discord status opt-in + 3.9.136 candidate prep). Human-only: merge, tag, release, publish, deploy, rollback, Discord application creation. Source: owner instruction above, 2026-12-27.
 - **Approved plan handoff**: `plan_path: docs/specs/2026-12-27-discord-presence.md`, `approver: owner (delegated design choices via the 2026-12-27 pk:auto instruction)`, `approval_event: 2026-12-27 owner instruction quoted above; direction A chosen and display table recorded in the spec`; digest recorded after the spec is finalized (read-only `validate-plan-handoff.sh` before Phase 3 when available).
@@ -47,7 +47,7 @@ Add an opt-in Discord status feature: the AutoFish panel shows what the player i
 - **AC-03** Helper IPC: handshake with app ID; SET_ACTIVITY payload mapping; identical post suppressed; clear → `activity:null`; no pipe → `discord-not-running`; close 4000 → `invalid-app-id`; no app ID → `no-app-id` with zero IPC attempts.
 - **AC-04** Rate window/coalescing and stale-clear work with small test windows.
 - **AC-05** Panel source contract: row, toggle, pref defaults, payload fields, heartbeat, timeout/retry, clear paths, status line/host dataset, `__panel.discord()`, tick phase/guard.
-- **AC-06** Disabled path returns before network/DOM work; no new panel interval; tick cost measured.
+- **AC-06** Disabled path returns before network/DOM work; no new panel interval; tick cost measured. **Met:** live tickPerf with pref off: `discord` phase 9.3 ms over 242 ticks (~0.04 ms/tick); no timers added.
 - **AC-07** Focused + full tests, typecheck, docs tests, two identical builds, manifest check, validator, doctor, `git diff --check` all pass.
 - **AC-08** Live ego lite check: helper health; live tab loopback POST (`no-app-id` path) without changing game state; candidate 3.9.136 toggle against mock-IPC helper goes green then clears; real pipe probe documented; real registered-app display recorded as limit.
 - **AC-09** Docs/candidate prep complete; README has no `N tests` phrase; published 3.9.135 manifest/status/tags unchanged; 3.9.135 archived manifest byte-identical.
@@ -65,7 +65,13 @@ Add an opt-in Discord status feature: the AutoFish panel shows what the player i
 
 ## 6. Evidence & Results
 
-(filled at completion: test counts, build hashes, live results, review outcome, PR URL, CI status)
+- **Build**: `dist/autofish.user.js` 1,491,527 bytes / `6122a3d6d0907b6cffb9e11d3f71eda3ca0a1c8be7c6defef6497db5634f4a55` (two builds identical); header and stamped core 3.9.136; `node --check` passes.
+- **Checks**: focused `tests/presence.test.js` + `tests/discord-presence.test.js` 22/22; `tests/panel.test.js` + those 164/164; `tests/panel-render.test.js` 87/87; `tests/userscript.test.js`, `tests/fishserve.test.js`, `tests/promptmask.test.js`, `tests/gift.test.js`, `tests/detector-health-guards.test.js` 126/126; full `A4_REQUIRE_TAGS=1 node --test` → 1285 tests, 1284 passed, 1 skipped (existing browser-gated), 0 failed; `npm run typecheck` (`tsc --noEmit`) exit 0; docs tests 4/4; validator `VALID` (candidate, 3 owners, 0 waivers); `node scripts/check-release-manifest.js` `MANIFEST_CONSISTENT` (candidate, asset deferred until tagged); doctor exit 0 (`docs-drift OK(10/10)`, `state-freshness WARN(near guard)` at 5588/6000 tokens — advisory, not stale); `git diff --check` clean; `dist` 1,491,527 / `6122a3d6…` twice; `node --check` passes.
+- **Refactor pass**: live check found the helper's first POST racing the asynchronous IPC handshake (amber 5 s flash although Discord answered). Added `waitConnected(1200)` and an async `presenceResponse`; tests hardened (first POST must be 200 / `invalid-app-id`), typecheck 0, live re-test green in 524 ms.
+- **Performance**: with Discord off, `discordTick()` is one boolean branch (no DOM/network/timers); live `__panel.tickPerf()` on candidate with pref off: 242 ticks, `discord` phase 9.3 ms total (~0.04 ms/tick), `status` 21.3 ms, `render` 228.5 ms, guard 0. While on: change-driven + 10 s heartbeat; helper suppresses identical posts and coalesces bursts to 5/20 s.
+- **Live (ego(lite), space 0 / page `p1`, 2026-12-27) — PASS**: loopback on installed 3.9.135 (`/health` 200; POST → 503 `no-app-id`; clear → 200; run unchanged 72 catches); candidate 3.9.136 hot-swap mounted (~0.6 s after `eval(dist)`), external resume walked "last seat in Winter Cottage" back to `winter-cottage` with the run carried (50 min, 81 catches), guard 0; off by default (pref false, host dataset absent, zero helper posts); toggle on via CDP row click → green `discord: on · Paused · Winter Cottage` (`Cast stalled`), then `Fishing · Winter Cottage / Flow · 52 min · 84 caught` (start 1798358182 kept); mock IPC received matching SET_ACTIVITY frames; toggle off → pref false, host dataset removed, IPC received `null`, run continued running with guard 0. Screenshot showed `v3.9.136` and green status line. Real Discord card with a registered Application ID not tested (no app ID); pref left off; temp mock helper stopped and temp files removed.
+- **Review**: `docs/reviews/2026-12-27-discord-presence.md`.
+- **PR / CI**: draft PR (opened after this commit; then pushed and CI checks watched); no merge, tag, release or publish.
 
 ## 7. Limits
 

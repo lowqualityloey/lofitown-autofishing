@@ -190,6 +190,30 @@ function createDiscordPresenceHelper(options) {
   let reconnectTimer = null;
   /** @type {any} */
   let staleTimer = null;
+  /** @type {Array<() => void>} */
+  let readyWaiters = [];
+
+  function wakeWaiters() {
+    const list = readyWaiters;
+    readyWaiters = [];
+    for (const fn of list) { try { fn(); } catch (e) {} }
+  }
+
+  /** Wait for an in-flight handshake so the first POST after a helper start answers honestly. */
+  /** @param {number} ms */
+  function waitConnected(ms) {
+    if (connected) return Promise.resolve(true);
+    if (!appIdSet || closing || lastError === 'invalid-app-id') return Promise.resolve(false);
+    connect();
+    return new Promise((resolve) => {
+      let done = false;
+      /** @param {boolean} ok */
+      const finish = (ok) => { if (done) return; done = true; clearTimeout(timer); resolve(ok); };
+      const timer = setTimeout(() => finish(connected), ms);
+      if (timer.unref) timer.unref();
+      readyWaiters.push(() => finish(connected));
+    });
+  }
 
   function appIdProblem() {
     if (!appIdSet) return 'no-app-id';
@@ -221,6 +245,7 @@ function createDiscordPresenceHelper(options) {
         connecting = false;
         connected = false;
         if (lastError !== 'invalid-app-id') lastError = lastError || 'discord-not-running';
+        wakeWaiters();
         scheduleReconnect();
         return;
       }
@@ -242,6 +267,7 @@ function createDiscordPresenceHelper(options) {
         try { sock.destroy(); } catch (e) {}
         if (walk) { attempt(i + 1); return; }
         connecting = false;
+        wakeWaiters();
         scheduleReconnect();
       };
       sock.once('connect', () => {
@@ -270,6 +296,7 @@ function createDiscordPresenceHelper(options) {
           lastError = '';
           if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
           flush();
+          wakeWaiters();
         }
       });
       sock.on('data', read);
@@ -380,10 +407,14 @@ function createDiscordPresenceHelper(options) {
   }
 
   /** @param {any} body */
-  function presenceResponse(body) {
+  async function presenceResponse(body) {
     if (body && body.clear) { setDesired(null); return { status: 200, json: { ok: true, active: false } }; }
     setDesired(body.activity);
     if (!appIdSet) return { status: 503, json: { ok: false, code: 'no-app-id', message: 'start the helper with --app-id <your Discord application ID>' } };
+    // The first toggle after a helper start used to race the asynchronous handshake and flash an
+    // amber "open Discord desktop" for a retry interval even though Discord was answering. Give the
+    // handshake a short moment so the answer describes what is actually there.
+    if (!connected) await waitConnected(1200);
     const problem = appIdProblem();
     if (problem) return { status: 503, json: { ok: false, code: problem, message: 'Discord is not reachable yet' } };
     const queued = lastSentKey !== activityKey(body.activity);
@@ -460,7 +491,7 @@ function createDiscordPresenceHelper(options) {
       }
       chunks.push(chunk);
     });
-    req.on('end', () => {
+    req.on('end', async () => {
       if (failed) return;
       /** @type {any} */
       let body = null;
@@ -469,7 +500,8 @@ function createDiscordPresenceHelper(options) {
       const checked = validatePresence(body);
       if (checked.error) { sendJson(res, 400, { ok: false, code: 'bad-request', message: checked.error }, origin); return; }
       lastPostAt = nowFn();
-      const out = presenceResponse(checked);
+      const out = await presenceResponse(checked);
+      if (closing || res.writableEnded) return;
       sendJson(res, out.status, out.json, origin);
     });
     req.on('error', () => { if (!failed) { failed = true; } });
@@ -495,6 +527,7 @@ function createDiscordPresenceHelper(options) {
   function close() {
     if (closing) return Promise.resolve();
     closing = true;
+    wakeWaiters();
     if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     if (staleTimer) { clearInterval(staleTimer); staleTimer = null; }
