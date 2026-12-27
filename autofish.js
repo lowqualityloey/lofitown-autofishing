@@ -1501,6 +1501,45 @@
     } catch (e) { return null; }
   };
 
+  /** Current game scene id (`fishing`, `vivid-swamp`, `winter-cottage`, ...), or null. Primary read
+   * is game.currentScene.name; a public room id without a burrow prefix is the fallback. */
+  F.sceneName = function () {
+    try {
+      var game = castGame();
+      var name = game && game.currentScene && typeof game.currentScene.name === 'string' ? game.currentScene.name : '';
+      if (!name) {
+        var room = game && typeof game.currentServerRoomId === 'string' ? game.currentServerRoomId : '';
+        if (room && !/^(shared-)?burrow:/.test(room)) name = room.split(':')[0];
+      }
+      name = String(name || '').trim();
+      return name && name.length <= 80 ? name : null;
+    } catch (e) { return null; }
+  };
+
+  /** The player's current fishing seat: scene, world x/y, facing arrow, seat id and time. Null when
+   * the player is not seated, the seat id is missing, or the position/scene cannot be read. */
+  F.seatSnapshot = function () {
+    try {
+      if (F.seatState() !== true) return null;
+      var pp = F.playerPos();
+      if (!pp || typeof pp.x !== 'number' || typeof pp.y !== 'number' || !isFinite(pp.x) || !isFinite(pp.y)) return null;
+      var seatId = typeof pp.seat === 'string' && pp.seat ? pp.seat : null;
+      if (!seatId) return null;
+      var scene = F.sceneName();
+      if (!scene) return null;
+      var anim = String(pp.anim || '');
+      var face = anim === 'sit_up' ? 'ArrowUp' : anim === 'sit_down' ? 'ArrowDown' : anim === 'sit_left' ? 'ArrowLeft' : anim === 'sit_right' ? 'ArrowRight' : 'ArrowUp';
+      return {
+        scene: scene,
+        x: Math.round(pp.x * 10) / 10,
+        y: Math.round(pp.y * 10) / 10,
+        face: face,
+        seat: seatId,
+        at: Date.now(),
+      };
+    } catch (e) { return null; }
+  };
+
   /* ------------------------------------ return to the fishing spot (3.9.94) ---- */
   /* The pure route lives in src/travel.js. This half reads the page and performs its actions; it
    * runs only after an auto-reload repair, and the core ignores input while travelActive() is true. */
@@ -1715,25 +1754,33 @@
 
   /** Fresh observations for the planner. A throwing read must not end the route. */
   function travelObserve() {
-    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, cameraLeft: null, playerX: null, seated: false, prompt: false, fps: null };
-    const label = travelLabel(Travel.spotOf(F.travel.spot).zoneLabel);
+    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, fps: null };
+    const spot = travelSpot() || Travel.spotOf(F.travel.spot);
+    const zoneLabel = spot.zoneLabel;
+    const mapOpen = !!(zoneLabel && (travelLabel(zoneLabel) || travelButton(zoneLabel)));
     let seated = null;
     try { seated = F.seatState(); } catch (e) { seated = null; }
     let prompt = false;
     try { prompt = !!F.findBubble(); } catch (e) { prompt = false; }
-    // The player's world x is the zoom-independent walk reference; the camera is the fallback for
+    // The player's world x/y is the zoom-independent walk reference; the camera is the fallback for
     // a page where the game object cannot be read. F.playerPos() is the same read Diagnostics shows.
     let playerX = null;
+    let playerY = null;
     try {
       const pp = F.playerPos ? F.playerPos() : null;
       if (pp && typeof pp.x === 'number' && isFinite(pp.x)) playerX = pp.x;
-    } catch (e) { playerX = null; }
+      if (pp && typeof pp.y === 'number' && isFinite(pp.y)) playerY = pp.y;
+    } catch (e) { playerX = null; playerY = null; }
+    let scene = null;
+    try { scene = F.sceneName ? F.sceneName() : null; } catch (e) { scene = null; }
     return {
       playVisible: !!travelButton('Play'),
       hud: !!travelButton('World Map'),
-      mapOpen: !!label,
+      mapOpen: mapOpen,
+      scene: scene,
       cameraLeft: travelCameraLeft(),
       playerX: playerX,
+      playerY: playerY,
       seated: seated === true,
       prompt: prompt,
       fps: travelFps(),
@@ -1743,6 +1790,7 @@
   /** The armed spot, or null when the id is not one this build knows. */
   function travelSpot() {
     if (!Travel || !F.travel) return null;
+    if (F.travel.spotDef) return F.travel.spotDef;
     return (Travel.trySpot && Travel.trySpot(F.travel.spot)) || null;
   }
 
@@ -1757,7 +1805,7 @@
     const spot = (Travel && Travel.trySpot && Travel.trySpot(rec.spot)) || null;
     return {
       spot: rec.spot,
-      label: spot ? spot.label : null,
+      label: rec.spotLabel || (spot ? spot.label : null),
       phase: st.step,
       reason: st.reason || null,
       elapsedMs: Math.round((rec.endedAt || now()) - rec.startedAt),
@@ -1772,6 +1820,7 @@
   function travelFinish() {
     F.lastTravel = {
       spot: F.travel.spot,
+      spotLabel: F.travel.spotLabel || null,
       state: F.travel.state,
       startedAt: F.travel.startedAt,
       endedAt: now(),
@@ -1784,16 +1833,23 @@
 
   /** Arm the route. Called by the panel before the continued run's startCore. An id this build
    * does not know is refused and logged instead of defaulting to another zone. */
-  F.returnToSpot = function (spotId) {
+  F.returnToSpot = function (spotId, seat) {
     if (!Travel) { L('travel unavailable', {}); return false; }
     travelRelease();
     const wanted = (typeof spotId === 'string' && spotId) ? spotId : Travel.DEFAULT_SPOT;
-    const spot = Travel.trySpot ? Travel.trySpot(wanted) : null;
+    /** @type {any} */
+    let spot = null;
+    if (wanted === Travel.LAST_SEAT) {
+      spot = (Travel.lastSeatSpot && Travel.lastSeatSpot(seat)) || null;
+      if (!spot) { L('travel last seat missing', {}); return false; }
+    } else {
+      spot = Travel.trySpot ? Travel.trySpot(wanted) : null;
+    }
     if (!spot) { L('travel unknown spot', { spot: wanted }); return false; }
     const t = now();
-    F.travel = { spot: spot.id, state: Travel.start(spot.id, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
+    F.travel = { spot: spot.id, spotDef: spot, spotLabel: spot.label || null, state: Travel.start(spot, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
     pageFrameSample();   // frame history from the first tick, before the walk needs a reading
-    L('travel start', { spot: spot.id });
+    L('travel start', { spot: spot.id, scene: spot.scene || null });
     return true;
   };
 
@@ -1814,7 +1870,7 @@
     const t = now();
     if (F.travel.holdUntil > t) return F.travelState();
     const st = F.travel.state;
-    const spot = Travel.spotOf(F.travel.spot);
+    const spot = travelSpot() || Travel.spotOf(F.travel.spot);
     let obs;
     try { obs = travelObserve(); } catch (e) { obs = {}; }
     const res = Travel.next(st, obs, t);

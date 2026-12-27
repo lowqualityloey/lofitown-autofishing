@@ -30,9 +30,10 @@
   var LAST_STOP_KEY = 'autofish.laststop.v1';
   var LAST_STOP_TTL_MS = 24 * 60 * 60 * 1000;
   // The seat an auto-reload returns to. The routine lives in src/travel.js + autofish.js. It is a
-  // validated setting, not a constant: '' means Off (no walk), and an unknown id is refused at both
-  // ends rather than silently walking to another zone.
-  var RETURN_SPOT_DEFAULT = 'vivid-swamp-marlins-rear';
+  // validated setting, not a constant: 'last-seat' follows the player's last fishing seat, '' means
+  // Off (no walk), and an unknown id is refused at both ends rather than silently walking to
+  // another zone. The fixed Vivid Swamp seat stays available.
+  var RETURN_SPOT_DEFAULT = 'last-seat';
   var returnSpotPref = RETURN_SPOT_DEFAULT;
   var BUDGET_KEY = 'autofish:budget:v1';
   var BUDGET_PREFIX = BUDGET_KEY + ':';
@@ -5267,8 +5268,80 @@
       // blocked store writes no field and the page falls back to the legacy path.
       tabId: tab || undefined,
       returnSpot: returnSpotPref || undefined,
+      lastSeat: lastSeatForReload(),
       at: Date.now()
     };
+  }
+
+  /* The last fishing seat follows the player across zones: { scene, x, y, face, at } stored per
+   * profile. The capture reads F.seatSnapshot() (game scene, seated position and facing) and writes
+   * only when scene, facing, or position by more than half a pixel changes. */
+  const LAST_SEAT_ID = 'last-seat';
+  const LAST_SEAT_PREFIX = 'autofish.lastseat.v1:';
+  /** @type {any} */
+  var lastSeatCache = null;
+  var lastSeatOwner = '';
+
+  /** @param {any} rec */
+  function normalizeLastSeat(rec) {
+    if (!rec || typeof rec !== 'object') return null;
+    var scene = typeof rec.scene === 'string' ? rec.scene.trim() : '';
+    if (!scene || scene.length > 80) return null;
+    if (typeof rec.x !== 'number' || !isFinite(rec.x) || rec.x < -1000 || rec.x > 10000) return null;
+    if (typeof rec.y !== 'number' || !isFinite(rec.y) || rec.y < -1000 || rec.y > 10000) return null;
+    var face = (rec.face === 'ArrowUp' || rec.face === 'ArrowDown' || rec.face === 'ArrowLeft' || rec.face === 'ArrowRight')
+      ? rec.face : 'ArrowUp';
+    return {
+      scene: scene,
+      x: rec.x,
+      y: rec.y,
+      face: face,
+      at: (typeof rec.at === 'number' && isFinite(rec.at)) ? rec.at : Date.now()
+    };
+  }
+
+  /** @param {string} [profile] */
+  function lastSeatKey(profile) {
+    return LAST_SEAT_PREFIX + (profile || 'default');
+  }
+
+  /** @param {string} [profile] */
+  function readLastSeat(profile) {
+    var p = profile || ((typeof profileName === 'function') ? profileName() : 'default');
+    return normalizeLastSeat(readJSON(lastSeatKey(p), null));
+  }
+
+  /** @param {any} a @param {any} b */
+  function lastSeatChanged(a, b) {
+    if (!a || !b) return true;
+    if (a.scene !== b.scene || a.face !== b.face) return true;
+    return Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5;
+  }
+
+  /** Refresh the per-profile last-seat record from the live page, or keep the stored one. */
+  function refreshLastSeat() {
+    var profile = (typeof profileName === 'function') ? profileName() : 'default';
+    if (!lastSeatCache || lastSeatOwner !== profile) {
+      lastSeatCache = readLastSeat(profile);
+      lastSeatOwner = profile;
+    }
+    var snap = null;
+    try {
+      var f = fish();
+      snap = (f && f.seatSnapshot) ? f.seatSnapshot() : null;
+    } catch (e) { snap = null; }
+    var rec = normalizeLastSeat(snap);
+    if (rec && lastSeatChanged(rec, lastSeatCache)) {
+      lastSeatCache = rec;
+      writeJSON(lastSeatKey(profile), rec);
+    }
+    return lastSeatCache;
+  }
+
+  /** The last-seat record carried with a reload heartbeat; only when Last seat is selected. */
+  function lastSeatForReload() {
+    if (returnSpotPref !== LAST_SEAT_ID) return undefined;
+    return refreshLastSeat() || undefined;
   }
 
   function writeHeartbeat() {
@@ -5369,15 +5442,34 @@
   /** Resolve and arm the return walk once; the repair and external branches share it. @param {any} live */
   function armReturnSpot(live) {
     var spotId = live && typeof live.returnSpot === 'string' && live.returnSpot ? live.returnSpot : null;
-    var spot = spotId ? resolveReturnSpot(spotId) : null;
+    /** @type {any} */
+    var seat = null;
+    /** @type {any} */
+    var spot = null;
+    if (spotId === LAST_SEAT_ID) {
+      seat = (live && live.lastSeat) ? normalizeLastSeat(live.lastSeat) : null;
+      if (!seat) seat = readLastSeat();
+      if (seat) {
+        var T = window.AutoFishTravel;
+        var zone = (T && T.sceneLabel) ? T.sceneLabel(seat.scene) : seat.scene;
+        spot = { id: LAST_SEAT_ID, label: 'last seat in ' + zone };
+      }
+    } else if (spotId) {
+      spot = resolveReturnSpot(spotId);
+    }
     var seated = false;
     try {
       var core = fish();
       seated = !!(core && ((core.seatState && core.seatState() === true) || (core.findBubble && core.findBubble())));
     } catch (e) { seated = false; }
     var armed = false;
-    if (spot && !seated) { try { armed = !!(fish() && fish().returnToSpot && fish().returnToSpot(spot.id)); } catch (e) { armed = false; } }
-    return { spotId: spotId, spot: spot, seated: seated, armed: armed };
+    if (spot && !seated) {
+      try {
+        var core = fish();
+        armed = !!(core && core.returnToSpot && (seat ? core.returnToSpot(spot.id, seat) : core.returnToSpot(spot.id)));
+      } catch (e) { armed = false; }
+    }
+    return { spotId: spotId, spot: spot, seat: seat, seated: seated, armed: armed };
   }
 
   /** The run this tab owns across reload or restore, or null. The tab id is the ownership proof. */
@@ -5476,6 +5568,7 @@
     var done = ext.navType === 'reload' ? 'page reloaded externally · run continued' : 'page restored · run continued';
     if (ret.armed && ret.spot) showTempBanner(done + ' · returning to the ' + ret.spot.label, '', 12000);
     else if (ret.spot && ret.seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
+    else if (ret.spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
     else if (ret.spotId) showTempBanner(done + ' · unknown return seat "' + ret.spotId + '" — not travelling; sit manually', 'warn', 12000);
     else showTempBanner(done, 'success', 8000);
     return state.phase === 'waiting' ? done + ' — waiting for the clock window' : done;
@@ -5594,6 +5687,7 @@
                 : 'game reloaded after a stuck catch · run continued';
         if (armed && spot) showTempBanner(done + ' · returning to the ' + spot.label, '', 12000);
         else if (spot && seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
+        else if (spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
         else if (spotId) showTempBanner(done + ' · unknown return seat "' + spotId + '" — not travelling; sit manually', 'warn', 12000);
         else showTempBanner(done, 'success', 8000);
         return done;
@@ -9227,7 +9321,7 @@
           ? 'returned to the seat in ' + secs + ' s · fishing'
           : 'return to seat: ' + phaseRaw + ' · ' + secs + ' s' + (lastActionRaw ? ' · ' + lastActionRaw : '');
     }
-    m.title = m.text ? 'the reload repair walking back to the Vivid Swamp seat' : '';
+    m.title = m.text ? 'the reload repair walking back to the return spot' : '';
     diagMemo.rowFormats++;
     setDiagText(ui.diagTravel, m.text, m.title);
   }
@@ -10775,6 +10869,9 @@
   }
 
   function tickOnce(tp) {
+    // Remember the seat the player is fishing from before any reload can navigate away.
+    try { refreshLastSeat(); } catch (e) { noteTickError('lastSeat', e); }
+    tickMark(tp, 'lastSeat');
     // The reload repair's walk home. It runs before the status read so the same tick sees the new
     // phase; the core ignores input while it is active (loopIo.traveling).
     try {

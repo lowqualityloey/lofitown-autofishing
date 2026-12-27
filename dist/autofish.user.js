@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.133
+// @version      3.9.134
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -7398,9 +7398,10 @@ const SPECIES = [
  *
  * The auto-reload repair (result-missing, cast-stall) reloads the page and continues the same run,
  * but the reloaded page lands on the login screen and Play drops the character in Main Town. This
- * module is the pure decision half of walking back to the Vivid Swamp seat; the host adapter in
- * autofish.js reads the page and performs the actions. No DOM, no timers: every transition is
- * driven by an observation and a clock, so the whole route is testable in Node.
+ * module is the pure decision half of walking back to a fishing seat: the fixed Vivid Swamp seat
+ * and the dynamic "last seat" (scene + x/y + facing recorded while the player fished). The host
+ * adapter in autofish.js reads the page and performs the actions. No DOM, no timers: every
+ * transition is driven by an observation and a clock, so the whole route is testable in Node.
  *
  * UMD: browser global AutoFishTravel, CommonJS require('./src/travel.js').
  */
@@ -7411,14 +7412,42 @@ const SPECIES = [
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  const LAST_SEAT = 'last-seat';
+  /** Scene id -> human label and World Map button aria-label. mapLabel null: no map shortcut. */
+  const SCENE_LABELS = {
+    main: { label: 'Main Town', mapLabel: 'Main Town' },
+    fishing: { label: 'Fishing Pier', mapLabel: 'Fishing Pier' },
+    'vivid-swamp': { label: 'Vivid Swamp', mapLabel: 'Vivid Swamp' },
+    'volcanic-beach': { label: 'Volcanic Island', mapLabel: 'Volcanic Island' },
+    arctic: { label: 'Arctic', mapLabel: 'Arctic' },
+    'evernight-peak': { label: 'Evernight Peak', mapLabel: 'Evernight Peak' },
+    // Known scenes with no World Map button: same-scene returns still walk; other scenes fail honestly.
+    'winter-cottage': { label: 'Winter Cottage', mapLabel: null },
+    'volcanic-spa-interior': { label: 'Volcanic Spa Interior', mapLabel: null },
+    'vivid-swamp-tree-interior': { label: 'Vivid Swamp Tree Interior', mapLabel: null },
+    'arctic-whale-bar': { label: "John's Whale Bar", mapLabel: null },
+    'fishing-shop': { label: 'Fishing Shop', mapLabel: null },
+  };
+  const FACE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
   /**
-   * The seat route, calibrated live on 2026-12-05 (docs/LIVE-TESTING.md): Play → World Map →
-   * Vivid Swamp tile → ArrowLeft until the player reaches the shoreline → ArrowUp one second →
-   * portable seat → CAST!. The primary target is the player's world x, which does not move when
-   * the game's zoom changes; the camera target is the default-zoom fallback, and the fixed holds
-   * are the last resort when neither the game object nor the stage transform can be read.
+   * The seat routes. The Vivid Swamp route was calibrated live on 2026-12-05
+   * (docs/LIVE-TESTING.md): Play → World Map → Vivid Swamp tile → ArrowLeft until the player
+   * reaches the shoreline → ArrowUp one second → portable seat → CAST!. The primary target is the
+   * player's world x, which does not move when the game's zoom changes; the camera target is the
+   * default-zoom fallback, and the fixed holds are the last resort when neither the game object nor
+   * the stage transform can be read. `last-seat` is a menu placeholder only: the dynamic spot is
+   * built per saved seat by lastSeatSpot().
+   * @type {Record<string, any>}
    */
   const SPOTS = {
+    'last-seat': {
+      id: 'last-seat',
+      dynamic: true,
+      menuLabel: 'Last seat (automatic)',
+      label: 'last seat',
+      zoneLabel: null,
+    },
     'vivid-swamp-marlins-rear': {
       id: 'vivid-swamp-marlins-rear',
       zoneLabel: 'Vivid Swamp',
@@ -7470,6 +7499,59 @@ const SPECIES = [
     return (typeof id === 'string' && id && SPOTS[id]) ? SPOTS[id] : null;
   }
 
+  /** @param {string | null | undefined} scene */
+  function sceneLabel(scene) {
+    if (typeof scene !== 'string' || !scene) return 'unknown zone';
+    return (SCENE_LABELS[scene] && SCENE_LABELS[scene].label) || scene;
+  }
+
+  /** The World Map button label for a scene, or null when the scene has no map shortcut. */
+  /** @param {string | null | undefined} scene */
+  function sceneMapLabel(scene) {
+    if (typeof scene !== 'string' || !scene) return null;
+    return (SCENE_LABELS[scene] && SCENE_LABELS[scene].mapLabel) || null;
+  }
+
+  /** Build the dynamic route spot from a saved seat record, or null when the record is not valid. */
+  /** @param {any} seat */
+  function lastSeatSpot(seat) {
+    if (!seat || typeof seat !== 'object') return null;
+    const scene = typeof seat.scene === 'string' ? seat.scene.trim() : '';
+    if (!scene || scene.length > 80) return null;
+    const x = (typeof seat.x === 'number' && isFinite(seat.x)) ? seat.x : NaN;
+    const y = (typeof seat.y === 'number' && isFinite(seat.y)) ? seat.y : NaN;
+    if (!isFinite(x) || !isFinite(y) || x < -1000 || x > 10000 || y < -1000 || y > 10000) return null;
+    const faceKey = FACE_KEYS.indexOf(seat.face) >= 0 ? seat.face : 'ArrowUp';
+    return {
+      id: LAST_SEAT,
+      dynamic: true,
+      scene: scene,
+      zoneLabel: sceneMapLabel(scene),
+      label: 'last seat in ' + sceneLabel(scene),
+      menuLabel: 'Last seat (automatic)',
+      seatLabel: 'Sit in a portable seat',
+      targetX: Math.round(x * 10) / 10,
+      targetY: Math.round(y * 10) / 10,
+      faceKey: faceKey,
+      walkPxPerMs: 0.09,
+      walkStepMs: 400,
+      walkMinMs: 80,
+      walkTolerance: 8,          // saved-facing axis may stop short; the cross axis must be reached
+      walkCapMs: 18000,
+      walkUpMs: 0,
+      nudgeUpMs: 600,
+      stallFps: 8,
+      minFps: 30,
+      bootCapMs: 20000,
+      playCapMs: 15000,
+      mapCapMs: 5000,
+      zoneCapMs: 8000,
+      seatCapMs: 2500,
+      verifyCapMs: 4000,
+      budgetMs: 90000,
+    };
+  }
+
   /** @param {string} kind @param {Record<string, any>} [extra] */
   function action(kind, extra) {
     return Object.assign({ kind: kind }, extra || {});
@@ -7516,44 +7598,79 @@ const SPECIES = [
 
   /**
    * A fresh route. `now` and every later clock are the same millisecond clock.
-   * @param {string | null | undefined} spotId
+   * @param {any} spotOrId a spot id or a built spot (for example lastSeatSpot(seat))
    * @param {number} now
    */
-  function start(spotId, now) {
-    const spot = spotOf(spotId);
+  function start(spotOrId, now) {
+    const spot = (typeof spotOrId === 'string') ? spotOf(spotOrId) : spotOrId;
     return {
       spot: spot.id,
-      step: 'boot',          // boot|play|map|mapWait|zoneWait|walkLeft|walkUp|sit|sitWait|sitRetry|verify|verifyNudge|done|failed
+      def: spot,
+      step: 'boot',          // boot|play|map|mapWait|zoneWait|walkSeat|walkLeft|walkUp|sit|sitWait|sitRetry|verify|verifyNudge|done|failed
       startedAt: now,
       deadline: now + spot.budgetMs,
       stepAt: now,
       until: now,            // no action is due before this
       reason: null,
+      sceneAt: 0,
       attempts: { map: 0, seat: 0, nudge: 0 },
-      walk: { leftMs: 0, fixed: 0, slow: 0 },
+      walk: { leftMs: 0, fixed: 0, slow: 0, blind: 0, lastAxis: null, lastX: null, lastY: null, stuckX: 0, stuckY: 0, crossReached: false, crossDir: 0 },
       lastAction: null,
       actions: 0,
     };
   }
 
   /**
+   * The HUD is visible after Play. A fixed spot opens the map. A dynamic spot walks directly when
+   * the page is already in its scene, opens the map when the scene has a button, waits briefly for
+   * an unreadable scene, or fails instead of walking in the wrong zone.
+   * @param {any} s @param {any} spot @param {any} o @param {number} now
+   */
+  function startFromTown(s, spot, o, now) {
+    if (!spot.dynamic) {
+      s.attempts.map = 1;
+      go(s, 'mapWait', now, spot.mapCapMs);
+      return { state: s, action: action('clickMap') };
+    }
+    const scene = (typeof o.scene === 'string' && o.scene) ? o.scene : null;
+    if (!scene) {
+      if (!s.sceneAt) s.sceneAt = now;
+      if (now - s.sceneAt > 3000) return fail(s, 'last seat zone could not be read', now);
+      s.until = now + 300;
+      return { state: s, action: action('wait') };
+    }
+    s.sceneAt = 0;
+    if (scene === spot.scene) {
+      go(s, 'walkSeat', now, 0);
+      return null;
+    }
+    if (spot.zoneLabel) {
+      s.attempts.map = 1;
+      go(s, 'mapWait', now, 400);
+      return { state: s, action: action('clickMap') };
+    }
+    return fail(s, 'last seat is in ' + sceneLabel(spot.scene) + ' and cannot be reached from the map', now);
+  }
+
+  /**
    * One planning tick. Pure: it only reads `state` and `obs` and mutates `state`.
    *
    * Observations the adapter provides:
-   *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null), seated, prompt,
+   *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null),
+   *   playerY (number | null), scene (string | null), seated, prompt,
    *   fps (number | null — the game's own frame rate, so a stalled page is not blamed on the walk)
    *
    * Actions it can return:
    *   clickPlay | clickMap | clickZone | sit | hold {key, ms} | wait | done | fail {reason}
    *
    * @param {any} state
-   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, cameraLeft?: number | null, playerX?: number | null, seated?: boolean, prompt?: boolean, fps?: number | null}} obs
+   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, scene?: string | null, cameraLeft?: number | null, playerX?: number | null, playerY?: number | null, seated?: boolean, prompt?: boolean, fps?: number | null}} obs
    * @param {number} now
    * @returns {{state: any, action: any}}
    */
   function next(state, obs, now) {
     const s = state;
-    const spot = spotOf(s.spot);
+    const spot = (s.def && s.def.id === s.spot) ? s.def : spotOf(s.spot);
     const o = obs || {};
     if (s.step === 'done' || s.step === 'failed') return { state: s, action: null };
     if (now > s.deadline) return fail(s, 'budget', now);
@@ -7562,9 +7679,9 @@ const SPECIES = [
     switch (s.step) {
       case 'boot':
         if (o.hud) {
-          s.attempts.map = 1;
-          go(s, 'mapWait', now, spot.mapCapMs);
-          return { state: s, action: action('clickMap') };
+          const readyBoot = startFromTown(s, spot, o, now);
+          if (readyBoot) return readyBoot;
+          return next(s, o, now);
         }
         if (o.playVisible) {
           go(s, 'play', now, 1200);
@@ -7576,9 +7693,9 @@ const SPECIES = [
 
       case 'play':
         if (o.hud) {
-          s.attempts.map = 1;
-          go(s, 'mapWait', now, spot.mapCapMs);
-          return { state: s, action: action('clickMap') };
+          const readyPlay = startFromTown(s, spot, o, now);
+          if (readyPlay) return readyPlay;
+          return next(s, o, now);
         }
         if (now - s.stepAt > spot.playCapMs) return fail(s, 'play did not enter town', now);
         s.until = now + 500;
@@ -7587,17 +7704,31 @@ const SPECIES = [
       case 'mapWait':
         if (o.mapOpen) {
           // The map is up. The zone tile is clicked once; the next state waits for it to close.
-          go(s, 'zoneWait', now, spot.zoneCapMs);
+          // The dynamic route polls its saved scene every 400 ms instead of waiting out the cap.
+          go(s, 'zoneWait', now, spot.dynamic ? 400 : spot.zoneCapMs);
           return { state: s, action: action('clickZone') };
+        }
+        if (spot.dynamic && now - s.stepAt < spot.mapCapMs) {
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
         }
         if (s.attempts.map < 2) {
           s.attempts.map++;
-          go(s, 'mapWait', now, spot.mapCapMs);
+          go(s, 'mapWait', now, spot.dynamic ? 400 : spot.mapCapMs);
           return { state: s, action: action('clickMap') };
         }
         return fail(s, 'map did not open', now);
 
       case 'zoneWait':
+        if (spot.dynamic) {
+          if (o.scene === spot.scene) {
+            go(s, 'walkSeat', now, 0);
+            return next(s, o, now);
+          }
+          if (now - s.stepAt > spot.zoneCapMs) return fail(s, 'zone did not open', now);
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
         if (!o.mapOpen) {
           go(s, 'walkLeft', now, 0);
           // fall through to the first walk action on the same tick
@@ -7666,6 +7797,98 @@ const SPECIES = [
         return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.walkUpMs }) };
       }
 
+      case 'walkSeat': {
+        if (o.seated) {
+          go(s, 'verify', now, 0);
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+        const px = typeof o.playerX === 'number' && isFinite(o.playerX) ? o.playerX : null;
+        const py = typeof o.playerY === 'number' && isFinite(o.playerY) ? o.playerY : null;
+        if (px == null || py == null) {
+          s.walk.blind = (s.walk.blind || 0) + 1;
+          if (s.walk.blind >= 10) return fail(s, 'cannot read the player position', now);
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+        s.walk.blind = 0;
+        // Only the saved-facing axis may stop short (inside its 8 px tolerance): the sit click
+        // accepts a short final approach along that axis. The cross axis must be reached: a
+        // hold on it has to touch or cross the target line. A cross axis still short of the
+        // target (for example, blocked by a wall) keeps walking or fails; it never sits.
+        const faceHoriz = spot.faceKey === 'ArrowLeft' || spot.faceKey === 'ArrowRight';
+        const faceAxis = faceHoriz ? 'x' : 'y';
+        const crossAxis = faceHoriz ? 'y' : 'x';
+        const tol = spot.walkTolerance || 8;
+        const dx = spot.targetX - px;
+        const dy = spot.targetY - py;
+        const adx = Math.abs(dx);
+        const ady = Math.abs(dy);
+        const faceErr = faceAxis === 'x' ? adx : ady;
+        const crossErr = faceAxis === 'x' ? ady : adx;
+        const crossDelta = faceAxis === 'x' ? dy : dx;
+        // A tiny gap counts as on target so float noise cannot bounce the walk; otherwise the
+        // cross axis is reached once the position is at or past the target from the side the
+        // last cross-axis hold approached from.
+        if (!s.walk.crossReached) {
+          if (crossErr <= 0.5) s.walk.crossReached = true;
+          else if (s.walk.crossDir && (crossDelta > 0 ? 1 : -1) !== s.walk.crossDir) s.walk.crossReached = true;
+        }
+        if (faceErr <= tol && s.walk.crossReached) {
+          go(s, 'sitWait', now, spot.seatCapMs);
+          return { state: s, action: action('sit') };
+        }
+        const fps = readFps(o.fps);
+        if (fps != null && fps < spot.stallFps) {
+          if (++s.walk.slow >= 2) return fail(s, stallReason(fps), now);
+          s.until = now + 500;
+          return { state: s, action: action('wait') };
+        }
+        s.walk.slow = 0;
+        // A hold that moved less than 0.75 px means a wall blocks that axis. The count is
+        // consecutive: any real movement on the axis clears it.
+        if (s.walk.lastAxis && s.walk.lastX != null) {
+          const moved = Math.abs(px - s.walk.lastX) + Math.abs(py - s.walk.lastY);
+          if (moved < 0.75) {
+            if (s.walk.lastAxis === 'x') s.walk.stuckX = (s.walk.stuckX || 0) + 1;
+            else s.walk.stuckY = (s.walk.stuckY || 0) + 1;
+          } else if (s.walk.lastAxis === 'x') {
+            s.walk.stuckX = 0;
+          } else {
+            s.walk.stuckY = 0;
+          }
+        }
+        // Approach on the facing axis last, so the last movement usually sets the sit facing.
+        /** @param {string} axis */
+        const usable = (axis) => {
+          if (axis === crossAxis && s.walk.crossReached) return false;
+          const need = axis === 'x' ? adx : ady;
+          const limit = axis === faceAxis ? tol : 0.5;
+          const stuck = axis === 'x' ? (s.walk.stuckX || 0) : (s.walk.stuckY || 0);
+          return need > limit && stuck < 3;
+        };
+        /** @type {'x' | 'y' | null} */
+        let axis = null;
+        if (usable(crossAxis)) axis = crossAxis;
+        else if (usable(faceAxis)) axis = faceAxis;
+        if (!axis) return fail(s, 'did not reach the last seat', now);
+        if (s.walk.leftMs >= spot.walkCapMs) {
+          return fail(s, fps != null && fps < spot.minFps ? stallReason(fps) : 'did not reach the last seat', now);
+        }
+        const d = axis === 'x' ? dx : dy;
+        const key = axis === 'x'
+          ? (d > 0 ? 'ArrowRight' : 'ArrowLeft')
+          : (d > 0 ? 'ArrowDown' : 'ArrowUp');
+        const ms = Math.max(spot.walkMinMs || 80, Math.min(spot.walkStepMs, Math.round(Math.abs(d) / spot.walkPxPerMs)));
+        if (axis === crossAxis) s.walk.crossDir = d > 0 ? 1 : -1;
+        s.walk.leftMs += ms;
+        s.walk.lastAxis = axis;
+        s.walk.lastX = px;
+        s.walk.lastY = py;
+        s.until = now + ms + 120;
+        return { state: s, action: action('hold', { key: key, ms: ms }) };
+      }
+
       case 'walkUp':
         // The ArrowUp hold has finished: one seat click, then wait for the game to seat it.
         go(s, 'sitWait', now, spot.seatCapMs);
@@ -7727,7 +7950,7 @@ const SPECIES = [
     return s.step;
   }
 
-  return { SPOTS, DEFAULT_SPOT, spotOf, trySpot, start, next, phaseOf };
+  return { LAST_SEAT, SPOTS, DEFAULT_SPOT, sceneLabel, sceneMapLabel, lastSeatSpot, spotOf, trySpot, start, next, phaseOf };
 });
 
 // @ts-check
@@ -10251,7 +10474,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.133" };
+  const F = { version: "3.9.134" };
   const now = () => performance.now();
   const PIP_MIN_FPS = 15;
   const PIP_FPS_WINDOW_MS = 5000;
@@ -11704,6 +11927,45 @@ const SPECIES = [
     } catch (e) { return null; }
   };
 
+  /** Current game scene id (`fishing`, `vivid-swamp`, `winter-cottage`, ...), or null. Primary read
+   * is game.currentScene.name; a public room id without a burrow prefix is the fallback. */
+  F.sceneName = function () {
+    try {
+      var game = castGame();
+      var name = game && game.currentScene && typeof game.currentScene.name === 'string' ? game.currentScene.name : '';
+      if (!name) {
+        var room = game && typeof game.currentServerRoomId === 'string' ? game.currentServerRoomId : '';
+        if (room && !/^(shared-)?burrow:/.test(room)) name = room.split(':')[0];
+      }
+      name = String(name || '').trim();
+      return name && name.length <= 80 ? name : null;
+    } catch (e) { return null; }
+  };
+
+  /** The player's current fishing seat: scene, world x/y, facing arrow, seat id and time. Null when
+   * the player is not seated, the seat id is missing, or the position/scene cannot be read. */
+  F.seatSnapshot = function () {
+    try {
+      if (F.seatState() !== true) return null;
+      var pp = F.playerPos();
+      if (!pp || typeof pp.x !== 'number' || typeof pp.y !== 'number' || !isFinite(pp.x) || !isFinite(pp.y)) return null;
+      var seatId = typeof pp.seat === 'string' && pp.seat ? pp.seat : null;
+      if (!seatId) return null;
+      var scene = F.sceneName();
+      if (!scene) return null;
+      var anim = String(pp.anim || '');
+      var face = anim === 'sit_up' ? 'ArrowUp' : anim === 'sit_down' ? 'ArrowDown' : anim === 'sit_left' ? 'ArrowLeft' : anim === 'sit_right' ? 'ArrowRight' : 'ArrowUp';
+      return {
+        scene: scene,
+        x: Math.round(pp.x * 10) / 10,
+        y: Math.round(pp.y * 10) / 10,
+        face: face,
+        seat: seatId,
+        at: Date.now(),
+      };
+    } catch (e) { return null; }
+  };
+
   /* ------------------------------------ return to the fishing spot (3.9.94) ---- */
   /* The pure route lives in src/travel.js. This half reads the page and performs its actions; it
    * runs only after an auto-reload repair, and the core ignores input while travelActive() is true. */
@@ -11918,25 +12180,33 @@ const SPECIES = [
 
   /** Fresh observations for the planner. A throwing read must not end the route. */
   function travelObserve() {
-    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, cameraLeft: null, playerX: null, seated: false, prompt: false, fps: null };
-    const label = travelLabel(Travel.spotOf(F.travel.spot).zoneLabel);
+    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, fps: null };
+    const spot = travelSpot() || Travel.spotOf(F.travel.spot);
+    const zoneLabel = spot.zoneLabel;
+    const mapOpen = !!(zoneLabel && (travelLabel(zoneLabel) || travelButton(zoneLabel)));
     let seated = null;
     try { seated = F.seatState(); } catch (e) { seated = null; }
     let prompt = false;
     try { prompt = !!F.findBubble(); } catch (e) { prompt = false; }
-    // The player's world x is the zoom-independent walk reference; the camera is the fallback for
+    // The player's world x/y is the zoom-independent walk reference; the camera is the fallback for
     // a page where the game object cannot be read. F.playerPos() is the same read Diagnostics shows.
     let playerX = null;
+    let playerY = null;
     try {
       const pp = F.playerPos ? F.playerPos() : null;
       if (pp && typeof pp.x === 'number' && isFinite(pp.x)) playerX = pp.x;
-    } catch (e) { playerX = null; }
+      if (pp && typeof pp.y === 'number' && isFinite(pp.y)) playerY = pp.y;
+    } catch (e) { playerX = null; playerY = null; }
+    let scene = null;
+    try { scene = F.sceneName ? F.sceneName() : null; } catch (e) { scene = null; }
     return {
       playVisible: !!travelButton('Play'),
       hud: !!travelButton('World Map'),
-      mapOpen: !!label,
+      mapOpen: mapOpen,
+      scene: scene,
       cameraLeft: travelCameraLeft(),
       playerX: playerX,
+      playerY: playerY,
       seated: seated === true,
       prompt: prompt,
       fps: travelFps(),
@@ -11946,6 +12216,7 @@ const SPECIES = [
   /** The armed spot, or null when the id is not one this build knows. */
   function travelSpot() {
     if (!Travel || !F.travel) return null;
+    if (F.travel.spotDef) return F.travel.spotDef;
     return (Travel.trySpot && Travel.trySpot(F.travel.spot)) || null;
   }
 
@@ -11960,7 +12231,7 @@ const SPECIES = [
     const spot = (Travel && Travel.trySpot && Travel.trySpot(rec.spot)) || null;
     return {
       spot: rec.spot,
-      label: spot ? spot.label : null,
+      label: rec.spotLabel || (spot ? spot.label : null),
       phase: st.step,
       reason: st.reason || null,
       elapsedMs: Math.round((rec.endedAt || now()) - rec.startedAt),
@@ -11975,6 +12246,7 @@ const SPECIES = [
   function travelFinish() {
     F.lastTravel = {
       spot: F.travel.spot,
+      spotLabel: F.travel.spotLabel || null,
       state: F.travel.state,
       startedAt: F.travel.startedAt,
       endedAt: now(),
@@ -11987,16 +12259,23 @@ const SPECIES = [
 
   /** Arm the route. Called by the panel before the continued run's startCore. An id this build
    * does not know is refused and logged instead of defaulting to another zone. */
-  F.returnToSpot = function (spotId) {
+  F.returnToSpot = function (spotId, seat) {
     if (!Travel) { L('travel unavailable', {}); return false; }
     travelRelease();
     const wanted = (typeof spotId === 'string' && spotId) ? spotId : Travel.DEFAULT_SPOT;
-    const spot = Travel.trySpot ? Travel.trySpot(wanted) : null;
+    /** @type {any} */
+    let spot = null;
+    if (wanted === Travel.LAST_SEAT) {
+      spot = (Travel.lastSeatSpot && Travel.lastSeatSpot(seat)) || null;
+      if (!spot) { L('travel last seat missing', {}); return false; }
+    } else {
+      spot = Travel.trySpot ? Travel.trySpot(wanted) : null;
+    }
     if (!spot) { L('travel unknown spot', { spot: wanted }); return false; }
     const t = now();
-    F.travel = { spot: spot.id, state: Travel.start(spot.id, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
+    F.travel = { spot: spot.id, spotDef: spot, spotLabel: spot.label || null, state: Travel.start(spot, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
     pageFrameSample();   // frame history from the first tick, before the walk needs a reading
-    L('travel start', { spot: spot.id });
+    L('travel start', { spot: spot.id, scene: spot.scene || null });
     return true;
   };
 
@@ -12017,7 +12296,7 @@ const SPECIES = [
     const t = now();
     if (F.travel.holdUntil > t) return F.travelState();
     const st = F.travel.state;
-    const spot = Travel.spotOf(F.travel.spot);
+    const spot = travelSpot() || Travel.spotOf(F.travel.spot);
     let obs;
     try { obs = travelObserve(); } catch (e) { obs = {}; }
     const res = Travel.next(st, obs, t);
@@ -18592,9 +18871,10 @@ const SPECIES = [
   var LAST_STOP_KEY = 'autofish.laststop.v1';
   var LAST_STOP_TTL_MS = 24 * 60 * 60 * 1000;
   // The seat an auto-reload returns to. The routine lives in src/travel.js + autofish.js. It is a
-  // validated setting, not a constant: '' means Off (no walk), and an unknown id is refused at both
-  // ends rather than silently walking to another zone.
-  var RETURN_SPOT_DEFAULT = 'vivid-swamp-marlins-rear';
+  // validated setting, not a constant: 'last-seat' follows the player's last fishing seat, '' means
+  // Off (no walk), and an unknown id is refused at both ends rather than silently walking to
+  // another zone. The fixed Vivid Swamp seat stays available.
+  var RETURN_SPOT_DEFAULT = 'last-seat';
   var returnSpotPref = RETURN_SPOT_DEFAULT;
   var BUDGET_KEY = 'autofish:budget:v1';
   var BUDGET_PREFIX = BUDGET_KEY + ':';
@@ -23829,8 +24109,80 @@ const SPECIES = [
       // blocked store writes no field and the page falls back to the legacy path.
       tabId: tab || undefined,
       returnSpot: returnSpotPref || undefined,
+      lastSeat: lastSeatForReload(),
       at: Date.now()
     };
+  }
+
+  /* The last fishing seat follows the player across zones: { scene, x, y, face, at } stored per
+   * profile. The capture reads F.seatSnapshot() (game scene, seated position and facing) and writes
+   * only when scene, facing, or position by more than half a pixel changes. */
+  const LAST_SEAT_ID = 'last-seat';
+  const LAST_SEAT_PREFIX = 'autofish.lastseat.v1:';
+  /** @type {any} */
+  var lastSeatCache = null;
+  var lastSeatOwner = '';
+
+  /** @param {any} rec */
+  function normalizeLastSeat(rec) {
+    if (!rec || typeof rec !== 'object') return null;
+    var scene = typeof rec.scene === 'string' ? rec.scene.trim() : '';
+    if (!scene || scene.length > 80) return null;
+    if (typeof rec.x !== 'number' || !isFinite(rec.x) || rec.x < -1000 || rec.x > 10000) return null;
+    if (typeof rec.y !== 'number' || !isFinite(rec.y) || rec.y < -1000 || rec.y > 10000) return null;
+    var face = (rec.face === 'ArrowUp' || rec.face === 'ArrowDown' || rec.face === 'ArrowLeft' || rec.face === 'ArrowRight')
+      ? rec.face : 'ArrowUp';
+    return {
+      scene: scene,
+      x: rec.x,
+      y: rec.y,
+      face: face,
+      at: (typeof rec.at === 'number' && isFinite(rec.at)) ? rec.at : Date.now()
+    };
+  }
+
+  /** @param {string} [profile] */
+  function lastSeatKey(profile) {
+    return LAST_SEAT_PREFIX + (profile || 'default');
+  }
+
+  /** @param {string} [profile] */
+  function readLastSeat(profile) {
+    var p = profile || ((typeof profileName === 'function') ? profileName() : 'default');
+    return normalizeLastSeat(readJSON(lastSeatKey(p), null));
+  }
+
+  /** @param {any} a @param {any} b */
+  function lastSeatChanged(a, b) {
+    if (!a || !b) return true;
+    if (a.scene !== b.scene || a.face !== b.face) return true;
+    return Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5;
+  }
+
+  /** Refresh the per-profile last-seat record from the live page, or keep the stored one. */
+  function refreshLastSeat() {
+    var profile = (typeof profileName === 'function') ? profileName() : 'default';
+    if (!lastSeatCache || lastSeatOwner !== profile) {
+      lastSeatCache = readLastSeat(profile);
+      lastSeatOwner = profile;
+    }
+    var snap = null;
+    try {
+      var f = fish();
+      snap = (f && f.seatSnapshot) ? f.seatSnapshot() : null;
+    } catch (e) { snap = null; }
+    var rec = normalizeLastSeat(snap);
+    if (rec && lastSeatChanged(rec, lastSeatCache)) {
+      lastSeatCache = rec;
+      writeJSON(lastSeatKey(profile), rec);
+    }
+    return lastSeatCache;
+  }
+
+  /** The last-seat record carried with a reload heartbeat; only when Last seat is selected. */
+  function lastSeatForReload() {
+    if (returnSpotPref !== LAST_SEAT_ID) return undefined;
+    return refreshLastSeat() || undefined;
   }
 
   function writeHeartbeat() {
@@ -23931,15 +24283,34 @@ const SPECIES = [
   /** Resolve and arm the return walk once; the repair and external branches share it. @param {any} live */
   function armReturnSpot(live) {
     var spotId = live && typeof live.returnSpot === 'string' && live.returnSpot ? live.returnSpot : null;
-    var spot = spotId ? resolveReturnSpot(spotId) : null;
+    /** @type {any} */
+    var seat = null;
+    /** @type {any} */
+    var spot = null;
+    if (spotId === LAST_SEAT_ID) {
+      seat = (live && live.lastSeat) ? normalizeLastSeat(live.lastSeat) : null;
+      if (!seat) seat = readLastSeat();
+      if (seat) {
+        var T = window.AutoFishTravel;
+        var zone = (T && T.sceneLabel) ? T.sceneLabel(seat.scene) : seat.scene;
+        spot = { id: LAST_SEAT_ID, label: 'last seat in ' + zone };
+      }
+    } else if (spotId) {
+      spot = resolveReturnSpot(spotId);
+    }
     var seated = false;
     try {
       var core = fish();
       seated = !!(core && ((core.seatState && core.seatState() === true) || (core.findBubble && core.findBubble())));
     } catch (e) { seated = false; }
     var armed = false;
-    if (spot && !seated) { try { armed = !!(fish() && fish().returnToSpot && fish().returnToSpot(spot.id)); } catch (e) { armed = false; } }
-    return { spotId: spotId, spot: spot, seated: seated, armed: armed };
+    if (spot && !seated) {
+      try {
+        var core = fish();
+        armed = !!(core && core.returnToSpot && (seat ? core.returnToSpot(spot.id, seat) : core.returnToSpot(spot.id)));
+      } catch (e) { armed = false; }
+    }
+    return { spotId: spotId, spot: spot, seat: seat, seated: seated, armed: armed };
   }
 
   /** The run this tab owns across reload or restore, or null. The tab id is the ownership proof. */
@@ -24038,6 +24409,7 @@ const SPECIES = [
     var done = ext.navType === 'reload' ? 'page reloaded externally · run continued' : 'page restored · run continued';
     if (ret.armed && ret.spot) showTempBanner(done + ' · returning to the ' + ret.spot.label, '', 12000);
     else if (ret.spot && ret.seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
+    else if (ret.spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
     else if (ret.spotId) showTempBanner(done + ' · unknown return seat "' + ret.spotId + '" — not travelling; sit manually', 'warn', 12000);
     else showTempBanner(done, 'success', 8000);
     return state.phase === 'waiting' ? done + ' — waiting for the clock window' : done;
@@ -24156,6 +24528,7 @@ const SPECIES = [
                 : 'game reloaded after a stuck catch · run continued';
         if (armed && spot) showTempBanner(done + ' · returning to the ' + spot.label, '', 12000);
         else if (spot && seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
+        else if (spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
         else if (spotId) showTempBanner(done + ' · unknown return seat "' + spotId + '" — not travelling; sit manually', 'warn', 12000);
         else showTempBanner(done, 'success', 8000);
         return done;
@@ -27789,7 +28162,7 @@ const SPECIES = [
           ? 'returned to the seat in ' + secs + ' s · fishing'
           : 'return to seat: ' + phaseRaw + ' · ' + secs + ' s' + (lastActionRaw ? ' · ' + lastActionRaw : '');
     }
-    m.title = m.text ? 'the reload repair walking back to the Vivid Swamp seat' : '';
+    m.title = m.text ? 'the reload repair walking back to the return spot' : '';
     diagMemo.rowFormats++;
     setDiagText(ui.diagTravel, m.text, m.title);
   }
@@ -29337,6 +29710,9 @@ const SPECIES = [
   }
 
   function tickOnce(tp) {
+    // Remember the seat the player is fishing from before any reload can navigate away.
+    try { refreshLastSeat(); } catch (e) { noteTickError('lastSeat', e); }
+    tickMark(tp, 'lastSeat');
     // The reload repair's walk home. It runs before the status read so the same tick sees the new
     // phase; the core ignores input while it is active (loopIo.traveling).
     try {

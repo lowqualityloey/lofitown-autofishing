@@ -1732,6 +1732,7 @@ function autoReloadHarness(mode, durationMs, opts) {
   const banners = [];
   const reloads = [];
   const travel = [];
+  let lastSeatSnapshot = null;
   const store = new Map();
   const receiptReloads = [];
   const tabStore = new Map();
@@ -1824,10 +1825,21 @@ function autoReloadHarness(mode, durationMs, opts) {
       __panel: { resumeAfterReload: true, autoRecover: true },
       performance: fakePerformance,
       sessionStorage: fakeSessionStorage,
+      AutoFishTravel: {
+        sceneLabel: function (scene) {
+          return scene === 'winter-cottage' ? 'Winter Cottage' : scene === 'fishing' ? 'Fishing Pier' : scene;
+        }
+      },
       __fish: {
-        returnToSpot: function (spot) { travel.push({ type: 'start', spot: spot }); return true; },
+        returnToSpot: function (spot, seat) {
+          var rec = { type: 'start', spot: spot };
+          if (seat !== undefined) rec.seat = seat;
+          travel.push(rec);
+          return true;
+        },
         travelCancel: function (reason) { travel.push({ type: 'cancel', reason: reason }); return true; },
         seatState: function () { return sandbox.seated ? true : null; },
+        seatSnapshot: function () { return lastSeatSnapshot; },
         findBubble: function () { return null; },
         recalibrateDial: function () { return (opts && opts.recalResult) || { ok: false }; }
       },
@@ -1894,6 +1906,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     travel: travel,
     store: store,
     setReturnSpot: function (id) { sandbox.returnSpotPref = id; },
+    setSeatSnapshot: function (snap) { lastSeatSnapshot = snap; },
     setSeated: function (on) { sandbox.seated = !!on; },
     setResume: function (on) { sandbox.continueMode = on ? 'ask' : 'off'; },
     setContinue: function (mode) { sandbox.continueMode = mode; },
@@ -3194,4 +3207,98 @@ test('the PiP Reload game paths reuse the stuck-catch helper and the blind/panel
   assert.equal(why({ banner: 'panel error — boom', blindMs: 185000 }), 'panel-error', 'a panel error outranks a blind warning, as in the main panel');
   assert.equal(why({ blindMs: 185000 }), 'detector-blind');
   assert.equal(why({ blindMs: 185000, state: { phase: 'idle', pauseReason: null } }), '', 'no reload hatch while idle');
+});
+
+test('Last seat heartbeat carries the lastSeat record only for the Last seat preference', () => {
+  const run = autoReloadHarness();
+  run.setSeatSnapshot({ scene: 'winter-cottage', x: 123.4, y: 234.5, face: 'ArrowLeft', seat: 'x1', at: 111 });
+  run.setReturnSpot('last-seat');
+  run.heartbeat();
+  let live = JSON.parse(run.store.get('autofish.live'));
+  assert.equal(live.returnSpot, 'last-seat');
+  assert.deepEqual(live.lastSeat, { scene: 'winter-cottage', x: 123.4, y: 234.5, face: 'ArrowLeft', at: 111 },
+    'the heartbeat carries the saved seat shape');
+  assert.deepEqual(JSON.parse(run.store.get('autofish.lastseat.v1:default')),
+    { scene: 'winter-cottage', x: 123.4, y: 234.5, face: 'ArrowLeft', at: 111 }, 'the panel stores the seat per profile');
+
+  run.setReturnSpot('vivid-swamp-marlins-rear');
+  run.heartbeat();
+  live = JSON.parse(run.store.get('autofish.live'));
+  assert.equal(live.returnSpot, 'vivid-swamp-marlins-rear');
+  assert.equal('lastSeat' in live, false, 'the fixed Vivid Swamp route carries no lastSeat');
+
+  run.setReturnSpot('');
+  run.heartbeat();
+  live = JSON.parse(run.store.get('autofish.live'));
+  assert.equal('returnSpot' in live, false, 'Off writes no returnSpot');
+  assert.equal('lastSeat' in live, false, 'Off writes no lastSeat');
+});
+
+test('a repair reload arms the last seat in another zone from the heartbeat or the stored record', () => {
+  function repairRun(withLiveSeat) {
+    const run = autoReloadHarness();
+    run.setSeatSnapshot({ scene: 'winter-cottage', x: 123.4, y: 234.5, face: 'ArrowLeft', seat: 'x1', at: 111 });
+    run.setReturnSpot('last-seat');
+    run.heartbeat();
+    const live = JSON.parse(run.store.get('autofish.live'));
+    live.autoReload = true;
+    live.autoReloadWhy = 'result-missing';
+    if (withLiveSeat) {
+      run.store.delete('autofish.lastseat.v1:default');
+    } else {
+      delete live.lastSeat;
+      run.store.set('autofish.live', JSON.stringify(live));
+    }
+    if (withLiveSeat) run.store.set('autofish.live', JSON.stringify(live));
+    run.reset();
+    return run;
+  }
+  const expected = { type: 'start', spot: 'last-seat', seat: { scene: 'winter-cottage', x: 123.4, y: 234.5, face: 'ArrowLeft', at: 111 } };
+  const fromLive = repairRun(true);
+  assert.equal(fromLive.check(), 'game reloaded after a stuck catch · run continued');
+  assert.deepEqual(JSON.parse(JSON.stringify(fromLive.travel)), [expected], 'the live lastSeat arms the walk when storage is gone');
+  assert.match(fromLive.banners[0].msg, /returning to the last seat in Winter Cottage/);
+  const fromStore = repairRun(false);
+  assert.equal(fromStore.check(), 'game reloaded after a stuck catch · run continued');
+  assert.deepEqual(JSON.parse(JSON.stringify(fromStore.travel)), [expected], 'the stored profile record arms the walk when the heartbeat has no lastSeat');
+  assert.match(fromStore.banners[0].msg, /returning to the last seat in Winter Cottage/);
+});
+
+test('an external reload carries lastSeat and arms the last seat even without a stored record', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.setContinue('auto');
+  run.store.set('autofish.live', externalHeartbeat(run, {
+    mode: 'timed',
+    returnSpot: 'last-seat',
+    lastSeat: { scene: 'fishing', x: 140, y: 300, face: 'ArrowLeft', seat: 'x1', at: 222 }
+  }));
+  run.reset();
+  assert.equal(run.check(), 'page reloaded externally · run continued');
+  assert.deepEqual(JSON.parse(JSON.stringify(run.travel)), [
+    { type: 'start', spot: 'last-seat', seat: { scene: 'fishing', x: 140, y: 300, face: 'ArrowLeft', at: 222 } }
+  ]);
+  assert.match(run.banners[0].msg, /returning to the last seat in Fishing Pier/);
+});
+
+test('Last seat with no saved seat arms no walk and shows the honest banner', () => {
+  const run = autoReloadHarness();
+  run.setReturnSpot('last-seat');
+  run.heartbeat();
+  const live = JSON.parse(run.store.get('autofish.live'));
+  assert.equal('lastSeat' in live, false, 'no snapshot means no lastSeat in the heartbeat');
+  live.autoReload = true;
+  live.autoReloadWhy = 'result-missing';
+  run.store.set('autofish.live', JSON.stringify(live));
+  run.reset();
+  assert.equal(run.check(), 'game reloaded after a stuck catch · run continued');
+  assert.equal(run.travel.length, 0, 'no seat, no walk');
+  assert.match(run.banners[0].msg, /no saved last seat yet — not travelling; sit manually/);
+
+  const ext = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  ext.setContinue('auto');
+  ext.store.set('autofish.live', externalHeartbeat(ext, { mode: 'timed', returnSpot: 'last-seat' }));
+  ext.reset();
+  assert.equal(ext.check(), 'page reloaded externally · run continued');
+  assert.equal(ext.travel.length, 0, 'external reload with no seat arms no walk');
+  assert.match(ext.banners[0].msg, /no saved last seat yet — not travelling; sit manually/);
 });
