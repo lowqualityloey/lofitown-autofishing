@@ -19470,8 +19470,7 @@ const SPECIES = [
     if (typeof p.overnightBase === 'string') prefs.overnightBase = p.overnightBase;
     // Opt-in Discord status: off unless the stored pref is literally true.
     prefs.discordPresence = p.discordPresence === true;
-    var dbase = typeof p.discordBase === 'string' ? p.discordBase.trim().replace(/\/+$/, '') : '';
-    prefs.discordBase = /^https?:\/\/[^/]+:\d+$/.test(dbase) ? dbase : DEFAULT_DISCORD_BASE;
+    prefs.discordBase = validDiscordBase(p.discordBase) || DEFAULT_DISCORD_BASE;
     if (typeof p.hiddenStopMs === 'number') prefs.hiddenStopMs = p.hiddenStopMs;
     prefs.chain = !!p.chain;
     if (p.profile) prefs.profile = String(p.profile);
@@ -19505,7 +19504,7 @@ const SPECIES = [
       autoClaim: !!autoClaimPref,
       overnightBase: captureBase || '',
       discordPresence: !!discordPref,
-      discordBase: discordBase || DEFAULT_DISCORD_BASE,
+      discordBase: discordServer() || DEFAULT_DISCORD_BASE,
       profile: (window.__fish && window.__fish.logProfile) ? window.__fish.logProfile() : 'default'
     });
   }
@@ -21187,10 +21186,18 @@ const SPECIES = [
 
   /* ------------------------------------------------------- discord status ---- */
 
+  /** A helper address is http(s)://host:PORT with a port from 1 to 65535; '' when invalid. */
+  function validDiscordBase(raw) {
+    var base = String(raw == null ? '' : raw).trim().replace(/\/+$/, '');
+    var m = /^(https?):\/\/(\[[0-9a-fA-F:.]+\]|[^\s/?#@:]+):(\d{1,5})$/.exec(base);
+    if (!m) return '';
+    var port = Number(m[3]);
+    return port >= 1 && port <= 65535 ? base : '';
+  }
+
   /** The validated helper origin, or '' when the stored pref was tampered with. */
   function discordServer() {
-    var base = String(discordBase || '').replace(/\/+$/, '');
-    return /^https?:\/\/[^/]+:\d+$/.test(base) ? base : '';
+    return validDiscordBase(discordBase);
   }
 
   /** The narrow snapshot the pure module formats. No profile, no coordinates, no species. */
@@ -21250,10 +21257,7 @@ const SPECIES = [
     discordMessage = '';
   }
 
-  /** Stop showing the card: drop local state at once and tell the helper to clear (best effort). */
-  function discordClearActivity() {
-    var base = discordServer();
-    discordClearState();
+  function discordClearAt(base) {
     if (!base) return;
     try {
       fetch(base + '/presence', {
@@ -21266,19 +21270,93 @@ const SPECIES = [
     } catch (e) {}
   }
 
+  /** Stop showing the card: drop local state at once and tell the helper to clear (best effort). */
+  function discordClearActivity() {
+    var base = discordServer();
+    discordClearState();
+    discordClearAt(base);
+  }
+
   function discordErrorText(code) {
     if (code === 'no-app-id') return 'discord: helper is running — start it with --app-id <your Discord app ID>';
     if (code === 'invalid-app-id') return 'discord: Discord rejected the application ID';
     if (code === 'discord-not-running' || code === 'handshake-timeout') return 'discord: helper is running — open Discord desktop';
-    if (code === 'helper-not-answering' || code === 'helper-error' || code === 'bad-response') return 'discord: helper not answering — run node discord-presence.js';
+    if (code === 'helper-not-answering' || code === 'helper-error' || code === 'bad-response') return 'discord: helper not answering — run node discord-presence.js, or click to set the address';
     return 'discord: ' + (code || 'helper error');
+  }
+
+  /** Ask the optional helper whether it is listening before its address is saved. */
+  async function probeDiscordHelper(base) {
+    if (!validDiscordBase(base)) return false;
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) {} } }, 2500) : null;
+    try {
+      var r = await fetch(base + '/health', { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+      if (!r.ok) return false;
+      var j = await r.json();
+      return !!(j && j.ok === true && j.helper === 'autofish-discord-presence');
+    } catch (e) {
+      return false;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function openDiscordPrompt(onDone) {
+    var hint = 'The optional Discord helper listens on 127.0.0.1:8732 by default; use node discord-presence.js --port <PORT> for a helper on another port. You do not need it to fish.';
+    function ask(msg, value) {
+      showInlinePrompt({
+        msg: msg,
+        input: true,
+        value: value || DEFAULT_DISCORD_BASE,
+        placeholder: DEFAULT_DISCORD_BASE,
+        confirmLabel: 'Save & retry',
+        extraLabel: 'Use default',
+        onExtra: function () {
+          if (ui.inlinePromptIn) { ui.inlinePromptIn.value = DEFAULT_DISCORD_BASE; ui.inlinePromptIn.focus(); ui.inlinePromptIn.select(); }
+        },
+        onOk: async function (typed) {
+          var base = validDiscordBase(typed);
+          if (!base) {
+            ask(hint + '\n\nThat is not a helper address. Use a full http://host:PORT address, with a port from 1 to 65535.', String(typed == null ? '' : typed));
+            return;
+          }
+          if (!(await probeDiscordHelper(base))) {
+            var portMatch = /:(\d+)$/.exec(base);
+            ask('No AutoFish Discord helper answered at ' + base + '. Start "node discord-presence.js' +
+              (portMatch && portMatch[1] !== '8732' ? ' --port ' + portMatch[1] : '') +
+              '" in the AutoFish folder, then retry.\n\n' + hint, base);
+            return;
+          }
+          onDone(base);
+        }
+      });
+    }
+    ask(hint, discordServer() || DEFAULT_DISCORD_BASE);
+  }
+
+  /** Click the status line to change the helper origin; save it, clear the old card and retry. */
+  function editDiscordAddress() {
+    if (!discordPref) return;
+    openDiscordPrompt(function (base) {
+      var old = discordServer();
+      if (old && old !== base) discordClearAt(old);
+      discordBase = base;
+      savePrefs();
+      discordClearState();
+      discordState = 'waiting';
+      discordMessage = 'discord: waiting for helper';
+      discordTick();
+      renderDiscord();
+      markPanelDirty();
+    });
   }
 
   /** One tick of the opt-in post. Off is a single boolean branch: no DOM, no network. */
   function discordTick() {
     if (!discordPref) return;
     var base = discordServer();
-    if (!base) { discordSetState('warn', 'discord: invalid helper address'); return; }
+    if (!base) { discordSetState('warn', 'discord: invalid helper address — click to set it'); return; }
     var act = discordActivity();
     if (!act) { discordSetState('warn', 'discord: presence module missing'); return; }
     var P = window.AutoFishPresence;
@@ -21343,13 +21421,13 @@ const SPECIES = [
       line = discordMessage || (discordState === 'on' ? 'discord: on' : 'discord: waiting for helper');
       tone = discordState === 'on' ? 'on' : (discordState === 'warn' ? 'warn' : '');
     }
-    var clickable = !!(discordPref && discordState === 'warn');
+    var clickable = !!discordPref;
     if (ui.discordLine) {
       setDomText(ui.discordLine, line);
       setDomClass(ui.discordLine, 'capture' + (line ? '' : ' hide') + (tone ? ' ' + tone : ''));
       setDomTitle(ui.discordLine, discordPref
         ? 'shows your AutoFish state in Discord through the local helper at ' + (discordServer() || '?') +
-          (clickable ? '; click to retry' : '') : 'optional Discord Rich Presence; off by default');
+          (clickable ? '; click to change the helper address' : '') : 'optional Discord Rich Presence; off by default');
       setDomColorProp(ui.discordLine, 'cursor', clickable ? 'pointer' : '');
       if (clickable) {
         setDomAttr(ui.discordLine, 'role', 'button');
@@ -26225,7 +26303,7 @@ const SPECIES = [
     var captureLine = el('div', 'capture hide', '');
     body.appendChild(captureLine);
     // Only shown while Discord status is enabled: green when Discord has the card, amber when the
-    // helper needs attention (click to retry).
+    // helper needs attention. Clicking the line edits the helper address and retries.
     var discordLine = el('div', 'capture hide', '');
     body.appendChild(discordLine);
 
@@ -26935,17 +27013,17 @@ const SPECIES = [
       renderDiscord();
       markPanelDirty();
     });
+    // Clicking the status line edits the helper address (validated and probed before saving) and
+    // retries against it, so a helper on a non-default port needs no hand-edited pref.
     discordLine.addEventListener('click', function () {
-      if (!discordPref || discordState !== 'warn') return;
-      discordRetryAt = 0;
-      discordTick();
+      if (!discordPref) return;
+      editDiscordAddress();
     });
     discordLine.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' && e.key !== ' ') return;
-      if (discordPref && discordState === 'warn') {
+      if (discordPref) {
         e.preventDefault();
-        discordRetryAt = 0;
-        discordTick();
+        editDiscordAddress();
       }
     });
     profSel.addEventListener('change', function () {

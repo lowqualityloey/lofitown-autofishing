@@ -3342,7 +3342,55 @@ test('Last seat with no saved seat arms no walk and shows the honest banner', ()
 test('opt-in Discord status: off by default, loopback helper only, narrow payload, cleared on exit', () => {
   assert.ok(src.includes("var DEFAULT_DISCORD_BASE = 'http://127.0.0.1:8732';"), 'loopback default helper address');
   assert.ok(src.includes('prefs.discordPresence = p.discordPresence === true;'), 'off unless the stored pref is literally true');
-  assert.ok(src.includes('prefs.discordBase = /^https?:\\/\\/[^/]+:\\d+$/.test(dbase) ? dbase : DEFAULT_DISCORD_BASE;'), 'stored helper address is validated');
+  assert.ok(src.includes('prefs.discordBase = validDiscordBase(p.discordBase) || DEFAULT_DISCORD_BASE;'), 'stored helper address is validated');
+
+  const validSrc = src.slice(src.indexOf('function validDiscordBase'), src.indexOf('function discordServer'));
+  const vb = {};
+  vm.runInNewContext(validSrc + '\nthis.valid = validDiscordBase;', vb);
+  assert.equal(vb.valid('http://127.0.0.1:8732'), 'http://127.0.0.1:8732', 'the default helper address is valid');
+  assert.equal(vb.valid('  http://127.0.0.1:8790/  '), 'http://127.0.0.1:8790', 'trimmed and trailing slash removed');
+  assert.equal(vb.valid('https://helper.test:443'), 'https://helper.test:443', 'https addresses are accepted');
+  assert.equal(vb.valid('http://[::1]:8732'), 'http://[::1]:8732', 'bracketed IPv6 is accepted');
+  assert.equal(vb.valid('http://127.0.0.1'), '', 'a port is required');
+  assert.equal(vb.valid('http://127.0.0.1:0'), '', 'port 0 is rejected');
+  assert.equal(vb.valid('http://127.0.0.1:65536'), '', 'ports above 65535 are rejected');
+  assert.equal(vb.valid('http://127.0.0.1:8732/path'), '', 'paths are rejected');
+  assert.equal(vb.valid('http://127.0.0.1:8732?x=1'), '', 'queries are rejected');
+  assert.equal(vb.valid('http://user@127.0.0.1:8732'), '', 'userinfo is rejected');
+  assert.equal(vb.valid('ftp://127.0.0.1:8732'), '', 'only http and https are accepted');
+  assert.equal(vb.valid('http://a b:8732'), '', 'spaces are rejected');
+  assert.equal(vb.valid(''), '', 'an empty address is invalid');
+  assert.equal(vb.valid(null), '', 'a missing address is invalid');
+
+  const probe = src.slice(src.indexOf('function probeDiscordHelper'), src.indexOf('function openDiscordPrompt'));
+  assert.ok(probe.includes("fetch(base + '/health'"), 'the helper health endpoint is probed');
+  assert.ok(probe.includes('j.ok === true && j.helper === \'autofish-discord-presence\''), 'only a real AutoFish helper counts as an answer');
+  assert.ok(probe.includes('AbortController'), 'the probe has a timeout');
+
+  const prompt = src.slice(src.indexOf('function openDiscordPrompt'), src.indexOf('function editDiscordAddress'));
+  assert.ok(prompt.includes('showInlinePrompt('), 'the helper address is asked in-panel');
+  assert.ok(prompt.includes('validDiscordBase(typed)'), 'the typed address is validated');
+  assert.ok(prompt.includes('await probeDiscordHelper(base)'), 'the helper is probed before the address is saved');
+  assert.ok(prompt.includes('That is not a helper address.'), 'a malformed address says why');
+  assert.ok(prompt.includes('No AutoFish Discord helper answered at '), 'a failed probe names the address');
+  assert.ok(prompt.includes("'Use default'"), 'a one-click default address exists');
+  assert.ok(prompt.includes("'Save & retry'"), 'the confirm action saves and retries');
+  assert.ok(!prompt.includes('window.prompt(') && !prompt.includes('window.confirm('), 'the prompt stays inline');
+
+  const edit = src.slice(src.indexOf('function editDiscordAddress'), src.indexOf('function discordTick()'));
+  assert.ok(edit.includes('discordClearAt(old)'), 'the old helper card is cleared when the address changes');
+  assert.ok(edit.includes('discordBase = base;') && edit.includes('savePrefs();'), 'the validated address is saved with the prefs');
+  assert.ok(edit.includes('discordTick();'), 'the new address is tried immediately');
+  assert.ok(edit.includes('discordClearState();'), 'stale replies from the old address are ignored');
+
+  const render = src.slice(src.indexOf('function renderDiscord()'), src.indexOf('/* ------------------------------------------------------------ server ----'));
+  assert.ok(render.includes('var clickable = !!discordPref;'), 'the status line is clickable while enabled');
+  assert.ok(render.includes('click to change the helper address'), 'the line explains what the click does');
+  const lineHandlers = src.slice(src.indexOf("discordLine.addEventListener('click'"), src.indexOf("profSel.addEventListener('change'"));
+  assert.ok(lineHandlers.includes('editDiscordAddress();'), 'clicking the status line edits the helper address');
+  assert.ok(lineHandlers.indexOf('editDiscordAddress();') < lineHandlers.indexOf("discordLine.addEventListener('keydown'"), 'mouse and keyboard share the edit path');
+  assert.ok(lineHandlers.includes("if (e.key !== 'Enter' && e.key !== ' ') return;"), 'Enter and Space open the prompt');
+  assert.ok(!lineHandlers.includes('discordRetryAt = 0'), 'a click no longer only retries');
   assert.ok(src.includes("var discordLabel = el('div', 'label', 'Discord status');"), 'the toggle row is labelled Discord status');
   assert.ok(src.includes('discordRow.append(discordLabel, discordToggle);'));
   assert.ok(src.includes('[discordLabel, discordToggle],'), 'the toggle has an accessible name');
