@@ -240,3 +240,29 @@ test('the in-place call exists once, behind the switch and the guards', () => {
   assert.match(status, /inPlaceUnlockAttempt: F\.inPlaceUnlockAttempt \|\| null/);
   assert.match(status, /lastInPlaceUnlock: F\.lastInPlaceUnlock \|\| null/);
 });
+
+test('the stuck-catch banner names in-place recovery before promising a reload', () => {
+  const block = slice(PANEL, "var resultNote = '';", 'var giftNote = giftNoteFor');
+  function noteWith(status, opts) {
+    const o = Object.assign({ autoRecover: true, inPlace: true, reloadBlocked: false }, opts || {});
+    const now = Date.now();
+    const state = { resultSince: now, pausedAt: now };
+    const fn = new Function('status', 'state', 'autoRecoverOn', 'inPlaceOn', 'reloadBlocked', 'resultMissing', 'Date',
+      block + '\nreturn resultNote;');
+    return fn(status, state, () => o.autoRecover, () => o.inPlace, o.reloadBlocked, true, Date);
+  }
+  const base = { resultMissingWallAt: Date.now() - 20000 };
+  const status = (ev, extra) => Object.assign({ resultMissingAttempt: ev }, base, extra || {});
+  assert.match(noteWith(status({ n: 7 }, { inPlaceUnlockAttempt: { n: 7 }, lastInPlaceUnlock: null })),
+    /trying in-place recovery first$/, 'while the in-place call verifies, the banner does not promise a reload');
+  assert.match(noteWith(status({ n: 7, recoverWhy: 'lock-held' }, { inPlaceUnlockAttempt: { n: 7 }, lastInPlaceUnlock: { n: 7, ok: false, why: 'lock-held' } })),
+    /in-place recovery failed \(lock-held\); reloading to recover$/, 'a failed in-place call explains the reload that follows');
+  assert.match(noteWith(status({ n: 7, recoverWhy: 'no-prompt' }, { inPlaceUnlockAttempt: { n: 7 }, lastInPlaceUnlock: { n: 7, ok: false, why: 'no-prompt' } }), { autoRecover: false }),
+    /in-place recovery failed \(no-prompt\); reload the game to recover$/, 'with Auto-recover off the manual reload is still named');
+  assert.match(noteWith(status({ n: 7, recoverWhy: 'lock-held' }, { inPlaceUnlockAttempt: { n: 7 }, lastInPlaceUnlock: { n: 7, ok: false, why: 'lock-held' } }), { reloadBlocked: true }),
+    /in-place recovery failed \(lock-held\); reload cap \(2\/hour\) reached, reload the game to recover$/);
+  assert.match(noteWith(status({ n: 7, recoverWhy: 'lock-held' }, { inPlaceUnlockAttempt: { n: 7 }, lastInPlaceUnlock: { n: 7, ok: false, why: 'lock-held' } }), { inPlace: false }),
+    /— reloading to recover$/, 'with in-place off the banner stays as before');
+  assert.match(noteWith(status({ n: 9 }, { inPlaceUnlockAttempt: { n: 7 }, lastInPlaceUnlock: { n: 7, ok: false, why: 'lock-held' } })),
+    /— reloading to recover$/, 'an older catch\'s in-place failure never describes this hold');
+});

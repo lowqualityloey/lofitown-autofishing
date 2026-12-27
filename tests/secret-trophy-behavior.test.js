@@ -951,7 +951,7 @@ test('the crop stays the card box at two viewport and DPR fixtures and never use
 
 test('saveTrophyCard stores the additive capture metadata fields', async () => {
   const panelSrc = readFileSync(join(__dirname, '..', 'panel.js'), 'utf8');
-  const start = panelSrc.indexOf('async function saveTrophyCard(');
+  const start = panelSrc.indexOf('var TROPHY_CLEAN_REV');
   const end = panelSrc.indexOf('async function listTrophyCards(', start + 1);
   assert.ok(start >= 0 && end > start, 'the trophy save section has stable sentinels');
   const saved = [];

@@ -1599,7 +1599,7 @@ test('stripCardSpecks keeps the card and large detached art but removes sparkle-
 
   const out = T.stripCardSpecks({ d, w: W, h: H }, { pad: 10, minFrac: 0.01 });
   assert.ok(out, 'a card with specks still produces a clean card');
-  assert.deepEqual(out.stats, { components: 3, kept: 2, removed: 1, largest: 400, maxRemoved: 1, minFrac: 0.01, edgeSpecks: 0, edgePixels: 0 });
+  assert.deepEqual(out.stats, { components: 3, kept: 2, removed: 1, largest: 400, maxRemoved: 1, minFrac: 0.01, edgeSpecks: 0, edgePixels: 0, whiteSpecks: 0, whitePixels: 0 });
   assert.deepEqual([out.w, out.h], [40, 40], 'pad keeps the full painted bounds');
   const alpha = (x, y) => out.d[(y * out.w + x) * 4 + 3];
   assert.equal(alpha(2, 2), 0, 'sparkle component is cleared');
@@ -1692,4 +1692,46 @@ test('stripCardSpecks classifies every warm component before clearing a diagonal
   assert.deepEqual(at(22, 22), [0, 0, 0, 0], 'the corner sparkle is cleared');
   assert.deepEqual(at(23, 23), [246, 126, 74, 255], 'the diagonally adjacent card detail survives');
   assert.deepEqual(at(24, 24), [246, 126, 74, 255], 'the whole detail survives');
+});
+
+test('stripCardSpecks removes pure-white snow particles at the frame edge and keeps white art', () => {
+  // Live 3.9.133 card PNGs carried pure-white particles baked outside the frame (re-measured
+  // with this pass: 2-3 specks and 570-774 white pixels per card on the Marlin, Octopus and
+  // Horseshoe Crab cards; 0 on an older card). This synthetic probe uses a 21x21 (441 px) big
+  // dot and a 12x12 (144 px) small dot, both touching the card or transparency.
+  const W = 100, H = 80;
+  const d = new Uint8ClampedArray(W * H * 4);
+  function paint(x0, y0, pw, ph, color) {
+    for (let y = y0; y < y0 + ph; y++) {
+      for (let x = x0; x < x0 + pw; x++) {
+        const i = (y * W + x) * 4;
+        d[i] = color[0]; d[i + 1] = color[1]; d[i + 2] = color[2]; d[i + 3] = 255;
+      }
+    }
+  }
+  const white = [255, 255, 255], cream = [200, 190, 160];
+  paint(10, 20, 50, 50, cream);          // 50x50 card, x 10..59, y 20..69
+  paint(60, 24, 21, 21, white);          // big 21x21 particle attached to the right edge
+  paint(34, 6, 12, 12, white);           // small 12x12 particle floating above the card
+  paint(20, 30, 6, 6, white);            // 36 px internal white art: under the area floor
+  paint(22, 20, 8, 8, white);            // 64 px white at the top edge: under the side floor
+  paint(12, 60, 30, 10, white);          // 30x10 white trim bar flush at the bottom edge: too wide
+
+  const out = T.stripCardSpecks({ d, w: W, h: H }, { pad: 0, minFrac: 0.01 });
+  assert.ok(out, 'the card still produces a cleaned result');
+  assert.equal(out.stats.removed, 0, 'the detached particle clears the 1% area floor, so component cleanup removes nothing');
+  assert.equal(out.stats.whiteSpecks, 2, 'both pure-white particles are found');
+  assert.equal(out.stats.whitePixels, 585, 'the 441 px and 144 px particles are counted');
+  assert.equal(out.stats.edgeSpecks, 0, 'white particles are not warm sparkles');
+  const at = (x, y) => {
+    if (x < out.crop.x || y < out.crop.y || x >= out.crop.x + out.w || y >= out.crop.y + out.h) return null;
+    return Array.from(out.d.slice(((y - out.crop.y) * out.w + (x - out.crop.x)) * 4, ((y - out.crop.y) * out.w + (x - out.crop.x)) * 4 + 4));
+  };
+  assert.equal(at(70, 34), null, 'the attached big particle is cleared and its column trimmed');
+  assert.equal(at(40, 12), null, 'the floating small particle is cleared and its rows trimmed');
+  assert.deepEqual([out.w, out.h], [50, 50], 'the crop shrinks to the card alone');
+  assert.deepEqual(at(23, 33), [255, 255, 255, 255], 'small internal white art survives');
+  assert.deepEqual(at(25, 23), [255, 255, 255, 255], 'edge white art under the side floor survives');
+  assert.deepEqual(at(20, 65), [255, 255, 255, 255], 'a wide white edge trim bar survives');
+  assert.deepEqual(at(12, 22), [200, 190, 160, 255], 'the card body stays intact');
 });

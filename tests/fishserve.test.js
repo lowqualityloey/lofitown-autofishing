@@ -142,6 +142,7 @@ test('POST /export stores one snapshot of a run and refuses a body without attem
     assert.equal(ok.status, 200);
     const body = await ok.json();
     assert.match(body.file, /^export-.*\.json$/);
+    assert.deepEqual(readdirSync(join(dir, 'runs')), [body.file], 'the snapshot is renamed into place and no temp file is left behind');
     const saved = JSON.parse(readFileSync(join(dir, 'runs', body.file), 'utf8'));
     assert.equal(saved.attempts.length, 1);
     assert.equal(saved.version, '3.9.43');

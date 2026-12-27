@@ -298,9 +298,10 @@ function freshTrophy(overrides) {
     golden: false,
     blob: new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
     captureClipped: false,
-    // Already scrubbed at capture time. Without this marker the panel's one-time backfill asks
-    // jsdom to decode the PNG through Image(), which has no image loader and never settles.
-    captureClean: { scrimPixels: 0, edgeSpecks: 0, removed: 0, scrubbedAt: Date.now() },
+    // Already scrubbed at capture time at the current TROPHY_CLEAN_REV (2), so neither the
+    // one-time backfill (which asks jsdom to decode the PNG through Image(), no image loader, never
+    // settles) nor the white-particle Clean prompt claims a fresh card.
+    captureClean: { scrimPixels: 0, edgeSpecks: 0, removed: 0, scrubbedAt: Date.now(), cleanRev: 2 },
     captureMeta: {
       source: { x: 10, y: 20, w: 300, h: 420 },
       box: { x: 0, y: 0, w: 340, h: 460 },
@@ -3201,6 +3202,70 @@ test('PiP live view reports slow PiP and the paused reason in the chip and overl
     const pauseBtn = doc.getElementById('af-pip-pause');
     assert.equal(pauseBtn.getAttribute('aria-label'), 'Resume');
     assert.equal(pauseBtn.getAttribute('data-icon'), 'play');
+  } finally {
+    pip.close();
+    closePanel(h);
+  }
+});
+
+test('PiP collapses the fishing metrics while focus mode or idle, and restores them while fishing', async () => {
+  const h = await mountPanel();
+  const pip = installPip(h.window);
+  installPipPreview(h.window);
+  try {
+    openSection(h, 'Session & guards');
+    const { button } = pipRow(h);
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h, { catchCount: 12 });
+    h.panel.tick();
+    button.click();
+    await waitFor(() => button.textContent === 'on', 'the PiP window opens');
+    const doc = pip.pipDoc;
+    const root = doc.getElementById('af-pip');
+    const chipPhase = doc.getElementById('af-pip-chip-phase');
+    const chipCatches = doc.getElementById('af-pip-chip-catches');
+    const pauseBtn = doc.getElementById('af-pip-pause');
+    const shade = doc.getElementById('af-pip-shade');
+    assert.ok(!root.classList.contains('not-fishing'), 'a running run keeps the full fishing chip');
+    assert.equal(chipPhase.textContent, 'Phase: running');
+    assert.match(chipCatches.textContent, /Catches: 12/);
+    const styleText = doc.head.textContent;
+    assert.ok(styleText.includes('#af-pip.not-fishing #af-pip-chip-catches,#af-pip.not-fishing #af-pip-chip-meta,#af-pip.not-fishing #af-pip-chip-last{display:none}'), 'the collapsed chip hides the catch, flow and last-catch rows');
+    assert.ok(styleText.includes('#af-pip.not-fishing #af-pip-catches,#af-pip.not-fishing #af-pip-meta,#af-pip.not-fishing #af-pip-last{display:none}'), 'the fallback card hides them too');
+
+    h.panel.setFocusMode(true);
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'paused');
+    assert.equal(h.panel.state().pauseReason, 'focus');
+    assert.ok(root.classList.contains('not-fishing'), 'focus mode collapses the chip to one status row');
+    assert.ok(root.classList.contains('focus-hold'));
+    assert.equal(chipPhase.textContent, 'Focus session', 'the phase line says what is happening instead of paused focus');
+    assert.equal(chipCatches.textContent, 'Catches: 12', 'hidden metrics keep their text for the next running frame');
+    assert.equal(pauseBtn.disabled, true, 'Resume is disabled during a focus hold');
+    assert.equal(pauseBtn.title, 'Focus session — fishing resumes when the session ends');
+    assert.equal(pauseBtn.getAttribute('aria-label'), 'Resume');
+    assert.ok(shade.classList.contains('show'));
+    assert.match(shade.textContent, /Focus session — fishing resumes when the session ends/);
+    assert.ok(!/use Resume/.test(shade.textContent), 'focus does not tell the user to press a disabled Resume');
+    assert.equal(doc.querySelector('.pip-dot').className, 'pip-dot', 'a focus hold is not a warning');
+
+    h.panel.setFocusMode(false);
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'running');
+    assert.ok(!root.classList.contains('not-fishing'));
+    assert.ok(!root.classList.contains('focus-hold'));
+    assert.equal(chipPhase.textContent, 'Phase: running');
+    assert.equal(pauseBtn.disabled, false, 'Pause works again after the focus hold');
+    assert.equal(pauseBtn.title, 'Pause AutoFish');
+    assert.ok(!shade.classList.contains('show'));
+
+    h.panel.dispatch({ type: 'stop', at: Date.now(), reason: 'user' });
+    setRunningStatus(h, { running: false });
+    h.panel.tick();
+    assert.equal(h.panel.state().phase, 'cooldown');
+    assert.ok(root.classList.contains('not-fishing'), 'the between-run cooldown also collapses the chip');
+    assert.ok(!root.classList.contains('focus-hold'));
+    assert.equal(chipPhase.textContent, 'Phase: cooldown');
   } finally {
     pip.close();
     closePanel(h);

@@ -719,6 +719,26 @@ test('a capture that died or cannot post heals itself, without a click', () => {
   assert.ok(tick.includes('healCapture();'), 'the heartbeat drives the heal, in every phase');
 });
 
+test('Local capture retries on its own, stops a stale in-flight load, and wakes on tab return', () => {
+  const arm = src.slice(src.indexOf('async function armOvernight'), src.indexOf('function disarmOvernight'));
+  assert.ok(arm.includes('if (!overnightPref || captureServer() !== server)'), 'a toggle-off or address change during the load is noticed');
+  assert.ok(arm.includes('window.__overnight.stop()'), 'the just-loaded sampler is stopped, not left posting');
+  assert.ok(arm.includes('retrying on its own, click to change the address'), 'the error line says the retry is automatic and the click edits the address');
+  const now = src.slice(src.indexOf('function captureRetryNow'), src.indexOf('function renderCapture'));
+  assert.ok(now.includes('captureRetryAt = Date.now() - 1;') && now.includes('healCapture();'), 'returning to the tab jumps the retry backoff');
+  const vis = src.slice(src.indexOf('function onVisible'), src.indexOf('function mountAdoption'));
+  assert.ok(vis.includes('captureRetryNow();'), 'the visibility handler asks capture to retry');
+  const render = src.slice(src.indexOf('function renderCapture'), src.indexOf('/* ------------------------------------------------------------ server ----'));
+  assert.ok(render.includes("' · retry in '"), 'the status line counts down to the retry');
+  const sampler = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'overnight-export.js'), 'utf8');
+  assert.ok(sampler.includes('if (state.stopped || !F || busy) return null;'), 'the sampler has one in-flight slot');
+  assert.ok(sampler.includes('const RETRY_MS = 20000;'), 'one short retry after a failed post');
+  assert.ok(sampler.includes('nextAt: null'), 'the status publishes the next post time');
+  const serve = fs.readFileSync(path.join(__dirname, '..', 'fishserve.js'), 'utf8');
+  assert.ok(serve.includes("const tmp = path.join(dir, '.' + name + '.tmp');"), 'snapshots are written to a temp file first');
+  assert.ok(serve.includes('fs.renameSync(tmp, path.join(dir, name));'), 'and renamed into place, so no torn snapshot is left');
+});
+
 test('a stop says what stopped it, and the hidden threshold is configurable', () => {
   assert.ok(src.includes("stopNote = 'last stop: ' + (STOP_WHY[state.stopReason] || state.stopReason)"), 'the reason is shown in words, never as a raw id');
   assert.ok(src.includes("start after '"), 'and when the cooldown ends');
@@ -1794,10 +1814,17 @@ function autoReloadHarness(mode, durationMs, opts) {
           label: 'Vivid Swamp seat',
           menuLabel: "Vivid Swamp (Marlin's rear)",
         },
+        'last-seat': {
+          id: 'last-seat',
+          dynamic: true,
+          zoneLabel: null,
+          label: 'last seat',
+          menuLabel: 'Last seat',
+        },
       };
     },
     resolveReturnSpot: function (id) {
-      return id === 'vivid-swamp-marlins-rear' ? sandbox.travelSpots()[id] : null;
+      return sandbox.travelSpots()[id] || null;
     },
     RELOAD_GUARD_KEY: 'autofish.reloads',
     REPAIR_BREAKER_KEY: 'autofish:repair-breaker:v1',
@@ -3091,6 +3118,15 @@ test('the in-place switch is opt-in, saved, and reaches the core on change and o
   assert.ok(src.indexOf('setSec.body.appendChild(recoverRow);') < src.indexOf('setSec.body.appendChild(inPlaceRow);'),
     'it is built right after the Auto-recover row');
   assert.match(src, /bindRowTap\(inPlaceRow, inPlaceToggle\);/, 'the whole row toggles, like its neighbours');
+  const sub = src.indexOf("el('div', 'subhead', 'Stuck-game recovery')");
+  assert.ok(sub > 0 && sub < src.indexOf('setSec.body.appendChild(recoverRow);'), 'both recovery switches are grouped under one subhead');
+  assert.match(src, /recoverHint = el\('div', 'row-hint', 'In-place recovery tries first at 8 s; if the catch is still stuck, Auto-recover reloads the game at 60 s and continues the run here\.'\)/,
+    'the hint states the order of the two stages');
+  assert.ok(src.indexOf('setSec.body.appendChild(inPlaceRow);') < src.indexOf('setSec.body.appendChild(recoverHint);'), 'the hint follows the pair');
+  assert.match(src, /recoverToggle\.title = 'when a catch is still stuck after in-place recovery \(if on\)[^']*'/,
+    'the Auto-recover tooltip names the in-place stage before the reload');
+  assert.match(src, /inPlaceToggle\.title = 'tries first:[^']*'/,
+    'the in-place tooltip says it runs first');
 });
 
 test('a restarted core gets the in-place preference back, and an old core is left alone', () => {

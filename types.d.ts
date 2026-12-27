@@ -614,6 +614,8 @@ interface Rect {
     posts: number;
     last: { at: string; reason: string; attempts: number; file: unknown } | null;
     lastError: string | null;
+    /** ISO time of the next scheduled post (interval or the one 20 s retry), null when stopped. */
+    nextAt: string | null;
   }
 
   interface OvernightApi {

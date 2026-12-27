@@ -946,7 +946,7 @@
 
   function pipPauseReasonText(reason) {
     if (reason === 'hidden') return 'The game tab is hidden — keep this window open';
-    if (reason === 'focus') return 'Focus session — use Resume to continue';
+    if (reason === 'focus') return 'Focus session — fishing resumes when the session ends';
     if (reason === 'result-missing') return 'Reload the game tab to clear the stuck catch';
     if (reason === 'cast-stall') return 'Cast stalled — use Resume or reload the game tab';
     return reason ? ('Paused: ' + reason + ' — use Resume to continue') : 'Use Resume to continue';
@@ -1268,13 +1268,19 @@
       pipToastHidden = true;
     }
 
+    // Fishing is only active while a run is running or waiting on its window. In focus, idle,
+    // cooldown or a user pause the chip collapses to one status row; catch count, flow clock,
+    // rate and last catch describe fishing the user is not doing, so CSS hides them there.
+    var fishingNow = phase === 'running' || phase === 'waiting';
+    var focusHold = phase === 'paused' && reason === 'focus';
     var phaseSuffix = slow ? ' · slow PiP'
-      : (phase === 'paused' && reason ? ' · ' + pipReasonLabel(reason) : '');
-    var chipPhaseText = phaseText + phaseSuffix + (pipFrozen ? ' · preview frozen' : '');
+      : (phase === 'paused' && reason && !focusHold ? ' · ' + pipReasonLabel(reason) : '');
+    var phaseLabel = focusHold ? 'Focus session' : phaseText + phaseSuffix;
+    var chipPhaseText = phaseLabel + (pipFrozen ? ' · preview frozen' : '');
     if (pipEls.chipPhase.textContent !== chipPhaseText) pipEls.chipPhase.textContent = chipPhaseText;
     if (pipEls.chipCatches.textContent !== catchText) pipEls.chipCatches.textContent = catchText;
 
-    var cardPhaseText = phaseText + phaseSuffix;
+    var cardPhaseText = phaseLabel;
     if (pipEls.phase.textContent !== cardPhaseText) pipEls.phase.textContent = cardPhaseText;
     if (pipEls.catches.textContent !== catchText) pipEls.catches.textContent = catchText;
 
@@ -1299,9 +1305,12 @@
       fullNow ? 'Switch to the action crop around the dial and prompt' : 'Switch to the full lofi.town view');
 
     var pausedNow = phase === 'paused';
-    var canPause = phase === 'running' || (phase === 'paused' && !missing);
+    // A focus hold is released by the focus session ending (or the Focus toggle), not by Resume:
+    // a PiP Resume here would run one tick and re-pause on focus, so the button stays disabled.
+    var canPause = !focusHold && (phase === 'running' || (phase === 'paused' && !missing));
     if (pipEls.pauseBtn.disabled !== !canPause) pipEls.pauseBtn.disabled = !canPause;
-    var pauseTitle = missing ? 'Reload the game tab to clear the stuck catch'
+    var pauseTitle = focusHold ? 'Focus session — fishing resumes when the session ends'
+      : missing ? 'Reload the game tab to clear the stuck catch'
       : phase === 'running' ? 'Pause AutoFish'
       : phase === 'paused' ? 'Resume AutoFish'
       : 'Start AutoFish from the main panel first';
@@ -1337,10 +1346,12 @@
     var shadeClass = 'af-pip-shade' + (shadeTitle ? ' show' : '');
     if (pipEls.shade.className !== shadeClass) pipEls.shade.className = shadeClass;
 
-    var dotClass = 'pip-dot' + (slow || pipFrozen || phase === 'paused' ? ' warn' : phase === 'running' ? ' on' : '');
+    var dotClass = 'pip-dot' + (focusHold ? '' : slow || pipFrozen || phase === 'paused' ? ' warn' : phase === 'running' ? ' on' : '');
     if (pipEls.dot.className !== dotClass) pipEls.dot.className = dotClass;
 
     var cls = 'pip-root ' + (pipFallback ? 'fallback' : 'preview');
+    if (!fishingNow) cls += ' not-fishing';
+    if (focusHold) cls += ' focus-hold';
     if (!pipFallback) {
       if (pipStats && pipStats.ready === true) cls += ' has-frame';
       if (pipToastHidden) cls += ' toast-hide';
@@ -1403,6 +1414,11 @@
       '#af-pip-chip-catches::before{content:"·";margin-right:4px;color:#7c8794}',
       '#af-pip-chip-meta,#af-pip-chip-last{color:#aab4bf;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '#af-pip-chip-meta:empty,#af-pip-chip-last:empty{display:none}',
+      // Not fishing (focus, idle, cooldown, user pause): one status row only. The nodes keep their
+      // text so the next running frame is immediate; CSS just hides the fishing metrics.
+      '#af-pip.not-fishing #af-pip-chip-catches,#af-pip.not-fishing #af-pip-chip-meta,#af-pip.not-fishing #af-pip-chip-last{display:none}',
+      '#af-pip.not-fishing #af-pip-catches,#af-pip.not-fishing #af-pip-meta,#af-pip.not-fishing #af-pip-last{display:none}',
+      '#af-pip.focus-hold #af-pip-chip-phase{color:#c9d6e3}',
       '#af-pip-shade{position:absolute;inset:0;z-index:3;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(8,12,16,.38);pointer-events:none;text-align:center}',
       '#af-pip-shade.show{display:flex}',
       '.af-pip-shade-box{padding:10px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(10,14,19,.8);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 6px 20px rgba(0,0,0,.3)}',
@@ -1795,7 +1811,18 @@
         await loadScriptFrom(server + '/overnight.js?t=' + Date.now());
       } catch (e) {
         captureState = 'error';
-        captureError = 'no answer at ' + server + ' — start "node fishserve.js", then retry; you can leave Local capture off';
+        captureError = 'no answer at ' + server + ' — start "node fishserve.js"; retrying on its own, click to change the address';
+        return false;
+      }
+      if (!overnightPref || captureServer() !== server) {
+        // The toggle went off (or the address changed) while the script was loading: stop the
+        // sampler that just installed itself, so an off capture never keeps posting. A changed
+        // address is re-armed by the heal from the new origin.
+        try { if (window.__overnight) window.__overnight.stop(); } catch (e) {}
+        window.__overnight = null;
+        captureState = 'off';
+        captureError = '';
+        captureClearBackoff();
         return false;
       }
       if (!captureStatus()) {
@@ -1959,6 +1986,14 @@
     armOvernight();
   }
 
+  /** The tab came back: a capture that is down retries now instead of after the backoff. A
+   * healthy capture is left alone (healCapture clears the backoff and returns). */
+  function captureRetryNow() {
+    if (!overnightPref || captureArming || !captureServer()) return;
+    captureRetryAt = Date.now() - 1;
+    healCapture();
+  }
+
   /** Eleven minutes is two missed five-minute posts: armed-but-dead, said out loud. */
   function renderCapture() {
     if (ui.captureToggle) {
@@ -1994,6 +2029,10 @@
       if (captureStale(st)) { line += ' · stale (fishserve gone?)'; tone = 'warn'; }
       else tone = 'on';
       armed = true;
+    }
+    if (tone === 'warn' && captureRetryAt > Date.now()) {
+      var retryIn = Math.max(1, Math.ceil((captureRetryAt - Date.now()) / 1000));
+      if (retryIn <= 300) line += ' · retry in ' + retryIn + ' s';
     }
     captureEditReady = !!(overnightPref && !BASE && tone === 'warn');
     captureDashReady = !!(overnightPref && armed && !captureEditReady && captureServer());
@@ -2849,6 +2888,16 @@
     });
   }
 
+  // Bump when the saved-card pass learns a new cleanup step (2: white snow particles). A card
+  // saved or cleaned by an older build carries no cleanRev and is offered to Clean once more.
+  var TROPHY_CLEAN_REV = 2;
+
+  function trophyCleanRev(rec) {
+    if (!rec) return 0;
+    if (rec.cleanRev) return Number(rec.cleanRev) || 0;
+    return (rec.captureClean && Number(rec.captureClean.cleanRev)) || 0;
+  }
+
   async function saveTrophyCard(row, blob, reason, meta) {
     if (!row || !isTrophyCatchRow(row)) return;
     await withTrophyStore(async function (store, tx) {
@@ -2884,7 +2933,9 @@
         captureClean: meta && meta.scrubbed ? {
           scrimPixels: Number(meta.scrimPixels) || 0,
           edgeSpecks: Number(meta.edgeSpecks) || 0,
+          whiteSpecks: Number(meta.whiteSpecks) || 0,
           removed: Number(meta.removed) || 0,
+          cleanRev: TROPHY_CLEAN_REV,
           scrubbedAt: Date.now(),
         } : null,
         captureMeta: meta ? {
@@ -3029,7 +3080,7 @@
       var stats = Object.assign({}, cleaned.stats, {
         scrimPixels: (scrim.stats && scrim.stats.scrimPixels) || 0,
       });
-      if (!cleaned.stats.removed && !cleaned.stats.edgeSpecks && !stats.scrimPixels) return { skipped: true, stats: stats };
+      if (!cleaned.stats.removed && !cleaned.stats.edgeSpecks && !cleaned.stats.whiteSpecks && !stats.scrimPixels) return { skipped: true, stats: stats };
       var out = document.createElement('canvas');
       out.width = cleaned.w;
       out.height = cleaned.h;
@@ -3074,7 +3125,7 @@
       rec.scrubCheckedAt = Date.now();
       if (result.skipped) {
         rec.captureClean = {
-          scrimPixels: 0, edgeSpecks: 0, removed: 0, backfilled: true,
+          scrimPixels: 0, edgeSpecks: 0, whiteSpecks: 0, removed: 0, cleanRev: TROPHY_CLEAN_REV, backfilled: true,
         };
       }
       await withTrophyStore(async function (store, tx) {
@@ -3085,11 +3136,10 @@
     }
   }
 
-  /** Cards never cleaned, or cleaned before the attached-edge pass, need one run. */
+  /** Cards never cleaned, or cleaned before the newest cleanup step, need one run. */
   function needsTrophyClean(rec) {
-    if (!rec || !rec.blob || rec.captureClean) return false;
-    return !rec.cleanedAt || !rec.cleanStats ||
-      rec.cleanStats.edgeSpecks == null || rec.cleanStats.scrimPixels == null;
+    if (!rec || !rec.blob) return false;
+    return trophyCleanRev(rec) < TROPHY_CLEAN_REV;
   }
 
   async function cleanSavedTrophies(prof) {
@@ -3098,8 +3148,8 @@
     if (ui.trophyClean) ui.trophyClean.disabled = true;
     try {
       var rows = (await listTrophyCards(prof)).concat(await listKeptTrophyCards(prof));
-      // Cards cleaned before the attached-edge pass have stats without edgeSpecks. Include
-      // them so the fix can reach the existing store; new-version cleans skip normally.
+      // Cards saved or cleaned by an older build have an older cleanRev. Include them so the
+      // newest pass can reach the existing store; current-version cards skip normally.
       var targets = rows.filter(needsTrophyClean);
       if (!targets.length) {
         showTrophyStatus('No saved cards need cleaning.', 4000);
@@ -3115,7 +3165,7 @@
         if (finished.skipped) {
           await withTrophyStore(async function (store, tx) {
             var txDone = new Promise(function (res) { tx.oncomplete = res; tx.onerror = res; tx.onabort = res; });
-            store.put(Object.assign({}, rec, { cleanedAt: Date.now(), cleanStats: finished.stats }));
+            store.put(Object.assign({}, rec, { cleanedAt: Date.now(), cleanStats: finished.stats, cleanRev: TROPHY_CLEAN_REV }));
             await txDone;
           }, undefined);
           already++;
@@ -3128,6 +3178,7 @@
             blob: finished.blob,
             cleanedAt: Date.now(),
             cleanStats: finished.stats,
+            cleanRev: TROPHY_CLEAN_REV,
             captureError: null,
           }));
           await txDone;
@@ -3163,6 +3214,7 @@
             backupBlob: null,
             cleanedAt: null,
             cleanStats: null,
+            cleanRev: null,
           }));
         });
         await txDone;
@@ -6276,7 +6328,8 @@
     '.chime-tier:hover{background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035) 38%,transparent 62%),rgba(17,23,28,.84);border-color:rgba(255,255,255,.26);color:#e8ecef;transform:translateY(-1px)}',
     '.chime-tier:focus-visible{outline:2px solid rgba(90,209,139,.72);outline-offset:2px;border-color:rgba(90,209,139,.52)}',
     '.chime-tier:disabled{opacity:.42;cursor:default;background:linear-gradient(145deg,rgba(255,255,255,.035),transparent 55%),rgba(17,23,28,.80);border-color:rgba(255,255,255,.08);color:#7f8993}',
-    '.focus-status{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
+    '.focus-status,.row-hint{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
+    '.row-hint{line-height:1.35}',
     '.focus-status.on{color:#5ad18b}',
     '.focus-status.warn{color:#f2c14e}',
     '.pip-status{font-size:11px;color:#8b95a0;padding:0 2px 2px;margin-top:-4px}',
@@ -6628,25 +6681,32 @@
     reloadRow.append(reloadLabel, reloadSelect);
     setSec.body.appendChild(reloadRow);
 
+    // Two stages of one stuck-catch recovery, so they read as one group: in-place first (opt-in,
+    // 8 s), then the bounded reload (on by default, 60 s) when the catch is still stuck. In-place
+    // cannot turn the reload off: if it fails, the latch and the 60 s reload stay exactly as they
+    // were. The hint under the pair states that order so the two switches do not look like rivals.
+    setSec.body.appendChild(el('div', 'subhead', 'Stuck-game recovery'));
     // The only exit from a game that never sends its fishing result is a reload, so it is a guard
     // of its own: on by default, bounded (<=2/h), and the run continues where it left off.
     var recoverRow = el('div', 'row');
     var recoverLabel = el('div', 'label', 'Auto-recover a stuck game');
     var recoverToggle = el('button', 'icon', (window.__panel && window.__panel.autoRecover === false) ? 'off' : 'on');
     recoverToggle.type = 'button';
-    recoverToggle.title = 'after 60 s with no result, or a cast that never lands, reload the game tab (<=2/h) and continue the same run; off leaves the clock held for a manual Reload game';
+    recoverToggle.title = 'when a catch is still stuck after in-place recovery (if on), or a cast never lands, reload the game tab after 60 s (<=2/h) and continue the same run; off leaves the clock held for a manual Reload game';
     recoverRow.append(recoverLabel, recoverToggle);
     setSec.body.appendChild(recoverRow);
 
-    // The opt-in alternative (spec 2026-12-20): for a catch that gets no result, let the core call
+    // The opt-in first stage (spec 2026-12-20): for a catch that gets no result, let the core call
     // the no-result handler built into the game once, so fishing continues without a reload.
     var inPlaceRow = el('div', 'row');
     var inPlaceLabel = el('div', 'label', 'Recover a stuck catch without reloading');
     var inPlaceToggle = el('button', 'icon', inPlaceOn() ? 'on' : 'off');
     inPlaceToggle.type = 'button';
-    inPlaceToggle.title = 'when a catch gets no result for 8 s, call the no-result handler built into the game once, so fishing continues without a reload (at most 3 an hour); this is the only place the bot calls the game';
+    inPlaceToggle.title = 'tries first: when a catch gets no result for 8 s, call the no-result handler built into the game once, so fishing continues without a reload (at most 3 an hour); this is the only place the bot calls the game';
     inPlaceRow.append(inPlaceLabel, inPlaceToggle);
     setSec.body.appendChild(inPlaceRow);
+    var recoverHint = el('div', 'row-hint', 'In-place recovery tries first at 8 s; if the catch is still stuck, Auto-recover reloads the game at 60 s and continues the run here.');
+    setSec.body.appendChild(recoverHint);
 
     // Where a repair reload walks back to. A native select keeps the 264 px glass panel and its
     // keyboard behaviour; Off writes no returnSpot, so the repair reload still continues the run
@@ -9968,6 +10028,22 @@
       var tail = ' — reload the game to recover';
       if (reloadBlocked) tail = ' — reload cap (2/hour) reached; reload the game to recover';
       else if (recovering) tail = ' — reloading to recover';
+      // In-place recovery runs before the reload. Name its state instead of promising a reload
+      // while it is verifying, and say why the reload is still coming when it failed. Only the
+      // current latch's evidence counts; an older catch's call never describes this hold.
+      var ipEv = status ? status.resultMissingAttempt : null;
+      var ipAtt = status ? status.inPlaceUnlockAttempt : null;
+      var ipLast = status ? status.lastInPlaceUnlock : null;
+      var ipTried = !!(ipEv && ipAtt && ipAtt.n === ipEv.n);
+      var ipDone = !!(ipEv && ipAtt && ipLast && ipLast.n === ipAtt.n);
+      var ipWhy = (ipEv && ipEv.recoverWhy) ? String(ipEv.recoverWhy) : '';
+      if (inPlaceOn() && ipTried && !ipDone && !ipWhy) {
+        tail = ' — trying in-place recovery first';
+      } else if (inPlaceOn() && ipWhy) {
+        tail = ' — in-place recovery failed (' + ipWhy + '); ' +
+          (reloadBlocked ? 'reload cap (2/hour) reached, reload the game to recover'
+            : recovering ? 'reloading to recover' : 'reload the game to recover');
+      }
       resultNote = 'no result for ' + heldSecs + ' s — the game has not answered the last catch; the clock is held' + tail;
     }
     var giftNote = giftNoteFor(status, phase, focusOn);
@@ -11253,6 +11329,8 @@
         catch (e) { noteTickError('hidden-return', e); }
       }
       if (state && (state.phase === 'running' || state.phase === 'waiting')) acquireWakeLock();
+      // Returning to the tab is the moment a stopped fishserve has usually been started again.
+      try { captureRetryNow(); } catch (e) {}
       markPanelDirty();
     } else {
       hiddenAt = fishingVisibleNow() ? null : Date.now();
