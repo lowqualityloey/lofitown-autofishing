@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net');
-const { mkdtempSync, rmSync } = require('node:fs');
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const {
@@ -93,7 +93,82 @@ test('validAppId, origin allowlist and CLI arguments', () => {
   assert.equal(parseArgs([]).port, DEFAULT_PORT);
   assert.equal(parseArgs(['--help']).help, true);
   assert.throws(() => parseArgs(['--bogus']), /unknown argument/);
-  assert.throws(() => parseArgs(['--port', '99999']), /invalid --port/);
+  assert.throws(() => parseArgs(['--port', '99999']), /invalid port/);
+  assert.throws(() => parseArgs(['--port', '0']), /invalid port/);
+});
+
+test('parseArgs reads JSON config, validates it and applies CLI/env precedence', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'af-config-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cfg = join(dir, 'presence.config.json');
+  writeFileSync(cfg, JSON.stringify({ appId: APP_ID, port: 9123 }));
+  assert.deepEqual(parseArgs(['--config', cfg]), { appId: APP_ID, port: 9123, help: false });
+  assert.equal(parseArgs(['--config=' + cfg, '--app-id', '987654321098765432']).appId, '987654321098765432');
+  assert.equal(parseArgs(['--config', cfg, '--port', '9124']).port, 9124);
+  const oldId = process.env.DISCORD_APP_ID;
+  const oldCfg = process.env.DISCORD_PRESENCE_CONFIG;
+  const oldPort = process.env.DISCORD_PRESENCE_PORT;
+  try {
+    process.env.DISCORD_APP_ID = '11111222223333344444';
+    assert.equal(parseArgs(['--config', cfg]).appId, '11111222223333344444', 'env beats config');
+    delete process.env.DISCORD_APP_ID;
+    process.env.DISCORD_PRESENCE_CONFIG = cfg;
+    assert.equal(parseArgs([]).appId, APP_ID, 'env config path works');
+    process.env.DISCORD_PRESENCE_PORT = '0';
+    assert.throws(() => parseArgs([]), /invalid port/, 'env port 0 is rejected');
+  } finally {
+    if (oldId === undefined) delete process.env.DISCORD_APP_ID; else process.env.DISCORD_APP_ID = oldId;
+    if (oldCfg === undefined) delete process.env.DISCORD_PRESENCE_CONFIG; else process.env.DISCORD_PRESENCE_CONFIG = oldCfg;
+    if (oldPort === undefined) delete process.env.DISCORD_PRESENCE_PORT; else process.env.DISCORD_PRESENCE_PORT = oldPort;
+  }
+  assert.equal(parseArgs(['--help']).help, true, 'help does not read config');
+  writeFileSync(cfg, '{ bad json');
+  assert.throws(() => parseArgs(['--config', cfg]), /invalid JSON/);
+  writeFileSync(cfg, JSON.stringify({ appId: 'abc' }));
+  assert.throws(() => parseArgs(['--config', cfg]), /invalid appId/);
+  writeFileSync(cfg, JSON.stringify({ appId: APP_ID, port: 99999 }));
+  assert.throws(() => parseArgs(['--config', cfg]), /invalid port/);
+  for (const badPort of [0, null, '8732', true, 8732.5]) {
+    writeFileSync(cfg, JSON.stringify({ appId: APP_ID, port: badPort }));
+    assert.throws(() => parseArgs(['--config', cfg]), /invalid port/, 'config port rejects ' + JSON.stringify(badPort));
+  }
+  writeFileSync(cfg, JSON.stringify({ appId: APP_ID, token: 'x' }));
+  assert.throws(() => parseArgs(['--config', cfg]), /unknown config field/);
+  writeFileSync(cfg, '[]');
+  assert.throws(() => parseArgs(['--config', cfg]), /expected a JSON object/);
+  assert.throws(() => parseArgs(['--config', join(dir, 'missing.json')]), /cannot read --config/);
+  assert.throws(() => parseArgs(['--config']), /unknown argument/);
+});
+
+test('tracked default config carries the public application ID and default port', () => {
+  const file = join(__dirname, '..', 'discord-presence.config.json');
+  const cfg = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual(cfg, { appId: '1586775620082471085', port: DEFAULT_PORT });
+  assert.deepEqual(parseArgs(['--config', file]), { appId: cfg.appId, port: DEFAULT_PORT, help: false });
+});
+
+test('Windows custom-link setup is per-user, hidden and free of login startup', () => {
+  const root = join(__dirname, '..');
+  const read = (p) => readFileSync(join(root, p), 'utf8');
+  const vbs = read('launcher/windows/auto-presence-launcher.vbs');
+  const ps = read('launcher/windows/discord-presence-setup.ps1');
+  const install = read('launcher/windows/install-discord-presence.cmd');
+  const uninstall = read('launcher/windows/uninstall-discord-presence.cmd');
+
+  assert.ok(vbs.includes('shell.Run') && vbs.includes('--config') && vbs.includes(', 0, False'), 'launcher starts node hidden with the installed config');
+  assert.ok(!/Startup/i.test(vbs), 'launcher does not touch login startup');
+  assert.ok(ps.includes("$protocolKey = 'HKCU:\\Software\\Classes\\autofish-presence'"), 'protocol is registered per user');
+  assert.ok(ps.includes("$oldStartupShortcut = Join-Path $env:APPDATA"), 'old startup shortcut is targeted');
+  assert.ok(ps.includes('Remove-Item -LiteralPath $oldStartupShortcut -Force'), 'old startup shortcut is removed');
+  assert.ok(!/New-Item.*Startup|Copy-Item.*Startup/i.test(ps), 'no startup shortcut is created');
+  const commandLine = ps.split(/\r?\n/).find((line) => line.trim().startsWith('$command =')) || '';
+  assert.ok(commandLine.includes('$wscript') && commandLine.includes('$vbsDest'), 'protocol command uses the installed launcher');
+  assert.ok(!commandLine.includes('%1'), 'the unused protocol URL argument is not passed');
+  assert.ok(!ps.includes('Start-Process'), 'setup does not start the helper');
+  assert.ok(ps.includes('Remove-Item -Path $protocolKey -Recurse -Force'), 'uninstall removes the protocol key');
+  assert.ok(ps.includes('presence.config.json') && ps.includes('kept existing'), 'reinstall preserves the existing config');
+  assert.ok(install.includes('discord-presence-setup.ps1" -Action install'), 'install wrapper calls install');
+  assert.ok(uninstall.includes('discord-presence-setup.ps1" -Action uninstall'), 'uninstall wrapper calls uninstall');
 });
 
 test('frame reader handles split and coalesced frames', () => {
@@ -162,6 +237,8 @@ test('POST /presence validates JSON, size, fields, lengths, start and method', a
   assert.equal((await post(base, { active: true, details: 'x', state: 'Idle' })).status, 400, 'too short');
   assert.equal((await post(base, { active: true, details: 'Fishing', state: 'x'.repeat(129) })).status, 400, 'too long');
   assert.equal((await post(base, { active: 'yes', details: 'Fishing', state: 'Idle' })).status, 400);
+  assert.equal((await post(base, { active: false, stop: 'yes' })).status, 400, 'stop must be boolean');
+  assert.equal((await post(base, { active: false, profile: 'x' })).status, 400, 'clear rejects unknown fields');
   assert.equal((await post(base, { active: true, details: 'Fishing', state: 'Idle', start: Math.floor(Date.now() / 1000) + 3600 })).status, 400, 'future start rejected');
   const huge = await post(base, JSON.stringify({ active: true, details: 'x'.repeat(9000), state: 'Idle' }));
   assert.equal(huge.status, 413);
@@ -220,6 +297,29 @@ test('helper handshakes with the app ID, sends SET_ACTIVITY, suppresses identica
   assert.equal(health.active, false);
   assert.equal(health.sent, 3);
   assert.equal(JSON.stringify(health).includes(APP_ID), false, 'health never leaks the app ID');
+});
+
+test('POST /presence clear with stop clears the card and calls onStop after the response', async (t) => {
+  const discord = await bootFakeDiscord();
+  let stopped = 0;
+  const { helper, base } = await bootHelper({ appId: APP_ID, ipcPath: discord.ipcPath, onStop: () => { stopped += 1; } });
+  t.after(async () => { await helper.close(); await discord.close(); });
+
+  assert.equal((await post(base, { active: true, details: 'Fishing · Winter Cottage', state: 'Flow · 1 min · 1 caught' })).status, 200);
+  assert.ok(await waitFor(() => discord.state.activities.length === 1));
+  const cleared = await post(base, { active: false, stop: true });
+  assert.equal(cleared.status, 200);
+  assert.deepEqual(await cleared.json(), { ok: true, active: false, stopping: true });
+  const stopHealth = await (await fetch(base + '/health')).json();
+  assert.equal(stopHealth.ok, false, 'a stopping helper is not healthy');
+  assert.equal(stopHealth.stopping, true, 'health reports the stop transition');
+  const late = await post(base, { active: true, details: 'Fishing · Winter Cottage', state: 'Flow · 1 min · 1 caught' });
+  assert.equal(late.status, 503);
+  assert.equal((await late.json()).code, 'stopping', 'a stopping helper rejects new activity');
+  assert.ok(await waitFor(() => discord.state.activities.length === 2), 'Discord card is cleared before stopping');
+  assert.equal(discord.state.activities[1], null);
+  assert.ok(await waitFor(() => stopped === 1), 'onStop runs after the response');
+  assert.equal((await (await fetch(base + '/health')).json()).active, false);
 });
 
 test('rate window sends at most rateMax at once and coalesces the newest pending update', async (t) => {

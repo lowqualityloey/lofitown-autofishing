@@ -11,9 +11,11 @@
  *
  *   POST /presence   { active: true, details, state, start? } -> SET_ACTIVITY
  *                    { active: false }                        -> activity: null (clear)
+ *                    { active: false, stop: true }           -> clear, then helper exits
  *   GET  /health     { ok, appIdSet, connected, active, ... }  (no app ID, no Discord user data)
  *
  * Run:
+ *   node discord-presence.js --config discord-presence.config.json
  *   node discord-presence.js --app-id <your Discord application ID>
  *   DISCORD_APP_ID=<id> node discord-presence.js
  *
@@ -26,6 +28,7 @@
  * the page stops posting.
  */
 'use strict';
+const fs = require('fs');
 const http = require('http');
 const net = require('net');
 const path = require('path');
@@ -42,13 +45,15 @@ const RETRY_MS = 5000;
 const HANDSHAKE_TIMEOUT_MS = 5000;
 const ALLOWED_ORIGINS = ['https://lofi.town', 'https://app.lofi.town', 'https://www.lofi.town'];
 const HELP = [
-  'Usage: node discord-presence.js [--app-id <id>] [--port <n>] [--help]',
+  'Usage: node discord-presence.js [--config <path>] [--app-id <id>] [--port <n>] [--help]',
   '',
-  '  --app-id <id>   Discord application ID (or env DISCORD_APP_ID). Public, not a secret.',
-  '  --port <n>      Loopback port (or env DISCORD_PRESENCE_PORT). Default 8732.',
+  '  --config <path> JSON config file with appId and/or port (or env DISCORD_PRESENCE_CONFIG).',
+  '  --app-id <id>   Discord application ID (or env DISCORD_APP_ID). Overrides config. Public, not a secret.',
+  '  --port <n>      Loopback port 1-65535 (or env DISCORD_PRESENCE_PORT). Overrides config. Default 8732.',
   '  --help          Show this text.',
   '',
   'Then open the game, open AutoFish > Session & guards, and turn on Discord status.',
+  'POST /presence {active:false, stop:true} clears the card and stops this helper.',
   'Env DISCORD_PRESENCE_IPC overrides the Discord IPC path (tests only).'
 ].join('\n');
 
@@ -124,24 +129,75 @@ function ipcCandidates() {
   return out;
 }
 
+/** Read and validate an explicit JSON config file (`{ appId?, port? }`). */
+/** @param {string} file */
+function readConfigFile(file) {
+  let raw;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    throw new Error('cannot read --config ' + file + ': ' + String((e && /** @type {any} */ (e).message) || e));
+  }
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch (e) {
+    throw new Error('invalid JSON in --config ' + file);
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('invalid --config ' + file + ': expected a JSON object');
+  for (const key of Object.keys(data)) {
+    if (key !== 'appId' && key !== 'port') throw new Error('unknown config field in ' + file + ': ' + key);
+  }
+  /** @type {{ appId?: string, port?: number }} */
+  const out = {};
+  if (data.appId !== undefined) {
+    const id = typeof data.appId === 'string' ? data.appId.trim() : '';
+    if (!validAppId(id)) throw new Error('invalid appId in ' + file + ': expected a 5-25 digit string');
+    out.appId = id;
+  }
+  if (data.port !== undefined) {
+    if (typeof data.port !== 'number' || !Number.isInteger(data.port) || data.port < 1 || data.port > 65535) {
+      throw new Error('invalid port in ' + file + ': expected an integer 1-65535');
+    }
+    out.port = data.port;
+  }
+  return out;
+}
+
 /** @param {string[]} argv */
 function parseArgs(argv) {
-  /** @type {{ appId: string, port: number, help: boolean }} */
-  const out = {
-    appId: process.env.DISCORD_APP_ID || '',
-    port: Number(process.env.DISCORD_PRESENCE_PORT) || DEFAULT_PORT,
-    help: false
-  };
+  let help = false;
+  let cliAppId = '';
+  let cliPort = 0;
+  let hasCliAppId = false;
+  let hasCliPort = false;
+  let cliConfig = '';
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--help' || arg === '-h') out.help = true;
-    else if (arg === '--app-id' && i + 1 < argv.length) out.appId = argv[++i];
-    else if (arg.startsWith('--app-id=')) out.appId = arg.slice('--app-id='.length);
-    else if (arg === '--port' && i + 1 < argv.length) out.port = Number(argv[++i]);
-    else if (arg.startsWith('--port=')) out.port = Number(arg.slice('--port='.length));
+    if (arg === '--help' || arg === '-h') help = true;
+    else if (arg === '--app-id' && i + 1 < argv.length) { cliAppId = argv[++i]; hasCliAppId = true; }
+    else if (arg.startsWith('--app-id=')) { cliAppId = arg.slice('--app-id='.length); hasCliAppId = true; }
+    else if (arg === '--port' && i + 1 < argv.length) { cliPort = Number(argv[++i]); hasCliPort = true; }
+    else if (arg.startsWith('--port=')) { cliPort = Number(arg.slice('--port='.length)); hasCliPort = true; }
+    else if (arg === '--config' && i + 1 < argv.length) cliConfig = argv[++i];
+    else if (arg.startsWith('--config=')) cliConfig = arg.slice('--config='.length);
     else throw new Error('unknown argument: ' + arg + '\n\n' + HELP);
   }
-  if (!Number.isInteger(out.port) || out.port < 0 || out.port > 65535) throw new Error('invalid --port: ' + out.port);
+  if (help) return { appId: '', port: DEFAULT_PORT, help: true };
+  const envAppId = process.env.DISCORD_APP_ID || '';
+  const envPortRaw = process.env.DISCORD_PRESENCE_PORT;
+  const envPortSet = envPortRaw != null && envPortRaw !== '';
+  const configPath = cliConfig || process.env.DISCORD_PRESENCE_CONFIG || '';
+  /** @type {{ appId?: string, port?: number }} */
+  let cfg = {};
+  if (configPath) cfg = readConfigFile(configPath);
+  /** @type {{ appId: string, port: number, help: boolean }} */
+  const out = {
+    appId: hasCliAppId ? cliAppId : (envAppId || cfg.appId || ''),
+    port: hasCliPort ? cliPort : (envPortSet ? Number(envPortRaw) : (cfg.port != null ? cfg.port : DEFAULT_PORT)),
+    help: false
+  };
+  if (!Number.isInteger(out.port) || out.port < 1 || out.port > 65535) throw new Error('invalid port: ' + out.port + ' (expected 1-65535)');
   return out;
 }
 
@@ -167,6 +223,7 @@ function createDiscordPresenceHelper(options) {
   let server = null;
   let boundPort = 0;
   let closing = false;
+  let stopping = false;
 
   /** @type {net.Socket | null} */
   let socket = null;
@@ -192,6 +249,7 @@ function createDiscordPresenceHelper(options) {
   let staleTimer = null;
   /** @type {Array<() => void>} */
   let readyWaiters = [];
+  let stopNotified = false;
 
   function wakeWaiters() {
     const list = readyWaiters;
@@ -384,7 +442,13 @@ function createDiscordPresenceHelper(options) {
   /** @param {any} body */
   function validatePresence(body) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'body must be a JSON object' };
-    if (body.active === false) return { clear: true };
+    if (body.active === false) {
+      for (const key of Object.keys(body)) {
+        if (key !== 'active' && key !== 'stop') return { error: 'unknown field: ' + key };
+      }
+      if (body.stop !== undefined && typeof body.stop !== 'boolean') return { error: 'stop must be true or false' };
+      return { clear: true, stop: body.stop === true };
+    }
     if (body.active !== true) return { error: 'active must be true or false' };
     const allowed = ['active', 'details', 'state', 'start'];
     for (const key of Object.keys(body)) {
@@ -408,7 +472,14 @@ function createDiscordPresenceHelper(options) {
 
   /** @param {any} body */
   async function presenceResponse(body) {
-    if (body && body.clear) { setDesired(null); return { status: 200, json: { ok: true, active: false } }; }
+    if (body && body.clear) {
+      setDesired(null);
+      if (body.stop) stopping = true;
+      const json = { ok: true, active: false };
+      if (body.stop) json.stopping = true;
+      return { status: 200, json, stop: body.stop === true };
+    }
+    if (stopping) return { status: 503, json: { ok: false, code: 'stopping', message: 'helper is stopping' } };
     setDesired(body.activity);
     if (!appIdSet) return { status: 503, json: { ok: false, code: 'no-app-id', message: 'start the helper with --app-id <your Discord application ID>' } };
     // The first toggle after a helper start used to race the asynchronous handshake and flash an
@@ -423,11 +494,12 @@ function createDiscordPresenceHelper(options) {
 
   function health() {
     return {
-      ok: true,
+      ok: !stopping,
       helper: 'autofish-discord-presence',
       appIdSet,
       connected,
       connecting,
+      stopping,
       active: !!(hasDesired && desired !== null),
       queued: !!(hasDesired && appIdSet && lastSentKey !== activityKey(desired)),
       sent: sentCount,
@@ -503,6 +575,14 @@ function createDiscordPresenceHelper(options) {
       const out = await presenceResponse(checked);
       if (closing || res.writableEnded) return;
       sendJson(res, out.status, out.json, origin);
+      if (out.stop) {
+        const timer = setTimeout(function () {
+          if (stopNotified) return;
+          stopNotified = true;
+          if (typeof opts.onStop === 'function') { try { opts.onStop(); } catch (e) {} }
+        }, 80);
+        if (timer.unref) timer.unref();
+      }
     });
     req.on('error', () => { if (!failed) { failed = true; } });
   }
@@ -527,6 +607,7 @@ function createDiscordPresenceHelper(options) {
   function close() {
     if (closing) return Promise.resolve();
     closing = true;
+    stopping = true;
     wakeWaiters();
     if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
@@ -562,10 +643,12 @@ async function main() {
   try { args = parseArgs(process.argv.slice(2)); }
   catch (e) { console.error(String(/** @type {any} */ (e).message || e)); process.exit(2); }
   if (args.help) { console.log(HELP); return; }
-  if (args.appId && !validAppId(args.appId)) {
-    console.log('warning: the application ID is not numeric (expected 17-20 digits); Discord will reject it');
-  }
-  const helper = createDiscordPresenceHelper({ appId: args.appId, port: args.port, log: (/** @type {string} */ line) => console.log(line) });
+  const helper = createDiscordPresenceHelper({
+    appId: args.appId,
+    port: args.port,
+    log: (/** @type {string} */ line) => console.log(line),
+    onStop: () => { helper.close().then(() => process.exit(0)); }
+  });
   try {
     await helper.listen();
   } catch (e) {
@@ -574,7 +657,7 @@ async function main() {
     process.exit(1);
   }
   if (args.appId && !validAppId(args.appId)) {
-    console.log('The application ID format is wrong, so the helper will report no-app-id until it is fixed.');
+    console.log('warning: the application ID should be 5-25 digits; the helper will report no-app-id until it is fixed.');
   }
   const stop = () => { helper.close().then(() => process.exit(0)); };
   process.once('SIGINT', stop);
