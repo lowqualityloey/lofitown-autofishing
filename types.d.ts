@@ -894,6 +894,7 @@ interface Rect {
     AutoFishTiming?: Record<string, any>;
     AutoFishVision?: Record<string, any>;
     AutoFishTravel?: Record<string, any>;
+    AutoFishPresence?: Record<string, any>;
     AutoFishLedger?: Record<string, any>;
     AutoFishGameJournal?: Record<string, any>;
     AutoFishGameInventory?: Record<string, any>;

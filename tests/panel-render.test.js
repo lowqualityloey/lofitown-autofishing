@@ -1641,7 +1641,7 @@ test('tickPerf attributes every tick phase with bounded samples', async () => {
     assert.ok(Array.isArray(report.ring) && report.ring.length === Math.min(report.calls, 240), 'the ordered ring is reported with at most 240 samples');
     assert.ok(report.ring.every((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0), 'ring samples are finite non-negative numbers');
     assert.equal(report.ring[0], report.last, 'the newest sample is last in the ring');
-    assert.deepEqual(Object.keys(report.phases).sort(), ['diag', 'dispatch', 'focus', 'heal', 'heartbeat', 'render', 'stall', 'status']);
+    assert.deepEqual(Object.keys(report.phases).sort(), ['diag', 'discord', 'dispatch', 'focus', 'heal', 'heartbeat', 'render', 'stall', 'status']);
     assert.ok(report.p50 != null && report.p95 != null && report.worst >= 0, 'percentiles and worst are measured');
     for (const [name, phase] of Object.entries(report.phases)) {
       assert.ok(phase.totalMs >= 0, name + ' has a non-negative total');

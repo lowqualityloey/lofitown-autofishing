@@ -437,7 +437,7 @@ test('the panel keeps one clock parser and exposes tick attribution', () => {
   assert.ok(!src.includes('function parseClock('), 'the duplicate panel parser must be gone');
   assert.ok(src.includes('(window.AutoFishSession).parseClock('), 'the nudge uses the session parser');
   assert.ok(src.includes('window.__panel.tickPerf = tickPerfReport'), 'tick cost is readable from the console');
-  assert.ok(src.includes("var TICK_PHASES = ['focus', 'heal', 'status', 'dispatch', 'stall', 'diag', 'heartbeat', 'render'];"));
+  assert.ok(src.includes("var TICK_PHASES = ['focus', 'heal', 'status', 'discord', 'dispatch', 'stall', 'diag', 'heartbeat', 'render'];"));
   assert.ok(src.includes('if (tickPerf.ring.length > 240) tickPerf.ring.shift();'), 'the tick ring stays bounded');
   assert.ok(src.includes('tickPerf.phases.render = (tickPerf.phases.render || 0) +'), 'actual paint time is attributed');
   assert.ok(src.includes('paints: panelPaints') && src.includes('skips: panelSkips'), 'paint and skip counts are exposed');
@@ -3337,4 +3337,38 @@ test('Last seat with no saved seat arms no walk and shows the honest banner', ()
   assert.equal(ext.check(), 'page reloaded externally · run continued');
   assert.equal(ext.travel.length, 0, 'external reload with no seat arms no walk');
   assert.match(ext.banners[0].msg, /no saved last seat yet — not travelling; sit manually/);
+});
+
+test('opt-in Discord status: off by default, loopback helper only, narrow payload, cleared on exit', () => {
+  assert.ok(src.includes("var DEFAULT_DISCORD_BASE = 'http://127.0.0.1:8732';"), 'loopback default helper address');
+  assert.ok(src.includes('prefs.discordPresence = p.discordPresence === true;'), 'off unless the stored pref is literally true');
+  assert.ok(src.includes('prefs.discordBase = /^https?:\\/\\/[^/]+:\\d+$/.test(dbase) ? dbase : DEFAULT_DISCORD_BASE;'), 'stored helper address is validated');
+  assert.ok(src.includes("var discordLabel = el('div', 'label', 'Discord status');"), 'the toggle row is labelled Discord status');
+  assert.ok(src.includes('discordRow.append(discordLabel, discordToggle);'));
+  assert.ok(src.includes('[discordLabel, discordToggle],'), 'the toggle has an accessible name');
+  assert.ok(src.includes('discordToggle: discordToggle, discordLine: discordLine,'), 'row and line are registered in ui');
+  assert.ok(src.includes("var discordLine = el('div', 'capture hide', '');"), 'status line sits under the panel');
+  assert.ok(src.includes('renderDiscord();'), 'render refreshes the line');
+
+  const fn = src.slice(src.indexOf('function discordTick()'), src.indexOf('function renderDiscord()'));
+  assert.ok(fn.includes('if (!discordPref) return;'), 'disabled path is one boolean branch');
+  assert.ok(fn.indexOf('if (!discordPref) return;') < fn.indexOf('fetch('), 'no network work before the pref check');
+  assert.ok(fn.includes('if (discordInFlight) return;'), 'one post in flight at a time');
+  assert.ok(fn.includes('now - discordLastPostAt < DISCORD_HEARTBEAT_MS'), '10 s heartbeat gate');
+  assert.ok(fn.includes('if (!discordLastOk && now < discordRetryAt) return;'), 'warn state backs off before retrying');
+  assert.ok(fn.includes('var body = { active: true, details: act.details, state: act.state };'), 'narrow payload');
+  const payload = fn.slice(fn.indexOf('var body ='), fn.indexOf('fetch('));
+  assert.ok(payload.includes('body.start = act.start'), 'start timestamp is sent when present');
+  assert.ok(!/profile|playerPos|species|character|coord/i.test(payload), 'no private fields in the payload');
+
+  assert.ok(src.includes("if (typeof discordPref !== 'undefined' && discordPref) { try { discordClearActivity(); } catch (e) {} }"), 'leaving the page clears');
+  assert.ok(src.includes('body: JSON.stringify({ active: false })'), 'clear payload is explicit');
+  assert.ok(src.includes('keepalive: true'), 'clear survives page teardown');
+  const tick = src.slice(src.indexOf('function tickOnce(tp)'), src.indexOf('function onVisible()'));
+  assert.ok(tick.includes("try { discordTick(); } catch (e) { noteTickError('discord', e); }\n    tickMark(tp, 'discord');"), 'tick hook is guarded and attributed');
+  assert.ok(tick.indexOf('discordTick()') < tick.indexOf("state.phase === 'idle'"), 'tick runs before the idle early return');
+  assert.ok(src.includes('discordPref = prefs.discordPresence === true;'), 'mount adopts the pref');
+  assert.ok(src.includes('window.__panel.discord = function ()'), 'diagnostics export');
+  assert.ok(src.includes('host.dataset.discord = attr;'), 'host state attribute');
+  assert.ok(src.slice(src.indexOf('function unmount() {'), src.indexOf('function unmount() {') + 220).includes("if (typeof discordPref !== 'undefined' && discordPref) { try { discordClearActivity(); } catch (e) {} }"), 'unmount clears');
 });
