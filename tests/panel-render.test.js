@@ -4692,6 +4692,7 @@ test('Discord status line edits, validates and probes a helper address from the 
     assert.equal(h.panel.discord().enabled, true, 'the row turns Discord status on');
     await waitFor(() => h.panel.discord().state === 'warn', 'the missing default helper goes amber');
     assert.match(h.panel.discord().message, /helper not answering/);
+    await waitFor(() => h.panel.discord().lastLaunchAt > 0, 'switch-on opens the AutoFish helper link when the helper is missing');
     const line = Array.from(h.root.querySelectorAll('.capture')).find((el) => !el.classList.contains('hide'));
     assert.ok(line, 'the status line is shown while enabled');
     assert.equal(line.getAttribute('role'), 'button', 'the line is a button');
@@ -4709,12 +4710,13 @@ test('Discord status line edits, validates and probes a helper address from the 
     assert.equal(input.value, 'http://127.0.0.1:8732', 'the current address is prefilled');
     assert.ok(msg.textContent.includes('--port'), 'the prompt explains the helper port flag');
 
+    const healthCallsBeforeBad = calls.filter((c) => c.method === 'GET').length;
     input.value = 'http://127.0.0.1:99999';
     ok.click();
     await waitFor(() => /not a helper address/.test(msg.textContent), 'an out-of-range port is rejected');
     assert.ok(!prompt.classList.contains('hide'), 'the prompt stays open after a bad address');
     assert.equal(input.value, 'http://127.0.0.1:99999', 'the bad value stays for correction');
-    assert.equal(calls.filter((c) => c.method === 'GET').length, 0, 'a malformed address is never probed');
+    assert.equal(calls.filter((c) => c.method === 'GET').length, healthCallsBeforeBad, 'a malformed address is never probed');
 
     input.value = 'http://127.0.0.1:8732';
     ok.click();
@@ -4732,7 +4734,7 @@ test('Discord status line edits, validates and probes a helper address from the 
     const saved = JSON.parse(h.window.localStorage.getItem('autofish.prefs'));
     assert.equal(saved.discordBase, 'http://127.0.0.1:8790', 'discordBase survives a reload');
     assert.equal(saved.discordPresence, true, 'the toggle pref is saved');
-    assert.ok(calls.some((c) => c.method === 'POST' && c.url === 'http://127.0.0.1:8732/presence' && c.body && c.body.active === false), 'the old helper is told to clear');
+    assert.ok(calls.some((c) => c.method === 'POST' && c.url === 'http://127.0.0.1:8732/presence' && c.body && c.body.active === false && c.body.stop === true), 'the old helper is told to clear and stop');
     const post = calls.find((c) => c.method === 'POST' && c.url === 'http://127.0.0.1:8790/presence');
     assert.deepEqual(post.body, { active: true, details: 'At lofi.town', state: 'AutoFish idle' }, 'the narrow payload goes to the new helper');
     assert.match(line.title, /http:\/\/127\.0\.0\.1:8790/);
@@ -4749,6 +4751,60 @@ test('Discord status line edits, validates and probes a helper address from the 
     line.dispatchEvent(new h.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     assert.ok(!prompt.classList.contains('hide'), 'Enter on the status line opens the prompt');
     cancel.click();
+
+    const launchesBefore = h.panel.discord().lastLaunchAt;
+    button.click();
+    assert.equal(h.panel.discord().enabled, false, 'the row turns Discord status off');
+    assert.ok(calls.some((c) => c.method === 'POST' && c.url === 'http://127.0.0.1:8790/presence' && c.body && c.body.active === false && c.body.stop === true), 'switch-off clears and stops the helper');
+    assert.equal(h.panel.discord().lastLaunchAt, launchesBefore, 'switch-off does not open the helper link');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('Discord wake ignores probes after switch-off and treats a stopping helper as missing', async () => {
+  const h = await mountPanel({ quiet: true });
+  try {
+    openSection(h, 'Session & guards');
+    const row = Array.from(h.root.querySelectorAll('.row')).find((r) => {
+      const label = r.querySelector('.label');
+      return label && label.textContent === 'Discord status';
+    });
+    assert.ok(row, 'the Discord status row exists');
+    const button = row.querySelector('button');
+    assert.ok(button, 'the Discord status toggle exists');
+
+    let healthCalls = 0;
+    let releaseFirstHealth = null;
+    h.window.fetch = (url, opts) => {
+      const u = String(url);
+      const method = (opts && opts.method) || 'GET';
+      if (method === 'GET' && u === 'http://127.0.0.1:8732/health') {
+        healthCalls += 1;
+        if (healthCalls === 1) {
+          return new Promise((resolve) => { releaseFirstHealth = resolve; });
+        }
+        const stopping = healthCalls === 2;
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, helper: 'autofish-discord-presence', stopping }) });
+      }
+      if (method === 'POST' && u === 'http://127.0.0.1:8732/presence') {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
+      }
+      return Promise.resolve({ ok: false, status: 404, json: async () => ({ ok: false }) });
+    };
+
+    button.click();
+    assert.equal(h.panel.discord().enabled, true, 'switch-on starts the wake probe');
+    await waitFor(() => healthCalls === 1, 'the wake probe starts');
+    button.click();
+    assert.equal(h.panel.discord().enabled, false, 'switch-off happens while the probe is pending');
+    releaseFirstHealth({ ok: false, status: 503, json: async () => ({ ok: false }) });
+    await tick(30);
+    assert.equal(h.panel.discord().lastLaunchAt, 0, 'a probe that finishes after switch-off cannot launch');
+
+    button.click();
+    assert.equal(h.panel.discord().enabled, true, 'switch-on again starts a fresh probe');
+    await waitFor(() => h.panel.discord().lastLaunchAt > 0, 'a stopping helper counts as missing and opens the link');
   } finally {
     closePanel(h);
   }

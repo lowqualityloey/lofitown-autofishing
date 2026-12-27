@@ -20869,6 +20869,9 @@ const SPECIES = [
   var DISCORD_HEARTBEAT_MS = 10000;
   var DISCORD_RETRY_MS = 5000;
   var DISCORD_TIMEOUT_MS = 2500;
+  var DISCORD_PROTOCOL_URL = 'autofish-presence://start';
+  var discordLastLaunchAt = 0;
+  var discordWakeGen = 0;
 
   function captureStatus() {
     try { return window.__overnight ? window.__overnight.status() : null; } catch (e) { return null; }
@@ -21248,6 +21251,7 @@ const SPECIES = [
 
   function discordClearState() {
     discordSeq++;
+    discordWakeGen++;
     discordInFlight = false;
     discordLastSig = '';
     discordLastOk = false;
@@ -21257,44 +21261,77 @@ const SPECIES = [
     discordMessage = '';
   }
 
-  function discordClearAt(base) {
+  function discordClearAt(base, stop) {
     if (!base) return;
     try {
+      var payload = stop ? { active: false, stop: true } : { active: false };
       fetch(base + '/presence', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ active: false }),
+        body: JSON.stringify(payload),
         cache: 'no-store',
         keepalive: true
       }).catch(function () {});
     } catch (e) {}
   }
 
-  /** Stop showing the card: drop local state at once and tell the helper to clear (best effort). */
-  function discordClearActivity() {
+  /** Stop showing the card: drop local state at once and tell the helper to clear (best effort).
+   * `stop` is true only for an explicit switch-off; pagehide and unmount keep the helper alive
+   * through a reload. */
+  function discordClearActivity(stop) {
     var base = discordServer();
     discordClearState();
-    discordClearAt(base);
+    discordClearAt(base, stop === true);
+  }
+
+  /** Open the one-time custom link so Windows starts the hidden helper from the switch click.
+   * A new tab target keeps a blocked or suppressed link from navigating the game tab away. */
+  function launchDiscordHelper() {
+    try {
+      var a = document.createElement('a');
+      a.href = DISCORD_PROTOCOL_URL;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      a.setAttribute('aria-hidden', 'true');
+      (document.body || document.documentElement).appendChild(a);
+      a.click();
+      if (a.parentNode) a.parentNode.removeChild(a);
+      discordLastLaunchAt = Date.now();
+    } catch (e) {}
+  }
+
+  /** If the helper is not already answering, try the custom link once from the toggle click. */
+  function discordWakeHelper() {
+    var base = discordServer();
+    if (!base) return;
+    var gen = ++discordWakeGen;
+    probeDiscordHelper(base, 700).then(function (up) {
+      if (gen !== discordWakeGen || up || !discordPref) return;
+      launchDiscordHelper();
+      discordRetryAt = Date.now() + 1000;
+    }).catch(function () {});
   }
 
   function discordErrorText(code) {
     if (code === 'no-app-id') return 'discord: helper is running — start it with --app-id <your Discord app ID>';
     if (code === 'invalid-app-id') return 'discord: Discord rejected the application ID';
     if (code === 'discord-not-running' || code === 'handshake-timeout') return 'discord: helper is running — open Discord desktop';
-    if (code === 'helper-not-answering' || code === 'helper-error' || code === 'bad-response') return 'discord: helper not answering — run node discord-presence.js, or click to set the address';
+    if (code === 'helper-not-answering' || code === 'helper-error' || code === 'bad-response' || code === 'stopping') return 'discord: helper not answering — turn Discord status off and on to start it (allow the AutoFish link), or click to set the address';
     return 'discord: ' + (code || 'helper error');
   }
 
   /** Ask the optional helper whether it is listening before its address is saved. */
-  async function probeDiscordHelper(base) {
+  async function probeDiscordHelper(base, timeoutMs) {
     if (!validDiscordBase(base)) return false;
+    var waitMs = timeoutMs > 0 ? timeoutMs : 2500;
     var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timer = ctl ? setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) {} } }, 2500) : null;
+    var timer = ctl ? setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) {} } }, waitMs) : null;
     try {
       var r = await fetch(base + '/health', { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
       if (!r.ok) return false;
       var j = await r.json();
-      return !!(j && j.ok === true && j.helper === 'autofish-discord-presence');
+      return !!(j && j.ok === true && j.helper === 'autofish-discord-presence' && j.stopping !== true);
     } catch (e) {
       return false;
     } finally {
@@ -21303,7 +21340,7 @@ const SPECIES = [
   }
 
   function openDiscordPrompt(onDone) {
-    var hint = 'The optional Discord helper listens on 127.0.0.1:8732 by default; use node discord-presence.js --port <PORT> for a helper on another port. You do not need it to fish.';
+    var hint = 'The optional Discord helper listens on 127.0.0.1:8732 by default; for another port, start it with node discord-presence.js --port <PORT> (or change the installed config) and set the same port here. You do not need it to fish.';
     function ask(msg, value) {
       showInlinePrompt({
         msg: msg,
@@ -21335,12 +21372,12 @@ const SPECIES = [
     ask(hint, discordServer() || DEFAULT_DISCORD_BASE);
   }
 
-  /** Click the status line to change the helper origin; save it, clear the old card and retry. */
+  /** Click the status line to change the helper origin; stop the old helper, save it and retry. */
   function editDiscordAddress() {
     if (!discordPref) return;
     openDiscordPrompt(function (base) {
       var old = discordServer();
-      if (old && old !== base) discordClearAt(old);
+      if (old && old !== base) discordClearAt(old, true);
       discordBase = base;
       savePrefs();
       discordClearState();
@@ -26225,12 +26262,13 @@ const SPECIES = [
     setSec.body.appendChild(captureRow);
 
     // Opt-in Discord Rich Presence. Off by default: nothing leaves the page until the toggle is
-    // on and the local helper (node discord-presence.js --app-id <id>) is running.
+    // on. Switch-on opens the one-time AutoFish link when the local helper is not already running;
+    // switch-off clears the card and stops the helper. No Windows login startup is used.
     var discordRow = el('div', 'row');
     var discordLabel = el('div', 'label', 'Discord status');
     var discordToggle = el('button', 'icon', discordPref ? 'on' : 'off');
     discordToggle.type = 'button';
-    discordToggle.title = 'optional (needs "node discord-presence.js --app-id <your Discord application ID>"): show Fishing / Focus / Paused / zone as Discord Rich Presence; off by default';
+    discordToggle.title = 'optional (one-time AutoFish Discord link setup): show Fishing / Focus / Paused / zone as Discord Rich Presence; switch off stops the helper; off by default';
     discordRow.style.cursor = 'pointer';
     discordRow.title = discordToggle.title;
     discordRow.append(discordLabel, discordToggle);
@@ -27006,9 +27044,10 @@ const SPECIES = [
         discordClearState();
         discordState = 'waiting';
         discordMessage = 'discord: waiting for helper';
+        discordWakeHelper();
         discordTick();
       } else {
-        discordClearActivity();
+        discordClearActivity(true);
       }
       renderDiscord();
       markPanelDirty();
@@ -30644,6 +30683,7 @@ const SPECIES = [
         lastPostAt: discordLastPostAt,
         retryAt: discordRetryAt,
         inFlight: discordInFlight,
+        lastLaunchAt: discordLastLaunchAt,
         activity: discordActivity()
       };
     };

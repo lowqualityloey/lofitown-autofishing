@@ -3366,6 +3366,7 @@ test('opt-in Discord status: off by default, loopback helper only, narrow payloa
   assert.ok(probe.includes("fetch(base + '/health'"), 'the helper health endpoint is probed');
   assert.ok(probe.includes('j.ok === true && j.helper === \'autofish-discord-presence\''), 'only a real AutoFish helper counts as an answer');
   assert.ok(probe.includes('AbortController'), 'the probe has a timeout');
+  assert.ok(probe.includes('j.stopping !== true'), 'a helper that is stopping does not count as available');
 
   const prompt = src.slice(src.indexOf('function openDiscordPrompt'), src.indexOf('function editDiscordAddress'));
   assert.ok(prompt.includes('showInlinePrompt('), 'the helper address is asked in-panel');
@@ -3378,7 +3379,7 @@ test('opt-in Discord status: off by default, loopback helper only, narrow payloa
   assert.ok(!prompt.includes('window.prompt(') && !prompt.includes('window.confirm('), 'the prompt stays inline');
 
   const edit = src.slice(src.indexOf('function editDiscordAddress'), src.indexOf('function discordTick()'));
-  assert.ok(edit.includes('discordClearAt(old)'), 'the old helper card is cleared when the address changes');
+  assert.ok(edit.includes('discordClearAt(old, true)'), 'the old helper is cleared and stopped when the address changes');
   assert.ok(edit.includes('discordBase = base;') && edit.includes('savePrefs();'), 'the validated address is saved with the prefs');
   assert.ok(edit.includes('discordTick();'), 'the new address is tried immediately');
   assert.ok(edit.includes('discordClearState();'), 'stale replies from the old address are ignored');
@@ -3409,9 +3410,29 @@ test('opt-in Discord status: off by default, loopback helper only, narrow payloa
   assert.ok(payload.includes('body.start = act.start'), 'start timestamp is sent when present');
   assert.ok(!/profile|playerPos|species|character|coord/i.test(payload), 'no private fields in the payload');
 
-  assert.ok(src.includes("if (typeof discordPref !== 'undefined' && discordPref) { try { discordClearActivity(); } catch (e) {} }"), 'leaving the page clears');
-  assert.ok(src.includes('body: JSON.stringify({ active: false })'), 'clear payload is explicit');
-  assert.ok(src.includes('keepalive: true'), 'clear survives page teardown');
+  assert.ok(src.includes("if (typeof discordPref !== 'undefined' && discordPref) { try { discordClearActivity(); } catch (e) {} }"), 'leaving the page clears without stopping the helper');
+  const clearAt = src.slice(src.indexOf('function discordClearAt'), src.indexOf('function discordClearActivity'));
+  assert.ok(clearAt.includes('var payload = stop ? { active: false, stop: true } : { active: false };'), 'clear payload is explicit and stop is switch-off only');
+  assert.ok(clearAt.includes('body: JSON.stringify(payload)'), 'clear sends the explicit payload');
+  assert.ok(clearAt.includes('keepalive: true'), 'clear survives page teardown');
+  const clearState = src.slice(src.indexOf('function discordClearState'), src.indexOf('function discordClearAt'));
+  assert.ok(clearState.includes('discordWakeGen++;'), 'clearing state cancels any pending wake probe');
+  assert.ok(src.includes("var DISCORD_PROTOCOL_URL = 'autofish-presence://start';"), 'one-time custom link is fixed');
+  const wake = src.slice(src.indexOf('function launchDiscordHelper'), src.indexOf('function discordErrorText'));
+  assert.ok(wake.includes('a.href = DISCORD_PROTOCOL_URL'), 'wake opens the custom link');
+  assert.ok(wake.includes("a.target = '_blank';"), 'a new tab target keeps a blocked link from replacing the game tab');
+  assert.ok(wake.includes("a.rel = 'noopener';"), 'the helper link cannot reach the game tab');
+  assert.ok(wake.includes('a.click();'), 'wake clicks the link inside the toggle gesture');
+  assert.ok(wake.includes('probeDiscordHelper(base, 700)'), 'wake probes first so a running helper needs no prompt');
+  assert.ok(wake.includes('var gen = ++discordWakeGen;'), 'each wake probe has its own generation');
+  assert.ok(wake.includes('if (gen !== discordWakeGen || up || !discordPref) return;'), 'a stale or cancelled probe cannot launch');
+  assert.ok(wake.includes('launchDiscordHelper();'), 'wake launches only when the helper is missing');
+  assert.ok(wake.includes('discordLastLaunchAt = Date.now();'), 'wake is observable for diagnostics');
+  assert.ok(!wake.includes('discordTick();'), 'the normal tick loop retries after wake');
+  const rowHandlers = src.slice(src.indexOf("discordRow.addEventListener('click'"), src.indexOf("discordLine.addEventListener('click'"));
+  assert.ok(rowHandlers.includes('discordWakeHelper();'), 'switch-on starts the helper');
+  assert.ok(rowHandlers.includes('discordClearActivity(true);'), 'switch-off stops the helper');
+  assert.ok(src.includes('lastLaunchAt: discordLastLaunchAt,'), 'diagnostics expose the last launch');
   const tick = src.slice(src.indexOf('function tickOnce(tp)'), src.indexOf('function onVisible()'));
   assert.ok(tick.includes("try { discordTick(); } catch (e) { noteTickError('discord', e); }\n    tickMark(tp, 'discord');"), 'tick hook is guarded and attributed');
   assert.ok(tick.indexOf('discordTick()') < tick.indexOf("state.phase === 'idle'"), 'tick runs before the idle early return');
