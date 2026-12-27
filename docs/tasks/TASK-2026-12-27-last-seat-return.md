@@ -2,18 +2,18 @@
 
 - **Task ID**: `TASK-2026-12-27-last-seat-return`
 - **Task Record**: `docs/tasks/TASK-2026-12-27-last-seat-return.md`
-- **Status**: **IMPLEMENTED — 3.9.134 approved for release 2026-12-27 (publication pending).**
-- **Ceremony Level**: 2 (Controlled) — last-seat capture and storage in `panel.js`/`autofish.js`, dynamic route in `src/travel.js`, settings and heartbeat changes, tests, docs and 3.9.134 candidate build; no release action.
+- **Status**: **IMPLEMENTED — 3.9.134 published 2026-12-27.**
+- **Ceremony Level**: 2 (Controlled) — last-seat capture and storage in `panel.js`/`autofish.js`, dynamic route in `src/travel.js`, settings and heartbeat changes, tests, docs and 3.9.134 candidate build; release and publication recorded in `TASK-2026-12-27-3.9.134-release.md`.
 - **Specification**: `docs/specs/2026-12-27-last-seat-return.md`
 - **Execution Scope**: `src/travel.js`, `autofish.js`, `panel.js`, `tests/last-seat.test.js`, `tests/panel.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js` (1,463,115), `AUTOFISH.md`, `docs/specs/2026-12-27-last-seat-return.md`, `docs/tasks/TASK-2026-12-27-last-seat-return.md`, `docs/releases/3.9.134.md`, `docs/README.md`, `docs/STATE.md`; release records and publication under `TASK-2026-12-27-3.9.134-release`; no detector/threshold/gate change.
-- **Execution State**: 3.9.134: last-seat capture and dynamic any-zone return; strict arrival rule (8 px stop-short tolerance only on the saved-facing axis; across-facing axis must be reached; blocked across-facing axis fails instead of sitting); blocked-axis simulations; Tampermonkey copy updated to 3.9.134; live ego(lite) last-seat return PASS 2026-12-27 (winter-cottage seat 362.6, 609.6 ArrowDown; reload → external resume → route 'last seat in Winter Cottage' clicked Play, walked to 363.1, 609.4, sat portable-down, CAST prompt, done 14,057 ms; run continued); focused 364/364, full 1253 (1252 pass, 1 skipped), typecheck 0, docs 4/4, two builds 1,463,115 / 8ac39e7b…, doctor 0, diff check clean; approved for release 2026-12-27 (publication pending)
-- **Next Action**: execute `docs/releases/3.9.134-publication-plan.md` under `TASK-2026-12-27-3.9.134-release`: commit the reviewed set, tag and push `v3.9.134`, publish source and mirror releases, verify, record publication; keep tags `v3.9.120`..`v3.9.133` fixed; keep the three waivers waived, not passed, deferred to 3.9.135.
-- **Mapped `pk:tasks` Status**: approved for release 2026-12-27 (publication pending)
-- **Active Task Pointer**: `TASK-2026-12-27-last-seat-return` (3.9.134 approved for release 2026-12-27; publication pending)
+- **Execution State**: 3.9.134 published 2026-12-27: last-seat capture and dynamic any-zone return; strict arrival rule (8 px stop-short tolerance only on the saved-facing axis; across-facing axis must be reached; blocked across-facing axis fails instead of sitting); blocked-axis simulations; Tampermonkey copy updated to 3.9.134; live ego(lite) last-seat return PASS 2026-12-27 (winter-cottage seat 362.6, 609.6 ArrowDown; reload → external resume → route 'last seat in Winter Cottage' clicked Play, walked to 363.1, 609.4, sat portable-down, CAST prompt, done 14,057 ms; run continued); focused 364/364, full 1253 (1252 pass, 1 skipped), typecheck 0, docs 7/7, two builds 1,463,115 / 8ac39e7b…, doctor 0, diff check clean; release commit 4b5d27e, tag v3.9.134, CI 52053594512 green, source 03:59:12Z id 499154772, mirror 03:59:37Z id 499155022, stable URL HTTP 200 same bytes/hash, release.js --check 0, fresh-profile PASS 11.6 s, validator/manifest published, doctor --release passed
+- **Next Action**: None for 3.9.134; published and recorded (publication record pushed to `main` without moving the tag). Keep tags `v3.9.120`..`v3.9.134` fixed; keep the three waivers waived, not passed, deferred to 3.9.135.
+- **Mapped `pk:tasks` Status**: published 2026-12-27 (3.9.134)
+- **Active Task Pointer**: `TASK-2026-12-27-last-seat-return` (3.9.134 published 2026-12-27)
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Start Time**: 2026-12-27 11:47 NZST (2026-12-26 22:47 UTC)
-- **Current Revision**: base `main` `33c5bf5` (3.9.133 published 2026-12-26); 3.9.134 approved for release 2026-12-27 (publication pending)
+- **Current Revision**: base `main` `33c5bf5` (3.9.133 published 2026-12-26); 3.9.134 published 2026-12-27 (release commit `4b5d27e`, tag `v3.9.134`)
 - **Owner instruction (2026-12-27)**: "i wanted to record/remember to return last seat that depends on player where it fishes last" (after "will [it] record last seat in any areas / zone? not just winter cottage? before it reloads the game?"). Scope: local implementation and verification only; no commit, push, tag, release or publish. Follow-up (2026-12-27): "Make the last-seat arrival rule strict: only the saved-facing axis may stop short, and a blocked across-facing axis must fail the walk instead of sitting; add simulations for a blocked across-facing axis and a blocked saved-facing axis. Then update the Tampermonkey copy in ego(lite) to the new build and run a short live last-seat return check." Follow-up (2026-12-27): owner clicked Update in Ego's Tampermonkey tab, gave control back, and directed "Using only Ego Lite agentic control, reload lofi.town to confirm 3.9.134, run the short live last-seat return check, and prepare and publish the release." Release execution is recorded in `TASK-2026-12-27-3.9.134-release.md`.
 
 ## 1. Scope
@@ -33,7 +33,7 @@
 - **AC-05** Dynamic route failures are named (non-map zone, unreadable scene/position, map/zone timeout, blocked axes, walk cap, starved FPS).
 - **AC-06** Panel default/selection/missing-record/armed behavior and banners pass.
 - **AC-07** Heartbeat `lastSeat` only for `last-seat`; repair and external reloads read it from the stored heartbeat; Off omits both; per-profile storage, change-only writes.
-- **AC-08** Focused, full suite, typecheck, docs, two builds, diff check, doctor pass; 3.9.134 approved for release.
+- **AC-08** Focused, full suite, typecheck, docs, two builds, diff check, doctor pass; 3.9.134 published 2026-12-27.
 - **AC-09** 3.9.134 docs and release note listed; Tampermonkey copy updated to 3.9.134 (owner clicked Update) and the short live last-seat return check passed 2026-12-27 in ego(lite); the cross-zone World Map path and the non-map failure banner remain covered by planner tests only.
 
 ## 3. Verification plan and evidence

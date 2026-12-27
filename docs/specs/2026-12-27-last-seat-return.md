@@ -1,6 +1,6 @@
 # 3.9.134 — Remember and return to the last fishing seat (any zone)
 
-**Status:** implemented and verified; 3.9.134 approved for release 2026-12-27 (publication pending)
+**Status:** implemented and verified; released in 3.9.134 (published 2026-12-27)
 **Ceremony:** L2 (Controlled)
 **Date:** 2026-12-27 (NZST; 2026-12-26 UTC)
 **Owner instruction:** "i wanted to record/remember to return last seat that depends on player where it fishes last" (following the question "will [it] record last seat in any areas / zone? not just winter cottage? before it reloads the game?").
@@ -53,7 +53,7 @@ The owner wants the bot to remember where the player last fished and walk back t
 - **AC-06** Panel: default `last-seat` selects Last seat; stored fixed/Off values stay; the select lists Last seat, Vivid Swamp (Marlin's rear), Off; missing record shows the no-saved-seat banner and arms nothing; valid record arms `returnToSpot('last-seat', seat)` and names `last seat in <Zone>`.
 - **AC-07** Heartbeats carry `lastSeat` only for `last-seat` (repair and external paths), and `armReturnSpot()` reads it from the stored heartbeat; Off writes neither `returnSpot` nor `lastSeat`; record is per profile and updated only when changed.
 - **AC-08** Focused tests, full suite, typecheck, docs tests, two identical builds, `git diff --check`, and doctor pass. Existing fixed-spot and reload tests stay green.
-- **AC-09** Docs: spec, Task Record, `docs/README.md`, release note `docs/releases/3.9.134.md`, `AUTOFISH.md` Status and section, `docs/STATE.md` within guard. Verification: focused 364/364, full 1253 (1252 pass, 1 skipped), typecheck 0, two builds 1,463,115 / `8ac39e7b…`; the owner clicked Update in Ego's Tampermonkey tab (copy updated to 3.9.134) and the short live last-seat return check passed 2026-12-27 (see Task Record); release records and publication are tracked in `TASK-2026-12-27-3.9.134-release.md`.
+- **AC-09** Docs: spec, Task Record, `docs/README.md`, release note `docs/releases/3.9.134.md`, `AUTOFISH.md` Status and section, `docs/STATE.md` within guard. Verification: focused 364/364, full 1253 (1252 pass, 1 skipped), typecheck 0, two builds 1,463,115 / `8ac39e7b…`; the owner clicked Update in Ego's Tampermonkey tab (copy updated to 3.9.134) and the short live last-seat return check passed 2026-12-27 (see Task Record); release records and publication are recorded in `TASK-2026-12-27-3.9.134-release.md` (3.9.134 published 2026-12-27).
 
 ## Non-goals
 
