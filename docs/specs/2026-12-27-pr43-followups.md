@@ -1,6 +1,6 @@
 # 3.9.135 — PR #43 follow-ups: trophy white cleanup, recovery switches, Local capture retry, PiP while not fishing
 
-**Status:** approved for 3.9.135 (release preparation 2026-12-27; publication pending)
+**Status:** implemented and verified; released in 3.9.135 (published 2026-12-27)
 **Ceremony:** L2 (Controlled)
 **Date:** 2026-12-27 (NZST; 2026-12-27 UTC)
 **Owner instruction:** "Go ahead: build and test the 3.9.135 candidate from PR #43, keeping the published 3.9.134 last-seat code and dropping the PR's own last-seat item. Then run the live ego(lite) check, prepare and publish 3.9.135, and close PR #43 as replaced."

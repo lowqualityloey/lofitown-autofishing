@@ -2,18 +2,18 @@
 
 - **Task ID**: `TASK-2026-12-27-pr43-followups`
 - **Task Record**: `docs/tasks/TASK-2026-12-27-pr43-followups.md`
-- **Status**: **APPROVED — 3.9.135 release preparation; publication pending.**
+- **Status**: **IMPLEMENTED — 3.9.135 published 2026-12-27.**
 - **Ceremony Level**: 2 (Controlled) — PR #43 follow-ups (trophy white cleanup, recovery switches, Local capture retry and atomic snapshots, PiP while not fishing) on top of published 3.9.134
 - **Specification**: `docs/specs/2026-12-27-pr43-followups.md`
 - **Execution Scope**: `src/timing.js`, `panel.js`, `scripts/overnight-export.js`, `fishserve.js`, `types.d.ts`, `README.md`, `tests/trophy-render.test.js`, `tests/trophy-ui.test.js`, `tests/timing.test.js`, `tests/panel.test.js`, `tests/panel-render.test.js`, `tests/result-missing.test.js`, `tests/secret-trophy-behavior.test.js`, `tests/overnight-export.test.js`, `tests/fishserve.test.js`, `package.json`, `package-lock.json`, `dist/autofish.user.js` (1,474,263), `AUTOFISH.md`, `docs/specs/2026-12-27-pr43-followups.md`, `docs/tasks/TASK-2026-12-27-pr43-followups.md`, `docs/releases/3.9.135.md`, `docs/README.md`, `docs/STATE.md`; release records and publication under `TASK-2026-12-27-3.9.135-release`; 3.9.134 last-seat code unchanged; no detector/threshold/gate change.
-- **Execution State**: 3.9.135 approved 2026-12-27 (publication pending): PR #43 follow-ups on base 3.9.134 (PR #43 last-seat dropped, 3.9.134 last-seat kept); live ego(lite) 3.9.135 PASS 2026-12-27 (last-seat return 14,125 ms, capture re-armed, recovery UI seen); focused 469/469, full 1262/1262 (0 skipped), typecheck 0, docs 7/7, builds 1,474,263 / b022b7ab…, validator/manifest approved, doctor 0
-- **Next Action**: Release 3.9.135 (Gate 1: release commit, tag v3.9.135, CI, source and mirror releases, verification, publication record); then close PR #43 as replaced. Keep tags v3.9.120..v3.9.134 fixed; keep the three waivers waived, not passed, deferred to 3.9.136.
-- **Mapped `pk:tasks` Status**: approved 2026-12-27 (3.9.135)
-- **Active Task Pointer**: `TASK-2026-12-27-pr43-followups` (3.9.135 approved 2026-12-27)
+- **Execution State**: 3.9.135 published 2026-12-27: PR #43 follow-ups on base 3.9.134 (PR #43 last-seat dropped, 3.9.134 last-seat kept); live ego(lite) 3.9.135 PASS 2026-12-27 (last-seat return 14,125 ms, capture re-armed, recovery UI seen); focused 469/469, full 1262/1262, typecheck 0, docs 7/7, builds 1,474,263 / b022b7ab…; release commit a96291b, tag v3.9.135, CI 52060927107 green, source 05:11:35Z id 499201421, mirror 05:11:54Z id 499201633, stable URL HTTP 200 same bytes/hash, release.js --check 0, fresh-profile PASS 13.5 s, validator/manifest/doctor --release passed; PR #43 closed as replaced
+- **Next Action**: None for 3.9.135; published and recorded, PR #43 closed as replaced. Keep tags v3.9.120..v3.9.135 fixed; keep the three waivers waived, not passed, deferred to 3.9.136.
+- **Mapped `pk:tasks` Status**: published 2026-12-27 (3.9.135)
+- **Active Task Pointer**: `TASK-2026-12-27-pr43-followups` (3.9.135 published 2026-12-27)
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Start Time**: 2026-12-27 04:20 UTC
-- **Current Revision**: base `main` `a34c91e` (3.9.134 final verification; tag `v3.9.134` → `4b5d27e`); 3.9.135 candidate on branch `freebuff/3.9.135-pr43-followups` (approved, release preparation)
+- **Current Revision**: 3.9.135 published 2026-12-27 (release commit `a96291b`, tag `v3.9.135`; build 1,474,263 / `b022b7ab…`; full 1262/1262; typecheck 0; validator/manifest/doctor `--release` passed)
 - **Owner instruction (2026-12-27)**: "Go ahead: build and test the 3.9.135 candidate from PR #43, keeping the published 3.9.134 last-seat code and dropping the PR's own last-seat item. Then run the live ego(lite) check, prepare and publish 3.9.135, and close PR #43 as replaced." Release execution is recorded in `TASK-2026-12-27-3.9.135-release.md`.
 
 ## 1. Scope
