@@ -269,20 +269,22 @@ test('real Chrome layout: the stage and meta dock are centred; the card stays ne
   assert.ok(tall.hint.bottom <= tall.stage.top, 'the hint stays above the stage');
   assert.ok(Math.abs((tall.stage.w / tall.stage.h) - 0.8) < 0.01, 'the stage stays 4:5');
 
+  // Contract change 2026-12-28 (AC-01): the viewer restores the 465px reference, so small
+  // captures enlarge to 465px high with their aspect instead of keeping native size.
   await target.evaluate('window.__size(176, 230)');
   const small = await target.evaluate('window.__measure()');
-  assert.equal(Math.round(small.fig.w), 176, 'a small capture keeps its native width');
-  assert.equal(Math.round(small.fig.h), 230, 'a small capture keeps its native height');
+  assert.equal(Math.round(small.fig.w), 356, 'a small 176x230 capture scales to the 465px reference width');
+  assert.equal(Math.round(small.fig.h), 465, 'a small 176x230 capture scales to the 465px reference height');
 
   await target.evaluate('window.__size(203, 254)');
   const secret = await target.evaluate('window.__measure()');
-  assert.equal(Math.round(secret.fig.w), 203, 'a 203x254 Secret capture keeps its native width');
-  assert.equal(Math.round(secret.fig.h), 254, 'a 203x254 Secret capture keeps its native height');
+  assert.equal(Math.round(secret.fig.w), 372, 'a 203x254 Secret capture scales to the 465px reference width');
+  assert.equal(Math.round(secret.fig.h), 465, 'a 203x254 Secret capture scales to the 465px reference height');
 
   await target.evaluate('window.__size(258, 322)');
   const mermaid = await target.evaluate('window.__measure()');
-  assert.equal(Math.round(mermaid.fig.w), 258, 'a 258x322 Mermaid? capture keeps its native width');
-  assert.equal(Math.round(mermaid.fig.h), 322, 'a 258x322 Mermaid? capture keeps its native height');
+  assert.equal(Math.round(mermaid.fig.w), 373, 'a 258x322 Mermaid? capture scales to the 465px reference width');
+  assert.equal(Math.round(mermaid.fig.h), 465, 'a 258x322 Mermaid? capture scales to the 465px reference height');
 
   await target.evaluate('window.__size(372, 465)');
   await setViewport(400);
