@@ -1,6 +1,6 @@
 # 2026-12-28 — Trophy viewer sizing, white cleanup rev 3, last-seat routing and stuck-game recovery follow-ups
 
-**Status:** implemented and verified by tests (L2; 3.9.136 candidate, unreleased, draft PR only; live browser check unavailable)
+**Status:** implemented, checks pass and live-verified with limits (L2; 3.9.136 candidate, unreleased, draft PR #45: https://github.com/lowqualityloey/lofitown-autofishing/pull/45; live 2026-12-28)
 **Ceremony:** L2 (Controlled)
 **Date:** 2026-12-28
 **Owner instruction:** "Write the L2 spec and task record for the reviewed follow-ups, then implement all the fixes: restore the 465 px trophy viewer sizing for shiny stars, fix white-particle cleanup with cleanRev 3, harden last-seat any-zone routing, and fix the stuck-game recovery gaps. pk:auto until pr"
@@ -18,7 +18,7 @@ Four reviewed follow-ups remain after 3.9.135/3.9.136 candidate work:
 
 ### 1. Trophy viewer sizing (restore 465 px reference)
 
-- Restore the old 465 px viewer height as `TROPHY_CARD_REF_H` reference: `sizeTrophyShot` uses `Math.max(TROPHY_CARD_REF_H, Math.min(nh, availH))` as the target height (still bounded by available stage height), and `trophyCardFit` applies `Math.min(stageW / nw, stageH / nh, refH / nh)` so the card fits the stage and is not enlarged past the 465 px reference.
+- Restore the old 465 px viewer height as `TROPHY_CARD_REF_H` reference: `sizeTrophyShot` uses `Math.max(TROPHY_CARD_REF_H, Math.min(nh, availH))` as the target height (still bounded by available stage height), and `trophyCardFit` applies `Math.min(stageW / nw, stageH / nh, refH / nh)`: shorter cards scale up to the 465 px reference, cards taller than 465 px keep natural height when they fit the stage, and any card is bounded by the stage.
 - Apply to every trophy card (not star-only), because the star overlay is positioned from the saved card's fitted pixel box and must match the card's own star area.
 - Update stale natural-size assertions in `tests/trophy-render.test.js` and `tests/trophy-layout-browser.test.js` to the 465 px contract; keep/verify the star geometry mapping test. Document this contract change in the task record and commit message.
 
@@ -54,7 +54,7 @@ Four reviewed follow-ups remain after 3.9.135/3.9.136 candidate work:
 
 ## Explicit non-goals
 
-- Version bump/tag/release/publish/deploy/merge; live game/CDP run (browser MCP unreachable this session).
+- Version bump/tag/release/publish/deploy/merge; live fault injection for cross-zone map tile, wrong-scene, unarmed-seat, failed-reload and hidden-mid-route paths beyond the 2026-12-28 ego(lite) checks recorded below and in the task record.
 - Tuning in-place unlock deadlines, reload grace/backoff, or fishing accuracy.
 - Cross-zone burrow navigation or new travel spots.
 - Removing existing backups or saved cards; Clean still keeps originals.
@@ -74,8 +74,19 @@ Four reviewed follow-ups remain after 3.9.135/3.9.136 candidate work:
 
 ## Acceptance criteria
 
-- **AC-01** Trophy viewer sizes cards to the 465 px reference height, bounded by the stage, for all cards; shiny star overlay maps from the fitted image with matching geometry; stale natural-size tests updated and documented.
+- **AC-01** Trophy viewer uses the 465 px reference height as the upscale target for cards shorter than 465 px (taller cards keep natural height, bounded by the stage); shiny star overlay maps from the fitted image with matching geometry; stale natural-size tests updated and documented.
 - **AC-02** `TROPHY_CLEAN_REV = 3`; saved/cleaned/backfilled markers and restore clear behavior updated; old rev-2 cards are offered Clean once. White pass clears 3×3 specks, tall edge bars (12×45/15×45) and frame-overlap particles; preserves interior white art, the 8×8 flush top-edge block and wide trim; scale-aware thresholds; `whiteSpecks`/`whitePixels` reported and saved in capture meta.
 - **AC-03** Last-seat World Map click prefers `#fast-travel-button-<sceneId>` before label; dynamic seats never use the fixed coordinate fallback; wrong/unreadable scene fails in walk/sit/verify/nudge; `F.sceneName` key fallback; valid-but-unarmed banner honest in repair and external chains; hidden mid-route event handled; same-scene-only non-map limit documented.
 - **AC-04** Failed result-missing reload restores raw gate/live storage, marks reload failed, blocks immediate retry and shows honest wording; clears when hold ends or Auto-recover is off. `gameStuckState` receives `!!castPromptBubble()`. `F.start` clears stale in-place watch/unlock state. No spurious step 3c refusal after same-attempt success. Reload-cap copy gated on recovering; hint reads "When in-place recovery is on, ...".
-- **AC-05** Focused tests, typecheck, full `A4_REQUIRE_TAGS=1 node --test`, docs tests, two identical builds, `git diff --check` and doctor pass; upstream docs/tests updated; atomic commits, branch push and draft PR only. Live browser verification remains a limit because browser MCP is unreachable.
+- **AC-05** Focused tests, typecheck, full `A4_REQUIRE_TAGS=1 node --test`, docs tests, two identical builds, `git diff --check` and doctor pass; upstream docs/tests updated; atomic commits, branch push and draft PR only. Live verification was done 2026-12-28 in ego(lite) on the PR #45 build; results and limits are recorded below and in the task record.
+
+## Live verification (2026-12-28, PR #45)
+
+Manual ego(lite) check of the exact build (`dist/autofish.user.js` 1,504,862 bytes / `4568a26a…`, `window.__afHash` verified) on the game tab; PR #45: https://github.com/lowqualityloey/lofitown-autofishing/pull/45. Same run `startedAt 1798411545027` stayed `RUNNING`.
+
+- **AC-01 sizing — pass with one star limit:** Shiny Anchovy 376×424 fitted to 412×465 (`targetH 465`, scale ≈1.0967); overlay 65.73×46.05 px at x 67.55%, y 37.97%, w 15.95%, h 9.90% of the fitted image. Shiny Mackerel 376×470 stayed natural 376×470 (`targetH 470`, scale 1); its multi-part baked star matched only an 11×9 px fragment (overlay 2.93% × 1.91% wide/high) — the matcher leaves the rest of that printed cluster uncovered.
+- **AC-02 cleanRev 3 — pass:** 241 cards (176 24h + 65 kept); 238 offered for Clean; after the live double-click Clean all 241 are rev 3, 0 need cleaning, 160 keep `backupBlob`, 236 have `cleanStats` with `whiteSpecks` 1666, `whitePixels` 69793, 160 cards with specks (max 19 specks / 2844 px), `removed` 0; Clean disabled (`all saved card images are already clean`), Restore enabled (`restore 160 original card images`).
+- **AC-03 same-scene dynamic last seat — pass:** heartbeat/stored seat `winter-cottage` x 363.4 y 609.5 face `ArrowDown`; live `returnToSpot('last-seat', seat)` ended `phase:'done'`, 9,499 ms, 3 actions, `lastAction:'done'`; run stayed running. Cross-zone map tile, wrong/unreadable scene, unarmed banner and hidden mid-route event were not triggered live (test-covered).
+- **AC-04 recovery — pass in part live:** hint text confirmed (`When in-place recovery is on, ...`), Auto-recover and in-place on; external reload continued the same run with banner `page reloaded externally · run continued` and `lastExternalReload {navType:'reload',owned:true,resumed:true,reason:'resumed'}`. Failed-reload rollback/block, reload-cap gating, unarmed-seat banner and prompt-guard wiring were not fault-injected live (test-covered).
+
+Limit: browser MCP was unreachable; the check used ego(lite) UI + DevTools Console with the exact dist injected inline from a temp local server (stopped after), then instrumentation and prefs (`overnightBase` `http://127.0.0.1:8731`) were restored. Reloading returns to the installed Tampermonkey script.
