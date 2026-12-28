@@ -155,6 +155,7 @@
   var updateInfo = null;
   var updateChecking = false;
   var reloadBlocked = false;   // the 2/hour gate refused the auto-reload for the current hold
+  var reloadFailed = false;    // window.location.reload() threw for the current result-missing hold
   var trophyCounts = { total: 0, missing: 0, Legendary: 0, Secret: 0, variant: 0, kept: 0, recent: 0, cap: TROPHY_CAP, slots: TROPHY_CAP, oldestAt: null, nextExpiryAt: null, evictAt: null };
   var trophyPopOpen = false;
   var trophyKeptLimit = TROPHY_KEPT_PAGE;
@@ -3212,9 +3213,10 @@
     });
   }
 
-  // Bump when the saved-card pass learns a new cleanup step (2: white snow particles). A card
-  // saved or cleaned by an older build carries no cleanRev and is offered to Clean once more.
-  var TROPHY_CLEAN_REV = 2;
+  // Bump when the saved-card pass learns a new cleanup step (2: white snow particles; 3: tiny
+  // specks, tall edge bars and frame overlap). A card saved or cleaned by an older build carries
+  // an older cleanRev and is offered to Clean once more.
+  var TROPHY_CLEAN_REV = 3;
 
   function trophyCleanRev(rec) {
     if (!rec) return 0;
@@ -3902,12 +3904,12 @@
       cx.drawImage(bitmap, 0, 0, w, h);
       var frame;
       try { frame = cx.getImageData(0, 0, w, h); } catch (e) { return null; }
-      // A stored capture is at most 1024 px wide and the printed star measures 12–18% of its
-      // width (60 px on the 380 px reference card, about 204 px at the 1024 px cap). An earlier
-      // 1.8–6% window found only an 8x6 fragment of the real sprite, so the range has to reach a
-      // fifth of the card.
+      // A stored capture is at most 1024 px wide and the printed star measures 11–16% of its
+      // width (60 px on the 380 px reference card, 47 px on the tallest 436 px capture, about
+      // 204 px at the 1024 px cap). A 3% floor admitted 11–13 px companion sparks and pieces of
+      // the printed name, which could score above a real dim star, so the floor sits at 8%.
       var hit = lib.findStar(frame, assets.union, lib.nameplateBounds(w, h), {
-        minWidth: Math.max(11, Math.round(w * 0.03)),
+        minWidth: Math.max(24, Math.round(w * 0.08)),
         maxWidth: Math.max(20, Math.round(w * 0.2)),
         steps: 12,
         minScore: 0.72,
@@ -4004,14 +4006,15 @@
   }
 
   /**
-   * Contain-fit the saved PNG inside the available stage at its natural size. A saved card is
-   * never enlarged: the 2026-12-14 audit found 203x254 and 208x260 Secret captures that the
-   * old 465px minimum stretched 1.8x. A card larger than the stage is scaled down, and x/y are
-   * the equal margins on each axis. targetH remains part of the call shape for the placeholder.
+   * Contain-fit the saved PNG inside the available stage at the 465px card reference. Cards
+   * smaller than the reference are enlarged to it (bounded by the stage), as before 3.9.124,
+   * so the shiny star overlay maps onto the same card art area it was measured from. A card
+   * larger than the stage is scaled down, and x/y are the equal margins on each axis.
    */
   function trophyCardFit(stageW, stageH, nw, nh, targetH) {
     if (!(stageW > 0) || !(stageH > 0) || !(nw > 0) || !(nh > 0)) return null;
-    var scale = Math.min(stageW / nw, stageH / nh, 1);
+    var refH = targetH > 0 ? targetH : TROPHY_CARD_REF_H;
+    var scale = Math.min(stageW / nw, stageH / nh, refH / nh);
     if (!(scale > 0)) return null;
     var w = Math.max(1, Math.round(nw * scale));
     var h = Math.max(1, Math.round(nh * scale));
@@ -4020,7 +4023,7 @@
     return { w: w, h: h, scale: scale, x: x, y: y, left: x, right: x, top: y, bottom: y };
   }
 
-  /** Size the visible card box to its natural pixels, contained by the stage. */
+  /** Size the visible card box to the 465px reference height, contained by the stage. */
   function sizeTrophyShot(fig, img, stage, rec) {
     if (!fig || !img || !stage) return;
     trophyFit = { fig: fig, img: img, stage: stage, rec: rec || null };
@@ -4034,7 +4037,7 @@
       var shot = fig.parentNode;
       var note = shot && shot.querySelector ? shot.querySelector('.trophy-lb-clipped-note') : null;
       var availH = Math.max(1, r.height - (note ? (note.offsetHeight || 0) + 8 : 0));
-      var targetH = Math.min(nh, availH);
+      var targetH = Math.max(TROPHY_CARD_REF_H, Math.min(nh, availH));
       var fit = trophyCardFit(r.width, availH, nw, nh, targetH);
       if (!fit) return;
       fig.style.width = fit.w + 'px';
@@ -4886,8 +4889,9 @@
   /* ----------------------------------- bounded result-missing auto-reload ---- */
 
   function maybeAutoReloadResultMissing(status) {
-    if (!resultMissingNow()) { reloadBlocked = false; return; }
-    if (!autoRecoverOn()) return;
+    if (!resultMissingNow()) { reloadBlocked = false; reloadFailed = false; return; }
+    if (!autoRecoverOn()) { reloadBlocked = false; reloadFailed = false; return; }
+    if (reloadFailed) return;
     var now = Date.now();
     // The grace belongs to the latch, not to this panel's tick history: a remount 55 s into a hold
     // must not restart the 60 s. Both sides must be wall clocks: status.resultMissingAt is the
@@ -4902,6 +4906,14 @@
     var gate = gateFn ? gateFn(readJSON(RELOAD_GUARD_KEY, []), now) : { allow: false, times: [] };
     if (!gate.allow) { reloadBlocked = true; return; }
     reloadBlocked = false;
+    // Snapshot the raw storage before writing so a refused navigation cannot leave a spent gate
+    // slot or a false auto-reload heartbeat behind.
+    /** @type {string | null} */
+    var guardRaw = null;
+    /** @type {string | null} */
+    var liveRaw = null;
+    try { guardRaw = localStorage.getItem(RELOAD_GUARD_KEY); } catch (e) { guardRaw = null; }
+    try { liveRaw = localStorage.getItem(LIVE_KEY); } catch (e) { liveRaw = null; }
     writeJSON(RELOAD_GUARD_KEY, gate.times);
     // Do not post the interrupted row here. The reloaded page owns it: checkInterrupted() either
     // offers Continue Flow (whose final stop row keeps the same run) or posts the one reload row
@@ -4918,9 +4930,19 @@
     autoReloadAt = now;
     heartbeatAt = now;
     try { window.location.reload(); } catch (e) {
+      try {
+        if (guardRaw == null) localStorage.removeItem(RELOAD_GUARD_KEY);
+        else localStorage.setItem(RELOAD_GUARD_KEY, guardRaw);
+      } catch (e2) {}
+      try {
+        if (liveRaw == null) localStorage.removeItem(LIVE_KEY);
+        else localStorage.setItem(LIVE_KEY, liveRaw);
+      } catch (e2) {}
+      reloadFailed = true;
       amendReceiptReload('reload-failed', false, now);
       persistReceiptDraft(now);
-      banner = 'reload the game tab to clear the stuck catch';
+      banner = 'reload failed — reload the game tab to clear the stuck catch';
+      markPanelDirty();
     }
   }
 
@@ -5946,6 +5968,7 @@
     var done = ext.navType === 'reload' ? 'page reloaded externally · run continued' : 'page restored · run continued';
     if (ret.armed && ret.spot) showTempBanner(done + ' · returning to the ' + ret.spot.label, '', 12000);
     else if (ret.spot && ret.seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
+    else if (ret.spot && !ret.armed) showTempBanner(done + ' · could not arm return to ' + ret.spot.label + ' — not travelling; sit manually', 'warn', 12000);
     else if (ret.spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
     else if (ret.spotId) showTempBanner(done + ' · unknown return seat "' + ret.spotId + '" — not travelling; sit manually', 'warn', 12000);
     else showTempBanner(done, 'success', 8000);
@@ -6067,6 +6090,7 @@
                 : 'game reloaded after a stuck catch · run continued';
         if (armed && spot) showTempBanner(done + ' · returning to the ' + spot.label, '', 12000);
         else if (spot && seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
+        else if (spot && !armed) showTempBanner(done + ' · could not arm return to ' + spot.label + ' — not travelling; sit manually', 'warn', 12000);
         else if (spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
         else if (spotId) showTempBanner(done + ' · unknown return seat "' + spotId + '" — not travelling; sit manually', 'warn', 12000);
         else showTempBanner(done, 'success', 8000);
@@ -7035,7 +7059,7 @@
     inPlaceToggle.title = 'tries first: when a catch gets no result for 8 s, call the no-result handler built into the game once, so fishing continues without a reload (at most 3 an hour); this is the only place the bot calls the game';
     inPlaceRow.append(inPlaceLabel, inPlaceToggle);
     setSec.body.appendChild(inPlaceRow);
-    var recoverHint = el('div', 'row-hint', 'In-place recovery tries first at 8 s; if the catch is still stuck, Auto-recover reloads the game at 60 s and continues the run here.');
+    var recoverHint = el('div', 'row-hint', 'When in-place recovery is on, it tries at 8 s; if the catch is still stuck, Auto-recover reloads the game at 60 s and continues the run here.');
     setSec.body.appendChild(recoverHint);
 
     // Where a repair reload walks back to. A native select keeps the 264 px glass panel and its
@@ -7872,7 +7896,11 @@
     recoverToggle.addEventListener('click', function () {
       var wasOn = autoRecoverOn();
       if (window.__panel) window.__panel.autoRecover = !wasOn;
-      if (wasOn) cancelSoftRepair();
+      if (wasOn) {
+        cancelSoftRepair();
+        reloadBlocked = false;
+        reloadFailed = false;
+      }
       savePrefs();
       markPanelDirty();
     });
@@ -10405,7 +10433,8 @@
       var heldSecs = Math.max(0, Math.round((Date.now() - heldAt) / 1000));
       var recovering = autoRecoverOn();
       var tail = ' — reload the game to recover';
-      if (reloadBlocked) tail = ' — reload cap (2/hour) reached; reload the game to recover';
+      if (reloadFailed) tail = ' — reload failed; reload the game tab to recover';
+      else if (reloadBlocked && recovering) tail = ' — reload cap (2/hour) reached; reload the game to recover';
       else if (recovering) tail = ' — reloading to recover';
       // In-place recovery runs before the reload. Name its state instead of promising a reload
       // while it is verifying, and say why the reload is still coming when it failed. Only the
@@ -10416,12 +10445,13 @@
       var ipTried = !!(ipEv && ipAtt && ipAtt.n === ipEv.n);
       var ipDone = !!(ipEv && ipAtt && ipLast && ipLast.n === ipAtt.n);
       var ipWhy = (ipEv && ipEv.recoverWhy) ? String(ipEv.recoverWhy) : '';
-      if (inPlaceOn() && ipTried && !ipDone && !ipWhy) {
+      if (inPlaceOn() && !reloadFailed && ipTried && !ipDone && !ipWhy) {
         tail = ' — trying in-place recovery first';
       } else if (inPlaceOn() && ipWhy) {
         tail = ' — in-place recovery failed (' + ipWhy + '); ' +
-          (reloadBlocked ? 'reload cap (2/hour) reached, reload the game to recover'
-            : recovering ? 'reloading to recover' : 'reload the game to recover');
+          (reloadFailed ? 'reload failed, reload the game tab to recover'
+            : reloadBlocked && recovering ? 'reload cap (2/hour) reached, reload the game to recover'
+              : recovering ? 'reloading to recover' : 'reload the game to recover');
       }
       resultNote = 'no result for ' + heldSecs + ' s — the game has not answered the last catch; the clock is held' + tail;
     }
@@ -11738,6 +11768,12 @@
       if (state) {
         try { dispatch({ type: 'hidden-start', at: Date.now() }); }
         catch (e) { noteTickError('hidden-start', e); }
+      }
+      // A throttled background tab can also miss every hidden tick mid-route. Push one planner
+      // tick now so the route records hiddenAt from the visibility event itself; the return tick
+      // then shifts its caps by the hidden time instead of spending them in the background.
+      if (hiddenAt != null) {
+        try { var tf = fish(); if (tf && tf.travelStep) tf.travelStep(); } catch (e) {}
       }
     }
   }

@@ -800,8 +800,8 @@ test('simulator: a latched catch gets the in-place call once, and only with the 
   on.stepAt(12500);
   assert.equal(on.calls.length, 1, 'never a second call for the same catch');
   assert.deepEqual(on.F.inPlaceUnlockTimes, [10500], 'and the cap is not charged again');
-  assert.deepEqual(said(on, 'in-place unlock refused').map((l) => [l.extra.attempt, l.extra.why]), [[1, 'already-tried']],
-    'the refused second call is logged once, with its reason (spec AC-02)');
+  assert.deepEqual(said(on, 'in-place unlock refused'), [],
+    'the same catch already unlocked: step 3c is skipped, so no spurious already-tried refusal is logged');
 
   // The cast prompt the game shows afterwards clears the latch through the existing path.
   on.state.bubbleResult = { cx: 810, cy: 358, n: 60, via: 'box', glyph: true };

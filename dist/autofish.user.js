@@ -7195,28 +7195,44 @@ const SPECIES = [
       }
 
       // Cool white ambient particles (winter snow, sparkles) are drawn behind the card, so they
-      // survive the dark-scrim pass as opaque pure-white blobs sticking out of the frame edge.
-      // Live 3.9.133 card PNGs carried them on Epic and Event cards (Marlin, Octopus, Horseshoe
-      // Crab): re-measuring with this pass found 2-3 specks and 570-774 white pixels per card,
-      // and 0 on an older card. (The unit test uses 21x21 and 12x12 synthetic dots.) A particle
-      // touches the frame, so it stays in the card's main alpha component; match it by shape:
-      // near-white, 4-connected, compact, small, touching transparency and mostly outside the
-      // card body rebuilt without near-white pixels. White art highlights are smaller, thinner,
-      // or sit inside that body, so they stay.
-      const whiteMin = 236, whiteMinSide = 10, whiteMaxSide = 28, whiteMinArea = 64, whiteMaxArea = 512;
+      // survive the dark-scrim pass as opaque pure-white blobs near the frame edge. Live cards
+      // carried 3x3 specks outside the frame (Shiny Mackerel, Manta Ray) and tall 12-15x45 bars
+      // over the frame (White Lobster), so the gate is scale-aware and no longer requires a single
+      // compact blob: tiny specks, tall thin bars and frame-overlap particles are matched by shape,
+      // edge proximity and the rebuilt card body. Interior white art, wide card trim and small
+      // detail inside the card rectangle stay protected.
+      const q = Math.max(1, Math.min(w, h) / 380);
+      const whiteMin = 236;
+      const whiteMinSide = Math.max(2, Math.round(2 * q));
+      const whiteMinArea = Math.max(4, Math.round(4 * q * q));
+      const whiteMaxSide = Math.max(28, Math.round(48 * q));
+      const whiteMaxArea = Math.max(512, Math.round(1024 * q * q));
+      const whiteAspect = 4.2;
       const whiteAt = new Int32Array(n);
       const white = new Uint8Array(n);
       let nearWhite = 0;
+      let solidMinX = w, solidMinY = h, solidMaxX = -1, solidMaxY = -1;
       for (let p = 0; p < n; p++) {
         if (d[p * 4 + 3] <= minAlpha) continue;
         if (d[p * 4] >= whiteMin && d[p * 4 + 1] >= whiteMin && d[p * 4 + 2] >= whiteMin) { white[p] = 1; nearWhite++; }
+        else {
+          const x = p % w, y = (p - x) / w;
+          if (x < solidMinX) solidMinX = x;
+          if (x > solidMaxX) solidMaxX = x;
+          if (y < solidMinY) solidMinY = y;
+          if (y > solidMaxY) solidMaxY = y;
+        }
       }
+      const solidW = solidMaxX >= solidMinX ? solidMaxX - solidMinX + 1 : w;
+      const solidH = solidMaxY >= solidMinY ? solidMaxY - solidMinY + 1 : h;
+      const edgeBand = Math.max(8, Math.round(14 * q));
+      const tinySide = 10 * q;
       let whiteCount = 0;
       const whiteCandidates = [];
       for (let p0 = 0; p0 < n && nearWhite; p0++) {
         if (whiteAt[p0] || !white[p0]) continue;
         const id = ++whiteCount;
-        let area = 0, touches = false;
+        let area = 0, touches = false, outsideCard = 0;
         let wMinX = w, wMinY = h, wMaxX = -1, wMaxY = -1;
         let head = 0, tail = 1;
         whiteAt[p0] = id;
@@ -7229,6 +7245,7 @@ const SPECIES = [
           if (x > wMaxX) wMaxX = x;
           if (y < wMinY) wMinY = y;
           if (y > wMaxY) wMaxY = y;
+          if (x < solidMinX || x > solidMaxX || y < solidMinY || y > solidMaxY) outsideCard++;
           if (!touches) {
             if (!x || !y || x + 1 >= w || y + 1 >= h) touches = true;
             else if (d[(at - 1) * 4 + 3] <= minAlpha || d[(at + 1) * 4 + 3] <= minAlpha ||
@@ -7240,11 +7257,25 @@ const SPECIES = [
           if (y + 1 < h) { const q = at + w; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
         }
         const bw = wMaxX - wMinX + 1, bh = wMaxY - wMinY + 1;
-        if (touches && area >= whiteMinArea && area <= whiteMaxArea &&
-            bw >= whiteMinSide && bh >= whiteMinSide && bw <= whiteMaxSide && bh <= whiteMaxSide &&
-            Math.max(bw, bh) <= Math.min(bw, bh) * 2 && area * 100 >= bw * bh * 55) {
-          whiteCandidates.push({ id, area });
-        }
+        const sideMin = Math.min(bw, bh), sideMax = Math.max(bw, bh);
+        if (area < whiteMinArea || area > whiteMaxArea) continue;
+        if (sideMin < whiteMinSide || sideMax > whiteMaxSide) continue;
+        if (sideMax > sideMin * whiteAspect) continue;
+        if (area * 100 < bw * bh * 50) continue;
+        // Edge proximity: the component protrudes outside the non-white card rectangle or sits in
+        // the border band. Interior white art is never a snow particle.
+        const gapX = wMinX > solidMaxX ? wMinX - solidMaxX : (solidMinX > wMaxX ? solidMinX - wMaxX : 0);
+        const gapY = wMinY > solidMaxY ? wMinY - solidMaxY : (solidMinY > wMaxY ? solidMinY - wMaxY : 0);
+        const nearEdge = outsideCard > 0 || gapX <= edgeBand || gapY <= edgeBand;
+        if (!nearEdge) continue;
+        // Tiny specks must lie mostly outside the card rectangle: a flush white detail inside the
+        // card (for example an 8x8 top-edge highlight) is card art, not an outside particle.
+        if (sideMin < tinySide && outsideCard * 2 < area) continue;
+        // Wide trim spans much of the card; an edge particle is a small fraction of it. A
+        // component mostly outside the card rectangle is already not trim.
+        if (outsideCard * 2 < area &&
+            (bw * 5 >= solidW || bh * 5 >= solidH)) continue;
+        whiteCandidates.push({ id, area });
       }
       if (whiteCandidates.length) {
         // Card body with near-white pixels left out: erode by coreR, keep the largest core,
@@ -7702,6 +7733,21 @@ const SPECIES = [
     return { state: s, action: action('fail', { reason: reason }) };
   }
 
+  /**
+   * A dynamic seat may only walk, sit or verify while the game is still in the saved scene.
+   * A wrong or unreadable scene fails honestly instead of acting in the wrong zone.
+   * @param {any} s @param {any} spot @param {any} o @param {number} now
+   */
+  function sceneGuard(s, spot, o, now) {
+    if (!spot.dynamic) return null;
+    const scene = (typeof o.scene === 'string' && o.scene) ? o.scene : null;
+    if (!scene) return fail(s, 'last seat zone could not be read', now);
+    if (scene !== spot.scene) {
+      return fail(s, 'wrong zone: in ' + sceneLabel(scene) + ', last seat is in ' + sceneLabel(spot.scene), now);
+    }
+    return null;
+  }
+
   /** A usable frame rate, or null. Untrusted readings never decide a failure. */
   /** @param {number | null | undefined} fps */
   function readFps(fps) {
@@ -7937,6 +7983,10 @@ const SPECIES = [
       }
 
       case 'walkSeat': {
+        {
+          const bad = sceneGuard(s, spot, o, now);
+          if (bad) return bad;
+        }
         if (o.seated) {
           go(s, 'verify', now, 0);
           s.until = now + 400;
@@ -8033,7 +8083,9 @@ const SPECIES = [
         go(s, 'sitWait', now, spot.seatCapMs);
         return { state: s, action: action('sit') };
 
-      case 'sitWait':
+      case 'sitWait': {
+        const bad = sceneGuard(s, spot, o, now);
+        if (bad) return bad;
         if (o.seated) {
           go(s, 'verify', now, 400);
           return { state: s, action: action('wait') };
@@ -8047,13 +8099,19 @@ const SPECIES = [
           return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
         }
         return fail(s, 'seat not taken', now);
+      }
 
-      case 'sitRetry':
+      case 'sitRetry': {
+        const bad = sceneGuard(s, spot, o, now);
+        if (bad) return bad;
         s.attempts.seat = 2;
         go(s, 'sitWait', now, spot.seatCapMs);
         return { state: s, action: action('sit') };
+      }
 
-      case 'verify':
+      case 'verify': {
+        const bad = sceneGuard(s, spot, o, now);
+        if (bad) return bad;
         if (o.prompt) {
           s.step = 'done';
           s.stepAt = now;
@@ -8070,10 +8128,14 @@ const SPECIES = [
         }
         s.until = now + 400;
         return { state: s, action: action('wait') };
+      }
 
-      case 'verifyNudge':
+      case 'verifyNudge': {
+        const bad = sceneGuard(s, spot, o, now);
+        if (bad) return bad;
         go(s, 'verify', now, spot.verifyCapMs);
         return { state: s, action: action('sit') };
+      }
 
       default:
         return fail(s, 'unknown step ' + s.step, now);
@@ -8980,7 +9042,8 @@ const SPECIES = [
     // `o.inPlaceUnlock` is the only entry that calls into the game. Every refusal is logged once
     // per catch and reason, the cap on its own line (spec AC-05), and leaves the latch, the hold
     // and the reload exactly as they were.
-    if (F.resultMissing && F.opts.inPlaceRecover === true && o.inPlaceUnlock && F.attempt) {
+    if (F.resultMissing && F.opts.inPlaceRecover === true && o.inPlaceUnlock && F.attempt &&
+        !(F.inPlaceUnlockAttempt && F.inPlaceUnlockAttempt.n === F.attempt.n)) {
       const stuck = o.gameStuckState ? o.gameStuckState() : null;
       const unlock = inPlaceUnlockDue(F, stuck, t);
       if (unlock.ok) {
@@ -9840,10 +9903,12 @@ const SPECIES = [
   /**
    * Locate the star inside `bounds` by matching the frame silhouette against ink pixels.
    *
-   * The scale search runs over the caller's minWidth..maxWidth (the panel asks for 3–20% of the
+   * The scale search runs over the caller's minWidth..maxWidth (the panel asks for 8–20% of the
    * capture width, which covers the printed star and its HiDPI variants); the default is 9–34 px.
-   * Positions use a 2 px stride; the score subtracts ink that lands just outside the silhouette, so
-   * a busy name or a printed border does not win by accident.
+   * The coarse pass keeps several distinct position peaks and refines each, so a small
+   * high-contrast piece of type or card art cannot pull the only search window away from the
+   * full star. The score subtracts ink that lands just outside the silhouette, so a busy name or
+   * a printed border does not win by accident.
    *
    * @param {{ data: Uint8Array | Uint8ClampedArray, w?: number, h?: number, width?: number, height?: number }} img
    * @param {{ w: number, h: number, data: Float32Array }} mask union silhouette
@@ -9872,6 +9937,29 @@ const SPECIES = [
     // against a tan plate's 48.
     var ink = new Uint8Array(bw * bh);
     var counts = new Int32Array(32768);
+    // The band also covers card art and the card's paper margin. A tall card's art can outnumber
+    // the paper there, so look for any frequent light neutral colour instead of only the single
+    // mode. The right margin can touch a star at the plate edge (real Shiny Mackerel dim frame,
+    // whale-shark card); excluding paper keeps that arm from merging into the huge border
+    // component. Star fills are saturated (pink, blue, orange), so this never erases the star.
+    var globalCounts = new Int32Array(32768);
+    for (var gy = 0; gy < bh; gy++) {
+      for (var gx = 0; gx < bw; gx++) {
+        var gi = ((gy + y0) * W + (gx + x0)) * 4;
+        if (d[gi + 3] < 140) continue;
+        globalCounts[((d[gi] >> 3) << 10) | ((d[gi + 1] >> 3) << 5) | (d[gi + 2] >> 3)]++;
+      }
+    }
+    var paper = new Uint8Array(32768);
+    var minPaper = Math.max(24, Math.round(bw * bh * 0.004));
+    for (var pk = 0; pk < globalCounts.length; pk++) {
+      if (globalCounts[pk] < minPaper) continue;
+      var pr = ((pk >> 10) << 3) + 4;
+      var pg = (((pk >> 5) & 31) << 3) + 4;
+      var pb = ((pk & 31) << 3) + 4;
+      var pmin = Math.min(pr, pg, pb), pmax = Math.max(pr, pg, pb);
+      if (pmin >= 195 && pmax - pmin <= 65) paper[pk] = 1;
+    }
     for (var y = 0; y < bh; y++) {
       var keys = [];
       for (var sx = 0; sx < bw; sx++) {
@@ -9901,8 +9989,13 @@ const SPECIES = [
       for (var x = 0; x < bw; x++) {
         var i = ((y + y0) * W + (x + x0)) * 4;
         if (d[i + 3] < 150) continue;
+        // A dim twinkle frame can print its pink fill only ~23 RGB units from the plate
+        // (squared distance ~531, e.g. 220,178,185 on 207,197,184). The old 900 floor kept only
+        // the darker outline, so a multi-part star broke into fragments and a tiny companion won
+        // the match. 450 includes the dim fill; paper is already excluded above.
         var dr = d[i] - bg.r, dg = d[i + 1] - bg.g, db = d[i + 2] - bg.b;
-        ink[y * bw + x] = (dr * dr + dg * dg + db * db) > 900 ? 1 : 0;
+        var key = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
+        ink[y * bw + x] = !paper[key] && (dr * dr + dg * dg + db * db) > 450 ? 1 : 0;
       }
     }
     // Connected components of ink. The star is an isolated blob roughly its own size; the card's
@@ -9948,12 +10041,17 @@ const SPECIES = [
     var steps = o.steps == null ? 7 : Math.max(1, o.steps);
     if (maxWidth < minWidth) return null;
     // One sparse sample per scale: a sparkle has ~100 lit pixels and 64 of them score the same.
-    /** @type {Array<{ sw: number, sh: number, on: number[], off: number[] }>} */
-    var scales = [];
-    for (var s = 0; s < steps; s++) {
-      var sw = Math.round(minWidth + (maxWidth - minWidth) * (steps === 1 ? 0 : s / (steps - 1)));
+    function keep(list, cap) {
+      if (list.length <= cap) return list;
+      var stride = Math.ceil(list.length / cap);
+      var out = [];
+      for (var i = 0; i < list.length; i += stride) out.push(list[i]);
+      return out;
+    }
+    /** @param {number} sw @returns {{ sw: number, sh: number, on: number[], off: number[] } | null} */
+    function makeScale(sw) {
       var sh = Math.max(4, Math.round(sw * mask.h / mask.w));
-      if (sw > bw || sh > bh) continue;
+      if (sw > bw || sh > bh) return null;
       var on = [], off = [];
       for (var my = 0; my < sh; my++) {
         var sy = Math.min(mask.h - 1, Math.floor(my * mask.h / sh));
@@ -9962,15 +10060,15 @@ const SPECIES = [
           (mask.data[sy * mask.w + sx] >= 0.5 ? on : off).push(my * sw + mx);
         }
       }
-      if (on.length < 20) continue;
-      var keep = function (list, cap) {
-        if (list.length <= cap) return list;
-        var step = Math.ceil(list.length / cap);
-        var out = [];
-        for (var i = 0; i < list.length; i += step) out.push(list[i]);
-        return out;
-      };
-      scales.push({ sw: sw, sh: sh, on: keep(on, 72), off: keep(off, 40) });
+      if (on.length < 20) return null;
+      return { sw: sw, sh: sh, on: keep(on, 72), off: keep(off, 40) };
+    }
+    /** @type {Array<{ sw: number, sh: number, on: number[], off: number[] }>} */
+    var scales = [];
+    for (var s = 0; s < steps; s++) {
+      var sw = Math.round(minWidth + (maxWidth - minWidth) * (steps === 1 ? 0 : s / (steps - 1)));
+      var sc = makeScale(sw);
+      if (sc) scales.push(sc);
     }
     if (!scales.length) return null;
 
@@ -10078,32 +10176,77 @@ const SPECIES = [
       return cover - penalty * 0.35;
     }
 
-    // Coarse pass over every fourth pixel, then a 1 px refinement around the winner. A full
-    // stride-1 scan is 30x the work for the same answer and would block the lightbox for ~90 ms.
-    /** @type {{ ox: number, oy: number, score: number, sc: any } | null} */
-    var coarse = null;
+    // Coarse pass over every fourth pixel. Keep the six best separated peaks instead of one
+    // global winner: on a tall card or a wrapped name, a high-contrast speck in the card art can
+    // outscore the true star at the coarse pass, and refining only that peak loses the real star.
+    // Refinement then visits each peak at every scale with a 1 px stride.
+    /** @type {Array<{ ox: number, oy: number, score: number, sc: any }>} */
+    var peaks = [];
+    var PEAK_LIMIT = 6;
+    var PEAK_SEP = 4;
+    /** @param {number} ox @param {number} oy @param {number} score @param {any} sc */
+    function addPeak(ox, oy, score, sc) {
+      if (score < 0.3) return;
+      for (var pi = 0; pi < peaks.length; pi++) {
+        var old = peaks[pi];
+        if (Math.abs(old.ox - ox) <= PEAK_SEP && Math.abs(old.oy - oy) <= PEAK_SEP) {
+          if (score <= old.score) return;
+          peaks.splice(pi, 1);
+          break;
+        }
+      }
+      peaks.push({ ox: ox, oy: oy, score: score, sc: sc });
+      peaks.sort(function (a, b) { return b.score - a.score; });
+      if (peaks.length > PEAK_LIMIT) peaks.pop();
+    }
     for (var scIdx = 0; scIdx < scales.length; scIdx++) {
       var sc0 = scales[scIdx];
       for (var coy = 0; coy + sc0.sh <= bh; coy += 4) {
         for (var cox = 0; cox + sc0.sw <= bw; cox += 4) {
-          var cScore = scoreAt(cox, coy, sc0, 2);
-          if (!coarse || cScore > coarse.score) coarse = { ox: cox, oy: coy, score: cScore, sc: sc0 };
+          addPeak(cox, coy, scoreAt(cox, coy, sc0, 2), sc0);
         }
       }
     }
-    if (!coarse || coarse.score < 0.3) return null;
+    if (!peaks.length) return null;
 
     /** @type {{ x: number, y: number, w: number, h: number, score: number } | null} */
     var best = null;
-    for (var scJ = 0; scJ < scales.length; scJ++) {
-      var scf = scales[scJ];
-      var oy0 = Math.max(0, coarse.oy - 5), oy1 = Math.min(bh - scf.sh, coarse.oy + 5);
-      var ox0 = Math.max(0, coarse.ox - 5), ox1 = Math.min(bw - scf.sw, coarse.ox + 5);
-      for (var roy = oy0; roy <= oy1; roy++) {
-        for (var rox = ox0; rox <= ox1; rox++) {
-          var rScore = scoreAt(rox, roy, scf, 1);
-          if (!best || rScore > best.score) {
-            best = { x: rox + x0, y: roy + y0, w: scf.sw, h: scf.sh, score: +rScore.toFixed(3) };
+    for (var pIdx = 0; pIdx < peaks.length; pIdx++) {
+      var peak = peaks[pIdx];
+      for (var scJ = 0; scJ < scales.length; scJ++) {
+        var scf = scales[scJ];
+        var oy0 = Math.max(0, peak.oy - 5), oy1 = Math.min(bh - scf.sh, peak.oy + 5);
+        var ox0 = Math.max(0, peak.ox - 5), ox1 = Math.min(bw - scf.sw, peak.ox + 5);
+        for (var roy = oy0; roy <= oy1; roy++) {
+          for (var rox = ox0; rox <= ox1; rox++) {
+            var rScore = scoreAt(rox, roy, scf, 1);
+            if (rScore > 0 && (!best || rScore > best.score)) {
+              best = { x: rox + x0, y: roy + y0, w: scf.sw, h: scf.sh, score: +rScore.toFixed(3) };
+            }
+          }
+        }
+      }
+    }
+    // The coarse scale list can step ~5 px on a 400 px card, skipping the star's exact width
+    // (Garden Eel's 60 px star lands between 55 and 64). A skipped width scores a little lower and
+    // can let the tightened box merge the neighbouring name letter. Refine +-one coarse step at
+    // 1 px around the winner, letting the box shift a few pixels.
+    if (best) {
+      var span = Math.max(1, maxWidth - minWidth);
+      var stepW = Math.max(1, Math.ceil(span / Math.max(1, steps - 1)));
+      var bwx = best.x - x0, bwy = best.y - y0;
+      var fw0 = Math.max(minWidth, best.w - stepW), fw1 = Math.min(maxWidth, best.w + stepW);
+      for (var fsw = fw0; fsw <= fw1; fsw++) {
+        var fsc = makeScale(fsw);
+        if (!fsc) continue;
+        var fy0 = Math.max(0, bwy - 5), fy1 = Math.min(bh - fsc.sh, bwy + 5);
+        var fx0 = Math.max(0, bwx - 5), fx1 = Math.min(bw - fsc.sw, bwx + 5);
+        for (var fry = fy0; fry <= fy1; fry++) {
+          for (var frx = fx0; frx <= fx1; frx++) {
+            var fScore = scoreAt(frx, fry, fsc, 1);
+            if (fScore > 0 && (!best || fScore > best.score)) {
+              best = { x: frx + x0, y: fry + y0, w: fsc.sw, h: fsc.sh, score: +fScore.toFixed(3) };
+            }
           }
         }
       }
@@ -10127,6 +10270,12 @@ const SPECIES = [
         seen[li] = 1;
         var cb = compBox[li];
         if (!cb) continue;
+        // Only pull in a component that mostly sits in the box. A neighbouring name letter can
+        // touch the box by a few pixels (Garden Eel's "E" beside the star's left spark); its
+        // centre outside the box means it is type, not a detached piece of the star.
+        var ccx = (cb.x0 + cb.x1) / 2, ccy = (cb.y0 + cb.y1) / 2;
+        if (ccx < best.x - x0 || ccx > best.x - x0 + best.w - 1 ||
+            ccy < best.y - y0 || ccy > best.y - y0 + best.h - 1) continue;
         if (cb.x0 < bx0) bx0 = cb.x0; if (cb.x1 > bx1) bx1 = cb.x1;
         if (cb.y0 < by0) by0 = cb.y0; if (cb.y1 > by1) by1 = cb.y1;
       }
@@ -12207,7 +12356,10 @@ const SPECIES = [
   F.sceneName = function () {
     try {
       var game = castGame();
-      var name = game && game.currentScene && typeof game.currentScene.name === 'string' ? game.currentScene.name : '';
+      var cs = game && game.currentScene;
+      var name = cs && typeof cs.name === 'string' ? cs.name : '';
+      if (!name && cs && typeof cs.key === 'string') name = cs.key;
+      if (!name && cs && cs.sys && cs.sys.settings && typeof cs.sys.settings.key === 'string') name = cs.sys.settings.key;
       if (!name) {
         var room = game && typeof game.currentServerRoomId === 'string' ? game.currentServerRoomId : '';
         if (room && !/^(shared-)?burrow:/.test(room)) name = room.split(':')[0];
@@ -12308,6 +12460,18 @@ const SPECIES = [
         const r = b.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) return /** @type {HTMLElement} */ (b);
       }
+    } catch (e) {}
+    return null;
+  }
+
+  /** The World Map's zone hotspot by its stable scene-id element id, or null. */
+  function travelTile(sceneId) {
+    if (!sceneId || typeof document === 'undefined') return null;
+    try {
+      const el = document.getElementById('fast-travel-button-' + sceneId);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? /** @type {HTMLElement} */ (el) : null;
     } catch (e) {}
     return null;
   }
@@ -12458,7 +12622,8 @@ const SPECIES = [
     if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, visible: fishingVisible(), fps: null };
     const spot = travelSpot() || Travel.spotOf(F.travel.spot);
     const zoneLabel = spot.zoneLabel;
-    const mapOpen = !!(zoneLabel && (travelLabel(zoneLabel) || travelButton(zoneLabel)));
+    const tile = spot.scene && typeof travelTile === 'function' ? travelTile(spot.scene) : null;
+    const mapOpen = !!(zoneLabel && (tile || travelLabel(zoneLabel) || travelButton(zoneLabel)));
     let seated = null;
     try { seated = F.seatState(); } catch (e) { seated = null; }
     let prompt = false;
@@ -12597,18 +12762,20 @@ const SPECIES = [
       const el = travelButton(name);
       ok = !!(el && F.clickElement(el));
     } else if (a.kind === 'clickZone') {
-      // The zone tile is a DOM button (aria-label = the zone) under the map; pressing it is exact
-      // and avoids the label-offset guess. The coordinate click remains for a canvas-only map.
-      const tile = travelButton(spot.zoneLabel);
+      // Prefer the stable scene-id hotspot; the aria-label match is the fallback. A dynamic seat
+      // never guesses a coordinate: that offset was calibrated for Vivid Swamp only and would
+      // click the wrong place on another zone. Fixed Vivid Swamp keeps its coordinate fallback.
+      let tile = spot.dynamic && spot.scene && typeof travelTile === 'function' ? travelTile(spot.scene) : null;
+      if (!tile) tile = travelButton(spot.zoneLabel);
       if (tile) {
         ok = !!(F.clickElement(tile));
-      } else {
+      } else if (!spot.dynamic) {
         const label = travelLabel(spot.zoneLabel);
         if (label) {
           const r = label.getBoundingClientRect();
           ok = travelClickPoint(r.left + r.width * 0.42, r.top + r.height * 6.1);
         } else ok = false;
-      }
+      } else ok = false;
     } else if (a.kind === 'done') {
       travelRelease();
       F.travel.actions++;
@@ -13708,6 +13875,8 @@ const SPECIES = [
             scrubbed: true,
             scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
+            whiteSpecks: (cleaned.stats && cleaned.stats.whiteSpecks) || 0,
+            whitePixels: (cleaned.stats && cleaned.stats.whitePixels) || 0,
             removed: (cleaned.stats && cleaned.stats.removed) || 0
           }
         ), 'image/png');
@@ -15743,6 +15912,8 @@ const SPECIES = [
     F.seatProbeAt = 0; F.seatProofLogged = false;
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
     F.inPlaceUnlockAttempt = null; F.inPlaceUnlockRefusal = null; F.gameStuck = null; F.lastReelAt = null;   // a fresh run starts untried
+    if (F.inPlaceWatch) { clearTimeout(F.inPlaceWatch.timer); F.inPlaceWatch = null; }
+    F.lastInPlaceUnlock = null;
     F.inPlaceUnlockBusy = false;
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
@@ -16792,7 +16963,7 @@ const SPECIES = [
     bubbleConfirmed,
     clearResultMissing,
     markResultMissing,
-    gameStuckState: () => gameStuckState(fishingManager(castGame())),
+    gameStuckState: () => gameStuckState(fishingManager(castGame()), !!castPromptBubble()),
     inPlaceUnlock,
     markShapeHit,
     setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -19278,6 +19449,7 @@ const SPECIES = [
   var updateInfo = null;
   var updateChecking = false;
   var reloadBlocked = false;   // the 2/hour gate refused the auto-reload for the current hold
+  var reloadFailed = false;    // window.location.reload() threw for the current result-missing hold
   var trophyCounts = { total: 0, missing: 0, Legendary: 0, Secret: 0, variant: 0, kept: 0, recent: 0, cap: TROPHY_CAP, slots: TROPHY_CAP, oldestAt: null, nextExpiryAt: null, evictAt: null };
   var trophyPopOpen = false;
   var trophyKeptLimit = TROPHY_KEPT_PAGE;
@@ -22335,9 +22507,10 @@ const SPECIES = [
     });
   }
 
-  // Bump when the saved-card pass learns a new cleanup step (2: white snow particles). A card
-  // saved or cleaned by an older build carries no cleanRev and is offered to Clean once more.
-  var TROPHY_CLEAN_REV = 2;
+  // Bump when the saved-card pass learns a new cleanup step (2: white snow particles; 3: tiny
+  // specks, tall edge bars and frame overlap). A card saved or cleaned by an older build carries
+  // an older cleanRev and is offered to Clean once more.
+  var TROPHY_CLEAN_REV = 3;
 
   function trophyCleanRev(rec) {
     if (!rec) return 0;
@@ -23025,12 +23198,12 @@ const SPECIES = [
       cx.drawImage(bitmap, 0, 0, w, h);
       var frame;
       try { frame = cx.getImageData(0, 0, w, h); } catch (e) { return null; }
-      // A stored capture is at most 1024 px wide and the printed star measures 12–18% of its
-      // width (60 px on the 380 px reference card, about 204 px at the 1024 px cap). An earlier
-      // 1.8–6% window found only an 8x6 fragment of the real sprite, so the range has to reach a
-      // fifth of the card.
+      // A stored capture is at most 1024 px wide and the printed star measures 11–16% of its
+      // width (60 px on the 380 px reference card, 47 px on the tallest 436 px capture, about
+      // 204 px at the 1024 px cap). A 3% floor admitted 11–13 px companion sparks and pieces of
+      // the printed name, which could score above a real dim star, so the floor sits at 8%.
       var hit = lib.findStar(frame, assets.union, lib.nameplateBounds(w, h), {
-        minWidth: Math.max(11, Math.round(w * 0.03)),
+        minWidth: Math.max(24, Math.round(w * 0.08)),
         maxWidth: Math.max(20, Math.round(w * 0.2)),
         steps: 12,
         minScore: 0.72,
@@ -23127,14 +23300,15 @@ const SPECIES = [
   }
 
   /**
-   * Contain-fit the saved PNG inside the available stage at its natural size. A saved card is
-   * never enlarged: the 2026-12-14 audit found 203x254 and 208x260 Secret captures that the
-   * old 465px minimum stretched 1.8x. A card larger than the stage is scaled down, and x/y are
-   * the equal margins on each axis. targetH remains part of the call shape for the placeholder.
+   * Contain-fit the saved PNG inside the available stage at the 465px card reference. Cards
+   * smaller than the reference are enlarged to it (bounded by the stage), as before 3.9.124,
+   * so the shiny star overlay maps onto the same card art area it was measured from. A card
+   * larger than the stage is scaled down, and x/y are the equal margins on each axis.
    */
   function trophyCardFit(stageW, stageH, nw, nh, targetH) {
     if (!(stageW > 0) || !(stageH > 0) || !(nw > 0) || !(nh > 0)) return null;
-    var scale = Math.min(stageW / nw, stageH / nh, 1);
+    var refH = targetH > 0 ? targetH : TROPHY_CARD_REF_H;
+    var scale = Math.min(stageW / nw, stageH / nh, refH / nh);
     if (!(scale > 0)) return null;
     var w = Math.max(1, Math.round(nw * scale));
     var h = Math.max(1, Math.round(nh * scale));
@@ -23143,7 +23317,7 @@ const SPECIES = [
     return { w: w, h: h, scale: scale, x: x, y: y, left: x, right: x, top: y, bottom: y };
   }
 
-  /** Size the visible card box to its natural pixels, contained by the stage. */
+  /** Size the visible card box to the 465px reference height, contained by the stage. */
   function sizeTrophyShot(fig, img, stage, rec) {
     if (!fig || !img || !stage) return;
     trophyFit = { fig: fig, img: img, stage: stage, rec: rec || null };
@@ -23157,7 +23331,7 @@ const SPECIES = [
       var shot = fig.parentNode;
       var note = shot && shot.querySelector ? shot.querySelector('.trophy-lb-clipped-note') : null;
       var availH = Math.max(1, r.height - (note ? (note.offsetHeight || 0) + 8 : 0));
-      var targetH = Math.min(nh, availH);
+      var targetH = Math.max(TROPHY_CARD_REF_H, Math.min(nh, availH));
       var fit = trophyCardFit(r.width, availH, nw, nh, targetH);
       if (!fit) return;
       fig.style.width = fit.w + 'px';
@@ -24009,8 +24183,9 @@ const SPECIES = [
   /* ----------------------------------- bounded result-missing auto-reload ---- */
 
   function maybeAutoReloadResultMissing(status) {
-    if (!resultMissingNow()) { reloadBlocked = false; return; }
-    if (!autoRecoverOn()) return;
+    if (!resultMissingNow()) { reloadBlocked = false; reloadFailed = false; return; }
+    if (!autoRecoverOn()) { reloadBlocked = false; reloadFailed = false; return; }
+    if (reloadFailed) return;
     var now = Date.now();
     // The grace belongs to the latch, not to this panel's tick history: a remount 55 s into a hold
     // must not restart the 60 s. Both sides must be wall clocks: status.resultMissingAt is the
@@ -24025,6 +24200,14 @@ const SPECIES = [
     var gate = gateFn ? gateFn(readJSON(RELOAD_GUARD_KEY, []), now) : { allow: false, times: [] };
     if (!gate.allow) { reloadBlocked = true; return; }
     reloadBlocked = false;
+    // Snapshot the raw storage before writing so a refused navigation cannot leave a spent gate
+    // slot or a false auto-reload heartbeat behind.
+    /** @type {string | null} */
+    var guardRaw = null;
+    /** @type {string | null} */
+    var liveRaw = null;
+    try { guardRaw = localStorage.getItem(RELOAD_GUARD_KEY); } catch (e) { guardRaw = null; }
+    try { liveRaw = localStorage.getItem(LIVE_KEY); } catch (e) { liveRaw = null; }
     writeJSON(RELOAD_GUARD_KEY, gate.times);
     // Do not post the interrupted row here. The reloaded page owns it: checkInterrupted() either
     // offers Continue Flow (whose final stop row keeps the same run) or posts the one reload row
@@ -24041,9 +24224,19 @@ const SPECIES = [
     autoReloadAt = now;
     heartbeatAt = now;
     try { window.location.reload(); } catch (e) {
+      try {
+        if (guardRaw == null) localStorage.removeItem(RELOAD_GUARD_KEY);
+        else localStorage.setItem(RELOAD_GUARD_KEY, guardRaw);
+      } catch (e2) {}
+      try {
+        if (liveRaw == null) localStorage.removeItem(LIVE_KEY);
+        else localStorage.setItem(LIVE_KEY, liveRaw);
+      } catch (e2) {}
+      reloadFailed = true;
       amendReceiptReload('reload-failed', false, now);
       persistReceiptDraft(now);
-      banner = 'reload the game tab to clear the stuck catch';
+      banner = 'reload failed — reload the game tab to clear the stuck catch';
+      markPanelDirty();
     }
   }
 
@@ -25069,6 +25262,7 @@ const SPECIES = [
     var done = ext.navType === 'reload' ? 'page reloaded externally · run continued' : 'page restored · run continued';
     if (ret.armed && ret.spot) showTempBanner(done + ' · returning to the ' + ret.spot.label, '', 12000);
     else if (ret.spot && ret.seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
+    else if (ret.spot && !ret.armed) showTempBanner(done + ' · could not arm return to ' + ret.spot.label + ' — not travelling; sit manually', 'warn', 12000);
     else if (ret.spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
     else if (ret.spotId) showTempBanner(done + ' · unknown return seat "' + ret.spotId + '" — not travelling; sit manually', 'warn', 12000);
     else showTempBanner(done, 'success', 8000);
@@ -25190,6 +25384,7 @@ const SPECIES = [
                 : 'game reloaded after a stuck catch · run continued';
         if (armed && spot) showTempBanner(done + ' · returning to the ' + spot.label, '', 12000);
         else if (spot && seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
+        else if (spot && !armed) showTempBanner(done + ' · could not arm return to ' + spot.label + ' — not travelling; sit manually', 'warn', 12000);
         else if (spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
         else if (spotId) showTempBanner(done + ' · unknown return seat "' + spotId + '" — not travelling; sit manually', 'warn', 12000);
         else showTempBanner(done, 'success', 8000);
@@ -26158,7 +26353,7 @@ const SPECIES = [
     inPlaceToggle.title = 'tries first: when a catch gets no result for 8 s, call the no-result handler built into the game once, so fishing continues without a reload (at most 3 an hour); this is the only place the bot calls the game';
     inPlaceRow.append(inPlaceLabel, inPlaceToggle);
     setSec.body.appendChild(inPlaceRow);
-    var recoverHint = el('div', 'row-hint', 'In-place recovery tries first at 8 s; if the catch is still stuck, Auto-recover reloads the game at 60 s and continues the run here.');
+    var recoverHint = el('div', 'row-hint', 'When in-place recovery is on, it tries at 8 s; if the catch is still stuck, Auto-recover reloads the game at 60 s and continues the run here.');
     setSec.body.appendChild(recoverHint);
 
     // Where a repair reload walks back to. A native select keeps the 264 px glass panel and its
@@ -26995,7 +27190,11 @@ const SPECIES = [
     recoverToggle.addEventListener('click', function () {
       var wasOn = autoRecoverOn();
       if (window.__panel) window.__panel.autoRecover = !wasOn;
-      if (wasOn) cancelSoftRepair();
+      if (wasOn) {
+        cancelSoftRepair();
+        reloadBlocked = false;
+        reloadFailed = false;
+      }
       savePrefs();
       markPanelDirty();
     });
@@ -29528,7 +29727,8 @@ const SPECIES = [
       var heldSecs = Math.max(0, Math.round((Date.now() - heldAt) / 1000));
       var recovering = autoRecoverOn();
       var tail = ' — reload the game to recover';
-      if (reloadBlocked) tail = ' — reload cap (2/hour) reached; reload the game to recover';
+      if (reloadFailed) tail = ' — reload failed; reload the game tab to recover';
+      else if (reloadBlocked && recovering) tail = ' — reload cap (2/hour) reached; reload the game to recover';
       else if (recovering) tail = ' — reloading to recover';
       // In-place recovery runs before the reload. Name its state instead of promising a reload
       // while it is verifying, and say why the reload is still coming when it failed. Only the
@@ -29539,12 +29739,13 @@ const SPECIES = [
       var ipTried = !!(ipEv && ipAtt && ipAtt.n === ipEv.n);
       var ipDone = !!(ipEv && ipAtt && ipLast && ipLast.n === ipAtt.n);
       var ipWhy = (ipEv && ipEv.recoverWhy) ? String(ipEv.recoverWhy) : '';
-      if (inPlaceOn() && ipTried && !ipDone && !ipWhy) {
+      if (inPlaceOn() && !reloadFailed && ipTried && !ipDone && !ipWhy) {
         tail = ' — trying in-place recovery first';
       } else if (inPlaceOn() && ipWhy) {
         tail = ' — in-place recovery failed (' + ipWhy + '); ' +
-          (reloadBlocked ? 'reload cap (2/hour) reached, reload the game to recover'
-            : recovering ? 'reloading to recover' : 'reload the game to recover');
+          (reloadFailed ? 'reload failed, reload the game tab to recover'
+            : reloadBlocked && recovering ? 'reload cap (2/hour) reached, reload the game to recover'
+              : recovering ? 'reloading to recover' : 'reload the game to recover');
       }
       resultNote = 'no result for ' + heldSecs + ' s — the game has not answered the last catch; the clock is held' + tail;
     }
@@ -30861,6 +31062,12 @@ const SPECIES = [
       if (state) {
         try { dispatch({ type: 'hidden-start', at: Date.now() }); }
         catch (e) { noteTickError('hidden-start', e); }
+      }
+      // A throttled background tab can also miss every hidden tick mid-route. Push one planner
+      // tick now so the route records hiddenAt from the visibility event itself; the return tick
+      // then shifts its caps by the hidden time instead of spending them in the background.
+      if (hiddenAt != null) {
+        try { var tf = fish(); if (tf && tf.travelStep) tf.travelStep(); } catch (e) {}
       }
     }
   }

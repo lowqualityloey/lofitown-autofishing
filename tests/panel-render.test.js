@@ -300,10 +300,10 @@ function freshTrophy(overrides) {
     golden: false,
     blob: new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
     captureClipped: false,
-    // Already scrubbed at capture time at the current TROPHY_CLEAN_REV (2), so neither the
+    // Already scrubbed at capture time at the current TROPHY_CLEAN_REV (3), so neither the
     // one-time backfill (which asks jsdom to decode the PNG through Image(), no image loader, never
     // settles) nor the white-particle Clean prompt claims a fresh card.
-    captureClean: { scrimPixels: 0, edgeSpecks: 0, removed: 0, scrubbedAt: Date.now(), cleanRev: 2 },
+    captureClean: { scrimPixels: 0, edgeSpecks: 0, removed: 0, scrubbedAt: Date.now(), cleanRev: 3 },
     captureMeta: {
       source: { x: 10, y: 20, w: 300, h: 420 },
       box: { x: 0, y: 0, w: 340, h: 460 },

@@ -900,28 +900,44 @@
       }
 
       // Cool white ambient particles (winter snow, sparkles) are drawn behind the card, so they
-      // survive the dark-scrim pass as opaque pure-white blobs sticking out of the frame edge.
-      // Live 3.9.133 card PNGs carried them on Epic and Event cards (Marlin, Octopus, Horseshoe
-      // Crab): re-measuring with this pass found 2-3 specks and 570-774 white pixels per card,
-      // and 0 on an older card. (The unit test uses 21x21 and 12x12 synthetic dots.) A particle
-      // touches the frame, so it stays in the card's main alpha component; match it by shape:
-      // near-white, 4-connected, compact, small, touching transparency and mostly outside the
-      // card body rebuilt without near-white pixels. White art highlights are smaller, thinner,
-      // or sit inside that body, so they stay.
-      const whiteMin = 236, whiteMinSide = 10, whiteMaxSide = 28, whiteMinArea = 64, whiteMaxArea = 512;
+      // survive the dark-scrim pass as opaque pure-white blobs near the frame edge. Live cards
+      // carried 3x3 specks outside the frame (Shiny Mackerel, Manta Ray) and tall 12-15x45 bars
+      // over the frame (White Lobster), so the gate is scale-aware and no longer requires a single
+      // compact blob: tiny specks, tall thin bars and frame-overlap particles are matched by shape,
+      // edge proximity and the rebuilt card body. Interior white art, wide card trim and small
+      // detail inside the card rectangle stay protected.
+      const q = Math.max(1, Math.min(w, h) / 380);
+      const whiteMin = 236;
+      const whiteMinSide = Math.max(2, Math.round(2 * q));
+      const whiteMinArea = Math.max(4, Math.round(4 * q * q));
+      const whiteMaxSide = Math.max(28, Math.round(48 * q));
+      const whiteMaxArea = Math.max(512, Math.round(1024 * q * q));
+      const whiteAspect = 4.2;
       const whiteAt = new Int32Array(n);
       const white = new Uint8Array(n);
       let nearWhite = 0;
+      let solidMinX = w, solidMinY = h, solidMaxX = -1, solidMaxY = -1;
       for (let p = 0; p < n; p++) {
         if (d[p * 4 + 3] <= minAlpha) continue;
         if (d[p * 4] >= whiteMin && d[p * 4 + 1] >= whiteMin && d[p * 4 + 2] >= whiteMin) { white[p] = 1; nearWhite++; }
+        else {
+          const x = p % w, y = (p - x) / w;
+          if (x < solidMinX) solidMinX = x;
+          if (x > solidMaxX) solidMaxX = x;
+          if (y < solidMinY) solidMinY = y;
+          if (y > solidMaxY) solidMaxY = y;
+        }
       }
+      const solidW = solidMaxX >= solidMinX ? solidMaxX - solidMinX + 1 : w;
+      const solidH = solidMaxY >= solidMinY ? solidMaxY - solidMinY + 1 : h;
+      const edgeBand = Math.max(8, Math.round(14 * q));
+      const tinySide = 10 * q;
       let whiteCount = 0;
       const whiteCandidates = [];
       for (let p0 = 0; p0 < n && nearWhite; p0++) {
         if (whiteAt[p0] || !white[p0]) continue;
         const id = ++whiteCount;
-        let area = 0, touches = false;
+        let area = 0, touches = false, outsideCard = 0;
         let wMinX = w, wMinY = h, wMaxX = -1, wMaxY = -1;
         let head = 0, tail = 1;
         whiteAt[p0] = id;
@@ -934,6 +950,7 @@
           if (x > wMaxX) wMaxX = x;
           if (y < wMinY) wMinY = y;
           if (y > wMaxY) wMaxY = y;
+          if (x < solidMinX || x > solidMaxX || y < solidMinY || y > solidMaxY) outsideCard++;
           if (!touches) {
             if (!x || !y || x + 1 >= w || y + 1 >= h) touches = true;
             else if (d[(at - 1) * 4 + 3] <= minAlpha || d[(at + 1) * 4 + 3] <= minAlpha ||
@@ -945,11 +962,25 @@
           if (y + 1 < h) { const q = at + w; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
         }
         const bw = wMaxX - wMinX + 1, bh = wMaxY - wMinY + 1;
-        if (touches && area >= whiteMinArea && area <= whiteMaxArea &&
-            bw >= whiteMinSide && bh >= whiteMinSide && bw <= whiteMaxSide && bh <= whiteMaxSide &&
-            Math.max(bw, bh) <= Math.min(bw, bh) * 2 && area * 100 >= bw * bh * 55) {
-          whiteCandidates.push({ id, area });
-        }
+        const sideMin = Math.min(bw, bh), sideMax = Math.max(bw, bh);
+        if (area < whiteMinArea || area > whiteMaxArea) continue;
+        if (sideMin < whiteMinSide || sideMax > whiteMaxSide) continue;
+        if (sideMax > sideMin * whiteAspect) continue;
+        if (area * 100 < bw * bh * 50) continue;
+        // Edge proximity: the component protrudes outside the non-white card rectangle or sits in
+        // the border band. Interior white art is never a snow particle.
+        const gapX = wMinX > solidMaxX ? wMinX - solidMaxX : (solidMinX > wMaxX ? solidMinX - wMaxX : 0);
+        const gapY = wMinY > solidMaxY ? wMinY - solidMaxY : (solidMinY > wMaxY ? solidMinY - wMaxY : 0);
+        const nearEdge = outsideCard > 0 || gapX <= edgeBand || gapY <= edgeBand;
+        if (!nearEdge) continue;
+        // Tiny specks must lie mostly outside the card rectangle: a flush white detail inside the
+        // card (for example an 8x8 top-edge highlight) is card art, not an outside particle.
+        if (sideMin < tinySide && outsideCard * 2 < area) continue;
+        // Wide trim spans much of the card; an edge particle is a small fraction of it. A
+        // component mostly outside the card rectangle is already not trim.
+        if (outsideCard * 2 < area &&
+            (bw * 5 >= solidW || bh * 5 >= solidH)) continue;
+        whiteCandidates.push({ id, area });
       }
       if (whiteCandidates.length) {
         // Card body with near-white pixels left out: erode by coreR, keep the largest core,

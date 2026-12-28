@@ -119,7 +119,7 @@ test('the real Shiny Puffer card: the printed star is found, then scrubbed away'
   const img = { data: data, w: meta.w, h: meta.h };
   const bounds = STAR.nameplateBounds(meta.w, meta.h);
   const opts = {
-    minWidth: Math.max(11, Math.round(meta.w * 0.03)),
+    minWidth: Math.max(24, Math.round(meta.w * 0.08)),
     maxWidth: Math.max(20, Math.round(meta.w * 0.2)),
     steps: 12,
     minScore: 0.72,
@@ -133,6 +133,82 @@ test('the real Shiny Puffer card: the printed star is found, then scrubbed away'
   assert.ok(scrub && scrub.filled > 800, 'the patch covers the star');
   const after = STAR.findStar({ data: scrub.data, w: meta.w, h: meta.h }, mask, bounds, opts);
   assert.equal(after, null, 'no star survives the scrub');
+});
+
+test('the real Shiny Mackerel dim multi-part star: the whole cluster is found, not an 11×9 fragment', () => {
+  // Real 376×470 saved capture with a dim pink twinkle frame. Its fill (220,178,185 on the
+  // 207,197,184 plate) is only ~23 RGB units from the plate, and the right arm touches the
+  // cream paper margin. The old matcher kept only the dark outline, split the cluster, and
+  // returned an 11×9 piece around x=258 y=208 instead of the full ~60×39 printed star.
+  const dir = path.join(__dirname, 'fixtures');
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, 'shiny-mackerel.json'), 'utf8'));
+  const raw = zlib.inflateRawSync(fs.readFileSync(path.join(dir, 'shiny-mackerel.rgba.deflate')));
+  assert.equal(raw.length, meta.w * meta.h * 4, 'the fixture holds one full RGBA card');
+  const data = new Uint8ClampedArray(raw.buffer, raw.byteOffset, raw.length);
+  const mask = { w: 20, h: 16, data: Float32Array.from(meta.mask, (c) => (c === '1' ? 1 : 0)) };
+  const img = { data: data, w: meta.w, h: meta.h };
+  const bounds = STAR.nameplateBounds(meta.w, meta.h);
+  const opts = {
+    minWidth: Math.max(24, Math.round(meta.w * 0.08)),
+    maxWidth: Math.max(20, Math.round(meta.w * 0.2)),
+    steps: 12,
+    minScore: 0.72,
+  };
+  const hit = STAR.findStar(img, mask, bounds, opts);
+  assert.ok(hit, 'the dim multi-part star must match at its real size');
+  assert.ok(hit.w >= 54 && hit.h >= 34, 'the full star cluster, not the old 11×9 fragment: ' + JSON.stringify(hit));
+  assert.ok(hit.w <= meta.star.w + 6 && hit.h <= meta.star.h + 6, 'not an oversized match: ' + JSON.stringify(hit));
+  assert.ok(hit.x <= meta.star.x + 2 && hit.x + hit.w >= meta.star.x + meta.star.w - 2, 'covers full star width: ' + JSON.stringify(hit));
+  assert.ok(hit.y <= meta.star.y + 2 && hit.y + hit.h >= meta.star.y + meta.star.h - 2, 'covers full star height: ' + JSON.stringify(hit));
+  assert.ok(hit.score >= 0.8, 'score ' + hit.score);
+  const scrub = STAR.scrubStar(img, hit, mask);
+  assert.ok(scrub && scrub.filled > 1100, 'the full cluster is scrubbed: ' + (scrub && scrub.filled));
+  const near = { x0: hit.x - 4, y0: hit.y - 4, x1: hit.x + hit.w + 4, y1: hit.y + hit.h + 4 };
+  const after = STAR.findStar({ data: scrub.data, w: meta.w, h: meta.h }, mask, near, opts);
+  assert.equal(after, null, 'no star survives in the scrubbed area');
+});
+
+test('the panel width floor rejects a crisp small companion sparkle', () => {
+  const built = card({ x: 360, y: 314, w: 46, h: 37 });
+  const { img, mask } = built;
+  // A crisp 10x8 companion beside the printed name, the style that scored higher than the real
+  // star under the old 3% floor. The 8% floor must skip it and keep the 46 px printed star.
+  const dx = 280, dy = 326, dw = 10, dh = 8;
+  for (let y = 0; y < dh; y++) {
+    for (let x = 0; x < dw; x++) {
+      const mx = Math.min(19, Math.floor((x * 20) / dw));
+      const my = Math.min(15, Math.floor((y * 16) / dh));
+      if (mask.data[my * 20 + mx] < 0.5) continue;
+      put(img.data, img.w, dx + x, dy + y, STAR_INK);
+    }
+  }
+  const opts = {
+    minWidth: Math.max(24, Math.round(img.w * 0.08)),
+    maxWidth: Math.max(20, Math.round(img.w * 0.2)),
+    steps: 12,
+    minScore: 0.72,
+  };
+  const hit = STAR.findStar(img, mask, STAR.nameplateBounds(img.w, img.h), opts);
+  assert.ok(hit, 'the full star matches');
+  assert.ok(hit.w >= 36 && hit.x >= 350 && Math.abs(hit.y - 314) <= 5, 'the full star, not the 10x8 companion: ' + JSON.stringify(hit));
+});
+
+test('a printed name glyph beside the star is not pulled into the overlay rect', () => {
+  const built = card({ w: 40, h: 32 });
+  const { img, mask } = built;
+  // A glyph at x=327..329 sits just inside the tightened box's 1 px padding but outside the star
+  // itself; its centre is outside the box, so it must not widen the overlay over the name.
+  for (let y = 312; y < 323; y++) for (let x = 327; x <= 329; x++) put(img.data, img.w, x, y, NAME_INK);
+  const opts = {
+    minWidth: Math.max(24, Math.round(img.w * 0.08)),
+    maxWidth: Math.max(20, Math.round(img.w * 0.2)),
+    steps: 12,
+    minScore: 0.72,
+  };
+  const hit = STAR.findStar(img, mask, STAR.nameplateBounds(img.w, img.h), opts);
+  assert.ok(hit, 'the star matches');
+  assert.ok(hit.x >= 329, 'glyph at 327..329 did not widen the box: ' + JSON.stringify(hit));
+  assert.ok(hit.w <= 44, 'rect stays the printed star size: ' + JSON.stringify(hit));
 });
 
 test('the star is found at its drawn rect, not at the printed name', () => {

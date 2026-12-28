@@ -318,6 +318,34 @@ test('dynamic route fails honestly for a non-map scene in another zone; the same
   assert.equal(res.action.key, 'ArrowDown', 'horizontal facing approaches y first inside the same burrow scene');
 });
 
+test('dynamic route re-checks the scene in walk, sit, retry, verify and nudge', () => {
+  const spot = Travel.lastSeatSpot(seat({ scene: 'fishing', x: 140, y: 300, face: 'ArrowLeft' }));
+  const steps = ['walkSeat', 'sitWait', 'sitRetry', 'verify', 'verifyNudge'];
+  for (const step of steps) {
+    const make = () => {
+      const st = Travel.start(spot, 1000);
+      st.step = step;
+      st.stepAt = 1000;
+      st.until = 1000;
+      return st;
+    };
+    const wrong = Travel.next(make(), {
+      scene: 'vivid-swamp', playerX: 140, playerY: 300,
+      seated: step === 'sitWait' || step === 'verify', prompt: step === 'verify', fps: 60,
+    }, 1000);
+    assert.equal(wrong.action.kind, 'fail', step + ' fails in the wrong scene');
+    assert.match(wrong.action.reason, /^wrong zone:/, step + ' names the wrong scene');
+    assert.equal(wrong.state.step, 'failed');
+
+    const unreadable = Travel.next(make(), {
+      scene: null, playerX: 140, playerY: 300,
+      seated: step === 'sitWait' || step === 'verify', prompt: step === 'verify', fps: 60,
+    }, 1000);
+    assert.equal(unreadable.action.kind, 'fail', step + ' fails when the scene is unreadable');
+    assert.equal(unreadable.action.reason, 'last seat zone could not be read');
+  }
+});
+
 test('dynamic route fails when the scene is unreadable or the position is unreadable', () => {
   const st = Travel.start(Travel.lastSeatSpot(seat({ scene: 'fishing' })), 1000);
   let res = Travel.next(st, { hud: true, scene: null, seated: false, fps: 60 }, 1000);
@@ -440,7 +468,11 @@ test('core F.sceneName and F.seatSnapshot read the game scene and seated positio
     scene: 'winter-cottage', x: 123.5, y: 456.8, face: 'ArrowLeft', seat: 'x440y336', at: 1234,
   }, 'the snapshot carries scene, rounded x/y, facing, seat and time');
 
-  game = { currentServerRoomId: 'fishing:room-42' };
+  game = { currentScene: { name: '', key: 'arctic' } };
+  assert.equal(sandbox.scene(), 'arctic', 'the scene key is the fallback when name is empty');
+  game = { currentScene: { name: '', sys: { settings: { key: 'evernight-peak' } } } };
+  assert.equal(sandbox.scene(), 'evernight-peak', 'the Phaser sys.settings.key is the next fallback');
+  game = { currentScene: { name: '', key: '' }, currentServerRoomId: 'fishing:room-42' };
   assert.equal(sandbox.scene(), 'fishing', 'a public room id is the fallback');
   game = { currentServerRoomId: 'burrow:abc' };
   assert.equal(sandbox.scene(), null, 'a burrow room id cannot masquerade as a scene');
@@ -474,6 +506,40 @@ test('core F.sceneName and F.seatSnapshot read the game scene and seated positio
   game = { currentScene: { name: '' } };
   sandbox.F.seatState = function () { return true; };
   assert.equal(sandbox.snap(), null, 'an unreadable scene means no seat snapshot');
+});
+
+test('World Map routing prefers the stable scene-id hotspot and walks away from a wrong scene', () => {
+  const CORE_SRC = CORE;
+  const tileStart = CORE_SRC.indexOf('  /** The World Map\'s zone hotspot by its stable scene-id element id, or null. */');
+  const tileEnd = CORE_SRC.indexOf("  /** The map's zone label", tileStart);
+  assert.ok(tileStart > 0 && tileEnd > tileStart, 'travelTile source boundaries are stable');
+  const seen = [];
+  const sandbox = {
+    document: {
+      getElementById: (id) => {
+        seen.push(id);
+        if (id !== 'fast-travel-button-fishing') return null;
+        return { getBoundingClientRect: () => ({ width: 120, height: 80 }) };
+      },
+    },
+  };
+  require('node:vm').runInNewContext(CORE_SRC.slice(tileStart, tileEnd) + '\nthis.api = { travelTile };', sandbox);
+  assert.deepEqual(seen, [], 'no DOM lookup happens until travelTile is called');
+  assert.ok(sandbox.api.travelTile('fishing'), 'the scene-id hotspot is found without its visible label');
+  assert.equal(sandbox.api.travelTile('arctic'), null, 'a missing hotspot returns null');
+  assert.equal(sandbox.api.travelTile(''), null, 'no scene id means no lookup');
+  assert.ok(seen.includes('fast-travel-button-fishing'), 'lookup uses the exact #fast-travel-button-<sceneId> id');
+
+  assert.match(CORE_SRC, /const tile = spot\.scene && typeof travelTile === 'function' \? travelTile\(spot\.scene\) : null;\s+const mapOpen = !!\(zoneLabel && \(tile \|\| travelLabel\(zoneLabel\) \|\| travelButton\(zoneLabel\)\)\);/,
+    'travelObserve treats the scene-id tile as an open World Map');
+  const click = CORE_SRC.slice(CORE_SRC.indexOf("else if (a.kind === 'clickZone')"), CORE_SRC.indexOf("else if (a.kind === 'done')"));
+  assert.match(click, /let tile = spot\.dynamic && spot\.scene && typeof travelTile === 'function' \? travelTile\(spot\.scene\) : null;/,
+    'dynamic clickZone prefers the scene-id tile');
+  assert.match(click, /if \(!tile\) tile = travelButton\(spot\.zoneLabel\);/,
+    'then falls back to the visible map label button');
+  assert.match(click, /else if \(!spot\.dynamic\) \{[\s\S]{0,220}travelClickPoint\(/,
+    'the coordinate offset is kept only for the fixed Vivid Swamp route');
+  assert.match(click, /else ok = false;/, 'a dynamic spot with no DOM tile fails instead of guessing a coordinate');
 });
 
 test('core returnToSpot arms the dynamic last seat and keeps its label after finishing', () => {

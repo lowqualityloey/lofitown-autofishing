@@ -647,8 +647,10 @@ test('a blob-less clipped record offers no image-only cleanup and no honest down
   assert.equal(cleanSandbox.api.needsTrophyClean(clippedRecord()), false);
   assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {} }), true);
   assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, captureClean: { scrimPixels: 0 } }), true, 'a capture scrubbed by an older build is offered the new pass once');
-  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, captureClean: { scrimPixels: 0, cleanRev: 2 } }), false, 'a current-revision capture scrub is not legacy work');
-  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, cleanRev: 2 }), false, 'a current-revision saved-card clean is not legacy work');
+  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, captureClean: { scrimPixels: 0, cleanRev: 3 } }), false, 'a current-revision capture scrub is not legacy work');
+  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, cleanRev: 3 }), false, 'a current-revision saved-card clean is not legacy work');
+  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, captureClean: { scrimPixels: 0, cleanRev: 2 } }), true, 'a rev-2 capture is offered the rev-3 clean once');
+  assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, cleanRev: 2 }), true, 'a rev-2 saved-card clean is offered the rev-3 clean once');
   assert.equal(cleanSandbox.api.needsTrophyClean({ blob: {}, cleanRev: 1 }), true, 'an older saved-card clean is offered the new pass');
   assert.ok(src.includes("el('button', 'trophy-lb-download', 'Download art')"), 'the dock offers the saved full-art download');
   assert.match(src, /function downloadTrophyPng\(rec\) \{\s*if \(!rec \|\| rec\.captureClipped \|\| !rec\.blob\) return;/, 'the download refuses a clipped or blob-less record instead of saving the wrong image');
@@ -666,6 +668,8 @@ test('capture retries oversized art, marks an unfittable card clipped, and rende
   assert.equal(retry.meta.scrubbed, true, 'a successful capture reports its scrub pass');
   assert.equal(typeof retry.meta.scrimPixels, 'number', 'the capture keeps the scrim count');
   assert.equal(typeof retry.meta.edgeSpecks, 'number', 'the capture keeps the speck count');
+  assert.equal(typeof retry.meta.whiteSpecks, 'number', 'the capture keeps the white-particle count');
+  assert.equal(typeof retry.meta.whitePixels, 'number', 'the capture keeps the white-particle pixel count');
   assert.equal('cardRect' in retry.meta, false, 'the capture no longer records a card rect for the reverted display');
   assert.ok(retry.meta.output && retry.meta.output.w > 0 && retry.meta.output.h > 0,
     'the capture still records the saved PNG dimensions');
@@ -1378,7 +1382,10 @@ test('a clipped capture shows the viewer placeholder and never resolves species 
   assert.match(src, /var missing = trophyMissingNode\(rec, rec\.captureClipped/, 'the clipped branch goes straight to the placeholder');
 });
 
-test('saved cards keep their natural pixels; a short stage scales them down', () => {
+test('saved cards restore the 465px viewer reference, bounded by the stage', () => {
+  // Contract change 2026-12-28: the owner restored the pre-3.9.124 465px viewer sizing so the
+  // shiny star overlay maps onto the same card art area it was measured from. Small captures are
+  // enlarged to the reference (bounded by the stage); overly tall captures still fit the stage.
   assert.match(src, /var TROPHY_CARD_REF_H = 465;/, 'the placeholder keeps the 465px reference');
   const fit = section('function trophyCardFit(', 'function clearTrophyLbIdle(');
   const sandbox = { Math };
@@ -1418,8 +1425,8 @@ test('saved cards keep their natural pixels; a short stage scales them down', ()
   const legacyImg = { naturalWidth: 176, naturalHeight: 230, complete: true };
   const legacyStage = { getBoundingClientRect: function () { return { width: 433, height: 541 }; } };
   sandbox.api.size(legacy, legacyImg, legacyStage);
-  assert.equal(legacy.style.width, '176px', 'a small 176x230 capture keeps its native width');
-  assert.equal(legacy.style.height, '230px', 'a small capture is not enlarged to 465px');
+  assert.equal(legacy.style.width, '356px', 'a small 176x230 capture scales to the 465px reference with its aspect');
+  assert.equal(legacy.style.height, '465px', 'a small capture is enlarged to the 465px reference');
 
   const large = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
   const largeImg = { naturalWidth: 480, naturalHeight: 600, complete: true };
@@ -1431,14 +1438,14 @@ test('saved cards keep their natural pixels; a short stage scales them down', ()
   const framedImg = { naturalWidth: 289, naturalHeight: 317, complete: true };
   const framedStage = { getBoundingClientRect: function () { return { width: 504, height: 630 }; } };
   sandbox.api.size(framed, framedImg, framedStage, {});
-  assert.equal(framed.style.width, '289px', 'a 289x317 card keeps its native width');
-  assert.equal(framed.style.height, '317px', 'the saved card keeps its native height');
+  assert.equal(framed.style.width, '424px', 'a 289x317 card scales to the 465px reference with its aspect');
+  assert.equal(framed.style.height, '465px', 'the saved card uses the 465px reference height');
 
   const at290 = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
   const img290 = { naturalWidth: 290, naturalHeight: 363, complete: true };
   sandbox.api.size(at290, img290, framedStage, {});
-  assert.equal(at290.style.width, '290px', 'a 290x363 capture shows 290px wide');
-  assert.equal(at290.style.height, '363px', 'a 290x363 capture shows 363px tall');
+  assert.equal(at290.style.width, '371px', 'a 290x363 capture scales to the 465px reference with its aspect');
+  assert.equal(at290.style.height, '465px', 'a 290x363 capture uses the 465px reference height');
 
   const at372 = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
   const img372 = { naturalWidth: 372, naturalHeight: 465, complete: true };
@@ -1449,8 +1456,8 @@ test('saved cards keep their natural pixels; a short stage scales them down', ()
   const landscape = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
   const landscapeImg = { naturalWidth: 480, naturalHeight: 433, complete: true };
   sandbox.api.size(landscape, landscapeImg, framedStage, {});
-  assert.equal(landscape.style.width, '480px', 'a wide 480x433 capture keeps its native width');
-  assert.equal(landscape.style.height, '433px', 'a wide 480x433 capture keeps its native height');
+  assert.equal(landscape.style.width, '504px', 'a wide 480x433 capture is bounded by the stage width');
+  assert.equal(landscape.style.height, '455px', 'a wide capture keeps its aspect under the 465px reference');
 
   const bigFrame = { style: {}, parentNode: { querySelector: function () { return null; } }, isConnected: true };
   const bigImg = { naturalWidth: 480, naturalHeight: 600, complete: true };
@@ -1497,7 +1504,7 @@ test('the audited Secret sizes stay native; a tall card is contained', () => {
   assert.equal(shortStage.h, 200, 'the short stage height is the limit');
 });
 
-test('trophyCardFit keeps equal margins, never upscales, and contains taller cards', () => {
+test('trophyCardFit keeps equal margins, uses the 465px reference and contains taller cards', () => {
   const fit = section('function trophyCardFit(', 'function sizeTrophyShot(');
   const sandbox = { Math };
   vm.runInNewContext('var TROPHY_CARD_REF_H = 465;\n' + fit + '\nthis.api = { fit: trophyCardFit };', sandbox);
@@ -1510,9 +1517,11 @@ test('trophyCardFit keeps equal margins, never upscales, and contains taller car
   assert.equal(full.top, (630 - 465) / 2, 'the vertical margin is the stage balance');
 
   const small = sandbox.api.fit(504, 630, 176, 230, 465);
-  assert.equal(small.w, 176, 'a small capture keeps its native width');
-  assert.equal(small.h, 230, 'a small capture keeps its native height');
-  assert.equal(small.scale, 1, 'a small capture is not enlarged');
+  assert.equal(small.w, 356, 'a small capture scales to the 465px reference with its aspect');
+  assert.equal(small.h, 465, 'a small capture uses the 465px reference height');
+  assert.ok(Math.abs(small.scale - 465 / 230) < 1e-9, 'a small capture is enlarged to the reference height');
+  assert.equal(small.left, small.right, 'the enlarged card keeps equal side margins');
+  assert.equal(small.top, small.bottom, 'the enlarged card keeps equal vertical margins');
 
   const large = sandbox.api.fit(504, 630, 480, 600, 600);
   assert.equal(large.w, 480, 'a larger card keeps its natural width');
