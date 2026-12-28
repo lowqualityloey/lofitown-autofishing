@@ -7729,6 +7729,7 @@ const SPECIES = [
       deadline: now + spot.budgetMs,
       stepAt: now,
       until: now,            // no action is due before this
+      hiddenAt: null,        // first tick seen with visible:false; clocks shift when visible returns
       reason: null,
       sceneAt: 0,
       attempts: { map: 0, seat: 0, nudge: 0 },
@@ -7776,13 +7777,14 @@ const SPECIES = [
    * Observations the adapter provides:
    *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null),
    *   playerY (number | null), scene (string | null), seated, prompt,
+   *   visible (boolean; false while the page cannot act — the walk waits without spending caps),
    *   fps (number | null — the game's own frame rate, so a stalled page is not blamed on the walk)
    *
    * Actions it can return:
    *   clickPlay | clickMap | clickZone | sit | hold {key, ms} | wait | done | fail {reason}
    *
    * @param {any} state
-   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, scene?: string | null, cameraLeft?: number | null, playerX?: number | null, playerY?: number | null, seated?: boolean, prompt?: boolean, fps?: number | null}} obs
+   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, scene?: string | null, cameraLeft?: number | null, playerX?: number | null, playerY?: number | null, seated?: boolean, prompt?: boolean, visible?: boolean, fps?: number | null}} obs
    * @param {number} now
    * @returns {{state: any, action: any}}
    */
@@ -7791,6 +7793,25 @@ const SPECIES = [
     const spot = (s.def && s.def.id === s.spot) ? s.def : spotOf(s.spot);
     const o = obs || {};
     if (s.step === 'done' || s.step === 'failed') return { state: s, action: null };
+    // A hidden tab cannot see Play or click any control (the core refuses input while the page
+    // cannot act). Wait until it can act again, and do not let the hidden time spend the route's
+    // boot, play or total caps: shift those clocks by the hidden duration when visibility returns.
+    // Callers that omit visible are treated as visible.
+    if (o.visible === false) {
+      if (s.hiddenAt == null) s.hiddenAt = now;
+      s.until = now;
+      return { state: s, action: action('wait') };
+    }
+    if (s.hiddenAt != null) {
+      const hiddenMs = Math.max(0, now - s.hiddenAt);
+      s.hiddenAt = null;
+      if (hiddenMs > 0) {
+        s.startedAt += hiddenMs;
+        s.stepAt += hiddenMs;
+        s.deadline += hiddenMs;
+        if (s.sceneAt) s.sceneAt += hiddenMs;
+      }
+    }
     if (now > s.deadline) return fail(s, 'budget', now);
     if (now < s.until) return { state: s, action: action('wait') };
 
@@ -12434,7 +12455,7 @@ const SPECIES = [
 
   /** Fresh observations for the planner. A throwing read must not end the route. */
   function travelObserve() {
-    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, fps: null };
+    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, visible: fishingVisible(), fps: null };
     const spot = travelSpot() || Travel.spotOf(F.travel.spot);
     const zoneLabel = spot.zoneLabel;
     const mapOpen = !!(zoneLabel && (travelLabel(zoneLabel) || travelButton(zoneLabel)));
@@ -12463,6 +12484,7 @@ const SPECIES = [
       playerY: playerY,
       seated: seated === true,
       prompt: prompt,
+      visible: fishingVisible(),
       fps: travelFps(),
     };
   }
@@ -12528,6 +12550,12 @@ const SPECIES = [
     if (!spot) { L('travel unknown spot', { spot: wanted }); return false; }
     const t = now();
     F.travel = { spot: spot.id, spotDef: spot, spotLabel: spot.label || null, state: Travel.start(spot, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
+    // A reload can arm the route while the tab is already hidden and rAF is suspended. Stamp the
+    // hidden start now, or the first visible tick has no hidden gap to shift and fails its budget.
+    if (!fishingVisible()) {
+      const hidden = Travel.next(F.travel.state, { visible: false }, t);
+      F.travel.state = hidden.state;
+    }
     pageFrameSample();   // frame history from the first tick, before the walk needs a reading
     L('travel start', { spot: spot.id, scene: spot.scene || null });
     return true;
@@ -24957,10 +24985,11 @@ const SPECIES = [
     var tab = tabId();
     if (!tab || !live.tabId || live.tabId !== tab) return null;
     if (!freshHeartbeat(live)) return null;
-    // A result-missing hold is an active run waiting on the game, not a user pause. It may be
-    // offered back or continued like a running heartbeat.
+    // A result-missing hold and a hidden-tab pause are active guard pauses, not user decisions.
+    // They may be offered back or continued like a running heartbeat.
     var resultMissing = live.phase === 'paused' && live.pauseReason === 'result-missing';
-    if (live.phase !== 'running' && live.phase !== 'waiting' && !resultMissing) return null;
+    var hiddenPause = live.phase === 'paused' && live.pauseReason === 'hidden';
+    if (live.phase !== 'running' && live.phase !== 'waiting' && !resultMissing && !hiddenPause) return null;
     if (typeof live.startedAt !== 'number') return null;
     var fishingMs = typeof live.fishingMs === 'number' ? live.fishingMs
       : (typeof live.minutes === 'number' ? live.minutes * 60000 : null);
@@ -24975,6 +25004,7 @@ const SPECIES = [
       todayMs: typeof live.todayMs === 'number' ? live.todayMs : null,
       returnSpot: typeof live.returnSpot === 'string' && live.returnSpot ? live.returnSpot : null,
       resultMissing: resultMissing,
+      hiddenPause: hiddenPause,
       navType: navType,
       discarded: discarded,
       ask: ask,
@@ -25064,6 +25094,7 @@ const SPECIES = [
     showInlinePrompt({
       msg: label + ' was interrupted by ' + how + ' with ' + minutesText(ext.fishingMs) + ' and ' +
         ext.catchCount + ' catches' + (ext.resultMissing ? ' (the game was waiting for a result)' : '') +
+        (ext.hiddenPause ? ' (the game tab was hidden before the reload)' : '') +
         '. Continue where it left off, or start a fresh run?',
       confirmLabel: 'Continue ' + label,
       cancelLabel: 'Start fresh',
@@ -25189,7 +25220,8 @@ const SPECIES = [
     // silently relabelled as current.
     var freshFlow = resumeOn && live.mode === 'flow' &&
       typeof live.at === 'number' && Date.now() - live.at <= FLOW_RESUME_WINDOW_MS &&
-      (live.phase === 'running' || live.autoReload);
+      (live.phase === 'running' || live.autoReload ||
+        (live.phase === 'paused' && live.pauseReason === 'hidden'));
     if (freshFlow) {
       var fishingMs = typeof live.fishingMs === 'number' ? live.fishingMs : minutes * 60000;
       var catchCount = typeof live.catchCount === 'number' ? live.catchCount : catches;
@@ -25223,7 +25255,8 @@ const SPECIES = [
     postSessionRow('reload', minutes, catches, startedAt);
     if (!resumeOn) return 'session interrupted by a reload — not resumed';
     // A hold is explicit: a reload must not turn a paused session into a running one, except a
-    // bounded result-missing auto-reload where waiting-for-result forced the pause itself.
+    // bounded result-missing auto-reload where waiting-for-result forced the pause itself. Hidden-tab
+    // pauses are guard pauses and were handled by externalRun above.
     if (live.phase === 'paused' && !live.autoReload) return 'paused session ended by the reload — start again when ready';
     if (state.phase === 'cooldown') return 'session ended by the reload — cooling down';
     if (state.mode !== 'flow' && state.todayMs >= state.dailyCapMs) return 'session ended by the reload — daily cap reached';

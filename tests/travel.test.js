@@ -408,3 +408,31 @@ test('travel: a finished route does not plan another action', () => {
   assert.equal(r.action, null);
   assert.equal(r.state.step, 'done');
 });
+
+test('travel: a hidden tab waits before Play and does not spend boot or budget caps', () => {
+  assert.equal(run().at(0, { playVisible: true }).kind, 'clickPlay', 'omitted visible still means visible');
+  const h = run();
+  [0, 15_000, 80_000].forEach(function (t) {
+    const a = h.at(t, { playVisible: true, visible: false });
+    assert.equal(a.kind, 'wait', 'hidden tick at ' + t + ' waits');
+    assert.equal(h.acts.length, 0, 'no action is emitted while hidden');
+    assert.equal(h.s.step, 'boot', 'the route is still waiting for visibility at ' + t);
+  });
+  assert.equal(h.s.hiddenAt, 0, 'the first hidden tick is remembered');
+  const play = h.at(80_100, { playVisible: true, visible: true });
+  assert.equal(play.kind, 'clickPlay', 'the first visible tick clicks Play');
+  assert.equal(h.s.step, 'play');
+  assert.equal(h.at(81_300, { playVisible: true, visible: true }).kind, 'wait');
+  assert.equal(h.at(81_800, { hud: true, visible: true }).kind, 'clickMap');
+  assert.equal(h.s.step, 'mapWait');
+});
+
+test('travel: hiding during the play wait does not spend the play cap', () => {
+  const h = run();
+  assert.equal(h.at(0, { playVisible: true }).kind, 'clickPlay');
+  assert.equal(h.at(14_000, { playVisible: true, visible: false }).kind, 'wait');
+  assert.equal(h.at(59_000, { playVisible: true, visible: false }).kind, 'wait');
+  const back = h.at(59_100, { playVisible: true, visible: true });
+  assert.equal(back.kind, 'wait', 'the play wait continues instead of failing the 15 s play cap');
+  assert.equal(h.at(59_600, { hud: true, visible: true }).kind, 'clickMap');
+});

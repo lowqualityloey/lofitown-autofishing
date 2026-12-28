@@ -1754,7 +1754,7 @@
 
   /** Fresh observations for the planner. A throwing read must not end the route. */
   function travelObserve() {
-    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, fps: null };
+    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, visible: fishingVisible(), fps: null };
     const spot = travelSpot() || Travel.spotOf(F.travel.spot);
     const zoneLabel = spot.zoneLabel;
     const mapOpen = !!(zoneLabel && (travelLabel(zoneLabel) || travelButton(zoneLabel)));
@@ -1783,6 +1783,7 @@
       playerY: playerY,
       seated: seated === true,
       prompt: prompt,
+      visible: fishingVisible(),
       fps: travelFps(),
     };
   }
@@ -1848,6 +1849,12 @@
     if (!spot) { L('travel unknown spot', { spot: wanted }); return false; }
     const t = now();
     F.travel = { spot: spot.id, spotDef: spot, spotLabel: spot.label || null, state: Travel.start(spot, t), startedAt: t, holdUntil: 0, actions: 0, lastAction: null };
+    // A reload can arm the route while the tab is already hidden and rAF is suspended. Stamp the
+    // hidden start now, or the first visible tick has no hidden gap to shift and fails its budget.
+    if (!fishingVisible()) {
+      const hidden = Travel.next(F.travel.state, { visible: false }, t);
+      F.travel.state = hidden.state;
+    }
     pageFrameSample();   // frame history from the first tick, before the walk needs a reading
     L('travel start', { spot: spot.id, scene: spot.scene || null });
     return true;

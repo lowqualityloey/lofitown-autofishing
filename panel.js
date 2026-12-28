@@ -5862,10 +5862,11 @@
     var tab = tabId();
     if (!tab || !live.tabId || live.tabId !== tab) return null;
     if (!freshHeartbeat(live)) return null;
-    // A result-missing hold is an active run waiting on the game, not a user pause. It may be
-    // offered back or continued like a running heartbeat.
+    // A result-missing hold and a hidden-tab pause are active guard pauses, not user decisions.
+    // They may be offered back or continued like a running heartbeat.
     var resultMissing = live.phase === 'paused' && live.pauseReason === 'result-missing';
-    if (live.phase !== 'running' && live.phase !== 'waiting' && !resultMissing) return null;
+    var hiddenPause = live.phase === 'paused' && live.pauseReason === 'hidden';
+    if (live.phase !== 'running' && live.phase !== 'waiting' && !resultMissing && !hiddenPause) return null;
     if (typeof live.startedAt !== 'number') return null;
     var fishingMs = typeof live.fishingMs === 'number' ? live.fishingMs
       : (typeof live.minutes === 'number' ? live.minutes * 60000 : null);
@@ -5880,6 +5881,7 @@
       todayMs: typeof live.todayMs === 'number' ? live.todayMs : null,
       returnSpot: typeof live.returnSpot === 'string' && live.returnSpot ? live.returnSpot : null,
       resultMissing: resultMissing,
+      hiddenPause: hiddenPause,
       navType: navType,
       discarded: discarded,
       ask: ask,
@@ -5969,6 +5971,7 @@
     showInlinePrompt({
       msg: label + ' was interrupted by ' + how + ' with ' + minutesText(ext.fishingMs) + ' and ' +
         ext.catchCount + ' catches' + (ext.resultMissing ? ' (the game was waiting for a result)' : '') +
+        (ext.hiddenPause ? ' (the game tab was hidden before the reload)' : '') +
         '. Continue where it left off, or start a fresh run?',
       confirmLabel: 'Continue ' + label,
       cancelLabel: 'Start fresh',
@@ -6094,7 +6097,8 @@
     // silently relabelled as current.
     var freshFlow = resumeOn && live.mode === 'flow' &&
       typeof live.at === 'number' && Date.now() - live.at <= FLOW_RESUME_WINDOW_MS &&
-      (live.phase === 'running' || live.autoReload);
+      (live.phase === 'running' || live.autoReload ||
+        (live.phase === 'paused' && live.pauseReason === 'hidden'));
     if (freshFlow) {
       var fishingMs = typeof live.fishingMs === 'number' ? live.fishingMs : minutes * 60000;
       var catchCount = typeof live.catchCount === 'number' ? live.catchCount : catches;
@@ -6128,7 +6132,8 @@
     postSessionRow('reload', minutes, catches, startedAt);
     if (!resumeOn) return 'session interrupted by a reload — not resumed';
     // A hold is explicit: a reload must not turn a paused session into a running one, except a
-    // bounded result-missing auto-reload where waiting-for-result forced the pause itself.
+    // bounded result-missing auto-reload where waiting-for-result forced the pause itself. Hidden-tab
+    // pauses are guard pauses and were handled by externalRun above.
     if (live.phase === 'paused' && !live.autoReload) return 'paused session ended by the reload — start again when ready';
     if (state.phase === 'cooldown') return 'session ended by the reload — cooling down';
     if (state.mode !== 'flow' && state.todayMs >= state.dailyCapMs) return 'session ended by the reload — daily cap reached';

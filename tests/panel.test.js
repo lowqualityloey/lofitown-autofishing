@@ -2478,6 +2478,71 @@ test('a result-missing hold is offered back like a running run', () => {
   assert.equal(run.state.catchCount, 7);
 });
 
+test('Auto continues a run paused because the game tab was hidden', () => {
+  ['flow', 'timed'].forEach(function (mode) {
+    const run = autoReloadHarness(mode, 600_000, { navType: 'reload' });
+    run.setContinue('auto');
+    run.store.set('autofish.live', externalHeartbeat(run, {
+      mode: mode, phase: 'paused', pauseReason: 'hidden'
+    }));
+    run.reset();
+    assert.equal(run.check(), 'page reloaded externally · run continued');
+    assert.equal(run.state.phase, 'running', mode + ' continues after the hidden pause');
+    assert.equal(run.state.pauseReason, null, mode + ' clears the hidden pause');
+    assert.equal(run.state.mode, mode);
+    assert.equal(run.state.startedAt, run.T0, mode + ' keeps the same start');
+    assert.equal(run.state.fishingMs, 600_000, mode + ' keeps elapsed time');
+    assert.equal(run.state.catchCount, 7, mode + ' keeps catches');
+    assert.equal(run.state.todayMs, 600_000, mode + ' keeps today\'s budget');
+    assert.equal(run.rows.length, 0, mode + ' posts no reload row');
+    assert.equal(run.prompts.length, 0, mode + ' does not ask in Auto');
+    assert.ok(run.travel.length >= 1 && run.travel[0].type === 'start', mode + ' arms the return walk');
+    assert.equal(run.lastExternal().reason, 'resumed');
+    assert.equal(run.receiptReloads.length, 1);
+    assert.equal(run.receiptReloads[0].reason, 'external');
+    assert.equal(run.receiptReloads[0].continued, true);
+  });
+
+  const focus = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  focus.setContinue('auto');
+  focus.store.set('autofish.live', externalHeartbeat(focus, {
+    mode: 'timed', phase: 'paused', pauseReason: 'focus'
+  }));
+  focus.reset();
+  assert.equal(focus.check(), 'paused session ended by the reload — start again when ready');
+  assert.equal(focus.state.phase, 'idle', 'other paused holds are still not auto-continued');
+  assert.equal(focus.rows.length, 1);
+});
+
+test('Ask offers a hidden-tab pause back with the hidden note', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.store.set('autofish.live', externalHeartbeat(run, {
+    mode: 'timed', phase: 'paused', pauseReason: 'hidden'
+  }));
+  run.reset();
+  assert.equal(run.check(), 'reload interrupted — continue or start fresh');
+  assert.equal(run.prompts.length, 1, 'the owner gets the choice');
+  assert.match(run.prompts[0].msg, /\(the game tab was hidden before the reload\)/);
+  assert.equal(run.state.phase, 'idle', 'nothing starts until Continue');
+  assert.equal(run.rows.length, 0, 'no row before the choice');
+  run.prompts[0].onOk();
+  assert.equal(run.state.phase, 'running');
+  assert.equal(run.state.startedAt, run.T0);
+  assert.equal(run.state.fishingMs, 600_000);
+  assert.equal(run.state.catchCount, 7);
+  assert.equal(run.rows.length, 0, 'Continue posts no reload row');
+
+  const legacy = autoReloadHarness('flow', 600_000, { navType: 'reload' });
+  legacy.store.set('autofish.live', JSON.stringify({
+    startedAt: legacy.T0, phase: 'paused', pauseReason: 'hidden', mode: 'flow', minutes: 10,
+    fishingMs: 600_000, catches: 7, catchCount: 7, todayMs: 600_000, at: legacy.now()
+  }));
+  legacy.reset();
+  assert.equal(legacy.check(), 'flow interrupted — continue or start fresh');
+  assert.equal(legacy.prompts.length, 1, 'a legacy hidden Flow pause is offered too');
+  assert.equal(legacy.rows.length, 0);
+});
+
 test('Auto never continues a user pause or a stale heartbeat', () => {
   const paused = autoReloadHarness('timed', 600_000, { navType: 'reload' });
   paused.setContinue('auto');
