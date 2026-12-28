@@ -1802,6 +1802,8 @@ function autoReloadHarness(mode, durationMs, opts) {
     banner: '',
     lastStall: null,
     autoReloadAt: 0,
+    reloadBlocked: false,
+    reloadFailed: false,
     pendingContinue: null,
     LIVE_KEY: 'autofish.live',
     returnSpotPref: 'vivid-swamp-marlins-rear',
@@ -1862,7 +1864,7 @@ function autoReloadHarness(mode, durationMs, opts) {
           var rec = { type: 'start', spot: spot };
           if (seat !== undefined) rec.seat = seat;
           travel.push(rec);
-          return true;
+          return !(opts && opts.armFails);
         },
         travelCancel: function (reason) { travel.push({ type: 'cancel', reason: reason }); return true; },
         seatState: function () { return sandbox.seated ? true : null; },
@@ -1884,7 +1886,11 @@ function autoReloadHarness(mode, durationMs, opts) {
     },
     Date: FakeDate,
     fish: function () { return sandbox.window.__fish; },
-    localStorage: { removeItem: function (key) { store.delete(key); } },
+    localStorage: {
+      getItem: function (key) { return store.has(key) ? store.get(key) : null; },
+      setItem: function (key, value) { store.set(key, String(value)); },
+      removeItem: function (key) { store.delete(key); }
+    },
     readJSON: readJSON,
     writeJSON: writeJSON,
     loadPrefs: function () { return { continueAfterReload: sandbox.continueMode, resumeAfterReload: sandbox.continueMode !== 'off', autoRecover: true }; },
@@ -1933,6 +1939,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     travel: travel,
     store: store,
     setReturnSpot: function (id) { sandbox.returnSpotPref = id; },
+    setAutoRecover: function (on) { sandbox.window.__panel.autoRecover = !!on; },
     setSeatSnapshot: function (snap) { lastSeatSnapshot = snap; },
     setSeated: function (on) { sandbox.seated = !!on; },
     setResume: function (on) { sandbox.continueMode = on ? 'ask' : 'off'; },
@@ -2215,6 +2222,31 @@ test('the reload cap refuses the auto-reload and keeps holding the clock', () =>
   assert.equal(capped.store.has('autofish.live'), false, 'and no auto-reload heartbeat is written');
   assert.deepEqual(capped.rows, [], 'the run is not ended by a refused reload');
   assert.equal(capped.state.pauseReason, 'result-missing', 'the clock stays held');
+});
+
+test('a result-missing reload that throws restores raw storage, shows failure and does not retry', () => {
+  const run = autoReloadHarness('flow', 600_000, { throwReload: true });
+  const guardBefore = JSON.stringify([run.now() - 1000]);
+  const liveBefore = JSON.stringify({ keep: 'old heartbeat' });
+  run.store.set('autofish.reloads', guardBefore);
+  run.store.set('autofish.live', liveBefore);
+
+  run.auto();
+  assert.equal(run.reloads.length, 1, 'the reload was attempted once');
+  assert.equal(run.store.get('autofish.reloads'), guardBefore, 'the reload gate slot is rolled back on a refused navigation');
+  assert.equal(run.store.get('autofish.live'), liveBefore, 'the false auto-reload heartbeat is rolled back');
+  assert.equal(run.banner, 'reload failed — reload the game tab to clear the stuck catch', 'the banner says the reload failed');
+
+  run.auto();
+  assert.equal(run.reloads.length, 1, 'the failed hold does not retry on the next tick');
+
+  run.setAutoRecover(false);
+  run.auto();
+  run.setAutoRecover(true);
+  run.auto();
+  assert.equal(run.reloads.length, 2, 'turning Auto-recover off clears the failed state so a later hold can try again');
+  assert.match(src, /if \(wasOn\) \{\s+cancelSoftRepair\(\);\s+reloadBlocked = false;\s+reloadFailed = false;\s+\}/,
+    'the Auto-recover switch also clears a stale reload block');
 });
 
 test('a cast stall that never recovers hands the last attempt to the panel', () => {
@@ -3185,8 +3217,8 @@ test('the in-place switch is opt-in, saved, and reaches the core on change and o
   assert.match(src, /bindRowTap\(inPlaceRow, inPlaceToggle\);/, 'the whole row toggles, like its neighbours');
   const sub = src.indexOf("el('div', 'subhead', 'Stuck-game recovery')");
   assert.ok(sub > 0 && sub < src.indexOf('setSec.body.appendChild(recoverRow);'), 'both recovery switches are grouped under one subhead');
-  assert.match(src, /recoverHint = el\('div', 'row-hint', 'In-place recovery tries first at 8 s; if the catch is still stuck, Auto-recover reloads the game at 60 s and continues the run here\.'\)/,
-    'the hint states the order of the two stages');
+  assert.match(src, /recoverHint = el\('div', 'row-hint', 'When in-place recovery is on, it tries at 8 s; if the catch is still stuck, Auto-recover reloads the game at 60 s and continues the run here\.'\)/,
+    'the hint names the on condition and the order of the two stages');
   assert.ok(src.indexOf('setSec.body.appendChild(inPlaceRow);') < src.indexOf('setSec.body.appendChild(recoverHint);'), 'the hint follows the pair');
   assert.match(src, /recoverToggle\.title = 'when a catch is still stuck after in-place recovery \(if on\)[^']*'/,
     'the Auto-recover tooltip names the in-place stage before the reload');
@@ -3402,6 +3434,32 @@ test('Last seat with no saved seat arms no walk and shows the honest banner', ()
   assert.equal(ext.check(), 'page reloaded externally · run continued');
   assert.equal(ext.travel.length, 0, 'external reload with no seat arms no walk');
   assert.match(ext.banners[0].msg, /no saved last seat yet — not travelling; sit manually/);
+});
+
+test('a valid last seat that cannot be armed shows a distinct honest banner', () => {
+  const seat = { scene: 'fishing', x: 140, y: 300, face: 'ArrowLeft', seat: 'x1', at: 222 };
+  const run = autoReloadHarness('flow', 600_000, { armFails: true });
+  run.setSeatSnapshot(seat);
+  run.setReturnSpot('last-seat');
+  run.heartbeat();
+  const live = JSON.parse(run.store.get('autofish.live'));
+  live.autoReload = true;
+  live.autoReloadWhy = 'result-missing';
+  run.store.set('autofish.live', JSON.stringify(live));
+  run.reset();
+  assert.equal(run.check(), 'game reloaded after a stuck catch · run continued');
+  assert.equal(run.travel.length, 1, 'the core was asked to arm the walk');
+  assert.match(run.banners[0].msg, /could not arm return to last seat in Fishing Pier — not travelling; sit manually/,
+    'a saved seat with a failed arm is not reported as no saved seat');
+
+  const ext = autoReloadHarness('timed', 600_000, { navType: 'reload', armFails: true });
+  ext.setContinue('auto');
+  ext.store.set('autofish.live', externalHeartbeat(ext, { mode: 'timed', returnSpot: 'last-seat', lastSeat: seat }));
+  ext.reset();
+  assert.equal(ext.check(), 'page reloaded externally · run continued');
+  assert.equal(ext.travel.length, 1, 'external continuation asks the core to arm');
+  assert.match(ext.banners[0].msg, /could not arm return to last seat in Fishing Pier — not travelling; sit manually/);
+  assert.ok(!ext.banners[0].msg.includes('no saved last seat'), 'external banner is distinct too');
 });
 
 test('opt-in Discord status: off by default, loopback helper only, narrow payload, cleared on exit', () => {

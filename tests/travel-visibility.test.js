@@ -15,9 +15,9 @@ const END = CORE.indexOf('  /** The armed spot, or null');
 assert.ok(START > 0 && END > START, 'travelObserve source boundaries are stable');
 const SLICE = CORE.slice(START, END);
 
-function observe(visible, travel) {
+function observe(visible, travel, tileOnly) {
   const sandbox = {
-    Travel: { spotOf: function () { return { zoneLabel: 'Vivid Swamp' }; } },
+    Travel: { spotOf: function () { return { zoneLabel: tileOnly ? 'Fishing Pier' : 'Vivid Swamp', scene: 'fishing' }; } },
     F: {
       travel: travel === false ? null : { spot: 'vivid-swamp-marlins-rear' },
       seatState: function () { return true; },
@@ -25,8 +25,9 @@ function observe(visible, travel) {
       playerPos: function () { return { x: 465, y: 300 }; },
       sceneName: function () { return 'fishing'; },
     },
-    travelSpot: function () { return { zoneLabel: 'Vivid Swamp' }; },
+    travelSpot: function () { return tileOnly ? { zoneLabel: 'Fishing Pier', scene: 'fishing' } : { zoneLabel: 'Vivid Swamp' }; },
     travelLabel: function () { return null; },
+    travelTile: function (sceneId) { return tileOnly && sceneId === 'fishing' ? {} : null; },
     travelButton: function (name) {
       if (name === 'Play') return {};
       if (name === 'World Map') return {};
@@ -51,4 +52,14 @@ test('travelObserve reports visibility so a hidden tab waits before Play', () =>
 
   const off = observe(false, false);
   assert.equal(off.visible, false, 'the no-route default also reports the visibility predicate');
+
+  const tile = observe(true, true, true);
+  assert.equal(tile.mapOpen, true, 'a scene-id tile alone opens the map observation even without its visible label');
+});
+
+test('the visibility handler pushes a mid-route planner tick when the tab goes hidden', () => {
+  const PANEL = fs.readFileSync(path.join(__dirname, '..', 'panel.js'), 'utf8');
+  const vis = PANEL.slice(PANEL.indexOf('function onVisible()'), PANEL.indexOf('function mountAdoption'));
+  assert.match(vis, /if \(hiddenAt != null\) \{\s+try \{ var tf = fish\(\); if \(tf && tf\.travelStep\) tf\.travelStep\(\); \} catch \(e\) \{\}\s+\}/,
+    'hidden event records route hiddenAt so the return tick shifts the caps');
 });

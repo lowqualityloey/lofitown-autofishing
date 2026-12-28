@@ -189,6 +189,21 @@
     return { state: s, action: action('fail', { reason: reason }) };
   }
 
+  /**
+   * A dynamic seat may only walk, sit or verify while the game is still in the saved scene.
+   * A wrong or unreadable scene fails honestly instead of acting in the wrong zone.
+   * @param {any} s @param {any} spot @param {any} o @param {number} now
+   */
+  function sceneGuard(s, spot, o, now) {
+    if (!spot.dynamic) return null;
+    const scene = (typeof o.scene === 'string' && o.scene) ? o.scene : null;
+    if (!scene) return fail(s, 'last seat zone could not be read', now);
+    if (scene !== spot.scene) {
+      return fail(s, 'wrong zone: in ' + sceneLabel(scene) + ', last seat is in ' + sceneLabel(spot.scene), now);
+    }
+    return null;
+  }
+
   /** A usable frame rate, or null. Untrusted readings never decide a failure. */
   /** @param {number | null | undefined} fps */
   function readFps(fps) {
@@ -424,6 +439,10 @@
       }
 
       case 'walkSeat': {
+        {
+          const bad = sceneGuard(s, spot, o, now);
+          if (bad) return bad;
+        }
         if (o.seated) {
           go(s, 'verify', now, 0);
           s.until = now + 400;
@@ -520,7 +539,9 @@
         go(s, 'sitWait', now, spot.seatCapMs);
         return { state: s, action: action('sit') };
 
-      case 'sitWait':
+      case 'sitWait': {
+        const bad = sceneGuard(s, spot, o, now);
+        if (bad) return bad;
         if (o.seated) {
           go(s, 'verify', now, 400);
           return { state: s, action: action('wait') };
@@ -534,13 +555,19 @@
           return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
         }
         return fail(s, 'seat not taken', now);
+      }
 
-      case 'sitRetry':
+      case 'sitRetry': {
+        const bad = sceneGuard(s, spot, o, now);
+        if (bad) return bad;
         s.attempts.seat = 2;
         go(s, 'sitWait', now, spot.seatCapMs);
         return { state: s, action: action('sit') };
+      }
 
-      case 'verify':
+      case 'verify': {
+        const bad = sceneGuard(s, spot, o, now);
+        if (bad) return bad;
         if (o.prompt) {
           s.step = 'done';
           s.stepAt = now;
@@ -557,10 +584,14 @@
         }
         s.until = now + 400;
         return { state: s, action: action('wait') };
+      }
 
-      case 'verifyNudge':
+      case 'verifyNudge': {
+        const bad = sceneGuard(s, spot, o, now);
+        if (bad) return bad;
         go(s, 'verify', now, spot.verifyCapMs);
         return { state: s, action: action('sit') };
+      }
 
       default:
         return fail(s, 'unknown step ' + s.step, now);

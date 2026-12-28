@@ -1698,7 +1698,9 @@ test('stripCardSpecks removes pure-white snow particles at the frame edge and ke
   // Live 3.9.133 card PNGs carried pure-white particles baked outside the frame (re-measured
   // with this pass: 2-3 specks and 570-774 white pixels per card on the Marlin, Octopus and
   // Horseshoe Crab cards; 0 on an older card). This synthetic probe uses a 21x21 (441 px) big
-  // dot and a 12x12 (144 px) small dot, both touching the card or transparency.
+  // dot and a 12x12 (144 px) small dot, both touching the card or transparency. The 8x8 flush
+  // top-edge block stays protected by the tiny-inside-card rule, the 6x6 dot by the same rule,
+  // and the 30x10 trim bar by the card-span guard (see the rev-3 test below).
   const W = 100, H = 80;
   const d = new Uint8ClampedArray(W * H * 4);
   function paint(x0, y0, pw, ph, color) {
@@ -1734,4 +1736,68 @@ test('stripCardSpecks removes pure-white snow particles at the frame edge and ke
   assert.deepEqual(at(25, 23), [255, 255, 255, 255], 'edge white art under the side floor survives');
   assert.deepEqual(at(20, 65), [255, 255, 255, 255], 'a wide white edge trim bar survives');
   assert.deepEqual(at(12, 22), [200, 190, 160, 255], 'the card body stays intact');
+});
+
+test('stripCardSpecks removes tiny outside specks, tall edge bars and frame overlap at real card scale', () => {
+  // Measured on the 2026-12-28 screenshots: Shiny Mackerel and Manta Ray had 3x3 pure-white
+  // specks outside the frame; White Lobster had 12x45 and 15x45 bars over the frame edge. The
+  // 360x465 card gives q≈1.1, so these are the real proportions, not a toy 50x50 card.
+  const W = 420, H = 520;
+  const d = new Uint8ClampedArray(W * H * 4);
+  function paint(x0, y0, pw, ph, color) {
+    for (let y = y0; y < y0 + ph; y++) {
+      for (let x = x0; x < x0 + pw; x++) {
+        const i = (y * W + x) * 4;
+        d[i] = color[0]; d[i + 1] = color[1]; d[i + 2] = color[2]; d[i + 3] = 255;
+      }
+    }
+  }
+  const white = [255, 255, 255], cream = [200, 190, 160];
+  paint(30, 30, 360, 465, cream);        // card x 30..389, y 30..494
+  paint(20, 200, 3, 3, white);           // detached 3x3 speck outside the left edge
+  paint(390, 250, 3, 3, white);          // attached 3x3 speck outside the right edge
+  paint(31, 150, 12, 45, white);         // 12x45 bar over the left frame edge
+  paint(377, 120, 12, 45, white);        // 12x45 bar over the right frame edge
+  paint(374, 300, 15, 45, white);        // 15x45 bar over the right frame edge
+  paint(34, 100, 3, 3, white);           // tiny white detail flush inside the card: keep
+  paint(200, 200, 4, 4, white);          // interior white art: keep
+  paint(100, 485, 200, 10, white);       // wide trim bar inside the bottom edge: keep
+
+  const out = T.stripCardSpecks({ d, w: W, h: H }, { pad: 8, minFrac: 0.01 });
+  assert.ok(out, 'the card still produces a cleaned result');
+  assert.equal(out.stats.removed, 1, 'the detached 3x3 speck is already cleared by the component pass');
+  assert.equal(out.stats.whiteSpecks, 4, 'the attached 3x3 speck and three tall edge bars are cleared by the white pass');
+  assert.equal(out.stats.whitePixels, 9 + 12 * 45 * 2 + 15 * 45, 'the white-pass particle pixels are counted');
+  const at = (x, y) => {
+    if (x < out.crop.x || y < out.crop.y || x >= out.crop.x + out.w || y >= out.crop.y + out.h) return null;
+    return Array.from(out.d.slice(((y - out.crop.y) * out.w + (x - out.crop.x)) * 4, ((y - out.crop.y) * out.w + (x - out.crop.x)) * 4 + 4));
+  };
+  assert.equal(at(21, 201), null, 'the detached 3x3 speck is cleared');
+  assert.deepEqual(at(391, 251), [0, 0, 0, 0], 'the attached 3x3 speck is cleared to transparent');
+  assert.deepEqual(at(36, 170), [0, 0, 0, 0], 'the left tall bar is cleared to transparent');
+  assert.deepEqual(at(382, 140), [0, 0, 0, 0], 'the right 12x45 bar is cleared to transparent');
+  assert.deepEqual(at(380, 320), [0, 0, 0, 0], 'the right 15x45 bar is cleared to transparent');
+  assert.deepEqual(at(35, 101), [255, 255, 255, 255], 'tiny white detail flush inside the card survives');
+  assert.deepEqual(at(201, 201), [255, 255, 255, 255], 'interior white art survives');
+  assert.deepEqual(at(150, 490), [255, 255, 255, 255], 'wide bottom trim survives');
+  assert.deepEqual(at(100, 100), [200, 190, 160, 255], 'the card body stays intact');
+
+  // Scale-aware gate: at q=2 a 20x80 bar is allowed (area 1600, side 20), while the old fixed
+  // 28px/512px gate would refuse it. q = min(760, 900) / 380 = 2.
+  const W2 = 760, H2 = 900;
+  const d2 = new Uint8ClampedArray(W2 * H2 * 4);
+  function paint2(x0, y0, pw, ph, color) {
+    for (let y = y0; y < y0 + ph; y++) {
+      for (let x = x0; x < x0 + pw; x++) {
+        const i = (y * W2 + x) * 4;
+        d2[i] = color[0]; d2[i + 1] = color[1]; d2[i + 2] = color[2]; d2[i + 3] = 255;
+      }
+    }
+  }
+  paint2(40, 40, 680, 820, cream);
+  paint2(41, 200, 20, 80, white);
+  const scaled = T.stripCardSpecks({ d: d2, w: W2, h: H2 }, { pad: 8, minFrac: 0.01 });
+  assert.ok(scaled, 'the larger card comes out clean');
+  assert.equal(scaled.stats.whiteSpecks, 1, 'a 20x80 bar at 2x scale is cleared');
+  assert.equal(scaled.stats.whitePixels, 1600);
 });

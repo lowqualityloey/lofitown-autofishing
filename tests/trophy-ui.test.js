@@ -440,7 +440,7 @@ test('the scrub backfill clears only cards a clean pass would leave untouched', 
   assert.equal(unreadable.captureClean, undefined, 'a card that could not be read is not vouched for');
   assert.equal(unreadable.scrubCheckedAt, undefined, 'and is not filed as checked');
   assert.equal(api.needsTrophyClean(unreadable), true, 'so Clean still offers it');
-  assert.equal(fresh.captureClean.cleanRev, 2, 'the backfill names the cleanup revision');
+  assert.equal(fresh.captureClean.cleanRev, 3, 'the backfill names the cleanup revision');
   assert.equal(api.needsTrophyClean(cleaned), true, 'a card cleaned by an older build is offered the new pass once');
   assert.equal(api.needsTrophyClean(clipped), false, 'a record without a blob has nothing to clean');
 

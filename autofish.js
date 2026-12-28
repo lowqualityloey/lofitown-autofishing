@@ -1506,7 +1506,10 @@
   F.sceneName = function () {
     try {
       var game = castGame();
-      var name = game && game.currentScene && typeof game.currentScene.name === 'string' ? game.currentScene.name : '';
+      var cs = game && game.currentScene;
+      var name = cs && typeof cs.name === 'string' ? cs.name : '';
+      if (!name && cs && typeof cs.key === 'string') name = cs.key;
+      if (!name && cs && cs.sys && cs.sys.settings && typeof cs.sys.settings.key === 'string') name = cs.sys.settings.key;
       if (!name) {
         var room = game && typeof game.currentServerRoomId === 'string' ? game.currentServerRoomId : '';
         if (room && !/^(shared-)?burrow:/.test(room)) name = room.split(':')[0];
@@ -1607,6 +1610,18 @@
         const r = b.getBoundingClientRect();
         if (r.width > 0 && r.height > 0) return /** @type {HTMLElement} */ (b);
       }
+    } catch (e) {}
+    return null;
+  }
+
+  /** The World Map's zone hotspot by its stable scene-id element id, or null. */
+  function travelTile(sceneId) {
+    if (!sceneId || typeof document === 'undefined') return null;
+    try {
+      const el = document.getElementById('fast-travel-button-' + sceneId);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? /** @type {HTMLElement} */ (el) : null;
     } catch (e) {}
     return null;
   }
@@ -1757,7 +1772,8 @@
     if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, visible: fishingVisible(), fps: null };
     const spot = travelSpot() || Travel.spotOf(F.travel.spot);
     const zoneLabel = spot.zoneLabel;
-    const mapOpen = !!(zoneLabel && (travelLabel(zoneLabel) || travelButton(zoneLabel)));
+    const tile = spot.scene && typeof travelTile === 'function' ? travelTile(spot.scene) : null;
+    const mapOpen = !!(zoneLabel && (tile || travelLabel(zoneLabel) || travelButton(zoneLabel)));
     let seated = null;
     try { seated = F.seatState(); } catch (e) { seated = null; }
     let prompt = false;
@@ -1896,18 +1912,20 @@
       const el = travelButton(name);
       ok = !!(el && F.clickElement(el));
     } else if (a.kind === 'clickZone') {
-      // The zone tile is a DOM button (aria-label = the zone) under the map; pressing it is exact
-      // and avoids the label-offset guess. The coordinate click remains for a canvas-only map.
-      const tile = travelButton(spot.zoneLabel);
+      // Prefer the stable scene-id hotspot; the aria-label match is the fallback. A dynamic seat
+      // never guesses a coordinate: that offset was calibrated for Vivid Swamp only and would
+      // click the wrong place on another zone. Fixed Vivid Swamp keeps its coordinate fallback.
+      let tile = spot.dynamic && spot.scene && typeof travelTile === 'function' ? travelTile(spot.scene) : null;
+      if (!tile) tile = travelButton(spot.zoneLabel);
       if (tile) {
         ok = !!(F.clickElement(tile));
-      } else {
+      } else if (!spot.dynamic) {
         const label = travelLabel(spot.zoneLabel);
         if (label) {
           const r = label.getBoundingClientRect();
           ok = travelClickPoint(r.left + r.width * 0.42, r.top + r.height * 6.1);
         } else ok = false;
-      }
+      } else ok = false;
     } else if (a.kind === 'done') {
       travelRelease();
       F.travel.actions++;
@@ -3007,6 +3025,8 @@
             scrubbed: true,
             scrimPixels: (chosen.clean.stats && chosen.clean.stats.scrimPixels) || 0,
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
+            whiteSpecks: (cleaned.stats && cleaned.stats.whiteSpecks) || 0,
+            whitePixels: (cleaned.stats && cleaned.stats.whitePixels) || 0,
             removed: (cleaned.stats && cleaned.stats.removed) || 0
           }
         ), 'image/png');
@@ -5042,6 +5062,8 @@
     F.seatProbeAt = 0; F.seatProofLogged = false;
     F.bubblePrev = null; F.lastBubbleCause = null; F.lastDialCause = null; F.lastAttemptLoss = null;
     F.inPlaceUnlockAttempt = null; F.inPlaceUnlockRefusal = null; F.gameStuck = null; F.lastReelAt = null;   // a fresh run starts untried
+    if (F.inPlaceWatch) { clearTimeout(F.inPlaceWatch.timer); F.inPlaceWatch = null; }
+    F.lastInPlaceUnlock = null;
     F.inPlaceUnlockBusy = false;
     F.dialAnyFail = 0; F.dialAnyAt = 0;                       // recovery backoff starts fresh each run
     F.castHold = false;
@@ -6091,7 +6113,7 @@
     bubbleConfirmed,
     clearResultMissing,
     markResultMissing,
-    gameStuckState: () => gameStuckState(fishingManager(castGame())),
+    gameStuckState: () => gameStuckState(fishingManager(castGame()), !!castPromptBubble()),
     inPlaceUnlock,
     markShapeHit,
     setTimeout: (fn, ms) => setTimeout(fn, ms),

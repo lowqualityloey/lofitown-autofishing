@@ -11,6 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const LOOP = require('../src/loop.js');
 
 const {
   gameResultLock, gameStuckState, inPlaceUnlockGate, inPlaceUnlockDue, inPlaceUnlockVerified,
@@ -321,4 +322,40 @@ test('a catch that got the in-place call is never latched again', () => {
     'an earlier catch\'s call does not cover this one');
   assert.equal(due({ inPlaceUnlockAttempt: { n: 72, at: 9_000, reasons: [REASON] }, attempt: { n: 73, presses: 5, dials: 1, dialHits: 1 } }), true,
     'the next catch latches as before');
+});
+
+test('a fresh core start clears the previous in-place watch and unlock result', () => {
+  const start = CORE.slice(CORE.indexOf('F.start = function'), CORE.indexOf('F.stop = function'));
+  assert.match(start, /if \(F\.inPlaceWatch\) \{ clearTimeout\(F\.inPlaceWatch\.timer\); F\.inPlaceWatch = null; \}/,
+    'a pending verification watch from the old run is cancelled');
+  assert.match(start, /F\.lastInPlaceUnlock = null;/, 'the previous run unlock verdict does not describe the new run');
+  assert.match(start, /F\.inPlaceUnlockBusy = false;/, 'the call site is free');
+});
+
+test('the loop skips step 3c after the same catch already unlocked, without a spurious refusal log', () => {
+  const logs = [];
+  let calls = 0;
+  const F = {
+    running: true, paused: false, hidden: false,
+    opts: { maxMinutes: 0, inPlaceRecover: true, resultMissingMs: 8000 },
+    stats: {}, startedAt: 0, lastTickAt: 0, lastPress: 0, lastBubbleAt: 0, lastBubble: null,
+    pendingWin: { verdict: 'hit', closedAt: 1000 }, attempt: { n: 72, presses: 5, dials: 1, dialHits: 1 },
+    resultMissing: true, resultMissingAttempt: { n: 72 }, resultMissingAt: 9000,
+    inPlaceUnlockAttempt: { n: 72, at: 9000, reasons: [REASON] }, gameStuck: null,
+    needsSeat: false, giftOpen: false, giftBlocked: false, nextBubbleAt: 0, cardUntil: 0,
+  };
+  const io = {
+    isVisible: () => true, now: () => 10_000,
+    findBubble: () => null, findCatch: () => null, tryClearGift: () => false,
+    tap: () => true, space: () => true,
+    clearResultMissing: () => {}, markResultMissing: () => {},
+    resolveAttempt: () => null, startAttempt: () => null, bubbleConfirmed: () => true,
+    noteBubbleTap: () => {}, noteRefusedBubble: () => {},
+    log: (msg, extra) => logs.push({ msg, extra }),
+    inPlaceUnlock: () => { calls++; },
+    gameStuckState: () => ({ manager: true, prompt: false, lock: [REASON], held: true, hasHandler: true, isFishing: false, canCatch: false }),
+  };
+  LOOP.stepFrame(F, 10_000, io);
+  assert.equal(calls, 0, 'the same catch is not called twice');
+  assert.ok(!logs.some((l) => /in-place unlock/.test(l.msg)), 'no already-tried refusal is logged after success');
 });

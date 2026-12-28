@@ -750,7 +750,8 @@
     // `o.inPlaceUnlock` is the only entry that calls into the game. Every refusal is logged once
     // per catch and reason, the cap on its own line (spec AC-05), and leaves the latch, the hold
     // and the reload exactly as they were.
-    if (F.resultMissing && F.opts.inPlaceRecover === true && o.inPlaceUnlock && F.attempt) {
+    if (F.resultMissing && F.opts.inPlaceRecover === true && o.inPlaceUnlock && F.attempt &&
+        !(F.inPlaceUnlockAttempt && F.inPlaceUnlockAttempt.n === F.attempt.n)) {
       const stuck = o.gameStuckState ? o.gameStuckState() : null;
       const unlock = inPlaceUnlockDue(F, stuck, t);
       if (unlock.ok) {
