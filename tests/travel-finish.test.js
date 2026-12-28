@@ -58,7 +58,7 @@ function travelSandbox(over) {
     clickElement: () => true,
   };
   const api = vm.runInNewContext(
-    '(function (F, Travel, now, L, travelRelease, travelObserve, travelHold, travelButton, travelLabel, travelClickPoint, pageFrameSample) {' +
+    '(function (F, Travel, now, L, travelRelease, travelObserve, travelHold, travelButton, travelLabel, travelClickPoint, pageFrameSample, fishingVisible) {' +
       SLICE +
       '\n return { travelSpot: travelSpot }; })',
     {},
@@ -66,7 +66,7 @@ function travelSandbox(over) {
     () => { stubs.released++; },
     () => ({ fps: 60, cameraLeft: 12 }),
     (key, ms) => stubs.holds.push({ key, ms }),
-    () => null, () => null, () => true, () => {});
+    () => null, () => null, () => true, () => {}, () => true);
   return { F, api, Travel, stubs, logs, clock, plan };
 }
 

@@ -488,6 +488,7 @@ test('core returnToSpot arms the dynamic last seat and keeps its label after fin
     L: function (ev, data) { logs.push({ ev: ev, data: data }); },
     travelRelease: function () {},
     pageFrameSample: function () {},
+    fishingVisible: function () { return true; },
   };
   vm.runInNewContext(CORE.slice(start, end) +
     '\nthis.api = { returnToSpot: F.returnToSpot, travelState: F.travelState, travelCancel: F.travelCancel, travelActive: F.travelActive };',
@@ -518,6 +519,36 @@ test('core returnToSpot arms the dynamic last seat and keeps its label after fin
   sandbox.api.travelCancel('done');
   assert.equal(sandbox.api.returnToSpot('not-a-spot'), false);
   assert.ok(logs.some(function (l) { return l.ev === 'travel unknown spot'; }));
+});
+
+test('core returnToSpot armed while hidden records the gap so a late visible tick still clicks Play', () => {
+  const start = CORE.indexOf('  function travelSpot() {');
+  const end = CORE.indexOf('  F.travelStep = function () {', start);
+  assert.ok(start > 0 && end > start, 'dynamic return functions have stable sentinels');
+  const sandbox = {
+    F: {},
+    Travel: Travel,
+    now: function () { return 5000; },
+    L: function () {},
+    travelRelease: function () {},
+    pageFrameSample: function () {},
+    fishingVisible: function () { return false; },
+  };
+  vm.runInNewContext(CORE.slice(start, end) +
+    '\nthis.api = { returnToSpot: F.returnToSpot, travelState: F.travelState, travelActive: F.travelActive };',
+    sandbox);
+
+  assert.equal(sandbox.api.returnToSpot('vivid-swamp-marlins-rear'), true);
+  assert.equal(sandbox.F.travel.state.step, 'boot', 'arming while hidden stays at boot');
+  assert.equal(sandbox.F.travel.state.hiddenAt, 5000, 'the hidden start is recorded at arm time');
+
+  const hidden = Travel.next(sandbox.F.travel.state, { visible: false, playVisible: true }, 5500);
+  assert.equal(hidden.action.kind, 'wait', 'a hidden tick never clicks Play');
+  assert.equal(hidden.state.hiddenAt, 5000, 'the hidden start is not replaced');
+
+  const shown = Travel.next(hidden.state, { visible: true, playVisible: true }, 205000);
+  assert.equal(shown.action.kind, 'clickPlay', 'the first visible tick after 200 s hidden still clicks Play');
+  assert.equal(shown.state.step, 'play', 'the route proceeds instead of failing budget');
 });
 
 test('panel default is Last seat, stored fixed and Off values stay valid, and the menu lists all three', () => {

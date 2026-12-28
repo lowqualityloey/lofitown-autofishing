@@ -437,7 +437,7 @@ test('the panel keeps one clock parser and exposes tick attribution', () => {
   assert.ok(!src.includes('function parseClock('), 'the duplicate panel parser must be gone');
   assert.ok(src.includes('(window.AutoFishSession).parseClock('), 'the nudge uses the session parser');
   assert.ok(src.includes('window.__panel.tickPerf = tickPerfReport'), 'tick cost is readable from the console');
-  assert.ok(src.includes("var TICK_PHASES = ['focus', 'heal', 'status', 'dispatch', 'stall', 'diag', 'heartbeat', 'render'];"));
+  assert.ok(src.includes("var TICK_PHASES = ['focus', 'heal', 'status', 'discord', 'dispatch', 'stall', 'diag', 'heartbeat', 'render'];"));
   assert.ok(src.includes('if (tickPerf.ring.length > 240) tickPerf.ring.shift();'), 'the tick ring stays bounded');
   assert.ok(src.includes('tickPerf.phases.render = (tickPerf.phases.render || 0) +'), 'actual paint time is attributed');
   assert.ok(src.includes('paints: panelPaints') && src.includes('skips: panelSkips'), 'paint and skip counts are exposed');
@@ -2478,6 +2478,71 @@ test('a result-missing hold is offered back like a running run', () => {
   assert.equal(run.state.catchCount, 7);
 });
 
+test('Auto continues a run paused because the game tab was hidden', () => {
+  ['flow', 'timed'].forEach(function (mode) {
+    const run = autoReloadHarness(mode, 600_000, { navType: 'reload' });
+    run.setContinue('auto');
+    run.store.set('autofish.live', externalHeartbeat(run, {
+      mode: mode, phase: 'paused', pauseReason: 'hidden'
+    }));
+    run.reset();
+    assert.equal(run.check(), 'page reloaded externally · run continued');
+    assert.equal(run.state.phase, 'running', mode + ' continues after the hidden pause');
+    assert.equal(run.state.pauseReason, null, mode + ' clears the hidden pause');
+    assert.equal(run.state.mode, mode);
+    assert.equal(run.state.startedAt, run.T0, mode + ' keeps the same start');
+    assert.equal(run.state.fishingMs, 600_000, mode + ' keeps elapsed time');
+    assert.equal(run.state.catchCount, 7, mode + ' keeps catches');
+    assert.equal(run.state.todayMs, 600_000, mode + ' keeps today\'s budget');
+    assert.equal(run.rows.length, 0, mode + ' posts no reload row');
+    assert.equal(run.prompts.length, 0, mode + ' does not ask in Auto');
+    assert.ok(run.travel.length >= 1 && run.travel[0].type === 'start', mode + ' arms the return walk');
+    assert.equal(run.lastExternal().reason, 'resumed');
+    assert.equal(run.receiptReloads.length, 1);
+    assert.equal(run.receiptReloads[0].reason, 'external');
+    assert.equal(run.receiptReloads[0].continued, true);
+  });
+
+  const focus = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  focus.setContinue('auto');
+  focus.store.set('autofish.live', externalHeartbeat(focus, {
+    mode: 'timed', phase: 'paused', pauseReason: 'focus'
+  }));
+  focus.reset();
+  assert.equal(focus.check(), 'paused session ended by the reload — start again when ready');
+  assert.equal(focus.state.phase, 'idle', 'other paused holds are still not auto-continued');
+  assert.equal(focus.rows.length, 1);
+});
+
+test('Ask offers a hidden-tab pause back with the hidden note', () => {
+  const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+  run.store.set('autofish.live', externalHeartbeat(run, {
+    mode: 'timed', phase: 'paused', pauseReason: 'hidden'
+  }));
+  run.reset();
+  assert.equal(run.check(), 'reload interrupted — continue or start fresh');
+  assert.equal(run.prompts.length, 1, 'the owner gets the choice');
+  assert.match(run.prompts[0].msg, /\(the game tab was hidden before the reload\)/);
+  assert.equal(run.state.phase, 'idle', 'nothing starts until Continue');
+  assert.equal(run.rows.length, 0, 'no row before the choice');
+  run.prompts[0].onOk();
+  assert.equal(run.state.phase, 'running');
+  assert.equal(run.state.startedAt, run.T0);
+  assert.equal(run.state.fishingMs, 600_000);
+  assert.equal(run.state.catchCount, 7);
+  assert.equal(run.rows.length, 0, 'Continue posts no reload row');
+
+  const legacy = autoReloadHarness('flow', 600_000, { navType: 'reload' });
+  legacy.store.set('autofish.live', JSON.stringify({
+    startedAt: legacy.T0, phase: 'paused', pauseReason: 'hidden', mode: 'flow', minutes: 10,
+    fishingMs: 600_000, catches: 7, catchCount: 7, todayMs: 600_000, at: legacy.now()
+  }));
+  legacy.reset();
+  assert.equal(legacy.check(), 'flow interrupted — continue or start fresh');
+  assert.equal(legacy.prompts.length, 1, 'a legacy hidden Flow pause is offered too');
+  assert.equal(legacy.rows.length, 0);
+});
+
 test('Auto never continues a user pause or a stale heartbeat', () => {
   const paused = autoReloadHarness('timed', 600_000, { navType: 'reload' });
   paused.setContinue('auto');
@@ -3337,4 +3402,107 @@ test('Last seat with no saved seat arms no walk and shows the honest banner', ()
   assert.equal(ext.check(), 'page reloaded externally · run continued');
   assert.equal(ext.travel.length, 0, 'external reload with no seat arms no walk');
   assert.match(ext.banners[0].msg, /no saved last seat yet — not travelling; sit manually/);
+});
+
+test('opt-in Discord status: off by default, loopback helper only, narrow payload, cleared on exit', () => {
+  assert.ok(src.includes("var DEFAULT_DISCORD_BASE = 'http://127.0.0.1:8732';"), 'loopback default helper address');
+  assert.ok(src.includes('prefs.discordPresence = p.discordPresence === true;'), 'off unless the stored pref is literally true');
+  assert.ok(src.includes('prefs.discordBase = validDiscordBase(p.discordBase) || DEFAULT_DISCORD_BASE;'), 'stored helper address is validated');
+
+  const validSrc = src.slice(src.indexOf('function validDiscordBase'), src.indexOf('function discordServer'));
+  const vb = {};
+  vm.runInNewContext(validSrc + '\nthis.valid = validDiscordBase;', vb);
+  assert.equal(vb.valid('http://127.0.0.1:8732'), 'http://127.0.0.1:8732', 'the default helper address is valid');
+  assert.equal(vb.valid('  http://127.0.0.1:8790/  '), 'http://127.0.0.1:8790', 'trimmed and trailing slash removed');
+  assert.equal(vb.valid('https://helper.test:443'), 'https://helper.test:443', 'https addresses are accepted');
+  assert.equal(vb.valid('http://[::1]:8732'), 'http://[::1]:8732', 'bracketed IPv6 is accepted');
+  assert.equal(vb.valid('http://127.0.0.1'), '', 'a port is required');
+  assert.equal(vb.valid('http://127.0.0.1:0'), '', 'port 0 is rejected');
+  assert.equal(vb.valid('http://127.0.0.1:65536'), '', 'ports above 65535 are rejected');
+  assert.equal(vb.valid('http://127.0.0.1:8732/path'), '', 'paths are rejected');
+  assert.equal(vb.valid('http://127.0.0.1:8732?x=1'), '', 'queries are rejected');
+  assert.equal(vb.valid('http://user@127.0.0.1:8732'), '', 'userinfo is rejected');
+  assert.equal(vb.valid('ftp://127.0.0.1:8732'), '', 'only http and https are accepted');
+  assert.equal(vb.valid('http://a b:8732'), '', 'spaces are rejected');
+  assert.equal(vb.valid(''), '', 'an empty address is invalid');
+  assert.equal(vb.valid(null), '', 'a missing address is invalid');
+
+  const probe = src.slice(src.indexOf('function probeDiscordHelper'), src.indexOf('function openDiscordPrompt'));
+  assert.ok(probe.includes("fetch(base + '/health'"), 'the helper health endpoint is probed');
+  assert.ok(probe.includes('j.ok === true && j.helper === \'autofish-discord-presence\''), 'only a real AutoFish helper counts as an answer');
+  assert.ok(probe.includes('AbortController'), 'the probe has a timeout');
+  assert.ok(probe.includes('j.stopping !== true'), 'a helper that is stopping does not count as available');
+
+  const prompt = src.slice(src.indexOf('function openDiscordPrompt'), src.indexOf('function editDiscordAddress'));
+  assert.ok(prompt.includes('showInlinePrompt('), 'the helper address is asked in-panel');
+  assert.ok(prompt.includes('validDiscordBase(typed)'), 'the typed address is validated');
+  assert.ok(prompt.includes('await probeDiscordHelper(base)'), 'the helper is probed before the address is saved');
+  assert.ok(prompt.includes('That is not a helper address.'), 'a malformed address says why');
+  assert.ok(prompt.includes('No AutoFish Discord helper answered at '), 'a failed probe names the address');
+  assert.ok(prompt.includes("'Use default'"), 'a one-click default address exists');
+  assert.ok(prompt.includes("'Save & retry'"), 'the confirm action saves and retries');
+  assert.ok(!prompt.includes('window.prompt(') && !prompt.includes('window.confirm('), 'the prompt stays inline');
+
+  const edit = src.slice(src.indexOf('function editDiscordAddress'), src.indexOf('function discordTick()'));
+  assert.ok(edit.includes('discordClearAt(old, true)'), 'the old helper is cleared and stopped when the address changes');
+  assert.ok(edit.includes('discordBase = base;') && edit.includes('savePrefs();'), 'the validated address is saved with the prefs');
+  assert.ok(edit.includes('discordTick();'), 'the new address is tried immediately');
+  assert.ok(edit.includes('discordClearState();'), 'stale replies from the old address are ignored');
+
+  const render = src.slice(src.indexOf('function renderDiscord()'), src.indexOf('/* ------------------------------------------------------------ server ----'));
+  assert.ok(render.includes('var clickable = !!discordPref;'), 'the status line is clickable while enabled');
+  assert.ok(render.includes('click to change the helper address'), 'the line explains what the click does');
+  const lineHandlers = src.slice(src.indexOf("discordLine.addEventListener('click'"), src.indexOf("profSel.addEventListener('change'"));
+  assert.ok(lineHandlers.includes('editDiscordAddress();'), 'clicking the status line edits the helper address');
+  assert.ok(lineHandlers.indexOf('editDiscordAddress();') < lineHandlers.indexOf("discordLine.addEventListener('keydown'"), 'mouse and keyboard share the edit path');
+  assert.ok(lineHandlers.includes("if (e.key !== 'Enter' && e.key !== ' ') return;"), 'Enter and Space open the prompt');
+  assert.ok(!lineHandlers.includes('discordRetryAt = 0'), 'a click no longer only retries');
+  assert.ok(src.includes("var discordLabel = el('div', 'label', 'Discord status');"), 'the toggle row is labelled Discord status');
+  assert.ok(src.includes('discordRow.append(discordLabel, discordToggle);'));
+  assert.ok(src.includes('[discordLabel, discordToggle],'), 'the toggle has an accessible name');
+  assert.ok(src.includes('discordToggle: discordToggle, discordLine: discordLine,'), 'row and line are registered in ui');
+  assert.ok(src.includes("var discordLine = el('div', 'capture hide', '');"), 'status line sits under the panel');
+  assert.ok(src.includes('renderDiscord();'), 'render refreshes the line');
+
+  const fn = src.slice(src.indexOf('function discordTick()'), src.indexOf('function renderDiscord()'));
+  assert.ok(fn.includes('if (!discordPref) return;'), 'disabled path is one boolean branch');
+  assert.ok(fn.indexOf('if (!discordPref) return;') < fn.indexOf('fetch('), 'no network work before the pref check');
+  assert.ok(fn.includes('if (discordInFlight) return;'), 'one post in flight at a time');
+  assert.ok(fn.includes('now - discordLastPostAt < DISCORD_HEARTBEAT_MS'), '10 s heartbeat gate');
+  assert.ok(fn.includes('if (!discordLastOk && now < discordRetryAt) return;'), 'warn state backs off before retrying');
+  assert.ok(fn.includes('var body = { active: true, details: act.details, state: act.state };'), 'narrow payload');
+  const payload = fn.slice(fn.indexOf('var body ='), fn.indexOf('fetch('));
+  assert.ok(payload.includes('body.start = act.start'), 'start timestamp is sent when present');
+  assert.ok(!/profile|playerPos|species|character|coord/i.test(payload), 'no private fields in the payload');
+
+  assert.ok(src.includes("if (typeof discordPref !== 'undefined' && discordPref) { try { discordClearActivity(); } catch (e) {} }"), 'leaving the page clears without stopping the helper');
+  const clearAt = src.slice(src.indexOf('function discordClearAt'), src.indexOf('function discordClearActivity'));
+  assert.ok(clearAt.includes('var payload = stop ? { active: false, stop: true } : { active: false };'), 'clear payload is explicit and stop is switch-off only');
+  assert.ok(clearAt.includes('body: JSON.stringify(payload)'), 'clear sends the explicit payload');
+  assert.ok(clearAt.includes('keepalive: true'), 'clear survives page teardown');
+  const clearState = src.slice(src.indexOf('function discordClearState'), src.indexOf('function discordClearAt'));
+  assert.ok(clearState.includes('discordWakeGen++;'), 'clearing state cancels any pending wake probe');
+  assert.ok(src.includes("var DISCORD_PROTOCOL_URL = 'autofish-presence://start';"), 'one-time custom link is fixed');
+  const wake = src.slice(src.indexOf('function launchDiscordHelper'), src.indexOf('function discordErrorText'));
+  assert.ok(wake.includes('a.href = DISCORD_PROTOCOL_URL'), 'wake opens the custom link');
+  assert.ok(wake.includes("a.target = '_blank';"), 'a new tab target keeps a blocked link from replacing the game tab');
+  assert.ok(wake.includes("a.rel = 'noopener';"), 'the helper link cannot reach the game tab');
+  assert.ok(wake.includes('a.click();'), 'wake clicks the link inside the toggle gesture');
+  assert.ok(wake.includes('probeDiscordHelper(base, 700)'), 'wake probes first so a running helper needs no prompt');
+  assert.ok(wake.includes('var gen = ++discordWakeGen;'), 'each wake probe has its own generation');
+  assert.ok(wake.includes('if (gen !== discordWakeGen || up || !discordPref) return;'), 'a stale or cancelled probe cannot launch');
+  assert.ok(wake.includes('launchDiscordHelper();'), 'wake launches only when the helper is missing');
+  assert.ok(wake.includes('discordLastLaunchAt = Date.now();'), 'wake is observable for diagnostics');
+  assert.ok(!wake.includes('discordTick();'), 'the normal tick loop retries after wake');
+  const rowHandlers = src.slice(src.indexOf("discordRow.addEventListener('click'"), src.indexOf("discordLine.addEventListener('click'"));
+  assert.ok(rowHandlers.includes('discordWakeHelper();'), 'switch-on starts the helper');
+  assert.ok(rowHandlers.includes('discordClearActivity(true);'), 'switch-off stops the helper');
+  assert.ok(src.includes('lastLaunchAt: discordLastLaunchAt,'), 'diagnostics expose the last launch');
+  const tick = src.slice(src.indexOf('function tickOnce(tp)'), src.indexOf('function onVisible()'));
+  assert.ok(tick.includes("try { discordTick(); } catch (e) { noteTickError('discord', e); }\n    tickMark(tp, 'discord');"), 'tick hook is guarded and attributed');
+  assert.ok(tick.indexOf('discordTick()') < tick.indexOf("state.phase === 'idle'"), 'tick runs before the idle early return');
+  assert.ok(src.includes('discordPref = prefs.discordPresence === true;'), 'mount adopts the pref');
+  assert.ok(src.includes('window.__panel.discord = function ()'), 'diagnostics export');
+  assert.ok(src.includes('host.dataset.discord = attr;'), 'host state attribute');
+  assert.ok(src.slice(src.indexOf('function unmount() {'), src.indexOf('function unmount() {') + 220).includes("if (typeof discordPref !== 'undefined' && discordPref) { try { discordClearActivity(); } catch (e) {} }"), 'unmount clears');
 });

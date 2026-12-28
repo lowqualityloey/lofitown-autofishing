@@ -216,6 +216,7 @@
       deadline: now + spot.budgetMs,
       stepAt: now,
       until: now,            // no action is due before this
+      hiddenAt: null,        // first tick seen with visible:false; clocks shift when visible returns
       reason: null,
       sceneAt: 0,
       attempts: { map: 0, seat: 0, nudge: 0 },
@@ -263,13 +264,14 @@
    * Observations the adapter provides:
    *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null),
    *   playerY (number | null), scene (string | null), seated, prompt,
+   *   visible (boolean; false while the page cannot act — the walk waits without spending caps),
    *   fps (number | null — the game's own frame rate, so a stalled page is not blamed on the walk)
    *
    * Actions it can return:
    *   clickPlay | clickMap | clickZone | sit | hold {key, ms} | wait | done | fail {reason}
    *
    * @param {any} state
-   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, scene?: string | null, cameraLeft?: number | null, playerX?: number | null, playerY?: number | null, seated?: boolean, prompt?: boolean, fps?: number | null}} obs
+   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, scene?: string | null, cameraLeft?: number | null, playerX?: number | null, playerY?: number | null, seated?: boolean, prompt?: boolean, visible?: boolean, fps?: number | null}} obs
    * @param {number} now
    * @returns {{state: any, action: any}}
    */
@@ -278,6 +280,25 @@
     const spot = (s.def && s.def.id === s.spot) ? s.def : spotOf(s.spot);
     const o = obs || {};
     if (s.step === 'done' || s.step === 'failed') return { state: s, action: null };
+    // A hidden tab cannot see Play or click any control (the core refuses input while the page
+    // cannot act). Wait until it can act again, and do not let the hidden time spend the route's
+    // boot, play or total caps: shift those clocks by the hidden duration when visibility returns.
+    // Callers that omit visible are treated as visible.
+    if (o.visible === false) {
+      if (s.hiddenAt == null) s.hiddenAt = now;
+      s.until = now;
+      return { state: s, action: action('wait') };
+    }
+    if (s.hiddenAt != null) {
+      const hiddenMs = Math.max(0, now - s.hiddenAt);
+      s.hiddenAt = null;
+      if (hiddenMs > 0) {
+        s.startedAt += hiddenMs;
+        s.stepAt += hiddenMs;
+        s.deadline += hiddenMs;
+        if (s.sceneAt) s.sceneAt += hiddenMs;
+      }
+    }
     if (now > s.deadline) return fail(s, 'budget', now);
     if (now < s.until) return { state: s, action: action('wait') };
 

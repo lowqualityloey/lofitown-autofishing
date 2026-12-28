@@ -100,6 +100,7 @@
   var TAB_KEY = 'autofish.tab.v1';
   var STORM_KEY = 'autofish.reloads.v1';
   var DEFAULT_CAPTURE_BASE = 'http://127.0.0.1:8731';
+  var DEFAULT_DISCORD_BASE = 'http://127.0.0.1:8732';
 
   /** @type {SessionState} */
   var state = /** @type {any} */ (null);
@@ -372,6 +373,9 @@
     prefs.chimeVolume = isFinite(chimeVol) ? Math.min(180, Math.max(60, Math.round(chimeVol / 5) * 5)) : 100;
     prefs.autoClaim = !!p.autoClaim;
     if (typeof p.overnightBase === 'string') prefs.overnightBase = p.overnightBase;
+    // Opt-in Discord status: off unless the stored pref is literally true.
+    prefs.discordPresence = p.discordPresence === true;
+    prefs.discordBase = validDiscordBase(p.discordBase) || DEFAULT_DISCORD_BASE;
     if (typeof p.hiddenStopMs === 'number') prefs.hiddenStopMs = p.hiddenStopMs;
     prefs.chain = !!p.chain;
     if (p.profile) prefs.profile = String(p.profile);
@@ -404,6 +408,8 @@
       chimeVolume: chimeVolumePref,
       autoClaim: !!autoClaimPref,
       overnightBase: captureBase || '',
+      discordPresence: !!discordPref,
+      discordBase: discordServer() || DEFAULT_DISCORD_BASE,
       profile: (window.__fish && window.__fish.logProfile) ? window.__fish.logProfile() : 'default'
     });
   }
@@ -1750,6 +1756,28 @@
   // because the status line and the heal must agree on what "stale" means.
   var CAPTURE_STALE_MS = 11 * 60 * 1000;
 
+  /* Opt-in Discord Rich Presence. The page cannot open Discord's local IPC pipe, so an optional
+   * zero-dependency helper (discord-presence.js) owns the Application ID and that connection; the
+   * panel only says what it is doing. Nothing is sent while the pref is off, and the payload holds
+   * the zone label, state text, counters and run start time only - never the profile name or
+   * position. */
+  var discordPref = false;
+  var discordBase = '';
+  var discordState = 'off';     // off | waiting | on | warn
+  var discordMessage = '';
+  var discordLastSig = '';
+  var discordLastOk = false;
+  var discordLastPostAt = 0;
+  var discordRetryAt = 0;
+  var discordInFlight = false;
+  var discordSeq = 0;
+  var DISCORD_HEARTBEAT_MS = 10000;
+  var DISCORD_RETRY_MS = 5000;
+  var DISCORD_TIMEOUT_MS = 2500;
+  var DISCORD_PROTOCOL_URL = 'autofish-presence://start';
+  var discordLastLaunchAt = 0;
+  var discordWakeGen = 0;
+
   function captureStatus() {
     try { return window.__overnight ? window.__overnight.status() : null; } catch (e) { return null; }
   }
@@ -2060,6 +2088,302 @@
       if (host.dataset.capture !== captureStateAttr) {
         if (!captureStateAttr) delete host.dataset.capture;
         else host.dataset.capture = captureStateAttr;
+      }
+    }
+  }
+
+  /* ------------------------------------------------------- discord status ---- */
+
+  /** A helper address is http(s)://host:PORT with a port from 1 to 65535; '' when invalid. */
+  function validDiscordBase(raw) {
+    var base = String(raw == null ? '' : raw).trim().replace(/\/+$/, '');
+    var m = /^(https?):\/\/(\[[0-9a-fA-F:.]+\]|[^\s/?#@:]+):(\d{1,5})$/.exec(base);
+    if (!m) return '';
+    var port = Number(m[3]);
+    return port >= 1 && port <= 65535 ? base : '';
+  }
+
+  /** The validated helper origin, or '' when the stored pref was tampered with. */
+  function discordServer() {
+    return validDiscordBase(discordBase);
+  }
+
+  /** The narrow snapshot the pure module formats. No profile, no coordinates, no species. */
+  function discordSnapshot() {
+    var f = fish();
+    var ps = state || {};
+    /** @type {string | null} */
+    var scene = null;
+    /** @type {string | null} */
+    var label = null;
+    /** @type {any} */
+    var travel = null;
+    var traveling = false;
+    try { scene = f && f.sceneName ? f.sceneName() : null; } catch (e) {}
+    try { label = scene && window.AutoFishTravel && window.AutoFishTravel.sceneLabel ? window.AutoFishTravel.sceneLabel(scene) : null; } catch (e) {}
+    try { travel = f && f.travelState ? f.travelState() : null; } catch (e) {}
+    try { traveling = !!(f && f.travelActive && f.travelActive()); } catch (e) {}
+    return {
+      scene: scene,
+      sceneLabel: label,
+      phase: ps.phase || 'idle',
+      pauseReason: ps.pauseReason || null,
+      mode: ps.mode || 'flow',
+      fishingMs: Number(ps.fishingMs) || 0,
+      durationMs: Number(ps.durationMs) || 0,
+      catchCount: Number(ps.catchCount) || 0,
+      startedAt: ps.startedAt || null,
+      cooldownUntil: ps.cooldownUntil || null,
+      traveling: traveling,
+      travelLabel: travel && travel.label ? travel.label : null,
+      now: Date.now()
+    };
+  }
+
+  function discordActivity() {
+    try {
+      if (!window.AutoFishPresence || !window.AutoFishPresence.activity) return null;
+      return window.AutoFishPresence.activity(discordSnapshot());
+    } catch (e) { return null; }
+  }
+
+  function discordSetState(next, message) {
+    if (discordState === next && discordMessage === (message || '')) return;
+    discordState = next;
+    discordMessage = message || '';
+    markPanelDirty();
+  }
+
+  function discordClearState() {
+    discordSeq++;
+    discordWakeGen++;
+    discordInFlight = false;
+    discordLastSig = '';
+    discordLastOk = false;
+    discordLastPostAt = 0;
+    discordRetryAt = 0;
+    discordState = 'off';
+    discordMessage = '';
+  }
+
+  function discordClearAt(base, stop) {
+    if (!base) return;
+    try {
+      var payload = stop ? { active: false, stop: true } : { active: false };
+      fetch(base + '/presence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        cache: 'no-store',
+        keepalive: true
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /** Stop showing the card: drop local state at once and tell the helper to clear (best effort).
+   * `stop` is true only for an explicit switch-off; pagehide and unmount keep the helper alive
+   * through a reload. */
+  function discordClearActivity(stop) {
+    var base = discordServer();
+    discordClearState();
+    discordClearAt(base, stop === true);
+  }
+
+  /** Open the one-time custom link so Windows starts the hidden helper from the switch click.
+   * A new tab target keeps a blocked or suppressed link from navigating the game tab away. */
+  function launchDiscordHelper() {
+    try {
+      var a = document.createElement('a');
+      a.href = DISCORD_PROTOCOL_URL;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      a.setAttribute('aria-hidden', 'true');
+      (document.body || document.documentElement).appendChild(a);
+      a.click();
+      if (a.parentNode) a.parentNode.removeChild(a);
+      discordLastLaunchAt = Date.now();
+    } catch (e) {}
+  }
+
+  /** If the helper is not already answering, try the custom link once from the toggle click. */
+  function discordWakeHelper() {
+    var base = discordServer();
+    if (!base) return;
+    var gen = ++discordWakeGen;
+    probeDiscordHelper(base, 700).then(function (up) {
+      if (gen !== discordWakeGen || up || !discordPref) return;
+      launchDiscordHelper();
+      discordRetryAt = Date.now() + 1000;
+    }).catch(function () {});
+  }
+
+  function discordErrorText(code) {
+    if (code === 'no-app-id') return 'discord: helper is running — start it with --app-id <your Discord app ID>';
+    if (code === 'invalid-app-id') return 'discord: Discord rejected the application ID';
+    if (code === 'discord-not-running' || code === 'handshake-timeout') return 'discord: helper is running — open Discord desktop';
+    if (code === 'helper-not-answering' || code === 'helper-error' || code === 'bad-response' || code === 'stopping') return 'discord: helper not answering — turn Discord status off and on to start it (allow the AutoFish link), or click to set the address';
+    return 'discord: ' + (code || 'helper error');
+  }
+
+  /** Ask the optional helper whether it is listening before its address is saved. */
+  async function probeDiscordHelper(base, timeoutMs) {
+    if (!validDiscordBase(base)) return false;
+    var waitMs = timeoutMs > 0 ? timeoutMs : 2500;
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) {} } }, waitMs) : null;
+    try {
+      var r = await fetch(base + '/health', { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+      if (!r.ok) return false;
+      var j = await r.json();
+      return !!(j && j.ok === true && j.helper === 'autofish-discord-presence' && j.stopping !== true);
+    } catch (e) {
+      return false;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function openDiscordPrompt(onDone) {
+    var hint = 'The optional Discord helper listens on 127.0.0.1:8732 by default; for another port, start it with node discord-presence.js --port <PORT> (or change the installed config) and set the same port here. You do not need it to fish.';
+    function ask(msg, value) {
+      showInlinePrompt({
+        msg: msg,
+        input: true,
+        value: value || DEFAULT_DISCORD_BASE,
+        placeholder: DEFAULT_DISCORD_BASE,
+        confirmLabel: 'Save & retry',
+        extraLabel: 'Use default',
+        onExtra: function () {
+          if (ui.inlinePromptIn) { ui.inlinePromptIn.value = DEFAULT_DISCORD_BASE; ui.inlinePromptIn.focus(); ui.inlinePromptIn.select(); }
+        },
+        onOk: async function (typed) {
+          var base = validDiscordBase(typed);
+          if (!base) {
+            ask(hint + '\n\nThat is not a helper address. Use a full http://host:PORT address, with a port from 1 to 65535.', String(typed == null ? '' : typed));
+            return;
+          }
+          if (!(await probeDiscordHelper(base))) {
+            var portMatch = /:(\d+)$/.exec(base);
+            ask('No AutoFish Discord helper answered at ' + base + '. Start "node discord-presence.js' +
+              (portMatch && portMatch[1] !== '8732' ? ' --port ' + portMatch[1] : '') +
+              '" in the AutoFish folder, then retry.\n\n' + hint, base);
+            return;
+          }
+          onDone(base);
+        }
+      });
+    }
+    ask(hint, discordServer() || DEFAULT_DISCORD_BASE);
+  }
+
+  /** Click the status line to change the helper origin; stop the old helper, save it and retry. */
+  function editDiscordAddress() {
+    if (!discordPref) return;
+    openDiscordPrompt(function (base) {
+      var old = discordServer();
+      if (old && old !== base) discordClearAt(old, true);
+      discordBase = base;
+      savePrefs();
+      discordClearState();
+      discordState = 'waiting';
+      discordMessage = 'discord: waiting for helper';
+      discordTick();
+      renderDiscord();
+      markPanelDirty();
+    });
+  }
+
+  /** One tick of the opt-in post. Off is a single boolean branch: no DOM, no network. */
+  function discordTick() {
+    if (!discordPref) return;
+    var base = discordServer();
+    if (!base) { discordSetState('warn', 'discord: invalid helper address — click to set it'); return; }
+    var act = discordActivity();
+    if (!act) { discordSetState('warn', 'discord: presence module missing'); return; }
+    var P = window.AutoFishPresence;
+    var sig = P && P.signature ? P.signature(act) : JSON.stringify(act);
+    var now = Date.now();
+    var changed = sig !== discordLastSig;
+    if (discordInFlight) return;
+    if (!discordLastOk && now < discordRetryAt) return;
+    if (discordLastOk && !changed && now - discordLastPostAt < DISCORD_HEARTBEAT_MS) return;
+    var seq = ++discordSeq;
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) {} } }, DISCORD_TIMEOUT_MS) : null;
+    var body = { active: true, details: act.details, state: act.state };
+    if (act.start != null) body.start = act.start;
+    discordInFlight = true;
+    fetch(base + '/presence', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      cache: 'no-store',
+      signal: ctl ? ctl.signal : undefined
+    }).then(function (r) {
+      return r.json().catch(function () { return { ok: false, code: 'bad-response' }; }).then(function (json) {
+        return { ok: r.ok && json && json.ok === true, json: json || {} };
+      });
+    }).then(function (res) {
+      if (seq !== discordSeq) return;
+      discordInFlight = false;
+      if (timer) clearTimeout(timer);
+      discordLastPostAt = Date.now();
+      if (res.ok) {
+        discordLastOk = true;
+        discordLastSig = sig;
+        discordRetryAt = 0;
+        discordSetState('on', 'discord: on · ' + act.details);
+      } else {
+        var code = (res.json && (res.json.code || res.json.error)) || 'helper-error';
+        discordLastOk = false;
+        discordRetryAt = Date.now() + (code === 'invalid-app-id' || code === 'no-app-id' ? 30000 : DISCORD_RETRY_MS);
+        discordSetState('warn', discordErrorText(code));
+      }
+    }).catch(function () {
+      if (seq !== discordSeq) return;
+      discordInFlight = false;
+      if (timer) clearTimeout(timer);
+      discordLastOk = false;
+      discordLastPostAt = Date.now();
+      discordRetryAt = Date.now() + DISCORD_RETRY_MS;
+      discordSetState('warn', discordErrorText('helper-not-answering'));
+    });
+  }
+
+  function renderDiscord() {
+    if (ui.discordToggle) {
+      setDomText(ui.discordToggle, discordPref ? 'on' : 'off');
+      setDomColor(ui.discordToggle, discordPref ? '#5ad18b' : '#9aa4ae');
+      setDomAttr(ui.discordToggle, 'aria-pressed', discordPref ? 'true' : 'false');
+    }
+    var line = '';
+    var tone = '';
+    if (discordPref) {
+      line = discordMessage || (discordState === 'on' ? 'discord: on' : 'discord: waiting for helper');
+      tone = discordState === 'on' ? 'on' : (discordState === 'warn' ? 'warn' : '');
+    }
+    var clickable = !!discordPref;
+    if (ui.discordLine) {
+      setDomText(ui.discordLine, line);
+      setDomClass(ui.discordLine, 'capture' + (line ? '' : ' hide') + (tone ? ' ' + tone : ''));
+      setDomTitle(ui.discordLine, discordPref
+        ? 'shows your AutoFish state in Discord through the local helper at ' + (discordServer() || '?') +
+          (clickable ? '; click to change the helper address' : '') : 'optional Discord Rich Presence; off by default');
+      setDomColorProp(ui.discordLine, 'cursor', clickable ? 'pointer' : '');
+      if (clickable) {
+        setDomAttr(ui.discordLine, 'role', 'button');
+        if (ui.discordLine.tabIndex !== 0) ui.discordLine.tabIndex = 0;
+      } else {
+        if (ui.discordLine.hasAttribute('role')) ui.discordLine.removeAttribute('role');
+        if (ui.discordLine.tabIndex !== -1) ui.discordLine.tabIndex = -1;
+      }
+    }
+    if (host) {
+      var attr = !discordPref ? '' : (discordState === 'on' ? 'on' : (discordState === 'warn' ? 'warn' : 'waiting'));
+      if (host.dataset.discord !== attr) {
+        if (!attr) delete host.dataset.discord;
+        else host.dataset.discord = attr;
       }
     }
   }
@@ -5538,10 +5862,11 @@
     var tab = tabId();
     if (!tab || !live.tabId || live.tabId !== tab) return null;
     if (!freshHeartbeat(live)) return null;
-    // A result-missing hold is an active run waiting on the game, not a user pause. It may be
-    // offered back or continued like a running heartbeat.
+    // A result-missing hold and a hidden-tab pause are active guard pauses, not user decisions.
+    // They may be offered back or continued like a running heartbeat.
     var resultMissing = live.phase === 'paused' && live.pauseReason === 'result-missing';
-    if (live.phase !== 'running' && live.phase !== 'waiting' && !resultMissing) return null;
+    var hiddenPause = live.phase === 'paused' && live.pauseReason === 'hidden';
+    if (live.phase !== 'running' && live.phase !== 'waiting' && !resultMissing && !hiddenPause) return null;
     if (typeof live.startedAt !== 'number') return null;
     var fishingMs = typeof live.fishingMs === 'number' ? live.fishingMs
       : (typeof live.minutes === 'number' ? live.minutes * 60000 : null);
@@ -5556,6 +5881,7 @@
       todayMs: typeof live.todayMs === 'number' ? live.todayMs : null,
       returnSpot: typeof live.returnSpot === 'string' && live.returnSpot ? live.returnSpot : null,
       resultMissing: resultMissing,
+      hiddenPause: hiddenPause,
       navType: navType,
       discarded: discarded,
       ask: ask,
@@ -5645,6 +5971,7 @@
     showInlinePrompt({
       msg: label + ' was interrupted by ' + how + ' with ' + minutesText(ext.fishingMs) + ' and ' +
         ext.catchCount + ' catches' + (ext.resultMissing ? ' (the game was waiting for a result)' : '') +
+        (ext.hiddenPause ? ' (the game tab was hidden before the reload)' : '') +
         '. Continue where it left off, or start a fresh run?',
       confirmLabel: 'Continue ' + label,
       cancelLabel: 'Start fresh',
@@ -5664,6 +5991,7 @@
   function onPageHide() {
     pageHiding = true;
     try { writeHeartbeat(); } catch (e) {}
+    if (typeof discordPref !== 'undefined' && discordPref) { try { discordClearActivity(); } catch (e) {} }
     disposePip();
   }
 
@@ -5769,7 +6097,8 @@
     // silently relabelled as current.
     var freshFlow = resumeOn && live.mode === 'flow' &&
       typeof live.at === 'number' && Date.now() - live.at <= FLOW_RESUME_WINDOW_MS &&
-      (live.phase === 'running' || live.autoReload);
+      (live.phase === 'running' || live.autoReload ||
+        (live.phase === 'paused' && live.pauseReason === 'hidden'));
     if (freshFlow) {
       var fishingMs = typeof live.fishingMs === 'number' ? live.fishingMs : minutes * 60000;
       var catchCount = typeof live.catchCount === 'number' ? live.catchCount : catches;
@@ -5803,7 +6132,8 @@
     postSessionRow('reload', minutes, catches, startedAt);
     if (!resumeOn) return 'session interrupted by a reload — not resumed';
     // A hold is explicit: a reload must not turn a paused session into a running one, except a
-    // bounded result-missing auto-reload where waiting-for-result forced the pause itself.
+    // bounded result-missing auto-reload where waiting-for-result forced the pause itself. Hidden-tab
+    // pauses are guard pauses and were handled by externalRun above.
     if (live.phase === 'paused' && !live.autoReload) return 'paused session ended by the reload — start again when ready';
     if (state.phase === 'cooldown') return 'session ended by the reload — cooling down';
     if (state.mode !== 'flow' && state.todayMs >= state.dailyCapMs) return 'session ended by the reload — daily cap reached';
@@ -6841,6 +7171,19 @@
     captureRow.append(captureLabel, captureToggle);
     setSec.body.appendChild(captureRow);
 
+    // Opt-in Discord Rich Presence. Off by default: nothing leaves the page until the toggle is
+    // on. Switch-on opens the one-time AutoFish link when the local helper is not already running;
+    // switch-off clears the card and stops the helper. No Windows login startup is used.
+    var discordRow = el('div', 'row');
+    var discordLabel = el('div', 'label', 'Discord status');
+    var discordToggle = el('button', 'icon', discordPref ? 'on' : 'off');
+    discordToggle.type = 'button';
+    discordToggle.title = 'optional (one-time AutoFish Discord link setup): show Fishing / Focus / Paused / zone as Discord Rich Presence; switch off stops the helper; off by default';
+    discordRow.style.cursor = 'pointer';
+    discordRow.title = discordToggle.title;
+    discordRow.append(discordLabel, discordToggle);
+    setSec.body.appendChild(discordRow);
+
     // One ledger per profile, because two accounts in one browser used to share one history.
     var profRow = el('div', 'row');
     var profLabel = el('div', 'label', 'Profile');
@@ -6888,6 +7231,7 @@
       [recoverLabel, recoverToggle],
       [chimeLabel, chimeToggle],
       [captureLabel, captureToggle],
+      [discordLabel, discordToggle],
       [inPlaceLabel, inPlaceToggle]
     ].forEach(function (pair, i) {
       var id = 'af-lbl-' + i;
@@ -6906,6 +7250,10 @@
     // to see that the night is being written down without opening anything.
     var captureLine = el('div', 'capture hide', '');
     body.appendChild(captureLine);
+    // Only shown while Discord status is enabled: green when Discord has the card, amber when the
+    // helper needs attention. Clicking the line edits the helper address and retries.
+    var discordLine = el('div', 'capture hide', '');
+    body.appendChild(discordLine);
 
     // Pause/Resume is the primary action while a session is alive; Stop is separate because it is
     // the one that starts the cooldown. Putting it ahead of Catch history keeps the main control
@@ -7346,6 +7694,7 @@
       claimToggle: claimToggle,
       chainToggle: chainToggle, reloadSelect: reloadSelect, recoverToggle: recoverToggle, inPlaceToggle: inPlaceToggle, chimeToggle: chimeToggle,
       captureToggle: captureToggle, captureLine: captureLine,
+      discordToggle: discordToggle, discordLine: discordLine,
       profile: profSel, profileAdd: profAdd, profileReset: profReset,
       primary: primary, secondary: secondary, banner: bannerEl, pill: pill,
       reloadBar: reloadBarEl, reloadGame: reloadGameBtn,
@@ -7595,6 +7944,35 @@
       } else if (captureDashReady && captureServer()) {
         e.preventDefault();
         window.open(captureServer() + '/dashboard', '_blank', 'noopener');
+      }
+    });
+    discordRow.addEventListener('click', function () {
+      var next = !discordPref;
+      discordPref = next;
+      savePrefs();
+      if (next) {
+        discordClearState();
+        discordState = 'waiting';
+        discordMessage = 'discord: waiting for helper';
+        discordWakeHelper();
+        discordTick();
+      } else {
+        discordClearActivity(true);
+      }
+      renderDiscord();
+      markPanelDirty();
+    });
+    // Clicking the status line edits the helper address (validated and probed before saving) and
+    // retries against it, so a helper on a non-default port needs no hand-edited pref.
+    discordLine.addEventListener('click', function () {
+      if (!discordPref) return;
+      editDiscordAddress();
+    });
+    discordLine.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (discordPref) {
+        e.preventDefault();
+        editDiscordAddress();
       }
     });
     profSel.addEventListener('change', function () {
@@ -9880,6 +10258,7 @@
     renderFocusToggle();
     renderPipToggle();
     renderCapture();
+    renderDiscord();
 
     if (!focused(ui.dur.val)) ui.dur.val.value = minutesText(state.durationMs);
     if (!focused(ui.cool.val)) ui.cool.val.value = minutesText(state.cooldownMs);
@@ -10376,12 +10755,12 @@
 
   /* Tick cost attribution: eight marks, a 240-entry ring, and no DOM. The report is diagnostic
    * only; the panel does not read it. */
-  var TICK_PHASES = ['focus', 'heal', 'status', 'dispatch', 'stall', 'diag', 'heartbeat', 'render'];
+  var TICK_PHASES = ['focus', 'heal', 'status', 'discord', 'dispatch', 'stall', 'diag', 'heartbeat', 'render'];
   /** @type {number[]} */
   var tickPerfRing = [];
   var tickPerf = {
     calls: 0, totalMs: 0, last: 0, worst: 0, ring: tickPerfRing, pendingPaintMs: 0,
-    phases: { focus: 0, heal: 0, status: 0, dispatch: 0, stall: 0, diag: 0, heartbeat: 0, render: 0 }
+    phases: { focus: 0, heal: 0, status: 0, discord: 0, dispatch: 0, stall: 0, diag: 0, heartbeat: 0, render: 0 }
   };
   var TICK_RENDER_PHASES = ['status', 'controls', 'log', 'perf', 'diag', 'receipt', 'banner', 'layout'];
   /** @type {Record<string, number>} */
@@ -10982,6 +11361,11 @@
     try { status = fish() && fish().status ? fish().status() : null; } catch (e) {}
     tickMark(tp, 'status', statusAt);
     try { syncInPlaceSwitch(status); } catch (e) {}
+    // Opt-in Discord status: one boolean branch when off; posts are change-driven + a 10 s
+    // heartbeat while on, never a new timer. Runs before the idle/cooldown early return so the
+    // card shows where the character is even when AutoFish is not fishing.
+    try { discordTick(); } catch (e) { noteTickError('discord', e); }
+    tickMark(tp, 'discord');
 
     if (state.phase === 'idle' || state.phase === 'cooldown') {
       // keep wall clocks honest and let a cooldown end on its own
@@ -11095,6 +11479,9 @@
     // Resolved here, before loadToday(): captureServer() reads this, and the day's read-back would
     // otherwise see no address on an inlined install and stay silent on the very first mount.
     captureBase = BASE || prefs.overnightBase || '';
+    discordPref = prefs.discordPresence === true;
+    discordBase = prefs.discordBase || DEFAULT_DISCORD_BASE;
+    discordState = discordPref ? 'waiting' : 'off';
     // The ledger key is per profile, and the choice has to survive a reload with the history it names.
     if (prefs.profile && fish() && fish().logProfile) fish().logProfile(prefs.profile);
     var budget = loadBudget();
@@ -11196,6 +11583,20 @@
     window.__panel.copyReceipt = copyReceipt;
     window.__panel.downloadReceipt = downloadReceipt;
     window.__panel.lastTravel = function () { try { return fish().travelState ? fish().travelState() : null; } catch (e) { return null; } };
+    window.__panel.discord = function () {
+      return {
+        enabled: !!discordPref,
+        state: discordState,
+        message: discordMessage,
+        base: discordServer() || DEFAULT_DISCORD_BASE,
+        signature: discordLastSig,
+        lastPostAt: discordLastPostAt,
+        retryAt: discordRetryAt,
+        inFlight: discordInFlight,
+        lastLaunchAt: discordLastLaunchAt,
+        activity: discordActivity()
+      };
+    };
     window.__panel.dispatch = dispatch;
     window.__panel.tick = tick;
     window.__panel.pipActive = pipActiveNow;
@@ -11361,6 +11762,7 @@
 
   function unmount() {
     pageHiding = true;
+    if (typeof discordPref !== 'undefined' && discordPref) { try { discordClearActivity(); } catch (e) {} }
     disposePip();
     closeTrophyPop();
     if (invSheetApi) { invSheetApi.dispose(); invSheetApi = null; }
