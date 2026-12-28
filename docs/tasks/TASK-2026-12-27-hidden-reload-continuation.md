@@ -2,7 +2,7 @@
 
 - **Task ID**: `TASK-2026-12-27-hidden-reload-continuation`
 - **Task Record**: `docs/tasks/TASK-2026-12-27-hidden-reload-continuation.md`
-- **Status**: **IMPLEMENTED + LIVE-TESTED — 3.9.136 candidate (unreleased, draft PR only).**
+- **Status**: **IMPLEMENTED + LIVE-TESTED — published in 3.9.136 (2026-12-28).**
 - **Ceremony Level**: 2 (Controlled) — hidden-tab pause reload continuation in `panel.js` and return-walk visibility wait in `src/travel.js`/`autofish.js`; tests and docs; parent 3.9.136 candidate.
 - **Specification**: `docs/specs/2026-12-27-hidden-reload-continuation.md`
 - **Work Type**: Bug Fix / Code Work

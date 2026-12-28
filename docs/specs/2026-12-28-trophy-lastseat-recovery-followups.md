@@ -1,6 +1,6 @@
 # 2026-12-28 — Trophy viewer sizing, white cleanup rev 3, last-seat routing and stuck-game recovery follow-ups
 
-**Status:** implemented, checks pass and live-verified with limits; merged via PR #45 (`3debd1f`) and released in 3.9.136 (approved 2026-12-28, publication pending; live 2026-12-28; Shiny star matcher follow-up live-verified on build `f7941e2a…`)
+**Status:** implemented, checks pass and live-verified with limits; merged via PR #45 (`3debd1f`) and published in 3.9.136 on 2026-12-28 (live 2026-12-28; Shiny star matcher follow-up live-verified on build `f7941e2a…`)
 **Ceremony:** L2 (Controlled)
 **Date:** 2026-12-28
 **Owner instruction:** "Write the L2 spec and task record for the reviewed follow-ups, then implement all the fixes: restore the 465 px trophy viewer sizing for shiny stars, fix white-particle cleanup with cleanRev 3, harden last-seat any-zone routing, and fix the stuck-game recovery gaps. pk:auto until pr"

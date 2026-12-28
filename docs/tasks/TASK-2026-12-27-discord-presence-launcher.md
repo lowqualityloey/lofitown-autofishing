@@ -2,7 +2,7 @@
 
 - **Task ID**: `TASK-2026-12-27-discord-presence-launcher`
 - **Task Record**: `docs/tasks/TASK-2026-12-27-discord-presence-launcher.md`
-- **Status**: **IMPLEMENTED + REINSTALLED + LIVE-TESTED + REVIEW-HARDENED — 3.9.136 candidate follow-up (unreleased, draft PR only).**
+- **Status**: **IMPLEMENTED + REINSTALLED + LIVE-TESTED + REVIEW-HARDENED — published in 3.9.136 (2026-12-28).**
 - **Ceremony Level**: 2 (Controlled) — custom-link setup, helper config/stop lifecycle, panel wake/stop behavior and public default Application ID; follow-up to the 3.9.136 opt-in Discord status candidate.
 - **Specification**: `docs/specs/2026-12-27-discord-presence-launcher.md`
 - **Work Type**: Feature / Tooling

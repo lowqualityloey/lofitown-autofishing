@@ -1,6 +1,6 @@
 # 3.9.136 — Opt-in Discord status (Rich Presence) via a local helper
 
-**Status:** approved for implementation (owner instruction 2026-12-27; candidate prep only — no release, tag or publish)
+**Status:** implemented and published in 3.9.136 (2026-12-28); owner instruction 2026-12-27; live PASS 2026-12-27
 **Ceremony:** L2 (Controlled) — external integration, two components (userscript + local helper), public opt-in contract
 **Date:** 2026-12-27
 **Owner instruction:** "Brainstorm follow-up feature which is Discord integration opt-in, review what to decide the display about my behavior/status while im playing either fishing/focusing etc, or where am i , or when fishing whats good to display. investigate if capable for discord integration status. context im playing right now in ego(lite) browser ... make it pk:auto until pr with no failing checks and use pk:perf and/or refactor when needed after implementation."

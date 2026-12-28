@@ -2,7 +2,7 @@
 
 - **Task ID**: `TASK-2026-12-27-discord-presence`
 - **Task Record**: `docs/tasks/TASK-2026-12-27-discord-presence.md`
-- **Status**: **IMPLEMENTED — 3.9.136 candidate (unreleased, draft PR only).**
+- **Status**: **IMPLEMENTED — published in 3.9.136 (2026-12-28).**
 - **Ceremony Level**: 2 (Controlled) — external Discord RPC integration (opt-in), userscript + local helper components, public opt-in prefs/HTTP contract, candidate 3.9.136 prep for green CI.
 - **Specification**: `docs/specs/2026-12-27-discord-presence.md`
 - **Work Type**: Code Work

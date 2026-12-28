@@ -1,6 +1,6 @@
 # 3.9.136 follow-up — One-time AutoFish Discord link: switch on starts the helper, switch off stops it
 
-**Status:** implemented, verified, live-tested and review-hardened (owner instruction 2026-12-27; 3.9.136 candidate follow-up only — no release, tag or publish)
+**Status:** implemented, verified, live-tested, review-hardened and published in 3.9.136 (2026-12-28; owner instruction 2026-12-27)
 **Ceremony:** L2 (Controlled) — custom-link setup, panel/helper lifecycle and public default Application ID; follow-up to the 3.9.136 opt-in Discord status candidate
 **Date:** 2026-12-27
 **Parent spec:** `docs/specs/2026-12-27-discord-presence.md`
