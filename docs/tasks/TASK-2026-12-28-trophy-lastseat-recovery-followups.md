@@ -2,22 +2,22 @@
 
 - **Task ID**: `TASK-2026-12-28-trophy-lastseat-recovery-followups`
 - **Task Record**: `docs/tasks/TASK-2026-12-28-trophy-lastseat-recovery-followups.md`
-- **Status**: **IMPLEMENTED, CHECKS PASS, LIVE-VERIFIED WITH LIMITS — 3.9.136 candidate (unreleased, draft PR #45: https://github.com/lowqualityloey/lofitown-autofishing/pull/45); Shiny Mackerel star fix live-verified on build `f7941e2a…`.**
+- **Status**: **IMPLEMENTED, CHECKS PASS, LIVE-VERIFIED WITH LIMITS — MERGED PR #45 (`3debd1f`) and released in 3.9.136 (approved 2026-12-28, publication pending); Shiny Mackerel star fix live-verified on build `f7941e2a…`.**
 - **Ceremony Level**: 2 (Controlled) — reviewed follow-up fixes across viewer layout, saved-card cleanup, travel routing and stuck-game recovery; tests/contract updates documented.
 - **Specification**: `docs/specs/2026-12-28-trophy-lastseat-recovery-followups.md`
 - **Work Type**: Code Work
 - **TDD Enforcement Mode**: disabled (project convention; pure-module, VM and source-contract tests)
 - **Execution Scope**: `panel.js`, `src/trophystar.js`, `src/timing.js`, `src/travel.js`, `src/diagnostics.js`, `src/loop.js`, `autofish.js`, `tests/{trophy-render,trophy-layout-browser,trophy-ui,trophystar,timing,panel,panel-render,last-seat,travel,travel-visibility,travel-finish,in-place-recovery,result-missing,secret-trophy-behavior}.test.js`, `tests/fixtures/shiny-{puffer,mackerel}.{json,rgba.deflate}`, `dist/autofish.user.js`, `AUTOFISH.md`, `docs/README.md`, `docs/STATE.md`, `docs/{specs,tasks}/2026-12-28-trophy-lastseat-recovery-followups.md`. No detector/timing threshold, reward, release or version change.
-- **Execution State**: implemented on `freebuff/trophy-lastseat-recovery-followups` off `origin/main` (`11e32cc`, PR #44 merged); focused 488/488, full 1308/1308 (0 skipped), typecheck 0, docs 4/4, build 1,509,589 / `f7941e2a…` twice; draft PR #45 live-verified in ego(lite) 2026-12-28 on build `f7941e2a…` (25/25 live shiny cards full-star scan; 5 live overlays checked incl. Shiny Mackerel full 60×39; earlier AC-01..04 checks; limits in §6/§7); branch pushed, draft PR only.
-- **Next Action**: owner review of draft PR #45 (https://github.com/lowqualityloey/lofitown-autofishing/pull/45) with live evidence; no merge/tag/release/publish/version bump.
-- **Mapped `pk:tasks` Status**: implemented — draft PR #45 live-verified with limits (3.9.136 candidate follow-up)
-- **Active Task Pointer**: `TASK-2026-12-28-trophy-lastseat-recovery-followups` (3.9.136 candidate follow-up, draft PR #45 live-verified with limits)
+- **Execution State**: merged via PR #45 (`3debd1f` on main, 2026-12-28) and released in 3.9.136 (approved 2026-12-28, publication pending); focused 488 tests, 487 passed, 1 skipped (browser-gated), 0 failed; full 1308 tests, 1307 passed, 1 skipped (browser-gated), 0 failed; typecheck 0; docs 6/6; build 1,509,589 / `f7941e2a…` twice; live-verified in ego(lite) 2026-12-28 on build `f7941e2a…` (25/25 live shiny cards full-star scan; 5 live overlays checked incl. Shiny Mackerel full 60×39; earlier AC-01..04 checks; limits in §6/§7).
+- **Next Action**: none for the feature; PR #45 merged `3debd1f`; 3.9.136 approved and publication pending (`docs/tasks/TASK-2026-12-28-3.9.136-release.md`).
+- **Mapped `pk:tasks` Status**: implemented — merged PR #45, released in 3.9.136 (approved 2026-12-28, publication pending)
+- **Active Task Pointer**: `TASK-2026-12-28-trophy-lastseat-recovery-followups` (merged PR #45, released in 3.9.136; approved 2026-12-28)
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Start Time**: 2026-12-28 UTC
-- **Current Revision**: base `11e32cc` (+ prior 3.9.136 candidate); commits `2950b43`, `fa96c58`, `bdaa12e`, `7e42137` (star matcher + fixture/tests), `ed68302` (layout test) + docs; build 1,509,589 / `f7941e2a…`; branch `freebuff/trophy-lastseat-recovery-followups`; draft PR #45
+- **Current Revision**: PR #45 merged `3debd1f` on main (2026-12-28); feature commits `2950b43`, `fa96c58`, `bdaa12e`, `7e42137`, `ed68302`, `5e4334e`; build 1,509,589 / `f7941e2a…`; 3.9.136 approved 2026-12-28
 - **Owner instruction (2026-12-28)**: "Write the L2 spec and task record for the reviewed follow-ups, then implement all the fixes: restore the 465 px trophy viewer sizing for shiny stars, fix white-particle cleanup with cleanRev 3, harden last-seat any-zone routing, and fix the stuck-game recovery gaps. pk:auto until pr"
-- **Authorization Checkpoint `AUTH-2026-12-28-trophy-lastseat-recovery`**: Declared boundary: `--until pr` (draft PR ready for human review). Permitted actions in this run: local commits, feature-branch push, draft-PR creation. Milestone scope: this Task Record (four reviewed follow-up fixes; 3.9.136 candidate unchanged). Human-only: merge, tag, release, publish, deploy, rollback, version bump. Source: owner instruction above, 2026-12-28.
+- **Authorization Checkpoint `AUTH-2026-12-28-trophy-lastseat-recovery`**: Declared boundary: `--until pr` (draft PR ready for human review). Permitted actions in this run: local commits, feature-branch push, draft-PR creation. Milestone scope: this Task Record (four reviewed follow-up fixes; 3.9.136 candidate unchanged). Human-only: merge, tag, release, publish, deploy, rollback, version bump. Owner instruction 2026-12-28, "push, merge and prepare release and publish and closeout", recorded at `2026-12-28T05:19:43Z` in `docs/releases/3.9.136-publication-plan.md`, authorizes merge, release commit, tag `v3.9.136`, push, source and mirror releases, verification and closeout.
 - **Approved plan handoff**: `plan_path: docs/specs/2026-12-28-trophy-lastseat-recovery-followups.md`, `approver: owner (2026-12-28 pk:auto instruction)`, `approval_event: 2026-12-28 owner instruction quoted above`.
 
 ## 1. Objective
@@ -77,4 +77,4 @@ Implement the four reviewed follow-ups: restore 465 px trophy viewer sizing so s
 - Live checks ran in ego(lite) on the real game tab; limits are in §6: cross-zone map tile/scene guards/unarmed banner/hidden mid-route were not triggered live, failed-reload and unarmed-seat banners/fault paths are test-only. The star matcher was live-checked on 5 overlays (Shiny Mackerel/Bass/Whale Shark/Garden Eel/Coelacanth); the other 20 shiny cards were checked by the matcher scan, not opened in the lightbox. No live failure was observed for the 465 px upscale, cleanRev 3 cleanup, same-scene dynamic seat route, hint, external-reload banner or Shiny star overlays.
 - The injected PR45 build does not replace the installed Tampermonkey copy; a page reload restores the installed script. The live tab was left `RUNNING` on the injected `f7941e2a…` build after instrumentation and the inline tag were removed; temp servers were stopped.
 - Non-map burrow scenes remain same-scene only by game access; cross-zone last-seat is limited to World Map zones.
-- Draft PR only; no merge/tag/release/publish.
+- Release 3.9.136 approved 2026-12-28; PR #45 merged `3debd1f`; public release details are in the release note and publication plan.

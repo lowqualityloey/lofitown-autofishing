@@ -3,13 +3,13 @@
   "repository": "lowqualityloey/lofitown-autofishing",
   "version": "3.9.136",
   "tag": "v3.9.136",
-  "commit_sha": "b101071f5bf83568a33e2dc07a8e4b2427a136f7",
-  "status": "candidate",
+  "commit_sha": "3debd1f914e316202d604643e9f21768c6abc022",
+  "status": "approved",
   "created_at": "2026-12-27T08:42:44Z",
-  "approved_at": "",
+  "approved_at": "2026-12-28T05:19:43Z",
   "tagged_at": "",
   "published_at": "",
-  "approval_ref": "",
+  "approval_ref": "docs/releases/3.9.136-publication-plan.md",
   "ci_run_url": "",
   "asset_path": "",
   "asset_size_bytes": 0,
@@ -21,8 +21,36 @@
     "docs/STATE.md",
     "docs/releases/3.9.136.md"
   ],
-  "approval_recorded_at": "",
+  "approval_recorded_at": "2026-12-28T05:19:43Z",
   "source_published_at": "",
   "mirror_published_at": "",
-  "waivers": []
+  "waivers": [
+    {
+      "gate": "speed-calibration-matrix",
+      "status": "waived",
+      "reason": "Carried from 3.9.135 as not passed. 3.9.136 ships the opt-in Discord status with local helper and Windows link plus the 3.9.136 follow-ups (465 px trophy viewer, TROPHY_CLEAN_REV=3 scale-aware white cleanup, last-seat routing, recovery gaps, Shiny star matcher with paper exclusion and 8% width floor); it changes no detector, threshold, calibration, throttle, snapshot-cache or readback path. Live evidence on the chain: W1 idle PASS; A2 PASSED (owner accepted 2026-12-21 on the 3.9.128 chain, 3/3 windows p95 3.0/2.0/1.8 ms); A3 Option B re-capture on 3.9.129 PASSED C1-C5 (2 windows/side, 0 rejected; lockDial +10.75%, clean 60 s profile 8.22%). W1 overall still awaits owner acceptance and the matrix was not rerun for 3.9.136, so the gate is not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-28T05:19:43Z",
+      "defer_to": "3.9.137",
+      "evidence_ref": "docs/releases/3.9.136-publication-plan.md"
+    },
+    {
+      "gate": "field-watch-runbook",
+      "status": "waived",
+      "reason": "Carried from 3.9.135 as not passed. The 3.9.136 live ego(lite) checks covered the Discord helper and custom-link lifecycle (installed and review-hardened builds 1,498,203 / 1,498,334), the hidden-tab reload continuation, and the PR #45 follow-up checks on build f7941e2a (465 px Shiny Anchovy, cleanRev 3 Clean, same-scene last-seat route, recovery hint and external-reload banner, 25/25 shiny card full-star scan with 5 overlays opened, Shiny Mackerel full 60x39), not a W2 field-watch session; no new W2 field-watch session ran for 3.9.136. The 2026-12-20 live-gate run on published 3.9.127 passed L-09 download art and the field-only catches; L-01/L-03/L-04/L-08 keep the 3.9.120 pass, and every remaining Session A/B item stays re-held under D2. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-28T05:19:43Z",
+      "defer_to": "3.9.137",
+      "evidence_ref": "docs/releases/3.9.136-publication-plan.md"
+    },
+    {
+      "gate": "secret-trophy-live-capture",
+      "status": "waived",
+      "reason": "Carried from 3.9.135 as not passed. Live next-Secret gate E1 is pending: no Secret occurred in the sandbox or available live runs for 3.9.136. Secret trophy card capture (3.9.130) is unchanged in 3.9.136 and remains covered by unit and fixture tests; the next live Secret can confirm capture on the diagnostic ring. The owner instruction 'push, merge and prepare release and publish and closeout' (recorded 2026-12-28T05:19:43Z) directs the release with E1 open, not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-28T05:19:43Z",
+      "defer_to": "3.9.137",
+      "evidence_ref": "docs/releases/3.9.136-publication-plan.md"
+    }
+  ]
 }

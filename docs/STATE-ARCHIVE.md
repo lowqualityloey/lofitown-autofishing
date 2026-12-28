@@ -780,3 +780,15 @@ Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-27 (3.9.136 Discord candidate) | not tracked | host telemetry unavailable | not measured | verification=focused 22/22, panel 164/164, panel-render 88/88, full 1286 (1285 pass, 1 skipped), typecheck 0, docs 4/4, builds 1,494,709 / `20c089ff…` twice, validator/manifest/doctor 0, live PASS (loopback `no-app-id`; toggle on green +524 ms; off clear `null`; installed 3.9.136 click-to-edit PASS; run restored, 180 catches, guard 0; real Discord display with app ID not tested); outcome=draft PR |
 | 2026-12-27 (3.9.135 release) | not tracked | host telemetry unavailable | not measured | verification=live candidate PASS, focused 469/469, full 1262/1262, typecheck 0, docs 7/7, builds 1,474,263 / `b022b7ab…`, validator/manifest published, doctor `--release` passed, release commit `a96291b`, tag `v3.9.135`, CI `52060927107` green, both 1,474,263 / `b022b7ab…`, `release.js --check` 0, fresh-profile PASS 13.5 s, publication record `fc0837b`, final CI `52062087628` green, PR #43 closed; outcome=published |
+
+### Section 8 — Session Continuity Log
+
+| Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
+| :--- | :--- | :--- | :--- |
+| 2026-12-27 | Buffy | Last seat return (3.9.134 feature; live check passed) | Implemented per-profile last-seat record, Last seat default, heartbeat lastSeat, dynamic any-zone route (World Map or same scene), strict arrival rule (8 px saved-facing tolerance only; across-facing axis must be reached) and blocked-axis simulations; focused 364/364, full 1253 (1252 pass, 1 skipped), typecheck 0, docs 4/4, build 1,463,115 / `8ac39e7b…`; live last-seat return PASS 2026-12-27 (winter-cottage reload → external resume → walk → portable-down → CAST prompt → done 14,057 ms). | `src/travel.js`, `autofish.js`, `panel.js`, `tests/last-seat.test.js`, `tests/panel.test.js`, spec/task/release note, owner docs |
+
+### Section 9 — Session Spend Ledger
+
+| Session | Turns | Measured in/out | Estimated context payload | Note |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-27 (3.9.134 release) | not tracked | host telemetry unavailable | not measured | verification=live last-seat return PASS, focused 364/364, full 1253 (1252 pass, 1 skipped), typecheck 0, docs 7/7, build 1,463,115 / `8ac39e7b…` twice, release commit 4b5d27e, tag v3.9.134, CI 52053594512 green, both 1,463,115 / `8ac39e7b…`, release.js --check 0, fresh-profile PASS 11.6 s, validator/manifest published, doctor --release passed, publication record 0d704dd, final CI 52055386029 green; outcome=published |
