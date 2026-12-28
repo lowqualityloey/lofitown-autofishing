@@ -3904,12 +3904,12 @@
       cx.drawImage(bitmap, 0, 0, w, h);
       var frame;
       try { frame = cx.getImageData(0, 0, w, h); } catch (e) { return null; }
-      // A stored capture is at most 1024 px wide and the printed star measures 12–18% of its
-      // width (60 px on the 380 px reference card, about 204 px at the 1024 px cap). An earlier
-      // 1.8–6% window found only an 8x6 fragment of the real sprite, so the range has to reach a
-      // fifth of the card.
+      // A stored capture is at most 1024 px wide and the printed star measures 11–16% of its
+      // width (60 px on the 380 px reference card, 47 px on the tallest 436 px capture, about
+      // 204 px at the 1024 px cap). A 3% floor admitted 11–13 px companion sparks and pieces of
+      // the printed name, which could score above a real dim star, so the floor sits at 8%.
       var hit = lib.findStar(frame, assets.union, lib.nameplateBounds(w, h), {
-        minWidth: Math.max(11, Math.round(w * 0.03)),
+        minWidth: Math.max(24, Math.round(w * 0.08)),
         maxWidth: Math.max(20, Math.round(w * 0.2)),
         steps: 12,
         minScore: 0.72,

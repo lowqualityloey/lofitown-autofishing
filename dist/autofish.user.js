@@ -9903,10 +9903,12 @@ const SPECIES = [
   /**
    * Locate the star inside `bounds` by matching the frame silhouette against ink pixels.
    *
-   * The scale search runs over the caller's minWidth..maxWidth (the panel asks for 3–20% of the
+   * The scale search runs over the caller's minWidth..maxWidth (the panel asks for 8–20% of the
    * capture width, which covers the printed star and its HiDPI variants); the default is 9–34 px.
-   * Positions use a 2 px stride; the score subtracts ink that lands just outside the silhouette, so
-   * a busy name or a printed border does not win by accident.
+   * The coarse pass keeps several distinct position peaks and refines each, so a small
+   * high-contrast piece of type or card art cannot pull the only search window away from the
+   * full star. The score subtracts ink that lands just outside the silhouette, so a busy name or
+   * a printed border does not win by accident.
    *
    * @param {{ data: Uint8Array | Uint8ClampedArray, w?: number, h?: number, width?: number, height?: number }} img
    * @param {{ w: number, h: number, data: Float32Array }} mask union silhouette
@@ -9935,6 +9937,29 @@ const SPECIES = [
     // against a tan plate's 48.
     var ink = new Uint8Array(bw * bh);
     var counts = new Int32Array(32768);
+    // The band also covers card art and the card's paper margin. A tall card's art can outnumber
+    // the paper there, so look for any frequent light neutral colour instead of only the single
+    // mode. The right margin can touch a star at the plate edge (real Shiny Mackerel dim frame,
+    // whale-shark card); excluding paper keeps that arm from merging into the huge border
+    // component. Star fills are saturated (pink, blue, orange), so this never erases the star.
+    var globalCounts = new Int32Array(32768);
+    for (var gy = 0; gy < bh; gy++) {
+      for (var gx = 0; gx < bw; gx++) {
+        var gi = ((gy + y0) * W + (gx + x0)) * 4;
+        if (d[gi + 3] < 140) continue;
+        globalCounts[((d[gi] >> 3) << 10) | ((d[gi + 1] >> 3) << 5) | (d[gi + 2] >> 3)]++;
+      }
+    }
+    var paper = new Uint8Array(32768);
+    var minPaper = Math.max(24, Math.round(bw * bh * 0.004));
+    for (var pk = 0; pk < globalCounts.length; pk++) {
+      if (globalCounts[pk] < minPaper) continue;
+      var pr = ((pk >> 10) << 3) + 4;
+      var pg = (((pk >> 5) & 31) << 3) + 4;
+      var pb = ((pk & 31) << 3) + 4;
+      var pmin = Math.min(pr, pg, pb), pmax = Math.max(pr, pg, pb);
+      if (pmin >= 195 && pmax - pmin <= 65) paper[pk] = 1;
+    }
     for (var y = 0; y < bh; y++) {
       var keys = [];
       for (var sx = 0; sx < bw; sx++) {
@@ -9964,8 +9989,13 @@ const SPECIES = [
       for (var x = 0; x < bw; x++) {
         var i = ((y + y0) * W + (x + x0)) * 4;
         if (d[i + 3] < 150) continue;
+        // A dim twinkle frame can print its pink fill only ~23 RGB units from the plate
+        // (squared distance ~531, e.g. 220,178,185 on 207,197,184). The old 900 floor kept only
+        // the darker outline, so a multi-part star broke into fragments and a tiny companion won
+        // the match. 450 includes the dim fill; paper is already excluded above.
         var dr = d[i] - bg.r, dg = d[i + 1] - bg.g, db = d[i + 2] - bg.b;
-        ink[y * bw + x] = (dr * dr + dg * dg + db * db) > 900 ? 1 : 0;
+        var key = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
+        ink[y * bw + x] = !paper[key] && (dr * dr + dg * dg + db * db) > 450 ? 1 : 0;
       }
     }
     // Connected components of ink. The star is an isolated blob roughly its own size; the card's
@@ -10011,12 +10041,17 @@ const SPECIES = [
     var steps = o.steps == null ? 7 : Math.max(1, o.steps);
     if (maxWidth < minWidth) return null;
     // One sparse sample per scale: a sparkle has ~100 lit pixels and 64 of them score the same.
-    /** @type {Array<{ sw: number, sh: number, on: number[], off: number[] }>} */
-    var scales = [];
-    for (var s = 0; s < steps; s++) {
-      var sw = Math.round(minWidth + (maxWidth - minWidth) * (steps === 1 ? 0 : s / (steps - 1)));
+    function keep(list, cap) {
+      if (list.length <= cap) return list;
+      var stride = Math.ceil(list.length / cap);
+      var out = [];
+      for (var i = 0; i < list.length; i += stride) out.push(list[i]);
+      return out;
+    }
+    /** @param {number} sw @returns {{ sw: number, sh: number, on: number[], off: number[] } | null} */
+    function makeScale(sw) {
       var sh = Math.max(4, Math.round(sw * mask.h / mask.w));
-      if (sw > bw || sh > bh) continue;
+      if (sw > bw || sh > bh) return null;
       var on = [], off = [];
       for (var my = 0; my < sh; my++) {
         var sy = Math.min(mask.h - 1, Math.floor(my * mask.h / sh));
@@ -10025,15 +10060,15 @@ const SPECIES = [
           (mask.data[sy * mask.w + sx] >= 0.5 ? on : off).push(my * sw + mx);
         }
       }
-      if (on.length < 20) continue;
-      var keep = function (list, cap) {
-        if (list.length <= cap) return list;
-        var step = Math.ceil(list.length / cap);
-        var out = [];
-        for (var i = 0; i < list.length; i += step) out.push(list[i]);
-        return out;
-      };
-      scales.push({ sw: sw, sh: sh, on: keep(on, 72), off: keep(off, 40) });
+      if (on.length < 20) return null;
+      return { sw: sw, sh: sh, on: keep(on, 72), off: keep(off, 40) };
+    }
+    /** @type {Array<{ sw: number, sh: number, on: number[], off: number[] }>} */
+    var scales = [];
+    for (var s = 0; s < steps; s++) {
+      var sw = Math.round(minWidth + (maxWidth - minWidth) * (steps === 1 ? 0 : s / (steps - 1)));
+      var sc = makeScale(sw);
+      if (sc) scales.push(sc);
     }
     if (!scales.length) return null;
 
@@ -10141,32 +10176,77 @@ const SPECIES = [
       return cover - penalty * 0.35;
     }
 
-    // Coarse pass over every fourth pixel, then a 1 px refinement around the winner. A full
-    // stride-1 scan is 30x the work for the same answer and would block the lightbox for ~90 ms.
-    /** @type {{ ox: number, oy: number, score: number, sc: any } | null} */
-    var coarse = null;
+    // Coarse pass over every fourth pixel. Keep the six best separated peaks instead of one
+    // global winner: on a tall card or a wrapped name, a high-contrast speck in the card art can
+    // outscore the true star at the coarse pass, and refining only that peak loses the real star.
+    // Refinement then visits each peak at every scale with a 1 px stride.
+    /** @type {Array<{ ox: number, oy: number, score: number, sc: any }>} */
+    var peaks = [];
+    var PEAK_LIMIT = 6;
+    var PEAK_SEP = 4;
+    /** @param {number} ox @param {number} oy @param {number} score @param {any} sc */
+    function addPeak(ox, oy, score, sc) {
+      if (score < 0.3) return;
+      for (var pi = 0; pi < peaks.length; pi++) {
+        var old = peaks[pi];
+        if (Math.abs(old.ox - ox) <= PEAK_SEP && Math.abs(old.oy - oy) <= PEAK_SEP) {
+          if (score <= old.score) return;
+          peaks.splice(pi, 1);
+          break;
+        }
+      }
+      peaks.push({ ox: ox, oy: oy, score: score, sc: sc });
+      peaks.sort(function (a, b) { return b.score - a.score; });
+      if (peaks.length > PEAK_LIMIT) peaks.pop();
+    }
     for (var scIdx = 0; scIdx < scales.length; scIdx++) {
       var sc0 = scales[scIdx];
       for (var coy = 0; coy + sc0.sh <= bh; coy += 4) {
         for (var cox = 0; cox + sc0.sw <= bw; cox += 4) {
-          var cScore = scoreAt(cox, coy, sc0, 2);
-          if (!coarse || cScore > coarse.score) coarse = { ox: cox, oy: coy, score: cScore, sc: sc0 };
+          addPeak(cox, coy, scoreAt(cox, coy, sc0, 2), sc0);
         }
       }
     }
-    if (!coarse || coarse.score < 0.3) return null;
+    if (!peaks.length) return null;
 
     /** @type {{ x: number, y: number, w: number, h: number, score: number } | null} */
     var best = null;
-    for (var scJ = 0; scJ < scales.length; scJ++) {
-      var scf = scales[scJ];
-      var oy0 = Math.max(0, coarse.oy - 5), oy1 = Math.min(bh - scf.sh, coarse.oy + 5);
-      var ox0 = Math.max(0, coarse.ox - 5), ox1 = Math.min(bw - scf.sw, coarse.ox + 5);
-      for (var roy = oy0; roy <= oy1; roy++) {
-        for (var rox = ox0; rox <= ox1; rox++) {
-          var rScore = scoreAt(rox, roy, scf, 1);
-          if (!best || rScore > best.score) {
-            best = { x: rox + x0, y: roy + y0, w: scf.sw, h: scf.sh, score: +rScore.toFixed(3) };
+    for (var pIdx = 0; pIdx < peaks.length; pIdx++) {
+      var peak = peaks[pIdx];
+      for (var scJ = 0; scJ < scales.length; scJ++) {
+        var scf = scales[scJ];
+        var oy0 = Math.max(0, peak.oy - 5), oy1 = Math.min(bh - scf.sh, peak.oy + 5);
+        var ox0 = Math.max(0, peak.ox - 5), ox1 = Math.min(bw - scf.sw, peak.ox + 5);
+        for (var roy = oy0; roy <= oy1; roy++) {
+          for (var rox = ox0; rox <= ox1; rox++) {
+            var rScore = scoreAt(rox, roy, scf, 1);
+            if (rScore > 0 && (!best || rScore > best.score)) {
+              best = { x: rox + x0, y: roy + y0, w: scf.sw, h: scf.sh, score: +rScore.toFixed(3) };
+            }
+          }
+        }
+      }
+    }
+    // The coarse scale list can step ~5 px on a 400 px card, skipping the star's exact width
+    // (Garden Eel's 60 px star lands between 55 and 64). A skipped width scores a little lower and
+    // can let the tightened box merge the neighbouring name letter. Refine +-one coarse step at
+    // 1 px around the winner, letting the box shift a few pixels.
+    if (best) {
+      var span = Math.max(1, maxWidth - minWidth);
+      var stepW = Math.max(1, Math.ceil(span / Math.max(1, steps - 1)));
+      var bwx = best.x - x0, bwy = best.y - y0;
+      var fw0 = Math.max(minWidth, best.w - stepW), fw1 = Math.min(maxWidth, best.w + stepW);
+      for (var fsw = fw0; fsw <= fw1; fsw++) {
+        var fsc = makeScale(fsw);
+        if (!fsc) continue;
+        var fy0 = Math.max(0, bwy - 5), fy1 = Math.min(bh - fsc.sh, bwy + 5);
+        var fx0 = Math.max(0, bwx - 5), fx1 = Math.min(bw - fsc.sw, bwx + 5);
+        for (var fry = fy0; fry <= fy1; fry++) {
+          for (var frx = fx0; frx <= fx1; frx++) {
+            var fScore = scoreAt(frx, fry, fsc, 1);
+            if (fScore > 0 && (!best || fScore > best.score)) {
+              best = { x: frx + x0, y: fry + y0, w: fsc.sw, h: fsc.sh, score: +fScore.toFixed(3) };
+            }
           }
         }
       }
@@ -10190,6 +10270,12 @@ const SPECIES = [
         seen[li] = 1;
         var cb = compBox[li];
         if (!cb) continue;
+        // Only pull in a component that mostly sits in the box. A neighbouring name letter can
+        // touch the box by a few pixels (Garden Eel's "E" beside the star's left spark); its
+        // centre outside the box means it is type, not a detached piece of the star.
+        var ccx = (cb.x0 + cb.x1) / 2, ccy = (cb.y0 + cb.y1) / 2;
+        if (ccx < best.x - x0 || ccx > best.x - x0 + best.w - 1 ||
+            ccy < best.y - y0 || ccy > best.y - y0 + best.h - 1) continue;
         if (cb.x0 < bx0) bx0 = cb.x0; if (cb.x1 > bx1) bx1 = cb.x1;
         if (cb.y0 < by0) by0 = cb.y0; if (cb.y1 > by1) by1 = cb.y1;
       }
@@ -23112,12 +23198,12 @@ const SPECIES = [
       cx.drawImage(bitmap, 0, 0, w, h);
       var frame;
       try { frame = cx.getImageData(0, 0, w, h); } catch (e) { return null; }
-      // A stored capture is at most 1024 px wide and the printed star measures 12–18% of its
-      // width (60 px on the 380 px reference card, about 204 px at the 1024 px cap). An earlier
-      // 1.8–6% window found only an 8x6 fragment of the real sprite, so the range has to reach a
-      // fifth of the card.
+      // A stored capture is at most 1024 px wide and the printed star measures 11–16% of its
+      // width (60 px on the 380 px reference card, 47 px on the tallest 436 px capture, about
+      // 204 px at the 1024 px cap). A 3% floor admitted 11–13 px companion sparks and pieces of
+      // the printed name, which could score above a real dim star, so the floor sits at 8%.
       var hit = lib.findStar(frame, assets.union, lib.nameplateBounds(w, h), {
-        minWidth: Math.max(11, Math.round(w * 0.03)),
+        minWidth: Math.max(24, Math.round(w * 0.08)),
         maxWidth: Math.max(20, Math.round(w * 0.2)),
         steps: 12,
         minScore: 0.72,
