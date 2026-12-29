@@ -3,13 +3,13 @@
   "repository": "lowqualityloey/lofitown-autofishing",
   "version": "3.9.137",
   "tag": "v3.9.137",
-  "commit_sha": "058ee8f78b78cbac9d0e05b52dda120c592af5c8",
-  "status": "candidate",
+  "commit_sha": "07e54a1860c5c94deca3d1ccdf9a23b0c058cf28",
+  "status": "approved",
   "created_at": "2026-12-29T09:16:35Z",
-  "approved_at": "",
+  "approved_at": "2026-12-29T09:33:46Z",
   "tagged_at": "",
   "published_at": "",
-  "approval_ref": "",
+  "approval_ref": "docs/releases/3.9.137-publication-plan.md",
   "ci_run_url": "",
   "asset_path": "",
   "asset_size_bytes": 0,
@@ -21,8 +21,36 @@
     "docs/STATE.md",
     "docs/releases/3.9.137.md"
   ],
-  "approval_recorded_at": "",
+  "approval_recorded_at": "2026-12-29T09:33:46Z",
   "source_published_at": "",
   "mirror_published_at": "",
-  "waivers": []
+  "waivers": [
+    {
+      "gate": "speed-calibration-matrix",
+      "status": "waived",
+      "reason": "Carried from 3.9.136 as not passed. 3.9.137 ships the PR #46 work (trophy card cleanup rev 4, return walk around obstacles with stool seats sat by the interact key and dry seats not saved, pause stopping the return walk); it changes no detector, threshold, calibration, throttle, snapshot-cache or readback path (the timing change is the saved-card Clean pass only, not the live detector). Live evidence on the chain: W1 idle PASS; A2 PASSED (owner accepted 2026-12-21 on the 3.9.128 chain, 3/3 windows p95 3.0/2.0/1.8 ms); A3 Option B re-capture on 3.9.129 PASSED C1-C5 (2 windows/side, 0 rejected; lockDial +10.75%, clean 60 s profile 8.22%). W1 overall still awaits owner acceptance and the matrix was not rerun for 3.9.137, so the gate is not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-29T09:33:46Z",
+      "defer_to": "3.9.138",
+      "evidence_ref": "docs/releases/3.9.137-publication-plan.md"
+    },
+    {
+      "gate": "field-watch-runbook",
+      "status": "waived",
+      "reason": "Carried from 3.9.136 as not passed. The 2026-12-29 live checks covered the PR #46 work in Aside (trophy cleanup rev 4 on profile nepchur: 53 cards rev 3 -> rev 4, 23 changed with backup, 31 already clean, 0 failed; reload return walk around obstacles and stool seat interaction on builds 9b789af1 and bc85769e; Pause right after Continue and Resume), with limits recorded in the task records, not a W2 field-watch session; no new W2 field-watch session ran for 3.9.137. The 2026-12-20 live-gate run on published 3.9.127 passed L-09 download art and the field-only catches; L-01/L-03/L-04/L-08 keep the 3.9.120 pass, and every remaining Session A/B item stays re-held under D2. Not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-29T09:33:46Z",
+      "defer_to": "3.9.138",
+      "evidence_ref": "docs/releases/3.9.137-publication-plan.md"
+    },
+    {
+      "gate": "secret-trophy-live-capture",
+      "status": "waived",
+      "reason": "Carried from 3.9.136 as not passed. Live next-Secret gate E1 is pending: no Secret occurred in the sandbox or available live runs for 3.9.137. Secret trophy card capture (3.9.130) is unchanged in 3.9.137 and remains covered by unit and fixture tests; the next live Secret can confirm capture on the diagnostic ring. The owner instruction 'pr checks fails? resolve it then merge and then prepare release and publish' (recorded 2026-12-29T09:33:46Z) directs the release with E1 open, not passed.",
+      "approved_by": "owner",
+      "approved_at": "2026-12-29T09:33:46Z",
+      "defer_to": "3.9.138",
+      "evidence_ref": "docs/releases/3.9.137-publication-plan.md"
+    }
+  ]
 }

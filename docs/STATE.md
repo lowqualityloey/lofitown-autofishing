@@ -2,17 +2,17 @@
 
 <!-- Bounded projection: respect state-guard thresholds; pk:checkpoint archives history to docs/STATE-ARCHIVE.md. -->
 ## 1. Executive Summary & Current Position
-- **Project**: lofitown-autofishing; autofish 3.9.137 candidate on published 3.9.136 (tag `v3.9.136` → `f79d0d5`; PR #44 merged `11e32cc`, PR #45 merged `3debd1f`; base 3.9.135 published 2026-12-27, manifests archived at `docs/releases/archive/3.9.135.json` and `archive/3.9.136.json`; earlier history in `docs/STATE-ARCHIVE.md`).
+- **Project**: lofitown-autofishing; autofish 3.9.137 approved 2026-12-29 (publication pending) on published 3.9.136 (tag `v3.9.136` → `f79d0d5`; PR #44 merged `11e32cc`, PR #45 merged `3debd1f`; base 3.9.135 published 2026-12-27, manifests archived at `docs/releases/archive/3.9.135.json` and `archive/3.9.136.json`; earlier history in `docs/STATE-ARCHIVE.md`).
 - **Milestone**: M2 active; M1/M3 closed.
-- **Status**: **3.9.137 CANDIDATE 2026-12-29 on published 3.9.136** — PR #46: trophy card cleanup rev 4 (`TROPHY_CLEAN_REV = 4`, white/cool-bright particles outside the card frame, in-frame repair, pillar-band hole fill), pause stops the reload return walk, last-seat walk around obstacles with stool seats sat by the interact key, dry seats not saved; build 1,558,405 / `c829ef94…`; focused 399/399, full 1345 (1344 passed, 1 skipped), docs 4/4, typecheck 0; live in Aside 2026-12-29 (trophy cleanup and return walk; limits in task records). 3.9.136 published 2026-12-28 (tag `v3.9.136` → `f79d0d5`; CI `52233191003` green; source/mirror 1,509,589 / `f7941e2a…`; publication record `e186089`; final CI `52234976784` green).
-- **Branch**: `main` at `e186089` (3.9.136 publication record; final verification commit on top; release commit `f79d0d5`; previous tags `v3.9.120`..`v3.9.136` fixed); **PR #46 branch `freebuff/automatic-seat-return-and-pause-walking-bugs` on top of `828513b`** carries the 2026-12-29 work as the 3.9.137 candidate; **Updated**: 2026-12-29.
+- **Status**: **3.9.137 APPROVED 2026-12-29 (publication pending) on published 3.9.136** — PR #46 merged `07e54a1` after green checks (run `52491798695`): trophy card cleanup rev 4 (`TROPHY_CLEAN_REV = 4`, white/cool-bright particles outside the card frame, in-frame repair, pillar-band hole fill), pause stops the reload return walk, last-seat walk around obstacles with stool seats sat by the interact key, dry seats not saved; build 1,558,405 / `c829ef94…`; focused 399/399, full 1345 (1344 passed, 1 skipped), docs 6/6, typecheck 0; live in Aside 2026-12-29 (trophy cleanup and return walk; limits in task records). 3.9.136 published 2026-12-28 (tag `v3.9.136` → `f79d0d5`; CI `52233191003` green; source/mirror 1,509,589 / `f7941e2a…`; publication record `e186089`; final CI `52234976784` green).
+- **Branch**: `main` at `07e54a1` (PR #46 merge; release commit pending for 3.9.137); previous tags `v3.9.120`..`v3.9.136` fixed; PR #46 branch merged; **Updated**: 2026-12-29.
 - **Engine Version**: v2.13.0 @ unknown
 - **Release status**: projected below; machine-checked by `bash .promptkit/scripts/check-doctor.sh --release`; the manifest is the source of truth.
 <!-- RELEASE-STATUS:START -->
 version: 3.9.137
 tag: v3.9.137
-commit: 058ee8f78b78cbac9d0e05b52dda120c592af5c8
-status: candidate
+commit: 07e54a1860c5c94deca3d1ccdf9a23b0c058cf28
+status: approved
 asset_size_bytes: 0
 asset_sha256:
 <!-- RELEASE-STATUS:END -->
@@ -32,16 +32,16 @@ asset_sha256:
 - [x] **Opt-in Discord status + one-time custom link (released in 3.9.136)** (L2; 2026-12-27; PR #44 merged `11e32cc`; 3.9.136 published 2026-12-28): task `docs/tasks/TASK-2026-12-27-discord-presence.md`; helper `discord-presence.js`, launcher, panel toggle; focused 247/247; live PASS 2026-12-27.
 - [x] **Trophy viewer, cleanRev 3, last-seat routing, Shiny star matcher and recovery follow-ups (3.9.136, merged PR #45 `3debd1f`)** (L2; 2026-12-28; live-verified with limits): task `docs/tasks/TASK-2026-12-28-trophy-lastseat-recovery-followups.md`; build 1,509,589 / `f7941e2a…`; PR merged: https://github.com/lowqualityloey/lofitown-autofishing/pull/45
 - [x] **3.9.136 release** (L3; published 2026-12-28; task `docs/tasks/TASK-2026-12-28-3.9.136-release.md`; plan `docs/releases/3.9.136-publication-plan.md`; release commit `f79d0d5`, tag `v3.9.136`; CI `52233191003`; source/mirror 1,509,589 / `f7941e2a…`; three waivers deferred to 3.9.137, not passed; publication record `e186089`; final CI `52234976784` green).
-- [ ] **Pause stops the return walk; last-seat settle window and seat try radius** (L2; 2026-12-29; 3.9.137 candidate PR #46; live-verified in Aside with limits): task `docs/tasks/TASK-2026-12-29-pause-stops-walk-and-last-seat-arrival.md`; spec `docs/specs/2026-12-29-pause-stops-walk-and-last-seat-arrival.md`; `F.pause` cancels the walk, Resume re-arms once; `walkSettleMs` 4000, `seatTryPx` 20; focused 416/416, full 1315, build 1,515,193 / `9dce72e2…`.
-- [ ] **Return walk around obstacles; stool seats sat with the interact key; dry seats not saved** (L2; 2026-12-29; 3.9.137 candidate PR #46; live-verified in Aside with limits): task `docs/tasks/TASK-2026-12-29-walk-around-obstacles.md`; spec `docs/specs/2026-12-29-walk-around-obstacles.md`; `Travel.planRoute` + `walkRoute` follower, `travelSeatAt`/`travelInteract`, `F.seatSnapshot` water/prompt guard; focused 376/376, full 1339, build 1,546,204 / `5d30744e…`.
-- [ ] **Trophy card cleanup rev 4: keep white card art, clear white spots and blue circles, repair erased art** (L2; 2026-12-29; 3.9.137 candidate PR #46; live-verified in Aside): task `docs/tasks/TASK-2026-12-29-trophy-cleanup-rev4.md`; spec `docs/specs/2026-12-29-trophy-cleanup-rev4.md`; `TROPHY_CLEAN_REV = 4`, `cardFrameRect`, outside-only bright/cool clearing with in-frame repair, `repairCardFrameHoles`; focused 399/399, full 1345 (1344 passed, 1 skipped), docs 4/4, typecheck 0, build 1,558,405 / `c829ef94…`; live `nepchur`: 53 cards rev 3 → rev 4, 23 changed with backup, 31 already clean, 0 failed; limits in task §6/§7.
+- [ ] **Pause stops the return walk; last-seat settle window and seat try radius** (L2; 2026-12-29; merged PR #46, 3.9.137 release; live-verified in Aside with limits): task `docs/tasks/TASK-2026-12-29-pause-stops-walk-and-last-seat-arrival.md`; spec `docs/specs/2026-12-29-pause-stops-walk-and-last-seat-arrival.md`; `F.pause` cancels the walk, Resume re-arms once; `walkSettleMs` 4000, `seatTryPx` 20; focused 416/416, full 1315, build 1,515,193 / `9dce72e2…`.
+- [ ] **Return walk around obstacles; stool seats sat with the interact key; dry seats not saved** (L2; 2026-12-29; merged PR #46, 3.9.137 release; live-verified in Aside with limits): task `docs/tasks/TASK-2026-12-29-walk-around-obstacles.md`; spec `docs/specs/2026-12-29-walk-around-obstacles.md`; `Travel.planRoute` + `walkRoute` follower, `travelSeatAt`/`travelInteract`, `F.seatSnapshot` water/prompt guard; focused 376/376, full 1339, build 1,546,204 / `5d30744e…`.
+- [ ] **Trophy card cleanup rev 4: keep white card art, clear white spots and blue circles, repair erased art** (L2; 2026-12-29; merged PR #46, 3.9.137 release; live-verified in Aside): task `docs/tasks/TASK-2026-12-29-trophy-cleanup-rev4.md`; spec `docs/specs/2026-12-29-trophy-cleanup-rev4.md`; `TROPHY_CLEAN_REV = 4`, `cardFrameRect`, outside-only bright/cool clearing with in-frame repair, `repairCardFrameHoles`; focused 399/399, full 1345 (1344 passed, 1 skipped), docs 4/4, typecheck 0, build 1,558,405 / `c829ef94…`; live `nepchur`: 53 cards rev 3 → rev 4, 23 changed with backup, 31 already clean, 0 failed; limits in task §6/§7.
 
 ---
 
 ## 3. Active Working Set
 - **Target Workspace / Package**: standalone repo, plain CommonJS + browser globals
 - **Active RFC / Spec**: 3.9.137 candidate `docs/specs/2026-12-29-trophy-cleanup-rev4.md` (latest), `docs/specs/2026-12-29-walk-around-obstacles.md`, `docs/specs/2026-12-29-pause-stops-walk-and-last-seat-arrival.md`; manifest `docs/releases/3.9.137.json`; 3.9.136 published `docs/releases/3.9.136.md`, manifest archived at `docs/releases/archive/3.9.136.json`.
-- **Active Task Spec**: `docs/tasks/TASK-2026-12-29-3.9.137-release.md` (release); feature tasks `TASK-2026-12-29-{trophy-cleanup-rev4,walk-around-obstacles,pause-stops-walk-and-last-seat-arrival}.md`.
+- **Active Task Spec**: `docs/tasks/TASK-2026-12-29-3.9.137-release.md` (approved, publication pending); feature tasks `TASK-2026-12-29-{trophy-cleanup-rev4,walk-around-obstacles,pause-stops-walk-and-last-seat-arrival}.md`.
 - **Release authorization checkpoint** (`AUTH-3.9.137-release-20261229`): owner instruction 2026-12-29, "pr checks fails? resolve it then merge and then prepare release and publish", recorded at `2026-12-29T09:16:35Z` in `docs/releases/3.9.137-publication-plan.md`, authorizes the PR #46 check fix, merge, release commit, tag `v3.9.137`, push, source and mirror releases, verification and closeout; prior tags fixed.
 - **Release authorization checkpoint** (`AUTH-3.9.135-release-20261227` + prior): 3.9.135 published 2026-12-27 (tag `v3.9.135` → `a96291b`; CI `52060927107` green; source/mirror 1,474,263 / `b022b7ab…`); prior tags fixed.
 - **Key Source Files**: `discord-presence.js`, `discord-presence.config.json`, `launcher/windows/`, `src/presence.js`, `panel.js`, `src/trophystar.js`, `src/timing.js`, `fishserve.js`, `types.d.ts`, `src/travel.js`, `autofish.js`, `dist/autofish.user.js`, `tests/`, `tests/fixtures/`, `docs/*`.
@@ -54,14 +54,14 @@ asset_sha256:
 - **Ceremony Level**: 3 (Release-Critical) — 3.9.137 release on published 3.9.136.
 - **Specification**: `docs/releases/3.9.137-publication-plan.md`
 - **Execution Scope**: PR #46 code, tests and `dist/autofish.user.js`; `docs/releases/3.9.137*`, archived `archive/3.9.136.json`, release task, owner docs.
-- **Execution State**: 3.9.137 candidate 2026-12-29; focused 399/399, full 1345 (1344 passed, 1 skipped), docs 4/4, typecheck 0, build 1,558,405 / `c829ef94…`; live Aside 2026-12-29 with limits.
-- **Next Action**: PR checks green, merge PR #46, then prepare the approved manifest, tag `v3.9.137` and publish.
-- **Mapped `pk:tasks` Status**: candidate
-- **Active Task Pointer**: `TASK-2026-12-29-3.9.137-release` (3.9.137 candidate)
+- **Execution State**: 3.9.137 approved 2026-12-29 (publication pending); PR #46 merged `07e54a1`; focused 399/399, full 1345 (1344 passed, 1 skipped), docs 6/6, typecheck 0, build 1,558,405 / `c829ef94…`; live Aside 2026-12-29 with limits.
+- **Next Action**: commit the release prep with the approved manifest, tag `v3.9.137`, publish source and mirror releases, verify and record publication.
+- **Mapped `pk:tasks` Status**: approved
+- **Active Task Pointer**: `TASK-2026-12-29-3.9.137-release` (3.9.137 approved)
 - **Owner / Current Actor**: `Buffy`
 - **Current Actor**: `Buffy`
 - **Start Time**: 2026-12-29 09:16 UTC
-- **Current Revision**: 3.9.137 candidate on published 3.9.136 (tag `v3.9.136` → `f79d0d5`; build 1,558,405 / `c829ef94…`; PR #46)
+- **Current Revision**: 3.9.137 approved 2026-12-29 (publication pending) on published 3.9.136 (tag `v3.9.136` → `f79d0d5`; PR #46 merged `07e54a1`; build 1,558,405 / `c829ef94…`)
 ---
 
 ## 4. Locked Technical Invariants (Do Not Undo)
@@ -113,7 +113,7 @@ Older decisions (2026-10-27–2026-11-17) are archived in `docs/STATE-ARCHIVE.md
 ---
 
 ## 7. Next Immediate Actions (Queued)
-1. 3.9.136 published 2026-12-28 (tag `v3.9.136` → `f79d0d5`; CI `52233191003` green; source/mirror 1,509,589 / `f7941e2a…`; publication record `e186089`; final CI `52234976784` green); PR #44 merged `11e32cc`, PR #45 merged `3debd1f`; plan `docs/releases/3.9.136-publication-plan.md`; task `docs/tasks/TASK-2026-12-28-3.9.136-release.md`.
+1. 3.9.137 approved 2026-12-29 (publication pending): PR #46 merged `07e54a1`; plan `docs/releases/3.9.137-publication-plan.md`; task `docs/tasks/TASK-2026-12-29-3.9.137-release.md`; base 3.9.136 published 2026-12-28 (tag `v3.9.136` → `f79d0d5`; CI `52233191003` green; source/mirror 1,509,589 / `f7941e2a…`; publication record `e186089`; final CI `52234976784` green).
 2. 3.9.135 is the prior published release (tag `v3.9.135` → `a96291b`; CI `52060927107`/`52062087628` green; both 1,474,263 / `b022b7ab…`); three waivers carried and deferred to 3.9.137, **not passed**.
 3. Never move tags `v3.9.120`..`v3.9.137`; release tags, mirrors and frozen dist artifacts must not move; history in `docs/releases/CHECKLIST.md` and §5.
 4. W1 `speed-calibration-matrix` awaits owner acceptance: idle PASS; A2 PASSED 2026-12-21; A3 Option B 3.9.129 PASSED C1–C5; W2 not passed; E1 pending; `firefox-live-session` retired.
@@ -127,9 +127,9 @@ Compact record of pairing sessions (older rows in `docs/STATE-ARCHIVE.md`).
 
 | Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
 | :--- | :--- | :--- | :--- |
-| 2026-12-29 | Buffy | Trophy card cleanup rev 4 (3.9.137 candidate PR #46) | `TROPHY_CLEAN_REV = 4`, `cardFrameRect`, outside-only bright/cool clearing with in-frame repair, `repairCardFrameHoles`; full 1345 (1344 passed, 1 skipped), docs 4/4, typecheck 0, build 1,558,405 / `c829ef94…`; live Aside `nepchur`: 53 cards rev 3 → rev 4, 23 changed with backup, 31 already clean, 0 failed; 9 owner PNGs pixel-identical; limits: injected build, Clean button not clicked, one profile. |
-| 2026-12-29 | Buffy | Return walk around obstacles + stool seat interact + dry seat guard (3.9.137 candidate PR #46) | `Travel.planRoute` + `walkRoute` follower, `travelSeatAt`/`travelInteract`, `F.seatSnapshot` water/prompt guard; full 1339, build 1,546,204 / `5d30744e…`; live Aside on `bc85769e…`: return seated on seat `x536y728`, catches 22 → 23; limits: portable chair, dry-seat and seat-path hardening test-only. |
-| 2026-12-29 | Buffy | Pause stops the return walk + last-seat return (3.9.137 candidate PR #46) | `F.pause` cancels the walk, Resume re-arms once; `walkSettleMs` 4000, `seatTryPx` 20; full 1315, build 1,515,193 / `9dce72e2…`; live Aside `9b789af1…`: Pause kept the character standing 38.5 s, Resume returned and fished; settle/seat-try test-only. |
+| 2026-12-29 | Buffy | Trophy card cleanup rev 4 (merged PR #46, 3.9.137 release) | `TROPHY_CLEAN_REV = 4`, `cardFrameRect`, outside-only bright/cool clearing with in-frame repair, `repairCardFrameHoles`; full 1345 (1344 passed, 1 skipped), docs 4/4, typecheck 0, build 1,558,405 / `c829ef94…`; live Aside `nepchur`: 53 cards rev 3 → rev 4, 23 changed with backup, 31 already clean, 0 failed; 9 owner PNGs pixel-identical; limits: injected build, Clean button not clicked, one profile. |
+| 2026-12-29 | Buffy | Return walk around obstacles + stool seat interact + dry seat guard (merged PR #46, 3.9.137 release) | `Travel.planRoute` + `walkRoute` follower, `travelSeatAt`/`travelInteract`, `F.seatSnapshot` water/prompt guard; full 1339, build 1,546,204 / `5d30744e…`; live Aside on `bc85769e…`: return seated on seat `x536y728`, catches 22 → 23; limits: portable chair, dry-seat and seat-path hardening test-only. |
+| 2026-12-29 | Buffy | Pause stops the return walk + last-seat return (merged PR #46, 3.9.137 release) | `F.pause` cancels the walk, Resume re-arms once; `walkSettleMs` 4000, `seatTryPx` 20; full 1315, build 1,515,193 / `9dce72e2…`; live Aside `9b789af1…`: Pause kept the character standing 38.5 s, Resume returned and fished; settle/seat-try test-only. |
 | 2026-12-28 | Buffy | 3.9.136 release (published) | Merged PR #45 (`3debd1f`); release commit `f79d0d5` tagged `v3.9.136`; CI `52233191003` green; source/mirror 1,509,589 / `f7941e2a…`; stable URL HTTP 200 same bytes/hash; `release.js --check` 0; fresh-profile PASS 12.2 s; validator/manifest/doctor `--release` passed; three waivers deferred to 3.9.137; publication record `e186089`; final CI `52234976784` green. | `docs/releases/3.9.136*`, `docs/tasks/TASK-2026-12-28-3.9.136-release.md`, owner docs |
 | 2026-12-26 | Buffy | 3.9.131 release (published) | PR #41 merged 3e5ae24; release commit e788b58, tag `v3.9.131`, CI 51888351370 green; both 1,415,576 / `5b4698a5…`; `release.js --check` 0; fresh-profile PASS 12.7 s; three waivers deferred to 3.9.132, not passed; publication record pushed without moving the tag. | `docs/releases/3.9.131*`, `docs/tasks/TASK-2026-12-26-3.9.131-release.md`, owner docs, `CHECKLIST.md`, `STATE-ARCHIVE.md` |
 
