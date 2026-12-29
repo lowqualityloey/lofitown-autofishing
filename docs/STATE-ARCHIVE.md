@@ -792,3 +792,13 @@ Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the
 | Session | Turns | Measured in/out | Estimated context payload | Note |
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-27 (3.9.134 release) | not tracked | host telemetry unavailable | not measured | verification=live last-seat return PASS, focused 364/364, full 1253 (1252 pass, 1 skipped), typecheck 0, docs 7/7, build 1,463,115 / `8ac39e7b…` twice, release commit 4b5d27e, tag v3.9.134, CI 52053594512 green, both 1,463,115 / `8ac39e7b…`, release.js --check 0, fresh-profile PASS 11.6 s, validator/manifest published, doctor --release passed, publication record 0d704dd, final CI 52055386029 green; outcome=published |
+
+## Archived 2026-12-29
+
+Moved byte-for-byte from `docs/STATE.md` by `scripts/state-archive.js` under the `state-retention:` rule in `PROMPTKIT.md` (§0). Pre-flush `docs/STATE.md`: 151 lines / 6446 tok. No row was renumbered, re-sorted or reworded.
+
+### Section 8 — Session Continuity Log
+
+| Date | Engineer / Agent | Milestone / Focus | Key Changes & Artifacts |
+| :--- | :--- | :--- | :--- |
+| 2026-12-28 | Buffy | Trophy/last-seat/recovery + Shiny star fix (3.9.136 candidate) | Implemented 465 px trophy viewer, `TROPHY_CLEAN_REV=3` cleanup, last-seat routing, recovery gaps, Shiny star matcher fix (paper exclusion, ink 450, 8% floor, scale refinement; Mackerel fixture; browser 465 px assertions); focused 488/488, full 1308/1308, typecheck 0, build 1,509,589 / `f7941e2a…` twice; draft PR #45 live-verified in ego(lite) 2026-12-28 (25/25 card scan, 5 live overlays, Shiny Anchovy 412×465, cleanRev 3 Clean, last-seat route, hint + reload banner; cross-zone/fault test-only); PR https://github.com/lowqualityloey/lofitown-autofishing/pull/45. | `panel.js`, `src/{trophystar,timing,travel,loop}.js`, `autofish.js`, tests/fixtures, spec/task, `docs/README.md`, `docs/STATE.md`, `AUTOFISH.md` |
