@@ -486,11 +486,35 @@ test('a stop, a new start, or Auto-off cancels a queued soft repair', () => {
   assert.equal(off.calls.reloads, 0, 'Auto-off never reloads');
 });
 
+test('a user pause or a focus hold cancels a queued soft repair and never reloads', () => {
+  const held = blindHarness({ state: { phase: 'paused', pauseReason: 'user', retries: 1, stallExhausted: false } });
+  assert.equal(held.sandbox.queue('detector-blind', {}, T, 180_000, null), 'wait', 'the repair queues before the pause');
+  assert.equal(held.sandbox.soft({}, T + 2001), false, 'the ladder refuses to run under a user pause');
+  assert.equal(held.calls.reloads, 0, 'no reload under a user pause');
+  assert.equal(held.sandbox.softRepair, null, 'the queue is dropped');
+  assert.equal(held.sandbox.banner, '', 'the checking banner is cleared');
+
+  const focus = blindHarness({ state: { phase: 'paused', pauseReason: 'focus', retries: 1, stallExhausted: false } });
+  focus.sandbox.queue('panel-error', {}, T, null, null);
+  assert.equal(focus.sandbox.soft({}, T + 2001), false, 'a focus hold cancels the ladder too');
+  assert.equal(focus.calls.reloads, 0, 'no reload under a focus hold');
+
+  const idle = blindHarness({ state: { phase: 'idle', pauseReason: null, retries: 0, stallExhausted: false } });
+  idle.sandbox.queue('panel-error', {}, T, null, null);
+  assert.equal(idle.sandbox.soft({}, T + 2001), false, 'an idle panel never reloads');
+  assert.equal(idle.calls.reloads, 0);
+});
+
 test('the stop, start and Auto-recover paths call the queue cancel', () => {
   const start = slice('startCore: function (a) {', 'stopCore:');
   assert.match(start, /cancelSoftRepair\(\)/, 'a new core cancels the old page repair');
   const stop = slice('stopCore: function () {', 'pauseCore:');
   assert.match(stop, /cancelSoftRepair\(\)/, 'a stop cancels the repair before the core stops');
+  const pause = slice('pauseCore: function () {', 'resumeCore:');
+  assert.match(pause, /cancelSoftRepair\(\)/, 'a pause cancels the queued repair');
+  assert.match(pause, /holdPausedReturn\(\)/, 'a pause stops the return walk');
+  const resume = slice('resumeCore: function () {', 'holdCasts:');
+  assert.match(resume, /rearmPausedReturn\(\)/, 'resume re-arms the walk the pause stopped');
   const dispatch = slice('function dispatch(fact)', '/* -------------------------------------------------------- wake lock');
   assert.match(dispatch, /fact\.type === 'start'[\s\S]*?cancelSoftRepair\(\)/, 'an accepted waiting start cancels it');
   const toggle = slice('recoverToggle.addEventListener', 'seatSelect.addEventListener');

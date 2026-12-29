@@ -3214,9 +3214,10 @@
   }
 
   // Bump when the saved-card pass learns a new cleanup step (2: white snow particles; 3: tiny
-  // specks, tall edge bars and frame overlap). A card saved or cleaned by an older build carries
-  // an older cleanRev and is offered to Clean once more.
-  var TROPHY_CLEAN_REV = 3;
+  // specks, tall edge bars and frame overlap; 4: card-frame rectangle protection, pale-blue and
+  // cyan particles, frame-overlap repair and rev-3 pillar hole fill). A card saved or cleaned by
+  // an older build carries an older cleanRev and is offered to Clean once more.
+  var TROPHY_CLEAN_REV = 4;
 
   function trophyCleanRev(rec) {
     if (!rec) return 0;
@@ -3260,6 +3261,12 @@
           scrimPixels: Number(meta.scrimPixels) || 0,
           edgeSpecks: Number(meta.edgeSpecks) || 0,
           whiteSpecks: Number(meta.whiteSpecks) || 0,
+          whitePixels: Number(meta.whitePixels) || 0,
+          blueSpecks: Number(meta.blueSpecks) || 0,
+          bluePixels: Number(meta.bluePixels) || 0,
+          repairedPixels: Number(meta.repairedPixels) || 0,
+          holesFilled: Number(meta.holesFilled) || 0,
+          holePixels: Number(meta.holePixels) || 0,
           removed: Number(meta.removed) || 0,
           cleanRev: TROPHY_CLEAN_REV,
           scrubbedAt: Date.now(),
@@ -3379,8 +3386,12 @@
     });
   }
 
-  /** Run the same speck cleanup used at capture time over one already-saved PNG. */
-  async function cleanTrophyBlob(blob) {
+  /**
+   * Run the same speck cleanup used at capture time over one already-saved PNG. With
+   * `opts.repairHoles` (an already-cleaned rev 1..3 blob with no backup) the rev-4 pillar hole
+   * repair runs after it; new captures and backups never get hole repair.
+   */
+  async function cleanTrophyBlob(blob, opts) {
     var timing = window.AutoFishTiming;
     if (!timing || typeof timing.stripCardSpecks !== 'function' || typeof timing.stripCardScrim !== 'function') return null;
     var img = await decodeTrophyImage(blob);
@@ -3403,10 +3414,23 @@
       if (!scrim || !scrim.d || !scrim.w || !scrim.h || !scrim.stats) return null;
       var cleaned = timing.stripCardSpecks({ d: scrim.d, w: scrim.w, h: scrim.h }, { pad: 8, minFrac: 0.01 });
       if (!cleaned || !cleaned.d || !cleaned.w || !cleaned.h || !cleaned.stats) return null;
+      var holes = { holesFilled: 0, holePixels: 0 };
+      if (opts && opts.repairHoles && typeof timing.repairCardFrameHoles === 'function') {
+        var fixed = timing.repairCardFrameHoles({ d: cleaned.d, w: cleaned.w, h: cleaned.h }, { minAlpha: 16 });
+        if (fixed && fixed.d && fixed.w === cleaned.w && fixed.h === cleaned.h && fixed.stats) {
+          cleaned = { d: fixed.d, w: cleaned.w, h: cleaned.h, crop: cleaned.crop, stats: cleaned.stats };
+          holes = fixed.stats;
+        }
+      }
       var stats = Object.assign({}, cleaned.stats, {
         scrimPixels: (scrim.stats && scrim.stats.scrimPixels) || 0,
+        holesFilled: holes.holesFilled || 0,
+        holePixels: holes.holePixels || 0,
       });
-      if (!cleaned.stats.removed && !cleaned.stats.edgeSpecks && !cleaned.stats.whiteSpecks && !stats.scrimPixels) return { skipped: true, stats: stats };
+      // A card whose only change is a cool particle, an overlap repair or a filled rev-3 hole must
+      // be saved with its new blob, never stamped with the current revision untouched.
+      if (!cleaned.stats.removed && !cleaned.stats.edgeSpecks && !cleaned.stats.whiteSpecks && !stats.scrimPixels &&
+          !cleaned.stats.blueSpecks && !cleaned.stats.repairedPixels && !stats.holesFilled) return { skipped: true, stats: stats };
       var out = document.createElement('canvas');
       out.width = cleaned.w;
       out.height = cleaned.h;
@@ -3451,7 +3475,8 @@
       rec.scrubCheckedAt = Date.now();
       if (result.skipped) {
         rec.captureClean = {
-          scrimPixels: 0, edgeSpecks: 0, whiteSpecks: 0, removed: 0, cleanRev: TROPHY_CLEAN_REV, backfilled: true,
+          scrimPixels: 0, edgeSpecks: 0, whiteSpecks: 0, whitePixels: 0, blueSpecks: 0, bluePixels: 0, repairedPixels: 0,
+          holesFilled: 0, holePixels: 0, removed: 0, cleanRev: TROPHY_CLEAN_REV, backfilled: true,
         };
       }
       await withTrophyStore(async function (store, tx) {
@@ -3485,7 +3510,10 @@
       for (var i = 0; i < targets.length; i++) {
         var rec = targets[i];
         showTrophyStatus('cleaning ' + (i + 1) + '/' + targets.length + '…', 0);
-        var result = await cleanTrophyBlob(rec.blob);
+        // Clean from the original capture when a backup exists, so rev-3 erasure in the current
+        // blob is discarded. Hole repair applies only to already-cleaned rev 1..3 blobs.
+        var rev = trophyCleanRev(rec);
+        var result = await cleanTrophyBlob(rec.backupBlob || rec.blob, { repairHoles: !rec.backupBlob && rev > 0 && rev <= 3 });
         if (!result) { failed++; continue; }
         var finished = result;
         if (finished.skipped) {
@@ -5109,6 +5137,13 @@
   function softRepairTick(status, now) {
     if (!softRepair) return false;
     if (!autoRecoverOn()) { cancelSoftRepair(); return false; }
+    // A user pause, a focus hold, idle or cooldown owns the page: a repair queued a moment earlier
+    // must not reload under it (a reload after Pause resumed the run and walked the character).
+    if (!state || state.phase === 'idle' || state.phase === 'cooldown' || state.phase === 'waiting' ||
+      (state.phase === 'paused' && (state.pauseReason === 'user' || state.pauseReason === 'focus'))) {
+      cancelSoftRepair();
+      return false;
+    }
     now = now || Date.now();
     if (now - softRepair.at < SOFT_REPAIR_WAIT_MS) return true;
     var job = softRepair;
@@ -5489,6 +5524,7 @@
       // navigate under it, and an Ask offer must not outlive the choice.
       cancelSoftRepair();
       clearPendingContinue();
+      pausedReturn = null;
       // A new core has a fresh detector. The watchdog starts it without a reducer action, so clear
       // the old pause credit here rather than carrying it across the restart.
       if (window.AutoFishSession && state && window.AutoFishSession.clearBlindPause) {
@@ -5515,10 +5551,21 @@
     stopCore: function () {
       cancelSoftRepair();
       clearPendingContinue();
+      pausedReturn = null;
       try { fish().stop(); } catch (e) {}
     },
-    pauseCore: function () { try { fish().pause(); } catch (e) {} },
-    resumeCore: function () { try { fish().resume(); } catch (e) {} },
+    pauseCore: function () {
+      // A pause is the user's control: a queued repair must not reload under it, and the return
+      // walk stops at once so no held key keeps the character walking.
+      cancelSoftRepair();
+      holdPausedReturn();
+      try { fish().pause(); } catch (e) {}
+    },
+    resumeCore: function () {
+      // Arming the walk must never keep the core paused: a re-arm error is not a resume failure.
+      try { rearmPausedReturn(); } catch (e) {}
+      try { fish().resume(); } catch (e) {}
+    },
     // A seat pause leaves the core running to watch for the prompt. This flag forbids the one act
     // that would destroy what it is watching for: a cast retry that puts a line in the water.
     holdCasts: function (a) { try { fish().holdCasts(!!a.on); } catch (e) {} },
@@ -5837,6 +5884,94 @@
     baseTodayMs = Math.max(baseTodayMs, live.todayMs);
   }
 
+  /** The return walk a pause stopped: armed again on Resume unless the character is seated. */
+  /** @type {{ spotId: string } | null} */
+  var pausedReturn = null;
+
+  /** The scene the page is in now, or null when the page cannot read it. */
+  /** @returns {string | null} */
+  function pageScene() {
+    try {
+      var f = fish();
+      var s = f && f.sceneName ? f.sceneName() : null;
+      return (typeof s === 'string' && s) ? s : null;
+    } catch (e) { return null; }
+  }
+
+  /**
+   * The scene where the character stands when the saved last seat is in another scene that has
+   * no World Map tile (for example Winter Cottage), or null when the route can still reach the
+   * saved seat. The armed route then tries the portable seat where the character stands instead
+   * of failing at once (the sit-here fallback in src/travel.js).
+   * @param {any} seat
+   * @returns {string | null}
+   */
+  function sitHereScene(seat) {
+    if (!seat || typeof seat.scene !== 'string' || !seat.scene) return null;
+    var scene = pageScene();
+    if (!scene || scene === seat.scene) return null;
+    var T = window.AutoFishTravel;
+    if (!T || typeof T.sceneMapLabel !== 'function') return null;
+    return T.sceneMapLabel(seat.scene) ? null : scene;
+  }
+
+  /**
+   * The banner lead for an armed return: where the route goes, or the sit-here fallback when the
+   * saved seat cannot be reached from here.
+   * @param {any} ret
+   * @returns {string}
+   */
+  function returnLead(ret) {
+    if (ret && ret.here) {
+      return 'last seat is in ' + ret.here.away + ' — cannot be reached from here; trying the seat here in ' + ret.here.place;
+    }
+    return 'returning to the ' + ret.spot.label;
+  }
+
+  /**
+   * True when the session phase may step the return walk. A user pause, a focus hold, idle and
+   * cooldown may not: the walk belongs to a live run, never to a paused panel.
+   * @param {any} st
+   * @returns {boolean}
+   */
+  function travelMayStep(st) {
+    if (!st) return false;
+    if (st.phase === 'running' || st.phase === 'waiting') return true;
+    if (st.phase !== 'paused') return false;
+    return st.pauseReason !== 'user' && st.pauseReason !== 'focus';
+  }
+
+  /**
+   * A pause is the user's control: remember an active return walk and stop it before the core
+   * pauses, so no held arrow key keeps the character walking under a paused panel. Resume arms the
+   * same spot again; armReturnSpot checks the seat first.
+   * @returns {boolean}
+   */
+  function holdPausedReturn() {
+    /** @type {any} */
+    var f = null;
+    try { f = fish(); } catch (e) { f = null; }
+    if (!f || typeof f.travelActive !== 'function' || !f.travelActive()) return false;
+    /** @type {any} */
+    var st = null;
+    try { st = f.travelState ? f.travelState() : null; } catch (e2) { st = null; }
+    var spotId = st && typeof st.spot === 'string' && st.spot ? st.spot : '';
+    if (spotId) pausedReturn = { spotId: spotId };
+    try { if (typeof f.travelCancel === 'function') f.travelCancel('paused'); } catch (e3) {}
+    return true;
+  }
+
+  /** Resume re-arms the walk a pause stopped; it stays disarmed when the character is seated. */
+  /** @returns {any} */
+  function rearmPausedReturn() {
+    if (!pausedReturn) return null;
+    var spotId = pausedReturn.spotId;
+    pausedReturn = null;
+    var ret = armReturnSpot({ returnSpot: spotId });
+    if (ret.armed && ret.spot) showTempBanner('resumed — ' + returnLead(ret), '', 12000);
+    return ret;
+  }
+
   /** Resolve and arm the return walk once; the repair and external branches share it. @param {any} live */
   function armReturnSpot(live) {
     var spotId = live && typeof live.returnSpot === 'string' && live.returnSpot ? live.returnSpot : null;
@@ -5867,7 +6002,21 @@
         armed = !!(core && core.returnToSpot && (seat ? core.returnToSpot(spot.id, seat) : core.returnToSpot(spot.id)));
       } catch (e) { armed = false; }
     }
-    return { spotId: spotId, spot: spot, seat: seat, seated: seated, armed: armed };
+    // The saved seat is in another scene that has no World Map tile and the page is in a different
+    // scene (for example a reload at the Fishing Pier while the last seat is in Winter Cottage):
+    // the route cannot reach the saved seat, so the banner says it tries the seat here instead.
+    /** @type {{ scene: string, away: string, place: string } | null} */
+    var here = null;
+    if (spot && !seated && seat) {
+      var hs = sitHereScene(seat);
+      if (hs) {
+        var TT = window.AutoFishTravel;
+        var away = (TT && typeof TT.sceneLabel === 'function') ? TT.sceneLabel(seat.scene) : seat.scene;
+        var place = (TT && typeof TT.sceneLabel === 'function') ? TT.sceneLabel(hs) : hs;
+        here = { scene: hs, away: away, place: place };
+      }
+    }
+    return { spotId: spotId, spot: spot, seat: seat, seated: seated, armed: armed, here: here };
   }
 
   /** The run this tab owns across reload or restore, or null. The tab id is the ownership proof. */
@@ -5966,7 +6115,7 @@
     persistReceiptDraft(Date.now());
     noteExternalReload({ at: ext.at, owned: true, resumed: true, reason: 'resumed' });
     var done = ext.navType === 'reload' ? 'page reloaded externally · run continued' : 'page restored · run continued';
-    if (ret.armed && ret.spot) showTempBanner(done + ' · returning to the ' + ret.spot.label, '', 12000);
+    if (ret.armed && ret.spot) showTempBanner(done + ' · ' + returnLead(ret), '', 12000);
     else if (ret.spot && ret.seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
     else if (ret.spot && !ret.armed) showTempBanner(done + ' · could not arm return to ' + ret.spot.label + ' — not travelling; sit manually', 'warn', 12000);
     else if (ret.spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
@@ -6088,7 +6237,7 @@
               : live.autoReloadWhy === 'manual'
                 ? 'game reloaded manually · run continued'
                 : 'game reloaded after a stuck catch · run continued';
-        if (armed && spot) showTempBanner(done + ' · returning to the ' + spot.label, '', 12000);
+        if (armed && spot) showTempBanner(done + ' · ' + returnLead(ret), '', 12000);
         else if (spot && seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
         else if (spot && !armed) showTempBanner(done + ' · could not arm return to ' + spot.label + ' — not travelling; sit manually', 'warn', 12000);
         else if (spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
@@ -11362,9 +11511,18 @@
     try {
       var f0 = fish();
       var travelBefore = f0 && f0.travelState ? f0.travelState() : null;
-      if (f0 && f0.travelStep) f0.travelStep();
+      // The walk belongs to a live run. A user pause or focus hold cancels a route still armed as a
+      // paused walk (no failure record); idle and cooldown stop it. The bot never walks the
+      // character under a paused or stopped panel.
+      var travelHeld = false;
+      if (travelMayStep(state)) {
+        if (f0 && f0.travelStep) f0.travelStep();
+      } else if (f0 && f0.travelActive && f0.travelActive() && f0.travelCancel) {
+        travelHeld = true;
+        f0.travelCancel(state && state.phase === 'paused' ? 'paused' : 'stopped');
+      }
       var travelAfter = f0 && f0.travelState ? f0.travelState() : null;
-      if (travelAfter && travelBefore && travelAfter.phase !== travelBefore.phase) {
+      if (!travelHeld && travelAfter && travelBefore && travelAfter.phase !== travelBefore.phase) {
         var travelWhere = travelAfter.label || 'seat';
         if (travelAfter.phase === 'done') showTempBanner('back at the ' + travelWhere + ' · fishing', 'success', 8000);
         else if (travelAfter.phase === 'failed') banner = 'return to the ' + travelWhere + ' failed — ' + (travelAfter.reason || 'unknown') + '; sit manually';

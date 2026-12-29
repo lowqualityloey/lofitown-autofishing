@@ -141,7 +141,12 @@
       walkPxPerMs: 0.09,
       walkStepMs: 400,
       walkMinMs: 80,
-      walkTolerance: 8,          // saved-facing axis may stop short; the cross axis must be reached
+      walkTolerance: 8,          // saved-facing stop-short tolerance while the cross axis is still open
+      walkSettleMs: 4000,        // no-move holds right after Play wait this long for the room before counting as walls
+      seatTryPx: 20,             // a blocked walk still this close to the saved seat clicks the seat (CAST decides)
+      routeCell: 6,              // grid cell for the collision-aware detour around obstacles
+      routeTol: 6,               // a route waypoint is reached within this many px on both axes
+      routeReroutes: 3,          // fresh routes requested after a blocked detour hold
       walkCapMs: 18000,
       walkUpMs: 0,
       nudgeUpMs: 600,
@@ -191,11 +196,13 @@
 
   /**
    * A dynamic seat may only walk, sit or verify while the game is still in the saved scene.
-   * A wrong or unreadable scene fails honestly instead of acting in the wrong zone.
+   * A wrong or unreadable scene fails honestly instead of acting in the wrong zone. A route in
+   * sit-here mode (s.here) sits in the current scene on purpose and skips the scene check.
    * @param {any} s @param {any} spot @param {any} o @param {number} now
    */
   function sceneGuard(s, spot, o, now) {
     if (!spot.dynamic) return null;
+    if (s.here) return null;
     const scene = (typeof o.scene === 'string' && o.scene) ? o.scene : null;
     if (!scene) return fail(s, 'last seat zone could not be read', now);
     if (scene !== spot.scene) {
@@ -217,6 +224,169 @@
   }
 
   /**
+   * Plan an axis-aligned route around obstacles on a square grid. `canStep(x, y, dx, dy)` returns
+   * what the game allows of a move from (x, y) by (dx, dy): an object {x, y} like the game's own
+   * collision resolve, or a boolean. A step is open when each requested axis keeps at least
+   * `minFrac` of its delta. Points are the starting cell centre, one point per turn, and the final
+   * target. A target the body cannot stand on (for example a seat on a stool collider, live
+   * 2026-12-29 Fishing Pier: the stool is 13.3 x 13.7 at 569.3,722.4 and the nearest standable
+   * cell centre is 15.6 px away) ends at the nearest reachable cell centre when that centre is
+   * within `goalReach` of the target. The tight grid box around the two ends is searched first;
+   * when it holds no route and `bounds` (the scene area) is given, the whole area is searched.
+   * @param {{x: number, y: number}} from
+   * @param {{x: number, y: number}} to
+   * @param {(x: number, y: number, dx: number, dy: number) => any} canStep
+   * @param {{cell?: number, margin?: number, maxCells?: number, minFrac?: number, goalReach?: number, bounds?: {x: number, y: number, width: number, height: number}}} [opts]
+   * @returns {{points: {x: number, y: number}[], cells: number} | null}
+   */
+  function planRoute(from, to, canStep, opts) {
+    if (!from || !to || typeof canStep !== 'function') return null;
+    if (![from.x, from.y, to.x, to.y].every(function (v) { return typeof v === 'number' && isFinite(v); })) return null;
+    const o = opts || {};
+    const cell = (typeof o.cell === 'number' && o.cell >= 2) ? o.cell : 6;
+    const minFrac = (typeof o.minFrac === 'number' && o.minFrac > 0 && o.minFrac <= 1) ? o.minFrac : 0.75;
+    const maxCells = (typeof o.maxCells === 'number' && o.maxCells > 0) ? o.maxCells : 9000;
+    const goalReach = (typeof o.goalReach === 'number' && o.goalReach >= 0) ? o.goalReach : 8;
+    /** @param {number} x @param {number} y @param {number} dx @param {number} dy */
+    const open = (x, y, dx, dy) => {
+      let r;
+      try { r = canStep(x, y, dx, dy); } catch (e) { return false; }
+      if (r === true) return true;
+      if (!r || typeof r !== 'object') return false;
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      if (ax > 0 && Math.abs(r.x - dx) > (1 - minFrac) * ax) return false;
+      if (ay > 0 && Math.abs(r.y - dy) > (1 - minFrac) * ay) return false;
+      return true;
+    };
+    /**
+     * Breadth-first search on the cell grid of one box. The exact target is always preferred: the
+     * search stops on the first cell that can step onto it. Without one, the nearest reachable
+     * cell centre is the goal when it lies within goalReach of the target.
+     * @param {{ox: number, oy: number, w: number, h: number}} box
+     * @param {number} cap
+     * @returns {{points: {x: number, y: number}[], cells: number} | null}
+     */
+    const search = (box, cap) => {
+      const cx = (/** @type {number} */ ix) => box.ox + ix * cell + cell / 2;
+      const cy = (/** @type {number} */ iy) => box.oy + iy * cell + cell / 2;
+      const prev = new Int32Array(box.w * box.h).fill(-1);
+      const seen = new Uint8Array(box.w * box.h);
+      /** @type {number[]} */
+      const queue = [];
+      // One seed: the nearest cell to the character it can step to from where it actually stands.
+      const six = Math.max(0, Math.min(box.w - 1, Math.floor((from.x - box.ox) / cell)));
+      const siy = Math.max(0, Math.min(box.h - 1, Math.floor((from.y - box.oy) / cell)));
+      /** @type {{ix: number, iy: number, d: number}[]} */
+      const seeds = [];
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const ix = six + dx, iy = siy + dy;
+          if (ix < 0 || iy < 0 || ix >= box.w || iy >= box.h) continue;
+          seeds.push({ ix: ix, iy: iy, d: Math.hypot(cx(ix) - from.x, cy(iy) - from.y) });
+        }
+      }
+      seeds.sort(function (a, b) { return a.d - b.d; });
+      for (let k = 0; k < seeds.length; k++) {
+        const sd = seeds[k];
+        if (!open(from.x, from.y, cx(sd.ix) - from.x, cy(sd.iy) - from.y)) continue;
+        const id = sd.iy * box.w + sd.ix;
+        seen[id] = 1;
+        prev[id] = -2;
+        queue.push(id);
+        break;
+      }
+      /** @type {number[][]} */
+      const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      let goal = -1;
+      /** @type {{x: number, y: number} | null} */
+      let goalPoint = null;
+      let nearest = -1;
+      let nearestD = Infinity;
+      for (let head = 0; head < queue.length; head++) {
+        const id = queue[head];
+        const ix = id % box.w;
+        const iy = (id - ix) / box.w;
+        const px = cx(ix), py = cy(iy);
+        const dtx = to.x - px, dty = to.y - py;
+        const dGoal = Math.hypot(dtx, dty);
+        if (dGoal < nearestD) { nearestD = dGoal; nearest = id; }
+        if (Math.abs(dtx) <= cell + 0.5 && Math.abs(dty) <= cell + 0.5 && open(px, py, dtx, dty)) {
+          goal = id;
+          goalPoint = { x: to.x, y: to.y };
+          break;
+        }
+        if (head >= cap) break;
+        for (let k = 0; k < DIRS.length; k++) {
+          const nx = ix + DIRS[k][0], ny = iy + DIRS[k][1];
+          if (nx < 0 || ny < 0 || nx >= box.w || ny >= box.h) continue;
+          const nid = ny * box.w + nx;
+          if (seen[nid]) continue;
+          const npx = cx(nx), npy = cy(ny);
+          if (!open(px, py, npx - px, npy - py)) continue;
+          seen[nid] = 1;
+          prev[nid] = id;
+          queue.push(nid);
+        }
+      }
+      if (goal < 0 && nearest >= 0 && nearestD <= goalReach) {
+        goal = nearest;
+        const nix = nearest % box.w;
+        goalPoint = { x: cx(nix), y: cy((nearest - nix) / box.w) };
+      }
+      if (goal < 0 || !goalPoint) return null;
+      /** @type {{x: number, y: number}[]} */
+      const cells = [];
+      for (let cur = goal; cur >= 0;) {
+        const ix = cur % box.w;
+        cells.push({ x: cx(ix), y: cy((cur - ix) / box.w) });
+        const p = prev[cur];
+        cur = p === -2 ? -1 : p;
+      }
+      cells.reverse();
+      // Turn points only: a cell between two collinear cells adds nothing to the walk.
+      const points = [];
+      for (let i = 0; i < cells.length; i++) {
+        const p = cells[i];
+        if (i > 0 && i < cells.length - 1) {
+          const a = cells[i - 1], b = cells[i + 1];
+          if ((a.x === p.x && b.x === p.x) || (a.y === p.y && b.y === p.y)) continue;
+        }
+        const last = points.length ? points[points.length - 1] : null;
+        if (last && last.x === p.x && last.y === p.y) continue;
+        points.push(p);
+      }
+      const tail = points.length ? points[points.length - 1] : null;
+      if (tail && tail.x === goalPoint.x && tail.y === goalPoint.y) points.pop();
+      points.push(goalPoint);
+      return { points: points, cells: cells.length };
+    };
+    // Grid box around the two ends; shrink the margin when the area would exceed maxCells. Only
+    // the first box that fits is searched: the whole area below covers every other detour.
+    const margins = [96, 48, 16, 0];
+    for (let m = 0; m < margins.length; m++) {
+      const mg = margins[m];
+      const ox = Math.floor((Math.min(from.x, to.x) - mg) / cell) * cell;
+      const oy = Math.floor((Math.min(from.y, to.y) - mg) / cell) * cell;
+      const w = Math.ceil((Math.max(from.x, to.x) + mg - ox) / cell);
+      const h = Math.ceil((Math.max(from.y, to.y) + mg - oy) / cell);
+      if (w <= 0 || h <= 0 || w * h > maxCells) continue;
+      const route = search({ ox: ox, oy: oy, w: w, h: h }, maxCells);
+      if (route) return route;
+      break;
+    }
+    // Whole scene area: a wall can force the way outside the straight box between the ends (live
+    // 2026-12-29 Fishing Pier: from 441,382 the way to the pier ran 140 px left of the box edge).
+    const b = o.bounds;
+    if (b && [b.x, b.y, b.width, b.height].every(function (v) { return typeof v === 'number' && isFinite(v); }) && b.width > 0 && b.height > 0) {
+      const ox = Math.floor(b.x / cell) * cell;
+      const oy = Math.floor(b.y / cell) * cell;
+      const w = Math.ceil((b.x + b.width - ox) / cell);
+      const h = Math.ceil((b.y + b.height - oy) / cell);
+      if (w > 0 && h > 0 && w * h <= 40000) return search({ ox: ox, oy: oy, w: w, h: h }, w * h);
+    }
+    return null;
+  }
+  /**
    * A fresh route. `now` and every later clock are the same millisecond clock.
    * @param {any} spotOrId a spot id or a built spot (for example lastSeatSpot(seat))
    * @param {number} now
@@ -226,16 +396,18 @@
     return {
       spot: spot.id,
       def: spot,
-      step: 'boot',          // boot|play|map|mapWait|zoneWait|walkSeat|walkLeft|walkUp|sit|sitWait|sitRetry|verify|verifyNudge|done|failed
+      step: 'boot',          // boot|play|sitHere|map|mapWait|zoneWait|walkSeat|walkRoute|walkLeft|walkUp|sit|sitWait|sitRetry|verify|verifyNudge|done|failed
       startedAt: now,
       deadline: now + spot.budgetMs,
       stepAt: now,
       until: now,            // no action is due before this
       hiddenAt: null,        // first tick seen with visible:false; clocks shift when visible returns
       reason: null,
+      here: false,           // sit-here fallback: the saved scene cannot be reached, sit where the character stands
+      hereScene: null,       // the scene the sit-here fallback sits in
       sceneAt: 0,
       attempts: { map: 0, seat: 0, nudge: 0 },
-      walk: { leftMs: 0, fixed: 0, slow: 0, blind: 0, lastAxis: null, lastX: null, lastY: null, stuckX: 0, stuckY: 0, crossReached: false, crossDir: 0 },
+      walk: { leftMs: 0, fixed: 0, slow: 0, blind: 0, moved: false, lastAxis: null, lastX: null, lastY: null, stuckX: 0, stuckY: 0, crossReached: false, crossDir: 0, askRoute: false, reroutes: 0, route: null, routeI: 0, stuck: 0 },
       lastAction: null,
       actions: 0,
     };
@@ -243,8 +415,9 @@
 
   /**
    * The HUD is visible after Play. A fixed spot opens the map. A dynamic spot walks directly when
-   * the page is already in its scene, opens the map when the scene has a button, waits briefly for
-   * an unreadable scene, or fails instead of walking in the wrong zone.
+   * the page is already in its scene, opens the map when the saved scene has a tile, waits briefly
+   * for an unreadable scene, or falls back to sitting where the character stands when the saved
+   * scene has no map tile (for example Winter Cottage) and cannot be reached from here.
    * @param {any} s @param {any} spot @param {any} o @param {number} now
    */
   function startFromTown(s, spot, o, now) {
@@ -270,7 +443,14 @@
       go(s, 'mapWait', now, 400);
       return { state: s, action: action('clickMap') };
     }
-    return fail(s, 'last seat is in ' + sceneLabel(spot.scene) + ' and cannot be reached from the map', now);
+    // The saved seat is in another scene with no World Map tile (for example Winter Cottage) and
+    // the page is in a different scene (for example the Fishing Pier after a reload there). The
+    // route cannot walk to the saved seat from here: try the portable seat where the character
+    // stands and let the CAST prompt decide ("sit here"). The scene guard skips this fallback.
+    s.here = true;
+    s.hereScene = scene;
+    go(s, 'sitHere', now, 0);
+    return next(s, o, now);
   }
 
   /**
@@ -280,13 +460,18 @@
    *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null),
    *   playerY (number | null), scene (string | null), seated, prompt,
    *   visible (boolean; false while the page cannot act — the walk waits without spending caps),
-   *   fps (number | null — the game's own frame rate, so a stalled page is not blamed on the walk)
+   *   fps (number | null — the game's own frame rate, so a stalled page is not blamed on the walk),
+   *   canRoute (boolean; the page can read the game's collision data), route ({points} | null —
+   *   the collision-aware detour answered after a blocked walk set state.walk.askRoute),
+   *   seatObject (boolean; the sit target is a registered seat object sat on with the interact
+   *   key, so the face-key nudge hold is skipped: on open ground it would walk the character off
+   *   the seat before a retried interact press)
    *
    * Actions it can return:
    *   clickPlay | clickMap | clickZone | sit | hold {key, ms} | wait | done | fail {reason}
    *
    * @param {any} state
-   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, scene?: string | null, cameraLeft?: number | null, playerX?: number | null, playerY?: number | null, seated?: boolean, prompt?: boolean, visible?: boolean, fps?: number | null}} obs
+   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, scene?: string | null, cameraLeft?: number | null, playerX?: number | null, playerY?: number | null, seated?: boolean, prompt?: boolean, visible?: boolean, fps?: number | null, canRoute?: boolean, route?: { points: { x: number, y: number }[] } | null, seatObject?: boolean}} obs
    * @param {number} now
    * @returns {{state: any, action: any}}
    */
@@ -341,6 +526,23 @@
         if (now - s.stepAt > spot.playCapMs) return fail(s, 'play did not enter town', now);
         s.until = now + 500;
         return { state: s, action: action('wait') };
+
+      case 'sitHere': {
+        // Sit-here fallback: the saved last seat is in a scene this one cannot reach. The room can
+        // still be settling right after Play (the walk settle window exists for the same reason),
+        // so the first seat click waits walkSettleMs from the HUD. A character already seated or
+        // showing the CAST prompt skips the click.
+        if (o.seated || o.prompt) {
+          go(s, 'verify', now, 0);
+          return next(s, o, now);
+        }
+        if (now - s.stepAt < (spot.walkSettleMs || 0)) {
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+        go(s, 'sitWait', now, spot.seatCapMs);
+        return { state: s, action: action('sit') };
+      }
 
       case 'mapWait':
         if (o.mapOpen) {
@@ -457,10 +659,33 @@
           return { state: s, action: action('wait') };
         }
         s.walk.blind = 0;
-        // Only the saved-facing axis may stop short (inside its 8 px tolerance): the sit click
-        // accepts a short final approach along that axis. The cross axis must be reached: a
-        // hold on it has to touch or cross the target line. A cross axis still short of the
-        // target (for example, blocked by a wall) keeps walking or fails; it never sits.
+        // A collision-aware route was requested after the straight walk hit walls: follow it.
+        if (s.walk.askRoute) {
+          s.walk.askRoute = false;
+          const routePts = (o.route && Array.isArray(o.route.points) && o.route.points.length) ? o.route.points : null;
+          if (!routePts) return fail(s, 'did not reach the last seat', now);
+          s.walk.reroutes = (s.walk.reroutes || 0) + 1;
+          s.walk.route = routePts;
+          s.walk.routeI = 0;
+          // The detour gets its own hold-time budget. The straight walk before it can spend the
+          // whole walkCapMs (live 2026-12-29 Fishing Pier: 12 holds while the reloaded room was
+          // still settling + 12 straight holds spent 9.6 s, the 120-cell route needed about 8.6 s
+          // more and the walk failed 12 px before the last corner of the route). The total budget
+          // (budgetMs) and routeReroutes still bound the walk.
+          s.walk.leftMs = 0;
+          s.walk.stuck = 0;
+          s.walk.stuckX = 0;
+          s.walk.stuckY = 0;
+          s.walk.lastAxis = null;
+          s.walk.lastX = null;
+          s.walk.lastY = null;
+          go(s, 'walkRoute', now, 0);
+          return next(s, o, now);
+        }
+        // Only the saved-facing axis may stop short (inside its 8 px tolerance) while the cross
+        // axis is still open. The cross axis must be reached: a hold on it has to touch or cross
+        // the target line. A walk that runs out of usable axes while still close to the seat
+        // tries the seat instead of failing (see the blocked fallback below).
         const faceHoriz = spot.faceKey === 'ArrowLeft' || spot.faceKey === 'ArrowRight';
         const faceAxis = faceHoriz ? 'x' : 'y';
         const crossAxis = faceHoriz ? 'y' : 'x';
@@ -490,17 +715,24 @@
           return { state: s, action: action('wait') };
         }
         s.walk.slow = 0;
-        // A hold that moved less than 0.75 px means a wall blocks that axis. The count is
-        // consecutive: any real movement on the axis clears it.
+        // A hold that moved less than 0.75 px can mean a wall blocks that axis. The count is
+        // consecutive: any real movement on the axis clears it. Right after Play the room can
+        // still be settling and the first holds move nothing (live 2026-12-29: three holds on
+        // each axis moved 0 px, then the seat click at the same spot showed CAST), so a no-move
+        // hold is not counted as a wall until the character has moved once or the settle window
+        // has passed.
         if (s.walk.lastAxis && s.walk.lastX != null) {
           const moved = Math.abs(px - s.walk.lastX) + Math.abs(py - s.walk.lastY);
+          const settleMs = spot.walkSettleMs || 0;
           if (moved < 0.75) {
-            if (s.walk.lastAxis === 'x') s.walk.stuckX = (s.walk.stuckX || 0) + 1;
-            else s.walk.stuckY = (s.walk.stuckY || 0) + 1;
-          } else if (s.walk.lastAxis === 'x') {
-            s.walk.stuckX = 0;
+            if (s.walk.moved || now - s.stepAt >= settleMs) {
+              if (s.walk.lastAxis === 'x') s.walk.stuckX = (s.walk.stuckX || 0) + 1;
+              else s.walk.stuckY = (s.walk.stuckY || 0) + 1;
+            }
           } else {
-            s.walk.stuckY = 0;
+            s.walk.moved = true;
+            if (s.walk.lastAxis === 'x') s.walk.stuckX = 0;
+            else s.walk.stuckY = 0;
           }
         }
         // Approach on the facing axis last, so the last movement usually sets the sit facing.
@@ -516,7 +748,28 @@
         let axis = null;
         if (usable(crossAxis)) axis = crossAxis;
         else if (usable(faceAxis)) axis = faceAxis;
-        if (!axis) return fail(s, 'did not reach the last seat', now);
+        if (!axis) {
+          // No axis left to walk: the seat is reached, or a wall blocks the way inside the stop
+          // short tolerance. Live 2026-12-29 (Winter Cottage): a return was blocked three holds
+          // on each axis 8.4 px across and 13.5 px short of the saved seat; the seat click sits
+          // the character on a portable seat where it stands and the CAST prompt appeared there.
+          // So a walk that is still close to the saved seat tries the seat: the CAST prompt check
+          // proves the spot, and a dry seat still fails honestly with 'no cast prompt'.
+          const seatTry = spot.seatTryPx || 0;
+          if (crossErr <= seatTry && faceErr <= seatTry) {
+            go(s, 'sitWait', now, spot.seatCapMs);
+            return { state: s, action: action('sit') };
+          }
+          // Both axes are blocked by the scene's walls. Ask the adapter for a route that walks
+          // around them when the page can read the game's collision data; without that data the
+          // failure is the same honest one as before.
+          if (o.canRoute && (s.walk.reroutes || 0) < (spot.routeReroutes || 3)) {
+            s.walk.askRoute = true;
+            s.until = now + 50;
+            return { state: s, action: action('wait') };
+          }
+          return fail(s, 'did not reach the last seat', now);
+        }
         if (s.walk.leftMs >= spot.walkCapMs) {
           return fail(s, fps != null && fps < spot.minFps ? stallReason(fps) : 'did not reach the last seat', now);
         }
@@ -526,6 +779,107 @@
           : (d > 0 ? 'ArrowDown' : 'ArrowUp');
         const ms = Math.max(spot.walkMinMs || 80, Math.min(spot.walkStepMs, Math.round(Math.abs(d) / spot.walkPxPerMs)));
         if (axis === crossAxis) s.walk.crossDir = d > 0 ? 1 : -1;
+        s.walk.leftMs += ms;
+        s.walk.lastAxis = axis;
+        s.walk.lastX = px;
+        s.walk.lastY = py;
+        s.until = now + ms + 120;
+        return { state: s, action: action('hold', { key: key, ms: ms }) };
+      }
+
+      case 'walkRoute': {
+        {
+          const bad = sceneGuard(s, spot, o, now);
+          if (bad) return bad;
+        }
+        if (o.seated) {
+          go(s, 'verify', now, 0);
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+        const px = typeof o.playerX === 'number' && isFinite(o.playerX) ? o.playerX : null;
+        const py = typeof o.playerY === 'number' && isFinite(o.playerY) ? o.playerY : null;
+        if (px == null || py == null) {
+          s.walk.blind = (s.walk.blind || 0) + 1;
+          if (s.walk.blind >= 10) return fail(s, 'cannot read the player position', now);
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+        s.walk.blind = 0;
+        const fps = readFps(o.fps);
+        if (fps != null && fps < spot.stallFps) {
+          if (++s.walk.slow >= 2) return fail(s, stallReason(fps), now);
+          s.until = now + 500;
+          return { state: s, action: action('wait') };
+        }
+        s.walk.slow = 0;
+        const tol = spot.routeTol || 4;
+        const pts = Array.isArray(s.walk.route) ? s.walk.route : [];
+        /** @type {{x: number, y: number} | null} */
+        let wp = null;
+        while (s.walk.routeI < pts.length) {
+          const p0 = pts[s.walk.routeI];
+          if (Math.abs(p0.x - px) <= tol && Math.abs(p0.y - py) <= tol) { s.walk.routeI++; continue; }
+          wp = p0;
+          break;
+        }
+        if (!wp) {
+          // Route exhausted: the seat is within reach, so click it and let CAST decide.
+          go(s, 'sitWait', now, spot.seatCapMs);
+          return { state: s, action: action('sit') };
+        }
+        const dx = wp.x - px;
+        const dy = wp.y - py;
+        const adx = Math.abs(dx);
+        const ady = Math.abs(dy);
+        // A hold that moved less than 0.75 px means that axis is blocked at this spot. The next
+        // hold tries the other axis toward the waypoint first (live 2026-12-29 Fishing Pier: the
+        // walk skipped the turn 237,591 inside the 6 px waypoint tolerance and pushed left into
+        // a stool at 231.69,596.96, while a short hold up was open). The character is stuck only
+        // when the blocked axis has no other axis to try, or the other axis is blocked too: then
+        // it asks for a fresh route from where it stands (bounded by routeReroutes).
+        let blocked = null;
+        if (s.walk.lastAxis && s.walk.lastX != null) {
+          const moved = Math.abs(px - s.walk.lastX) + Math.abs(py - s.walk.lastY);
+          if (moved < 0.75) {
+            blocked = s.walk.lastAxis;
+            s.walk.stuck = (s.walk.stuck || 0) + 1;
+            if (s.walk.stuck >= 2) {
+              if ((s.walk.reroutes || 0) >= (spot.routeReroutes || 3)) return fail(s, 'did not reach the last seat', now);
+              s.walk.askRoute = true;
+              s.walk.route = null;
+              s.walk.routeI = 0;
+              s.walk.stuck = 0;
+              s.walk.lastAxis = null;
+              s.walk.lastX = null;
+              s.walk.lastY = null;
+              go(s, 'walkSeat', now, 50);
+              return { state: s, action: action('wait') };
+            }
+          } else {
+            s.walk.stuck = 0;
+          }
+        }
+        const faceHoriz = spot.faceKey === 'ArrowLeft' || spot.faceKey === 'ArrowRight';
+        const crossAxis = faceHoriz ? 'y' : 'x';
+        // Walk the axis with the larger error; on a tie take the cross axis so the saved-facing
+        // axis usually moves last, as in the straight walk.
+        let axis = adx > ady ? 'x' : ady > adx ? 'y' : crossAxis;
+        if (axis === 'x' && adx < 0.5) axis = 'y';
+        else if (axis === 'y' && ady < 0.5) axis = 'x';
+        if (axis === blocked) {
+          const other = axis === 'x' ? 'y' : 'x';
+          if ((other === 'x' ? adx : ady) > 0.5) axis = other;
+        }
+
+        const d = axis === 'x' ? dx : dy;
+        const key = axis === 'x'
+          ? (d > 0 ? 'ArrowRight' : 'ArrowLeft')
+          : (d > 0 ? 'ArrowDown' : 'ArrowUp');
+        const ms = Math.max(spot.walkMinMs || 80, Math.min(spot.walkStepMs || 400, Math.round(Math.abs(d) / spot.walkPxPerMs)));
+        if (s.walk.leftMs >= spot.walkCapMs) {
+          return fail(s, fps != null && fps < spot.minFps ? stallReason(fps) : 'did not reach the last seat', now);
+        }
         s.walk.leftMs += ms;
         s.walk.lastAxis = axis;
         s.walk.lastX = px;
@@ -547,10 +901,16 @@
           return { state: s, action: action('wait') };
         }
         if (s.attempts.seat === 0) {
+          s.attempts.seat = 1;
+          // A seat object on open ground (not a stool collider) is walked away from by the
+          // face-key hold when the interact press missed: retry the interact press only.
+          if (o.seatObject === true) {
+            go(s, 'sitRetry', now, 0);
+            return next(s, o, now);
+          }
           // One nudge: stand, face the water, sit again. The 600 ms hold is the shortest live tap
           // that both stands a seated character and sets sit_up; shorter holds leave it sit_right,
           // where the seat reads as taken but CAST! never appears.
-          s.attempts.seat = 1;
           go(s, 'sitRetry', now, spot.nudgeUpMs + 150);
           return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
         }
@@ -577,6 +937,12 @@
         if (now - s.stepAt >= spot.verifyCapMs) {
           if (s.attempts.nudge === 0) {
             s.attempts.nudge = 1;
+            // The face-key hold walks a character off a seat object on open ground before the
+            // second interact press: re-press without the hold.
+            if (o.seatObject === true) {
+              go(s, 'verifyNudge', now, 0);
+              return next(s, o, now);
+            }
             go(s, 'verifyNudge', now, spot.nudgeUpMs + 150);
             return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
           }
@@ -607,5 +973,12 @@
     return s.step;
   }
 
-  return { LAST_SEAT, SPOTS, DEFAULT_SPOT, sceneLabel, sceneMapLabel, lastSeatSpot, spotOf, trySpot, start, next, phaseOf };
+  /** True when the planner's state has asked the adapter for a collision-aware route. The
+   * adapter reads this flag through the planner, so no host code reads the walk state. */
+  /** @param {any} s */
+  function wantsRoute(s) {
+    return !!(s && s.walk && s.walk.askRoute);
+  }
+
+  return { LAST_SEAT, SPOTS, DEFAULT_SPOT, sceneLabel, sceneMapLabel, lastSeatSpot, spotOf, trySpot, planRoute, start, next, phaseOf, wantsRoute };
 });

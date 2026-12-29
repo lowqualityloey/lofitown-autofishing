@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lofi.town AutoFish
 // @namespace    lofitown-autofishing
-// @version      3.9.136
+// @version      3.9.137
 // @description  Casts, reels and presses the dial on lofi.town. Panel included; no server, no bookmarklet.
 // @downloadURL  https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
 // @updateURL    https://github.com/lowqualityloey/lofitown-autofishing-dist/releases/latest/download/autofish.user.js
@@ -7024,6 +7024,170 @@ const SPECIES = [
   }
 
   /**
+   * Detect the catch card's outer frame rectangle from the opaque silhouette of a cleaned crop.
+   *
+   * Rev 4 protects card art by never clearing a bright pixel inside this rectangle. The frame
+   * width is the mode of the longest opaque horizontal run over the rows close to the widest run;
+   * the frame height is the mode of the longest opaque vertical run over the card columns. Using
+   * the mode ignores fish art that widens single rows or columns (Whale Shark tail row, fins).
+   * A fully opaque image (no transparent padding) returns the whole image, which keeps every pixel
+   * protected. Returns null when the silhouette does not look like a portrait card (run < 40 px,
+   * frame < 120 px, aspect outside 0.60..1.0), so the caller falls back to the opened opaque body.
+   * @param {{ d?: Uint8Array | Uint8ClampedArray, w?: number, h?: number } | null | undefined} r
+   * @param {{ minAlpha?: number }} [o]
+   * @returns {{ x0: number, y0: number, x1: number, y1: number } | null}
+   */
+  function cardFrameRect(r, o) {
+    if (!r || !r.d || !r.w || !r.h) return null;
+    const w = r.w | 0, h = r.h | 0, n = w * h;
+    if (n <= 0 || r.d.length < n * 4) return null;
+    const minAlpha = o && o.minAlpha != null ? o.minAlpha : 16;
+    const d = r.d;
+    const rowLen = new Int32Array(h), rowX0 = new Int32Array(h), rowX1 = new Int32Array(h);
+    let wMax = 0;
+    for (let y = 0; y < h; y++) {
+      let best = 0, bx0 = 0, bx1 = 0, x = 0;
+      const base = y * w;
+      while (x < w) {
+        if (d[(base + x) * 4 + 3] <= minAlpha) { x++; continue; }
+        const s = x;
+        while (x < w && d[(base + x) * 4 + 3] > minAlpha) x++;
+        if (x - s > best) { best = x - s; bx0 = s; bx1 = x - 1; }
+      }
+      rowLen[y] = best; rowX0[y] = bx0; rowX1[y] = bx1;
+      if (best > wMax) wMax = best;
+    }
+    const colLen = new Int32Array(w), colY0 = new Int32Array(w), colY1 = new Int32Array(w);
+    let hMax = 0;
+    for (let x = 0; x < w; x++) {
+      let best = 0, by0 = 0, by1 = 0, y = 0;
+      while (y < h) {
+        if (d[(y * w + x) * 4 + 3] <= minAlpha) { y++; continue; }
+        const s = y;
+        while (y < h && d[(y * w + x) * 4 + 3] > minAlpha) y++;
+        if (y - s > best) { best = y - s; by0 = s; by1 = y - 1; }
+      }
+      colLen[x] = best; colY0[x] = by0; colY1[x] = by1;
+      if (best > hMax) hMax = best;
+    }
+    if (wMax < 40 || hMax < 40) return null;
+    /** @param {number[]} vals */
+    const modeOf = (vals) => {
+      let best = 0, bestN = 0;
+      const seen = new Map();
+      for (let i = 0; i < vals.length; i++) {
+        const c = (seen.get(vals[i]) || 0) + 1;
+        seen.set(vals[i], c);
+        if (c > bestN) { bestN = c; best = vals[i]; }
+      }
+      return best;
+    };
+    const wideLen = [];
+    for (let y = 0; y < h; y++) if (rowLen[y] >= 0.6 * wMax) wideLen.push(rowLen[y]);
+    if (!wideLen.length) return null;
+    const wCard = modeOf(wideLen);
+    const wideX0 = [], wideX1 = [];
+    for (let y = 0; y < h; y++) {
+      if (rowLen[y] >= 0.6 * wMax && Math.abs(rowLen[y] - wCard) <= 2) { wideX0.push(rowX0[y]); wideX1.push(rowX1[y]); }
+    }
+    if (!wideX0.length) return null;
+    const x0 = modeOf(wideX0), x1 = modeOf(wideX1);
+    const tallLen = [];
+    for (let x = Math.max(0, x0); x <= Math.min(w - 1, x1); x++) if (colLen[x] >= 0.6 * hMax) tallLen.push(colLen[x]);
+    if (!tallLen.length) return null;
+    const hCard = modeOf(tallLen);
+    const tallY0 = [], tallY1 = [];
+    for (let x = Math.max(0, x0); x <= Math.min(w - 1, x1); x++) {
+      if (colLen[x] >= 0.6 * hMax && Math.abs(colLen[x] - hCard) <= 2) { tallY0.push(colY0[x]); tallY1.push(colY1[x]); }
+    }
+    if (!tallY0.length) return null;
+    const y0 = modeOf(tallY0), y1 = modeOf(tallY1);
+    const W = x1 - x0 + 1, H = y1 - y0 + 1;
+    if (W < 120 || H < 120) return null;
+    const aspect = W / H;
+    if (aspect < 0.6 || aspect > 1.0) return null;
+    if (x0 < 0 || y0 < 0 || x1 >= w || y1 >= h) return null;
+    return { x0: x0, y0: y0, x1: x1, y1: y1 };
+  }
+
+  /**
+   * Approximate rev-4 repair for card PNGs already cleaned by rev 1..3 without a backup.
+   *
+   * Rev-3 cleanup erased pure-white frame trim bars (measured 12x45 slots and 3x6 notches) from
+   * Legendary and Secret pillar bands; those pixels are gone from the PNG. Stored evidence (9
+   * cards, 2026-12-29) shows every erased slot is a transparent vertical run inside the left or
+   * right pillar band between the pillar top and bottom: each such run is filled opaque white,
+   * the colour of the erased trim. The scan is limited to the outer t px columns of the card
+   * frame rectangle (t = max(6, round(0.055 * frame width))) and rows between pillar top + t and
+   * pillar bottom - t, so rounded corners, fish-art gaps and the parchment interior are never
+   * touched. Runs longer than max(48, 0.2 * frame height) px are skipped. Returns a new buffer
+   * and stats; holes are 0 when no rectangle is found or no run is enclosed.
+   * @param {{ d?: Uint8Array | Uint8ClampedArray, w?: number, h?: number } | null | undefined} r
+   * @param {{ minAlpha?: number }} [o]
+   */
+  function repairCardFrameHoles(r, o) {
+    if (!r || !r.d || !r.w || !r.h) return null;
+    const w = r.w | 0, h = r.h | 0, n = w * h;
+    if (n <= 0 || r.d.length < n * 4) return null;
+    const minAlpha = o && o.minAlpha != null ? o.minAlpha : 16;
+    const d = new Uint8ClampedArray(n * 4);
+    d.set(r.d.length === n * 4 ? r.d : r.d.subarray(0, n * 4));
+    const stats = { holesFilled: 0, holePixels: 0 };
+    const rect = cardFrameRect({ d: d, w: w, h: h }, { minAlpha: minAlpha });
+    if (!rect) return { d: d, w: w, h: h, stats: stats };
+    const x0 = rect.x0, y0 = rect.y0, x1 = rect.x1, y1 = rect.y1;
+    const W = x1 - x0 + 1, H = y1 - y0 + 1;
+    const t = Math.max(6, Math.round(0.055 * W));
+    /** @param {number} x @param {number} from @param {number} step */
+    const firstOpaque = (x, from, step) => {
+      for (let y = from; y >= y0 && y <= y1; y += step) if (d[(y * w + x) * 4 + 3] > minAlpha) return y;
+      return -1;
+    };
+    const topA = firstOpaque(x0, y0, 1), topB = firstOpaque(x1, y0, 1);
+    const botA = firstOpaque(x0, y1, -1), botB = firstOpaque(x1, y1, -1);
+    if (topA < 0 || topB < 0 || botA < 0 || botB < 0) return { d: d, w: w, h: h, stats: stats };
+    const pTop = Math.max(topA, topB), pBot = Math.min(botA, botB);
+    if (pBot - pTop < 2 * t) return { d: d, w: w, h: h, stats: stats };
+    const maxRun = Math.max(48, Math.round(0.2 * H));
+    const fill = new Uint8Array(n);
+    for (let y = pTop + t; y <= pBot - t; y++) {
+      for (let k = 0; k < t; k++) {
+        for (let c = 0; c < 2; c++) {
+          const x = c === 0 ? x0 + k : x1 - k;
+          if (c === 1 && x0 + k === x) continue;
+          const p = y * w + x;
+          if (fill[p] || d[p * 4 + 3] > minAlpha) continue;
+          let ya = y - 1;
+          while (ya >= pTop && d[(ya * w + x) * 4 + 3] <= minAlpha) ya--;
+          if (ya < pTop) continue;
+          let yb = y + 1;
+          while (yb <= pBot && d[(yb * w + x) * 4 + 3] <= minAlpha) yb++;
+          if (yb > pBot || yb - ya - 1 > maxRun) continue;
+          fill[p] = 1;
+          d[p * 4] = 255; d[p * 4 + 1] = 255; d[p * 4 + 2] = 255; d[p * 4 + 3] = 255;
+          stats.holePixels++;
+        }
+      }
+    }
+    const stack = new Int32Array(n);
+    for (let p0 = 0; p0 < n; p0++) {
+      if (fill[p0] !== 1) continue;
+      stats.holesFilled++;
+      let head = 0, tail = 1;
+      stack[0] = p0; fill[p0] = 2;
+      while (head < tail) {
+        const at = stack[head++];
+        const x = at % w, y = (at - x) / w;
+        if (x > 0) { const q = at - 1; if (fill[q] === 1) { fill[q] = 2; stack[tail++] = q; } }
+        if (x + 1 < w) { const q = at + 1; if (fill[q] === 1) { fill[q] = 2; stack[tail++] = q; } }
+        if (y > 0) { const q = at - w; if (fill[q] === 1) { fill[q] = 2; stack[tail++] = q; } }
+        if (y + 1 < h) { const q = at + w; if (fill[q] === 1) { fill[q] = 2; stack[tail++] = q; } }
+      }
+    }
+    return { d: d, w: w, h: h, stats: stats };
+  }
+
+  /**
    * Remove detached FX from a scrim-stripped catch card.
    *
    * The live 3.9.74 store had 37 PNGs, all carrying detached sparkle components (max 216 px).
@@ -7091,6 +7255,7 @@ const SPECIES = [
     // solid card by two pixels; what survives as a small, warm, edge-adjacent island is FX,
     // not card art. The threshold is deliberately tiny so fins and card trim stay intact.
     let edgeSpecks = 0, edgePixels = 0, whiteSpecks = 0, whitePixels = 0;
+    let blueSpecks = 0, bluePixels = 0, repairedPixels = 0;
     const coreR = 2;
     const edgeMax = 256;
     const core = new Uint8Array(n);
@@ -7194,155 +7359,202 @@ const SPECIES = [
         }
       }
 
-      // Cool white ambient particles (winter snow, sparkles) are drawn behind the card, so they
-      // survive the dark-scrim pass as opaque pure-white blobs near the frame edge. Live cards
-      // carried 3x3 specks outside the frame (Shiny Mackerel, Manta Ray) and tall 12-15x45 bars
-      // over the frame (White Lobster), so the gate is scale-aware and no longer requires a single
-      // compact blob: tiny specks, tall thin bars and frame-overlap particles are matched by shape,
-      // edge proximity and the rebuilt card body. Interior white art, wide card trim and small
-      // detail inside the card rectangle stay protected.
-      const q = Math.max(1, Math.min(w, h) / 380);
-      const whiteMin = 236;
-      const whiteMinSide = Math.max(2, Math.round(2 * q));
-      const whiteMinArea = Math.max(4, Math.round(4 * q * q));
-      const whiteMaxSide = Math.max(28, Math.round(48 * q));
-      const whiteMaxArea = Math.max(512, Math.round(1024 * q * q));
-      const whiteAspect = 4.2;
-      const whiteAt = new Int32Array(n);
-      const white = new Uint8Array(n);
-      let nearWhite = 0;
-      let solidMinX = w, solidMinY = h, solidMaxX = -1, solidMaxY = -1;
-      for (let p = 0; p < n; p++) {
-        if (d[p * 4 + 3] <= minAlpha) continue;
-        if (d[p * 4] >= whiteMin && d[p * 4 + 1] >= whiteMin && d[p * 4 + 2] >= whiteMin) { white[p] = 1; nearWhite++; }
-        else {
-          const x = p % w, y = (p - x) / w;
-          if (x < solidMinX) solidMinX = x;
-          if (x > solidMaxX) solidMaxX = x;
-          if (y < solidMinY) solidMinY = y;
-          if (y > solidMaxY) solidMaxY = y;
-        }
+    }
+
+    // Rev 4: bright and cool ambient particles (white snow sparkles, pale-blue and cyan circles
+    // and pluses) sit outside or across the card frame, while Legendary and Secret cards carry
+    // pure-white trim bars and blocks inside the frame. The pass finds the card frame rectangle
+    // first (cardFrameRect) and never clears a pixel inside it. Candidates are near-white
+    // (r,g,b >= 236) or cool-bright (g >= 190, b >= 200, r >= 120, b >= r + 6) pixels outside the
+    // rectangle; a pale rim (e.g. the cyan circle outline) joins a candidate outside the
+    // rectangle only. Pixels of a kept detached component other than the card itself (area at
+    // least minFrac of the largest, e.g. a pale detached fin) are never candidates. Rev-3 scale gates apply, plus an exposure rule: at least half of the
+    // component's perimeter edges must touch transparency (measured particles 0.67..0.97; sticker
+    // badge blocks and enclosed fish highlights 0.00..0.33), and the bottom-right stamp badge
+    // zone is exempt. When a particle also covers art inside the frame (a 12x12 plus over a 3-px
+    // outline), the in-frame bright part is repaired from opaque neighbours when it is at most
+    // 30 % of the particle; otherwise (sparkle fused with a white frame line) it stays untouched.
+    const q = Math.max(1, Math.min(w, h) / 380);
+    const bright = new Uint8Array(n);
+    const cool = new Uint8Array(n);
+    const rim = new Uint8Array(n);
+    let brightCount = 0;
+    for (let p = 0; p < n; p++) {
+      const i = p * 4;
+      if (d[i + 3] <= minAlpha) continue;
+      const rr = d[i], gg = d[i + 1], bb = d[i + 2];
+      const isWhite = rr >= 236 && gg >= 236 && bb >= 236;
+      const isCool = gg >= 190 && bb >= 200 && rr >= 120 && bb >= rr + 6;
+      if (isWhite || isCool) {
+        bright[p] = 1;
+        brightCount++;
+        if (isCool) cool[p] = 1;
+      } else if (gg >= 150 && bb >= 170 && bb >= rr + 30 && rr < 150) {
+        rim[p] = 1;
       }
-      const solidW = solidMaxX >= solidMinX ? solidMaxX - solidMinX + 1 : w;
-      const solidH = solidMaxY >= solidMinY ? solidMaxY - solidMinY + 1 : h;
-      const edgeBand = Math.max(8, Math.round(14 * q));
-      const tinySide = 10 * q;
-      let whiteCount = 0;
-      const whiteCandidates = [];
-      for (let p0 = 0; p0 < n && nearWhite; p0++) {
-        if (whiteAt[p0] || !white[p0]) continue;
-        const id = ++whiteCount;
-        let area = 0, touches = false, outsideCard = 0;
-        let wMinX = w, wMinY = h, wMaxX = -1, wMaxY = -1;
-        let head = 0, tail = 1;
-        whiteAt[p0] = id;
-        stack[0] = p0;
-        while (head < tail) {
-          const at = stack[head++];
-          const x = at % w, y = (at - x) / w;
-          area++;
-          if (x < wMinX) wMinX = x;
-          if (x > wMaxX) wMaxX = x;
-          if (y < wMinY) wMinY = y;
-          if (y > wMaxY) wMaxY = y;
-          if (x < solidMinX || x > solidMaxX || y < solidMinY || y > solidMaxY) outsideCard++;
-          if (!touches) {
-            if (!x || !y || x + 1 >= w || y + 1 >= h) touches = true;
-            else if (d[(at - 1) * 4 + 3] <= minAlpha || d[(at + 1) * 4 + 3] <= minAlpha ||
-                     d[(at - w) * 4 + 3] <= minAlpha || d[(at + w) * 4 + 3] <= minAlpha) touches = true;
-          }
-          if (x > 0) { const q = at - 1; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
-          if (x + 1 < w) { const q = at + 1; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
-          if (y > 0) { const q = at - w; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
-          if (y + 1 < h) { const q = at + w; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
-        }
-        const bw = wMaxX - wMinX + 1, bh = wMaxY - wMinY + 1;
-        const sideMin = Math.min(bw, bh), sideMax = Math.max(bw, bh);
-        if (area < whiteMinArea || area > whiteMaxArea) continue;
-        if (sideMin < whiteMinSide || sideMax > whiteMaxSide) continue;
-        if (sideMax > sideMin * whiteAspect) continue;
-        if (area * 100 < bw * bh * 50) continue;
-        // Edge proximity: the component protrudes outside the non-white card rectangle or sits in
-        // the border band. Interior white art is never a snow particle.
-        const gapX = wMinX > solidMaxX ? wMinX - solidMaxX : (solidMinX > wMaxX ? solidMinX - wMaxX : 0);
-        const gapY = wMinY > solidMaxY ? wMinY - solidMaxY : (solidMinY > wMaxY ? solidMinY - wMaxY : 0);
-        const nearEdge = outsideCard > 0 || gapX <= edgeBand || gapY <= edgeBand;
-        if (!nearEdge) continue;
-        // Tiny specks must lie mostly outside the card rectangle: a flush white detail inside the
-        // card (for example an 8x8 top-edge highlight) is card art, not an outside particle.
-        if (sideMin < tinySide && outsideCard * 2 < area) continue;
-        // Wide trim spans much of the card; an edge particle is a small fraction of it. A
-        // component mostly outside the card rectangle is already not trim.
-        if (outsideCard * 2 < area &&
-            (bw * 5 >= solidW || bh * 5 >= solidH)) continue;
-        whiteCandidates.push({ id, area });
-      }
-      if (whiteCandidates.length) {
-        // Card body with near-white pixels left out: erode by coreR, keep the largest core,
-        // dilate by coreR. Only built when a shape candidate exists, so cards without particles
-        // pay one cheap near-white scan.
-        const wCore = new Uint8Array(n), wAt = new Int32Array(n);
-        let wLargest = 0, wLargestArea = 0, wAreas = 0;
+    }
+    if (brightCount) {
+      const rect = cardFrameRect({ d: d, w: w, h: h }, { minAlpha: minAlpha });
+      // protect marks pixels no candidate may touch: the card frame rectangle, or the opened
+      // opaque body (erode 2, largest core, dilate 2) when no rectangle is found (fail safe).
+      const protect = new Uint8Array(n);
+      if (rect) {
+        for (let y = rect.y0; y <= rect.y1; y++) protect.fill(1, y * w + rect.x0, y * w + rect.x1 + 1);
+      } else if (largestCore) {
         for (let y = coreR; y < h - coreR; y++) {
           for (let x = coreR; x < w - coreR; x++) {
-            const p = y * w + x;
-            if (white[p] || d[p * 4 + 3] <= minAlpha) continue;
-            let solid = true;
-            for (let dy = -coreR; dy <= coreR && solid; dy++) {
-              for (let dx = -coreR; dx <= coreR; dx++) {
-                const q = p + dy * w + dx;
-                if (white[q] || d[q * 4 + 3] <= minAlpha) { solid = false; break; }
-              }
+            if (coreAt[y * w + x] !== largestCore) continue;
+            for (let dy = -coreR; dy <= coreR; dy++) {
+              for (let dx = -coreR; dx <= coreR; dx++) protect[(y + dy) * w + x + dx] = 1;
             }
-            if (solid) wCore[p] = 1;
           }
         }
-        for (let p = 0; p < n; p++) {
-          if (wAt[p] || !wCore[p]) continue;
-          const id = ++wAreas;
-          wAt[p] = id;
-          let head = 0, tail = 1, area = 0;
-          stack[0] = p;
+      } else {
+        for (let p = 0; p < n; p++) if (d[p * 4 + 3] > minAlpha) protect[p] = 1;
+      }
+      const cand = new Uint8Array(n);
+      let candCount = 0;
+      for (let p = 0; p < n; p++) {
+        if (bright[p] && !protect[p] && !(comp[p] && comp[p] !== largest && keep[comp[p]])) { cand[p] = 1; candCount++; }
+      }
+      for (let p = 0; p < n && candCount; p++) {
+        if (!rim[p] || protect[p] || cand[p]) continue;
+        const x = p % w, y = (p - x) / w;
+        if ((x > 0 && cand[p - 1]) || (x + 1 < w && cand[p + 1]) || (y > 0 && cand[p - w]) || (y + 1 < h && cand[p + w])) {
+          cand[p] = 1;
+          candCount++;
+        }
+      }
+      if (candCount) {
+        const minSide = Math.max(2, Math.round(2 * q));
+        const minArea = Math.max(4, Math.round(4 * q * q));
+        const maxSide = Math.max(28, Math.round(48 * q));
+        const maxArea = Math.max(512, Math.round(1024 * q * q));
+        const at = new Int32Array(n);
+        const inMark = new Uint8Array(n);
+        const pts = [];
+        let candId = 0;
+        for (let p0 = 0; p0 < n; p0++) {
+          if (at[p0] || !cand[p0]) continue;
+          const id = ++candId;
+          pts.length = 0;
+          let head = 0, tail = 1;
+          at[p0] = id;
+          stack[0] = p0;
+          let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
           while (head < tail) {
-            const at = stack[head++];
-            area++;
-            const x = at % w, y = (at - x) / w;
-            if (x > 0) { const q = at - 1; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
-            if (x + 1 < w) { const q = at + 1; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
-            if (y > 0) { const q = at - w; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
-            if (y + 1 < h) { const q = at + w; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
+            const p = stack[head++];
+            pts.push(p);
+            const x = p % w, y = (p - x) / w;
+            if (x < bx0) bx0 = x;
+            if (x > bx1) bx1 = x;
+            if (y < by0) by0 = y;
+            if (y > by1) by1 = y;
+            if (x > 0) { const nx = p - 1; if (!at[nx] && cand[nx]) { at[nx] = id; stack[tail++] = nx; } }
+            if (x + 1 < w) { const nx = p + 1; if (!at[nx] && cand[nx]) { at[nx] = id; stack[tail++] = nx; } }
+            if (y > 0) { const nx = p - w; if (!at[nx] && cand[nx]) { at[nx] = id; stack[tail++] = nx; } }
+            if (y + 1 < h) { const nx = p + w; if (!at[nx] && cand[nx]) { at[nx] = id; stack[tail++] = nx; } }
           }
-          if (area > wLargestArea) { wLargestArea = area; wLargest = id; }
-        }
-        if (wLargest) {
-          const wBody = new Uint8Array(n);
-          for (let y = 0; y < h; y++) {
-            for (let x = 0; x < w; x++) {
-              if (wAt[y * w + x] !== wLargest) continue;
-              for (let dy = -coreR; dy <= coreR; dy++) {
-                for (let dx = -coreR; dx <= coreR; dx++) {
-                  const nx = x + dx, ny = y + dy;
-                  if (nx >= 0 && nx < w && ny >= 0 && ny < h) wBody[ny * w + nx] = 1;
-                }
+          const area = pts.length;
+          const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+          const sideMin = Math.min(bw, bh), sideMax = Math.max(bw, bh);
+          if (area < minArea || area > maxArea) continue;
+          if (sideMin < minSide || sideMax > maxSide) continue;
+          if (sideMax > sideMin * 4.2) continue;
+          if (area * 100 < bw * bh * 40) continue;
+          let per = 0, exposed = 0;
+          for (let k = 0; k < area; k++) {
+            const p = pts[k];
+            const x = p % w, y = (p - x) / w;
+            for (let e = 0; e < 4; e++) {
+              const nx = e === 0 ? (x > 0 ? p - 1 : -1) : e === 1 ? (x + 1 < w ? p + 1 : -1) :
+                e === 2 ? (y > 0 ? p - w : -1) : (y + 1 < h ? p + w : -1);
+              if (nx < 0) { per++; continue; }
+              if (cand[nx]) continue;
+              per++;
+              if (d[nx * 4 + 3] <= minAlpha) exposed++;
+            }
+          }
+          if (!per || exposed * 2 < per) continue;
+          if (rect) {
+            const rw = rect.x1 - rect.x0 + 1, rh = rect.y1 - rect.y0 + 1;
+            if (bx0 >= rect.x1 - Math.round(0.20 * rw) && by0 >= rect.y1 - Math.round(0.20 * rh)) continue;
+          }
+          let coolPx = 0;
+          for (let k = 0; k < area; k++) if (cool[pts[k]]) coolPx++;
+          whiteSpecks++;
+          whitePixels += area;
+          if (coolPx) { blueSpecks++; bluePixels += area; }
+          // In-frame part of the particle: bright pixels inside protect connected to the outside
+          // part. Repair only when it is at most 30 % of the particle (7 * in > 3 * area aborts).
+          if (rect) {
+            const inPart = [];
+            let over = false;
+            for (let k = 0; k < area && !over; k++) {
+              const p = pts[k];
+              const x = p % w, y = (p - x) / w;
+              for (let e = 0; e < 4; e++) {
+                const nx = e === 0 ? (x > 0 ? p - 1 : -1) : e === 1 ? (x + 1 < w ? p + 1 : -1) :
+                  e === 2 ? (y > 0 ? p - w : -1) : (y + 1 < h ? p + w : -1);
+                if (nx < 0 || !protect[nx] || !bright[nx] || inMark[nx]) continue;
+                inMark[nx] = 1;
+                inPart.push(nx);
               }
             }
-          }
-          const whiteClear = new Uint8Array(whiteCount + 1);
-          for (const c of whiteCandidates) {
-            let outside = 0;
-            for (let p = 0; p < n; p++) if (whiteAt[p] === c.id && !wBody[p]) outside++;
-            if (outside * 2 >= c.area) { whiteClear[c.id] = 1; whiteSpecks++; whitePixels += c.area; }
-          }
-          if (whiteSpecks) {
-            for (let p = 0; p < n; p++) {
-              if (!whiteAt[p] || !whiteClear[whiteAt[p]]) continue;
-              const i = p * 4;
-              d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
+            for (let k = 0; k < inPart.length && !over; k++) {
+              if (inPart.length * 7 > area * 3) { over = true; break; }
+              const p = inPart[k];
+              const x = p % w, y = (p - x) / w;
+              for (let e = 0; e < 4; e++) {
+                const nx = e === 0 ? (x > 0 ? p - 1 : -1) : e === 1 ? (x + 1 < w ? p + 1 : -1) :
+                  e === 2 ? (y > 0 ? p - w : -1) : (y + 1 < h ? p + w : -1);
+                if (nx < 0 || !protect[nx] || !bright[nx] || inMark[nx]) continue;
+                inMark[nx] = 1;
+                inPart.push(nx);
+              }
             }
+            if (inPart.length * 7 > area * 3) over = true;
+            if (!over && inPart.length) {
+              const colMode = bh >= bw;
+              for (let k = 0; k < inPart.length; k++) {
+                const p = inPart[k];
+                const x = p % w, y = (p - x) / w;
+                let src = -1;
+                if (colMode) {
+                  for (let yy = y - 1; yy >= rect.y0 && src < 0; yy--) {
+                    const nx = yy * w + x;
+                    if (d[nx * 4 + 3] > minAlpha && !inMark[nx]) src = nx;
+                  }
+                  for (let yy = y + 1; yy <= rect.y1 && src < 0; yy++) {
+                    const nx = yy * w + x;
+                    if (d[nx * 4 + 3] > minAlpha && !inMark[nx]) src = nx;
+                  }
+                } else {
+                  for (let xx = x - 1; xx >= rect.x0 && src < 0; xx--) {
+                    const nx = y * w + xx;
+                    if (d[nx * 4 + 3] > minAlpha && !inMark[nx]) src = nx;
+                  }
+                  for (let xx = x + 1; xx <= rect.x1 && src < 0; xx++) {
+                    const nx = y * w + xx;
+                    if (d[nx * 4 + 3] > minAlpha && !inMark[nx]) src = nx;
+                  }
+                }
+                if (src < 0) continue;
+                d[p * 4] = d[src * 4]; d[p * 4 + 1] = d[src * 4 + 1];
+                d[p * 4 + 2] = d[src * 4 + 2]; d[p * 4 + 3] = d[src * 4 + 3];
+                repairedPixels++;
+              }
+            }
+            for (let k = 0; k < inPart.length; k++) inMark[inPart[k]] = 0;
+          }
+          for (let k = 0; k < area; k++) {
+            const i = pts[k] * 4;
+            d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
           }
         }
       }
     }
+
 
     let minX = w, minY = h, maxX = -1, maxY = -1;
     for (let y = 0; y < h; y++) {
@@ -7370,7 +7582,7 @@ const SPECIES = [
     return {
       d: out, w: cw, h: ch,
       crop: { x: cx, y: cy, w: cw, h: ch },
-      stats: { components: areas.length - 1, kept, removed, largest: largestArea, maxRemoved, minFrac, edgeSpecks, edgePixels, whiteSpecks, whitePixels },
+      stats: { components: areas.length - 1, kept, removed, largest: largestArea, maxRemoved, minFrac, edgeSpecks, edgePixels, whiteSpecks, whitePixels, blueSpecks, bluePixels, repairedPixels, holesFilled: 0, holePixels: 0 },
     };
   }
 
@@ -7533,6 +7745,8 @@ const SPECIES = [
     innerCardBox,
     stripCardScrim,
     stripCardSpecks,
+    cardFrameRect,
+    repairCardFrameHoles,
     padCardBox,
     fitCardAspect,
     captureCropTouchesEdge,
@@ -7685,7 +7899,12 @@ const SPECIES = [
       walkPxPerMs: 0.09,
       walkStepMs: 400,
       walkMinMs: 80,
-      walkTolerance: 8,          // saved-facing axis may stop short; the cross axis must be reached
+      walkTolerance: 8,          // saved-facing stop-short tolerance while the cross axis is still open
+      walkSettleMs: 4000,        // no-move holds right after Play wait this long for the room before counting as walls
+      seatTryPx: 20,             // a blocked walk still this close to the saved seat clicks the seat (CAST decides)
+      routeCell: 6,              // grid cell for the collision-aware detour around obstacles
+      routeTol: 6,               // a route waypoint is reached within this many px on both axes
+      routeReroutes: 3,          // fresh routes requested after a blocked detour hold
       walkCapMs: 18000,
       walkUpMs: 0,
       nudgeUpMs: 600,
@@ -7735,11 +7954,13 @@ const SPECIES = [
 
   /**
    * A dynamic seat may only walk, sit or verify while the game is still in the saved scene.
-   * A wrong or unreadable scene fails honestly instead of acting in the wrong zone.
+   * A wrong or unreadable scene fails honestly instead of acting in the wrong zone. A route in
+   * sit-here mode (s.here) sits in the current scene on purpose and skips the scene check.
    * @param {any} s @param {any} spot @param {any} o @param {number} now
    */
   function sceneGuard(s, spot, o, now) {
     if (!spot.dynamic) return null;
+    if (s.here) return null;
     const scene = (typeof o.scene === 'string' && o.scene) ? o.scene : null;
     if (!scene) return fail(s, 'last seat zone could not be read', now);
     if (scene !== spot.scene) {
@@ -7761,6 +7982,169 @@ const SPECIES = [
   }
 
   /**
+   * Plan an axis-aligned route around obstacles on a square grid. `canStep(x, y, dx, dy)` returns
+   * what the game allows of a move from (x, y) by (dx, dy): an object {x, y} like the game's own
+   * collision resolve, or a boolean. A step is open when each requested axis keeps at least
+   * `minFrac` of its delta. Points are the starting cell centre, one point per turn, and the final
+   * target. A target the body cannot stand on (for example a seat on a stool collider, live
+   * 2026-12-29 Fishing Pier: the stool is 13.3 x 13.7 at 569.3,722.4 and the nearest standable
+   * cell centre is 15.6 px away) ends at the nearest reachable cell centre when that centre is
+   * within `goalReach` of the target. The tight grid box around the two ends is searched first;
+   * when it holds no route and `bounds` (the scene area) is given, the whole area is searched.
+   * @param {{x: number, y: number}} from
+   * @param {{x: number, y: number}} to
+   * @param {(x: number, y: number, dx: number, dy: number) => any} canStep
+   * @param {{cell?: number, margin?: number, maxCells?: number, minFrac?: number, goalReach?: number, bounds?: {x: number, y: number, width: number, height: number}}} [opts]
+   * @returns {{points: {x: number, y: number}[], cells: number} | null}
+   */
+  function planRoute(from, to, canStep, opts) {
+    if (!from || !to || typeof canStep !== 'function') return null;
+    if (![from.x, from.y, to.x, to.y].every(function (v) { return typeof v === 'number' && isFinite(v); })) return null;
+    const o = opts || {};
+    const cell = (typeof o.cell === 'number' && o.cell >= 2) ? o.cell : 6;
+    const minFrac = (typeof o.minFrac === 'number' && o.minFrac > 0 && o.minFrac <= 1) ? o.minFrac : 0.75;
+    const maxCells = (typeof o.maxCells === 'number' && o.maxCells > 0) ? o.maxCells : 9000;
+    const goalReach = (typeof o.goalReach === 'number' && o.goalReach >= 0) ? o.goalReach : 8;
+    /** @param {number} x @param {number} y @param {number} dx @param {number} dy */
+    const open = (x, y, dx, dy) => {
+      let r;
+      try { r = canStep(x, y, dx, dy); } catch (e) { return false; }
+      if (r === true) return true;
+      if (!r || typeof r !== 'object') return false;
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      if (ax > 0 && Math.abs(r.x - dx) > (1 - minFrac) * ax) return false;
+      if (ay > 0 && Math.abs(r.y - dy) > (1 - minFrac) * ay) return false;
+      return true;
+    };
+    /**
+     * Breadth-first search on the cell grid of one box. The exact target is always preferred: the
+     * search stops on the first cell that can step onto it. Without one, the nearest reachable
+     * cell centre is the goal when it lies within goalReach of the target.
+     * @param {{ox: number, oy: number, w: number, h: number}} box
+     * @param {number} cap
+     * @returns {{points: {x: number, y: number}[], cells: number} | null}
+     */
+    const search = (box, cap) => {
+      const cx = (/** @type {number} */ ix) => box.ox + ix * cell + cell / 2;
+      const cy = (/** @type {number} */ iy) => box.oy + iy * cell + cell / 2;
+      const prev = new Int32Array(box.w * box.h).fill(-1);
+      const seen = new Uint8Array(box.w * box.h);
+      /** @type {number[]} */
+      const queue = [];
+      // One seed: the nearest cell to the character it can step to from where it actually stands.
+      const six = Math.max(0, Math.min(box.w - 1, Math.floor((from.x - box.ox) / cell)));
+      const siy = Math.max(0, Math.min(box.h - 1, Math.floor((from.y - box.oy) / cell)));
+      /** @type {{ix: number, iy: number, d: number}[]} */
+      const seeds = [];
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const ix = six + dx, iy = siy + dy;
+          if (ix < 0 || iy < 0 || ix >= box.w || iy >= box.h) continue;
+          seeds.push({ ix: ix, iy: iy, d: Math.hypot(cx(ix) - from.x, cy(iy) - from.y) });
+        }
+      }
+      seeds.sort(function (a, b) { return a.d - b.d; });
+      for (let k = 0; k < seeds.length; k++) {
+        const sd = seeds[k];
+        if (!open(from.x, from.y, cx(sd.ix) - from.x, cy(sd.iy) - from.y)) continue;
+        const id = sd.iy * box.w + sd.ix;
+        seen[id] = 1;
+        prev[id] = -2;
+        queue.push(id);
+        break;
+      }
+      /** @type {number[][]} */
+      const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      let goal = -1;
+      /** @type {{x: number, y: number} | null} */
+      let goalPoint = null;
+      let nearest = -1;
+      let nearestD = Infinity;
+      for (let head = 0; head < queue.length; head++) {
+        const id = queue[head];
+        const ix = id % box.w;
+        const iy = (id - ix) / box.w;
+        const px = cx(ix), py = cy(iy);
+        const dtx = to.x - px, dty = to.y - py;
+        const dGoal = Math.hypot(dtx, dty);
+        if (dGoal < nearestD) { nearestD = dGoal; nearest = id; }
+        if (Math.abs(dtx) <= cell + 0.5 && Math.abs(dty) <= cell + 0.5 && open(px, py, dtx, dty)) {
+          goal = id;
+          goalPoint = { x: to.x, y: to.y };
+          break;
+        }
+        if (head >= cap) break;
+        for (let k = 0; k < DIRS.length; k++) {
+          const nx = ix + DIRS[k][0], ny = iy + DIRS[k][1];
+          if (nx < 0 || ny < 0 || nx >= box.w || ny >= box.h) continue;
+          const nid = ny * box.w + nx;
+          if (seen[nid]) continue;
+          const npx = cx(nx), npy = cy(ny);
+          if (!open(px, py, npx - px, npy - py)) continue;
+          seen[nid] = 1;
+          prev[nid] = id;
+          queue.push(nid);
+        }
+      }
+      if (goal < 0 && nearest >= 0 && nearestD <= goalReach) {
+        goal = nearest;
+        const nix = nearest % box.w;
+        goalPoint = { x: cx(nix), y: cy((nearest - nix) / box.w) };
+      }
+      if (goal < 0 || !goalPoint) return null;
+      /** @type {{x: number, y: number}[]} */
+      const cells = [];
+      for (let cur = goal; cur >= 0;) {
+        const ix = cur % box.w;
+        cells.push({ x: cx(ix), y: cy((cur - ix) / box.w) });
+        const p = prev[cur];
+        cur = p === -2 ? -1 : p;
+      }
+      cells.reverse();
+      // Turn points only: a cell between two collinear cells adds nothing to the walk.
+      const points = [];
+      for (let i = 0; i < cells.length; i++) {
+        const p = cells[i];
+        if (i > 0 && i < cells.length - 1) {
+          const a = cells[i - 1], b = cells[i + 1];
+          if ((a.x === p.x && b.x === p.x) || (a.y === p.y && b.y === p.y)) continue;
+        }
+        const last = points.length ? points[points.length - 1] : null;
+        if (last && last.x === p.x && last.y === p.y) continue;
+        points.push(p);
+      }
+      const tail = points.length ? points[points.length - 1] : null;
+      if (tail && tail.x === goalPoint.x && tail.y === goalPoint.y) points.pop();
+      points.push(goalPoint);
+      return { points: points, cells: cells.length };
+    };
+    // Grid box around the two ends; shrink the margin when the area would exceed maxCells. Only
+    // the first box that fits is searched: the whole area below covers every other detour.
+    const margins = [96, 48, 16, 0];
+    for (let m = 0; m < margins.length; m++) {
+      const mg = margins[m];
+      const ox = Math.floor((Math.min(from.x, to.x) - mg) / cell) * cell;
+      const oy = Math.floor((Math.min(from.y, to.y) - mg) / cell) * cell;
+      const w = Math.ceil((Math.max(from.x, to.x) + mg - ox) / cell);
+      const h = Math.ceil((Math.max(from.y, to.y) + mg - oy) / cell);
+      if (w <= 0 || h <= 0 || w * h > maxCells) continue;
+      const route = search({ ox: ox, oy: oy, w: w, h: h }, maxCells);
+      if (route) return route;
+      break;
+    }
+    // Whole scene area: a wall can force the way outside the straight box between the ends (live
+    // 2026-12-29 Fishing Pier: from 441,382 the way to the pier ran 140 px left of the box edge).
+    const b = o.bounds;
+    if (b && [b.x, b.y, b.width, b.height].every(function (v) { return typeof v === 'number' && isFinite(v); }) && b.width > 0 && b.height > 0) {
+      const ox = Math.floor(b.x / cell) * cell;
+      const oy = Math.floor(b.y / cell) * cell;
+      const w = Math.ceil((b.x + b.width - ox) / cell);
+      const h = Math.ceil((b.y + b.height - oy) / cell);
+      if (w > 0 && h > 0 && w * h <= 40000) return search({ ox: ox, oy: oy, w: w, h: h }, w * h);
+    }
+    return null;
+  }
+  /**
    * A fresh route. `now` and every later clock are the same millisecond clock.
    * @param {any} spotOrId a spot id or a built spot (for example lastSeatSpot(seat))
    * @param {number} now
@@ -7770,16 +8154,18 @@ const SPECIES = [
     return {
       spot: spot.id,
       def: spot,
-      step: 'boot',          // boot|play|map|mapWait|zoneWait|walkSeat|walkLeft|walkUp|sit|sitWait|sitRetry|verify|verifyNudge|done|failed
+      step: 'boot',          // boot|play|sitHere|map|mapWait|zoneWait|walkSeat|walkRoute|walkLeft|walkUp|sit|sitWait|sitRetry|verify|verifyNudge|done|failed
       startedAt: now,
       deadline: now + spot.budgetMs,
       stepAt: now,
       until: now,            // no action is due before this
       hiddenAt: null,        // first tick seen with visible:false; clocks shift when visible returns
       reason: null,
+      here: false,           // sit-here fallback: the saved scene cannot be reached, sit where the character stands
+      hereScene: null,       // the scene the sit-here fallback sits in
       sceneAt: 0,
       attempts: { map: 0, seat: 0, nudge: 0 },
-      walk: { leftMs: 0, fixed: 0, slow: 0, blind: 0, lastAxis: null, lastX: null, lastY: null, stuckX: 0, stuckY: 0, crossReached: false, crossDir: 0 },
+      walk: { leftMs: 0, fixed: 0, slow: 0, blind: 0, moved: false, lastAxis: null, lastX: null, lastY: null, stuckX: 0, stuckY: 0, crossReached: false, crossDir: 0, askRoute: false, reroutes: 0, route: null, routeI: 0, stuck: 0 },
       lastAction: null,
       actions: 0,
     };
@@ -7787,8 +8173,9 @@ const SPECIES = [
 
   /**
    * The HUD is visible after Play. A fixed spot opens the map. A dynamic spot walks directly when
-   * the page is already in its scene, opens the map when the scene has a button, waits briefly for
-   * an unreadable scene, or fails instead of walking in the wrong zone.
+   * the page is already in its scene, opens the map when the saved scene has a tile, waits briefly
+   * for an unreadable scene, or falls back to sitting where the character stands when the saved
+   * scene has no map tile (for example Winter Cottage) and cannot be reached from here.
    * @param {any} s @param {any} spot @param {any} o @param {number} now
    */
   function startFromTown(s, spot, o, now) {
@@ -7814,7 +8201,14 @@ const SPECIES = [
       go(s, 'mapWait', now, 400);
       return { state: s, action: action('clickMap') };
     }
-    return fail(s, 'last seat is in ' + sceneLabel(spot.scene) + ' and cannot be reached from the map', now);
+    // The saved seat is in another scene with no World Map tile (for example Winter Cottage) and
+    // the page is in a different scene (for example the Fishing Pier after a reload there). The
+    // route cannot walk to the saved seat from here: try the portable seat where the character
+    // stands and let the CAST prompt decide ("sit here"). The scene guard skips this fallback.
+    s.here = true;
+    s.hereScene = scene;
+    go(s, 'sitHere', now, 0);
+    return next(s, o, now);
   }
 
   /**
@@ -7824,13 +8218,18 @@ const SPECIES = [
    *   playVisible, hud, mapOpen, cameraLeft (number | null), playerX (number | null),
    *   playerY (number | null), scene (string | null), seated, prompt,
    *   visible (boolean; false while the page cannot act — the walk waits without spending caps),
-   *   fps (number | null — the game's own frame rate, so a stalled page is not blamed on the walk)
+   *   fps (number | null — the game's own frame rate, so a stalled page is not blamed on the walk),
+   *   canRoute (boolean; the page can read the game's collision data), route ({points} | null —
+   *   the collision-aware detour answered after a blocked walk set state.walk.askRoute),
+   *   seatObject (boolean; the sit target is a registered seat object sat on with the interact
+   *   key, so the face-key nudge hold is skipped: on open ground it would walk the character off
+   *   the seat before a retried interact press)
    *
    * Actions it can return:
    *   clickPlay | clickMap | clickZone | sit | hold {key, ms} | wait | done | fail {reason}
    *
    * @param {any} state
-   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, scene?: string | null, cameraLeft?: number | null, playerX?: number | null, playerY?: number | null, seated?: boolean, prompt?: boolean, visible?: boolean, fps?: number | null}} obs
+   * @param {{playVisible?: boolean, hud?: boolean, mapOpen?: boolean, scene?: string | null, cameraLeft?: number | null, playerX?: number | null, playerY?: number | null, seated?: boolean, prompt?: boolean, visible?: boolean, fps?: number | null, canRoute?: boolean, route?: { points: { x: number, y: number }[] } | null, seatObject?: boolean}} obs
    * @param {number} now
    * @returns {{state: any, action: any}}
    */
@@ -7885,6 +8284,23 @@ const SPECIES = [
         if (now - s.stepAt > spot.playCapMs) return fail(s, 'play did not enter town', now);
         s.until = now + 500;
         return { state: s, action: action('wait') };
+
+      case 'sitHere': {
+        // Sit-here fallback: the saved last seat is in a scene this one cannot reach. The room can
+        // still be settling right after Play (the walk settle window exists for the same reason),
+        // so the first seat click waits walkSettleMs from the HUD. A character already seated or
+        // showing the CAST prompt skips the click.
+        if (o.seated || o.prompt) {
+          go(s, 'verify', now, 0);
+          return next(s, o, now);
+        }
+        if (now - s.stepAt < (spot.walkSettleMs || 0)) {
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+        go(s, 'sitWait', now, spot.seatCapMs);
+        return { state: s, action: action('sit') };
+      }
 
       case 'mapWait':
         if (o.mapOpen) {
@@ -8001,10 +8417,33 @@ const SPECIES = [
           return { state: s, action: action('wait') };
         }
         s.walk.blind = 0;
-        // Only the saved-facing axis may stop short (inside its 8 px tolerance): the sit click
-        // accepts a short final approach along that axis. The cross axis must be reached: a
-        // hold on it has to touch or cross the target line. A cross axis still short of the
-        // target (for example, blocked by a wall) keeps walking or fails; it never sits.
+        // A collision-aware route was requested after the straight walk hit walls: follow it.
+        if (s.walk.askRoute) {
+          s.walk.askRoute = false;
+          const routePts = (o.route && Array.isArray(o.route.points) && o.route.points.length) ? o.route.points : null;
+          if (!routePts) return fail(s, 'did not reach the last seat', now);
+          s.walk.reroutes = (s.walk.reroutes || 0) + 1;
+          s.walk.route = routePts;
+          s.walk.routeI = 0;
+          // The detour gets its own hold-time budget. The straight walk before it can spend the
+          // whole walkCapMs (live 2026-12-29 Fishing Pier: 12 holds while the reloaded room was
+          // still settling + 12 straight holds spent 9.6 s, the 120-cell route needed about 8.6 s
+          // more and the walk failed 12 px before the last corner of the route). The total budget
+          // (budgetMs) and routeReroutes still bound the walk.
+          s.walk.leftMs = 0;
+          s.walk.stuck = 0;
+          s.walk.stuckX = 0;
+          s.walk.stuckY = 0;
+          s.walk.lastAxis = null;
+          s.walk.lastX = null;
+          s.walk.lastY = null;
+          go(s, 'walkRoute', now, 0);
+          return next(s, o, now);
+        }
+        // Only the saved-facing axis may stop short (inside its 8 px tolerance) while the cross
+        // axis is still open. The cross axis must be reached: a hold on it has to touch or cross
+        // the target line. A walk that runs out of usable axes while still close to the seat
+        // tries the seat instead of failing (see the blocked fallback below).
         const faceHoriz = spot.faceKey === 'ArrowLeft' || spot.faceKey === 'ArrowRight';
         const faceAxis = faceHoriz ? 'x' : 'y';
         const crossAxis = faceHoriz ? 'y' : 'x';
@@ -8034,17 +8473,24 @@ const SPECIES = [
           return { state: s, action: action('wait') };
         }
         s.walk.slow = 0;
-        // A hold that moved less than 0.75 px means a wall blocks that axis. The count is
-        // consecutive: any real movement on the axis clears it.
+        // A hold that moved less than 0.75 px can mean a wall blocks that axis. The count is
+        // consecutive: any real movement on the axis clears it. Right after Play the room can
+        // still be settling and the first holds move nothing (live 2026-12-29: three holds on
+        // each axis moved 0 px, then the seat click at the same spot showed CAST), so a no-move
+        // hold is not counted as a wall until the character has moved once or the settle window
+        // has passed.
         if (s.walk.lastAxis && s.walk.lastX != null) {
           const moved = Math.abs(px - s.walk.lastX) + Math.abs(py - s.walk.lastY);
+          const settleMs = spot.walkSettleMs || 0;
           if (moved < 0.75) {
-            if (s.walk.lastAxis === 'x') s.walk.stuckX = (s.walk.stuckX || 0) + 1;
-            else s.walk.stuckY = (s.walk.stuckY || 0) + 1;
-          } else if (s.walk.lastAxis === 'x') {
-            s.walk.stuckX = 0;
+            if (s.walk.moved || now - s.stepAt >= settleMs) {
+              if (s.walk.lastAxis === 'x') s.walk.stuckX = (s.walk.stuckX || 0) + 1;
+              else s.walk.stuckY = (s.walk.stuckY || 0) + 1;
+            }
           } else {
-            s.walk.stuckY = 0;
+            s.walk.moved = true;
+            if (s.walk.lastAxis === 'x') s.walk.stuckX = 0;
+            else s.walk.stuckY = 0;
           }
         }
         // Approach on the facing axis last, so the last movement usually sets the sit facing.
@@ -8060,7 +8506,28 @@ const SPECIES = [
         let axis = null;
         if (usable(crossAxis)) axis = crossAxis;
         else if (usable(faceAxis)) axis = faceAxis;
-        if (!axis) return fail(s, 'did not reach the last seat', now);
+        if (!axis) {
+          // No axis left to walk: the seat is reached, or a wall blocks the way inside the stop
+          // short tolerance. Live 2026-12-29 (Winter Cottage): a return was blocked three holds
+          // on each axis 8.4 px across and 13.5 px short of the saved seat; the seat click sits
+          // the character on a portable seat where it stands and the CAST prompt appeared there.
+          // So a walk that is still close to the saved seat tries the seat: the CAST prompt check
+          // proves the spot, and a dry seat still fails honestly with 'no cast prompt'.
+          const seatTry = spot.seatTryPx || 0;
+          if (crossErr <= seatTry && faceErr <= seatTry) {
+            go(s, 'sitWait', now, spot.seatCapMs);
+            return { state: s, action: action('sit') };
+          }
+          // Both axes are blocked by the scene's walls. Ask the adapter for a route that walks
+          // around them when the page can read the game's collision data; without that data the
+          // failure is the same honest one as before.
+          if (o.canRoute && (s.walk.reroutes || 0) < (spot.routeReroutes || 3)) {
+            s.walk.askRoute = true;
+            s.until = now + 50;
+            return { state: s, action: action('wait') };
+          }
+          return fail(s, 'did not reach the last seat', now);
+        }
         if (s.walk.leftMs >= spot.walkCapMs) {
           return fail(s, fps != null && fps < spot.minFps ? stallReason(fps) : 'did not reach the last seat', now);
         }
@@ -8070,6 +8537,107 @@ const SPECIES = [
           : (d > 0 ? 'ArrowDown' : 'ArrowUp');
         const ms = Math.max(spot.walkMinMs || 80, Math.min(spot.walkStepMs, Math.round(Math.abs(d) / spot.walkPxPerMs)));
         if (axis === crossAxis) s.walk.crossDir = d > 0 ? 1 : -1;
+        s.walk.leftMs += ms;
+        s.walk.lastAxis = axis;
+        s.walk.lastX = px;
+        s.walk.lastY = py;
+        s.until = now + ms + 120;
+        return { state: s, action: action('hold', { key: key, ms: ms }) };
+      }
+
+      case 'walkRoute': {
+        {
+          const bad = sceneGuard(s, spot, o, now);
+          if (bad) return bad;
+        }
+        if (o.seated) {
+          go(s, 'verify', now, 0);
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+        const px = typeof o.playerX === 'number' && isFinite(o.playerX) ? o.playerX : null;
+        const py = typeof o.playerY === 'number' && isFinite(o.playerY) ? o.playerY : null;
+        if (px == null || py == null) {
+          s.walk.blind = (s.walk.blind || 0) + 1;
+          if (s.walk.blind >= 10) return fail(s, 'cannot read the player position', now);
+          s.until = now + 400;
+          return { state: s, action: action('wait') };
+        }
+        s.walk.blind = 0;
+        const fps = readFps(o.fps);
+        if (fps != null && fps < spot.stallFps) {
+          if (++s.walk.slow >= 2) return fail(s, stallReason(fps), now);
+          s.until = now + 500;
+          return { state: s, action: action('wait') };
+        }
+        s.walk.slow = 0;
+        const tol = spot.routeTol || 4;
+        const pts = Array.isArray(s.walk.route) ? s.walk.route : [];
+        /** @type {{x: number, y: number} | null} */
+        let wp = null;
+        while (s.walk.routeI < pts.length) {
+          const p0 = pts[s.walk.routeI];
+          if (Math.abs(p0.x - px) <= tol && Math.abs(p0.y - py) <= tol) { s.walk.routeI++; continue; }
+          wp = p0;
+          break;
+        }
+        if (!wp) {
+          // Route exhausted: the seat is within reach, so click it and let CAST decide.
+          go(s, 'sitWait', now, spot.seatCapMs);
+          return { state: s, action: action('sit') };
+        }
+        const dx = wp.x - px;
+        const dy = wp.y - py;
+        const adx = Math.abs(dx);
+        const ady = Math.abs(dy);
+        // A hold that moved less than 0.75 px means that axis is blocked at this spot. The next
+        // hold tries the other axis toward the waypoint first (live 2026-12-29 Fishing Pier: the
+        // walk skipped the turn 237,591 inside the 6 px waypoint tolerance and pushed left into
+        // a stool at 231.69,596.96, while a short hold up was open). The character is stuck only
+        // when the blocked axis has no other axis to try, or the other axis is blocked too: then
+        // it asks for a fresh route from where it stands (bounded by routeReroutes).
+        let blocked = null;
+        if (s.walk.lastAxis && s.walk.lastX != null) {
+          const moved = Math.abs(px - s.walk.lastX) + Math.abs(py - s.walk.lastY);
+          if (moved < 0.75) {
+            blocked = s.walk.lastAxis;
+            s.walk.stuck = (s.walk.stuck || 0) + 1;
+            if (s.walk.stuck >= 2) {
+              if ((s.walk.reroutes || 0) >= (spot.routeReroutes || 3)) return fail(s, 'did not reach the last seat', now);
+              s.walk.askRoute = true;
+              s.walk.route = null;
+              s.walk.routeI = 0;
+              s.walk.stuck = 0;
+              s.walk.lastAxis = null;
+              s.walk.lastX = null;
+              s.walk.lastY = null;
+              go(s, 'walkSeat', now, 50);
+              return { state: s, action: action('wait') };
+            }
+          } else {
+            s.walk.stuck = 0;
+          }
+        }
+        const faceHoriz = spot.faceKey === 'ArrowLeft' || spot.faceKey === 'ArrowRight';
+        const crossAxis = faceHoriz ? 'y' : 'x';
+        // Walk the axis with the larger error; on a tie take the cross axis so the saved-facing
+        // axis usually moves last, as in the straight walk.
+        let axis = adx > ady ? 'x' : ady > adx ? 'y' : crossAxis;
+        if (axis === 'x' && adx < 0.5) axis = 'y';
+        else if (axis === 'y' && ady < 0.5) axis = 'x';
+        if (axis === blocked) {
+          const other = axis === 'x' ? 'y' : 'x';
+          if ((other === 'x' ? adx : ady) > 0.5) axis = other;
+        }
+
+        const d = axis === 'x' ? dx : dy;
+        const key = axis === 'x'
+          ? (d > 0 ? 'ArrowRight' : 'ArrowLeft')
+          : (d > 0 ? 'ArrowDown' : 'ArrowUp');
+        const ms = Math.max(spot.walkMinMs || 80, Math.min(spot.walkStepMs || 400, Math.round(Math.abs(d) / spot.walkPxPerMs)));
+        if (s.walk.leftMs >= spot.walkCapMs) {
+          return fail(s, fps != null && fps < spot.minFps ? stallReason(fps) : 'did not reach the last seat', now);
+        }
         s.walk.leftMs += ms;
         s.walk.lastAxis = axis;
         s.walk.lastX = px;
@@ -8091,10 +8659,16 @@ const SPECIES = [
           return { state: s, action: action('wait') };
         }
         if (s.attempts.seat === 0) {
+          s.attempts.seat = 1;
+          // A seat object on open ground (not a stool collider) is walked away from by the
+          // face-key hold when the interact press missed: retry the interact press only.
+          if (o.seatObject === true) {
+            go(s, 'sitRetry', now, 0);
+            return next(s, o, now);
+          }
           // One nudge: stand, face the water, sit again. The 600 ms hold is the shortest live tap
           // that both stands a seated character and sets sit_up; shorter holds leave it sit_right,
           // where the seat reads as taken but CAST! never appears.
-          s.attempts.seat = 1;
           go(s, 'sitRetry', now, spot.nudgeUpMs + 150);
           return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
         }
@@ -8121,6 +8695,12 @@ const SPECIES = [
         if (now - s.stepAt >= spot.verifyCapMs) {
           if (s.attempts.nudge === 0) {
             s.attempts.nudge = 1;
+            // The face-key hold walks a character off a seat object on open ground before the
+            // second interact press: re-press without the hold.
+            if (o.seatObject === true) {
+              go(s, 'verifyNudge', now, 0);
+              return next(s, o, now);
+            }
             go(s, 'verifyNudge', now, spot.nudgeUpMs + 150);
             return { state: s, action: action('hold', { key: spot.faceKey, ms: spot.nudgeUpMs }) };
           }
@@ -8151,7 +8731,14 @@ const SPECIES = [
     return s.step;
   }
 
-  return { LAST_SEAT, SPOTS, DEFAULT_SPOT, sceneLabel, sceneMapLabel, lastSeatSpot, spotOf, trySpot, start, next, phaseOf };
+  /** True when the planner's state has asked the adapter for a collision-aware route. The
+   * adapter reads this flag through the planner, so no host code reads the walk state. */
+  /** @param {any} s */
+  function wantsRoute(s) {
+    return !!(s && s.walk && s.walk.askRoute);
+  }
+
+  return { LAST_SEAT, SPOTS, DEFAULT_SPOT, sceneLabel, sceneMapLabel, lastSeatSpot, spotOf, trySpot, planRoute, start, next, phaseOf, wantsRoute };
 });
 
 // @ts-check
@@ -10898,7 +11485,7 @@ const SPECIES = [
    * the honest answer: that copy has no build step to stamp it.
    * @type {FishCore}
    */
-  const F = { version: "3.9.136" };
+  const F = { version: "3.9.137" };
   const now = () => performance.now();
   const PIP_MIN_FPS = 15;
   const PIP_FPS_WINDOW_MS = 5000;
@@ -12374,6 +12961,11 @@ const SPECIES = [
   F.seatSnapshot = function () {
     try {
       if (F.seatState() !== true) return null;
+      // Only a fishing seat is worth returning to: the game's fishing raycast must hit water from
+      // the seat, or the CAST prompt must be up. A dry seat (live 2026-12-29 Fishing Pier: the
+      // failed return sat on the portable chair at (500.8, 685.9) facing left, in front of a
+      // stool, with no water in the ray) must never overwrite the last fishing seat.
+      if (seatWater() !== true && facePrompt() !== true) return null;
       var pp = F.playerPos();
       if (!pp || typeof pp.x !== 'number' || typeof pp.y !== 'number' || !isFinite(pp.x) || !isFinite(pp.y)) return null;
       var seatId = typeof pp.seat === 'string' && pp.seat ? pp.seat : null;
@@ -12619,7 +13211,7 @@ const SPECIES = [
 
   /** Fresh observations for the planner. A throwing read must not end the route. */
   function travelObserve() {
-    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, visible: fishingVisible(), fps: null };
+    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, visible: fishingVisible(), fps: null, canRoute: false, route: null, seatObject: false };
     const spot = travelSpot() || Travel.spotOf(F.travel.spot);
     const zoneLabel = spot.zoneLabel;
     const tile = spot.scene && typeof travelTile === 'function' ? travelTile(spot.scene) : null;
@@ -12639,6 +13231,25 @@ const SPECIES = [
     } catch (e) { playerX = null; playerY = null; }
     let scene = null;
     try { scene = F.sceneName ? F.sceneName() : null; } catch (e) { scene = null; }
+    // A collision-aware route is planned only when the planner asks for one (the straight walk hit
+    // walls), so a normal walk pays nothing: the adapter reads the game's own collision resolve.
+    let canRoute = false;
+    try { canRoute = !!(F.walkRouteReady && F.walkRouteReady()); } catch (e) { canRoute = false; }
+    let route = null;
+    try {
+      const st = F.travel && F.travel.state;
+      if (canRoute && spot.dynamic && st && Travel.wantsRoute && Travel.wantsRoute(st)) {
+        // A saved seat is the centre of a stool collider: the body cannot stand on it, so the
+        // route may end at the nearest standable cell within the spot's seat-try reach.
+        const reach = (typeof spot.seatTryPx === 'number' && spot.seatTryPx > 0) ? spot.seatTryPx : undefined;
+        route = F.walkRoute(spot.targetX, spot.targetY, reach ? { goalReach: reach } : undefined);
+      }
+    } catch (e) { route = null; }
+    // A saved seat that is a registered seat object is sat on with the game's interact key. The
+    // planner skips the face-key nudge hold for it: on open ground that hold would walk the
+    // character off the seat before a retried interact press.
+    let seatObject = false;
+    try { seatObject = !!(typeof travelSeatAt === 'function' && travelSeatAt(spot)); } catch (e) { seatObject = false; }
     return {
       playVisible: !!travelButton('Play'),
       hud: !!travelButton('World Map'),
@@ -12651,6 +13262,9 @@ const SPECIES = [
       prompt: prompt,
       visible: fishingVisible(),
       fps: travelFps(),
+      canRoute: canRoute,
+      route: route,
+      seatObject: seatObject,
     };
   }
 
@@ -12733,8 +13347,135 @@ const SPECIES = [
     F.travel.state.reason = reason || 'cancelled';
     L('travel cancelled', { reason: reason || 'cancelled' });
     travelFinish();
+    // A pause is not a failed walk: the panel re-arms the same spot on Resume, and Diagnostics
+    // must not keep a failure line for a route the player paused.
+    if (reason === 'paused') F.lastTravel = null;
     return true;
   };
+
+  /** True when the game's own collision data can be read to plan a route around obstacles. */
+  F.walkRouteReady = function () {
+    try {
+      const game = castGame();
+      const lp = game && game.localPlayer;
+      const cw = game && game.collisionWorld;
+      const pos = lp && (lp.currentPos || lp.serverPos);
+      return !!(lp && cw && typeof cw.resolveMovement === 'function' && typeof lp.getCollisionBody === 'function' &&
+        pos && typeof pos.x === 'number' && typeof pos.y === 'number' && isFinite(pos.x) && isFinite(pos.y));
+    } catch (e) { return false; }
+  };
+
+  /**
+   * Plan a walking route from the character to (targetX, targetY) around the scene's walls with the
+   * game's own collision resolve (the call the game makes for each player step). The bot still walks
+   * with the game's arrow keys: this only chooses the direction. The whole scene map bounds are
+   * passed as the fallback search area, and `goalReach` lets a seat the body cannot stand on (the
+   * saved seat is the centre of a stool collider, live 2026-12-29 Fishing Pier) end at the nearest
+   * reachable cell. Returns Travel.planRoute's { points, cells }, or null when the collision data
+   * cannot be read or no route exists.
+   * @param {number} targetX @param {number} targetY
+   * @param {{goalReach?: number}} [opts]
+   */
+  F.walkRoute = function (targetX, targetY, opts) {
+    if (!Travel || typeof Travel.planRoute !== 'function') return null;
+    if (typeof targetX !== 'number' || typeof targetY !== 'number' || !isFinite(targetX) || !isFinite(targetY)) return null;
+    try {
+      if (!F.walkRouteReady()) return null;
+      const game = castGame();
+      const lp = game.localPlayer;
+      const cw = game.collisionWorld;
+      const pos = lp.currentPos || lp.serverPos;
+      const body = lp.getCollisionBody();
+      if (!body) return null;
+      const level = typeof lp.level === 'number' ? lp.level : 1;
+      const mode = typeof lp.getGoKartCollisionMode === 'function' ? lp.getGoKartCollisionMode() : 'default';
+      const from = { x: pos.x, y: pos.y };
+      const to = { x: targetX, y: targetY };
+      const want = opts || {};
+      const mb = /** @type {any} */ (cw.mapBounds);
+      const bounds = (mb && typeof mb.width === 'number' && typeof mb.height === 'number' && mb.width > 0 && mb.height > 0)
+        ? { x: typeof mb.x === 'number' ? mb.x : 0, y: typeof mb.y === 'number' ? mb.y : 0, width: mb.width, height: mb.height }
+        : undefined;
+      const route = Travel.planRoute(from, to, function (x, y, dx, dy) {
+        try { return cw.resolveMovement(body, { x: x, y: y }, { x: dx, y: dy }, level, mode); } catch (e) { return null; }
+      }, { goalReach: want.goalReach, bounds: bounds });
+      if (!route) { L('travel route none', { from: from, to: to }); return null; }
+      const end = route.points[route.points.length - 1];
+      L('travel route', { points: route.points.length, cells: route.cells, end: { x: end.x, y: end.y }, near: Math.round(Math.hypot(end.x - to.x, end.y - to.y) * 10) / 10 });
+      return route;
+    } catch (e) { return null; }
+  };
+
+  /** The registered seat whose seat point matches the saved seat target, or null. A seat object
+   * (a stool placed in the map) registers itself in game.seats as { object, seat, occupied } and
+   * sits the character on the seat's own anchor through its interact prompt; the portable chair
+   * only ever sits the character where it stands. Live 2026-12-29 Fishing Pier: the saved seat
+   * (536.5, 733) facing down is the stool seat
+   * { position: { x: 7, y: 4 }, direction: 'down', xPlayerOffset: 0.45, yPlayerOffset: 5 },
+   * whose seated position is 536.45, 733.0. A seat within 2 px of the target that faces the saved
+   * facing is picked first when one exists; a seat another player occupies is skipped. The local
+   * player's own seat still matches, by seat id or by sitting on the seat's anchor with the seat's
+   * facing, so a seated retry still finds it. A seat in another scene never matches the saved
+   * seat (the sit-here fallback must keep the portable chair button). */
+  function travelSeatAt(spot) {
+    try {
+      if (!spot || typeof spot.targetX !== 'number' || typeof spot.targetY !== 'number') return null;
+      if (spot.scene) {
+        var cur = (typeof F.sceneName === 'function') ? F.sceneName() : null;
+        if (cur && cur !== spot.scene) return null;
+      }
+      const game = castGame();
+      const seats = game && game.seats;
+      if (!seats || typeof seats !== 'object') return null;
+      const lp = game && game.localPlayer;
+      const mine = lp && typeof lp.currentSeatId === 'string' && lp.currentSeatId ? lp.currentSeatId : null;
+      const anim = lp && typeof lp.animationState === 'string' ? lp.animationState : '';
+      const sitDir = anim === 'sit_up' ? 'up' : anim === 'sit_down' ? 'down' : anim === 'sit_left' ? 'left' : anim === 'sit_right' ? 'right' : null;
+      const ppos = lp && (lp.currentPos || lp.serverPos);
+      const ppx = ppos && typeof ppos.x === 'number' && isFinite(ppos.x) ? ppos.x : null;
+      const ppy = ppos && typeof ppos.y === 'number' && isFinite(ppos.y) ? ppos.y : null;
+      const fk = spot.faceKey;
+      const wantDir = fk === 'ArrowUp' ? 'up' : fk === 'ArrowDown' ? 'down' : fk === 'ArrowLeft' ? 'left' : fk === 'ArrowRight' ? 'right' : null;
+      const ids = Object.keys(seats);
+      /** @type {any} */
+      let fallback = null;
+      for (var i = 0; i < ids.length; i++) {
+        const t = seats[ids[i]];
+        const seat = t && t.seat, obj = t && t.object;
+        if (!seat || !seat.position || !obj || typeof obj.getWorldPointInMasterContainer !== 'function') continue;
+        const w = obj.getWorldPointInMasterContainer({ x: seat.position.x, y: seat.position.y });
+        if (!w || typeof w.x !== 'number' || typeof w.y !== 'number' || !isFinite(w.x) || !isFinite(w.y)) continue;
+        const ax = w.x + (typeof seat.xPlayerOffset === 'number' ? seat.xPlayerOffset : 0);
+        const ay = w.y + (typeof seat.yPlayerOffset === 'number' ? seat.yPlayerOffset : 0);
+        if (Math.abs(ax - spot.targetX) > 2 || Math.abs(ay - spot.targetY) > 2) continue;
+        const onSeat = !!mine && sitDir != null && seat.direction === sitDir && ppx != null && ppy != null && Math.abs(ppx - ax) <= 2 && Math.abs(ppy - ay) <= 2;
+        if (t.occupied && ids[i] !== mine && !onSeat) continue;
+        if (wantDir && seat.direction === wantDir) return t;
+        if (!fallback) fallback = t;
+      }
+      return fallback;
+    } catch (e) {}
+    return null;
+  }
+
+  /** Press the game's interact key once (default keybind `e`: keydown then keyup, the same
+   * synthetic key events the arrow holds use). The game runs player.interact() on keyup, which
+   * sits the character on the seat object it faces. */
+  function travelInteract() {
+    try {
+      var init = { key: 'e', code: 'KeyE', keyCode: 69, which: 69, bubbles: true, cancelable: true, composed: true };
+      var types = ['keydown', 'keyup'];
+      for (var i = 0; i < types.length; i++) {
+        var ev = new KeyboardEvent(types[i], init);
+        try {
+          Object.defineProperty(ev, 'keyCode', { get: function () { return 69; } });
+          Object.defineProperty(ev, 'which', { get: function () { return 69; } });
+        } catch (e) { /* the init already carried both where the browser accepts them */ }
+        window.dispatchEvent(ev);
+      }
+      return true;
+    } catch (e) { return false; }
+  }
 
   /** One planning tick. The panel calls this from its timer; actions are synchronous except holds. */
   F.travelStep = function () {
@@ -12750,6 +13491,16 @@ const SPECIES = [
     const before = st.step;
     F.travel.state = res.state;
     if (res.state.step !== before) L('travel', { step: res.state.step, from: before });
+    // The sit-here fallback (the saved seat is in another zone that cannot be reached from here)
+    // sits in the current scene: name the place the character actually sits, so the panel banner
+    // and Diagnostics do not claim the saved zone.
+    if (res.state.here && res.state.hereScene) {
+      const hereLabel = 'seat here in ' + ((Travel && typeof Travel.sceneLabel === 'function') ? Travel.sceneLabel(res.state.hereScene) : res.state.hereScene);
+      if (F.travel.spotLabel !== hereLabel) {
+        F.travel.spotLabel = hereLabel;
+        L('travel sit here', { scene: res.state.hereScene });
+      }
+    }
     const a = res.action;
     if (!a || a.kind === 'wait') return F.travelState();
     let ok = true;
@@ -12758,9 +13509,20 @@ const SPECIES = [
       F.travel.holdUntil = t + a.ms + 40;
       L('travel hold', { key: a.key, ms: a.ms, cameraLeft: obs.cameraLeft == null ? null : Math.round(obs.cameraLeft) });
     } else if (a.kind === 'clickPlay' || a.kind === 'clickMap' || a.kind === 'sit') {
-      const name = a.kind === 'clickPlay' ? 'Play' : a.kind === 'clickMap' ? 'World Map' : spot.seatLabel;
-      const el = travelButton(name);
-      ok = !!(el && F.clickElement(el));
+      // A saved seat that is a seat object (a stool in the map) is sat on with the game's own
+      // interact prompt: the game seats the character on the seat's own anchor and the fishing
+      // ray sees the water. The portable chair button sits the character only where it stands,
+      // in front of the stool, where the fishing ray hits the stool and no CAST prompt comes
+      // (live 2026-12-29 Fishing Pier, saved seat 536.5, 733 facing down).
+      const seatObj = a.kind === 'sit' ? travelSeatAt(spot) : null;
+      if (seatObj) {
+        ok = travelInteract();
+        L('travel sit seat', { x: spot.targetX, y: spot.targetY, dir: seatObj.seat && seatObj.seat.direction || null });
+      } else {
+        const name = a.kind === 'clickPlay' ? 'Play' : a.kind === 'clickMap' ? 'World Map' : spot.seatLabel;
+        const el = travelButton(name);
+        ok = !!(el && F.clickElement(el));
+      }
     } else if (a.kind === 'clickZone') {
       // Prefer the stable scene-id hotspot; the aria-label match is the fallback. A dynamic seat
       // never guesses a coordinate: that offset was calibrated for Vivid Swamp only and would
@@ -13877,6 +14639,11 @@ const SPECIES = [
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
             whiteSpecks: (cleaned.stats && cleaned.stats.whiteSpecks) || 0,
             whitePixels: (cleaned.stats && cleaned.stats.whitePixels) || 0,
+            blueSpecks: (cleaned.stats && cleaned.stats.blueSpecks) || 0,
+            bluePixels: (cleaned.stats && cleaned.stats.bluePixels) || 0,
+            repairedPixels: (cleaned.stats && cleaned.stats.repairedPixels) || 0,
+            holesFilled: (cleaned.stats && cleaned.stats.holesFilled) || 0,
+            holePixels: (cleaned.stats && cleaned.stats.holePixels) || 0,
             removed: (cleaned.stats && cleaned.stats.removed) || 0
           }
         ), 'image/png');
@@ -15883,6 +16650,7 @@ const SPECIES = [
     // Opt-in only. A userscript has no local server, and a hardcoded localhost POST turns every
     // catch into a failed request. The panel passes a URL only when the user turned POST catches on.
     F.geo = null; F.ghostGeo = null; F.catches = []; F.logUrl = (opts && opts.logUrl) ? String(opts.logUrl) : null;
+    F.lastTravel = null;   // a new run has no walk record; the last run's route must not read as current
     clearResultMissing('start');
     F.resultMissingAt = 0; F.resultMissingWallAt = 0; F.resultMissingAttempt = null;
     // A fresh start has no prompt to learn the widget from: prefer the circle the last run locked
@@ -15968,6 +16736,10 @@ const SPECIES = [
   /** Hold the loop where it is without ending the session: no presses until resume(). */
   F.pause = function () {
     F.paused = true;
+    // A paused core never walks: stop any return route and release its held key at once, so a
+    // pause leaves the character under the player's control (live 2026-12-29: Pause during the
+    // reload return walk left arrow keys held and the character kept walking).
+    if (F.travelActive && F.travelActive()) F.travelCancel('paused');
     faceCancel();
     F.faceHoldUntil = 0;
     cancelPend();
@@ -22508,9 +23280,10 @@ const SPECIES = [
   }
 
   // Bump when the saved-card pass learns a new cleanup step (2: white snow particles; 3: tiny
-  // specks, tall edge bars and frame overlap). A card saved or cleaned by an older build carries
-  // an older cleanRev and is offered to Clean once more.
-  var TROPHY_CLEAN_REV = 3;
+  // specks, tall edge bars and frame overlap; 4: card-frame rectangle protection, pale-blue and
+  // cyan particles, frame-overlap repair and rev-3 pillar hole fill). A card saved or cleaned by
+  // an older build carries an older cleanRev and is offered to Clean once more.
+  var TROPHY_CLEAN_REV = 4;
 
   function trophyCleanRev(rec) {
     if (!rec) return 0;
@@ -22554,6 +23327,12 @@ const SPECIES = [
           scrimPixels: Number(meta.scrimPixels) || 0,
           edgeSpecks: Number(meta.edgeSpecks) || 0,
           whiteSpecks: Number(meta.whiteSpecks) || 0,
+          whitePixels: Number(meta.whitePixels) || 0,
+          blueSpecks: Number(meta.blueSpecks) || 0,
+          bluePixels: Number(meta.bluePixels) || 0,
+          repairedPixels: Number(meta.repairedPixels) || 0,
+          holesFilled: Number(meta.holesFilled) || 0,
+          holePixels: Number(meta.holePixels) || 0,
           removed: Number(meta.removed) || 0,
           cleanRev: TROPHY_CLEAN_REV,
           scrubbedAt: Date.now(),
@@ -22673,8 +23452,12 @@ const SPECIES = [
     });
   }
 
-  /** Run the same speck cleanup used at capture time over one already-saved PNG. */
-  async function cleanTrophyBlob(blob) {
+  /**
+   * Run the same speck cleanup used at capture time over one already-saved PNG. With
+   * `opts.repairHoles` (an already-cleaned rev 1..3 blob with no backup) the rev-4 pillar hole
+   * repair runs after it; new captures and backups never get hole repair.
+   */
+  async function cleanTrophyBlob(blob, opts) {
     var timing = window.AutoFishTiming;
     if (!timing || typeof timing.stripCardSpecks !== 'function' || typeof timing.stripCardScrim !== 'function') return null;
     var img = await decodeTrophyImage(blob);
@@ -22697,10 +23480,23 @@ const SPECIES = [
       if (!scrim || !scrim.d || !scrim.w || !scrim.h || !scrim.stats) return null;
       var cleaned = timing.stripCardSpecks({ d: scrim.d, w: scrim.w, h: scrim.h }, { pad: 8, minFrac: 0.01 });
       if (!cleaned || !cleaned.d || !cleaned.w || !cleaned.h || !cleaned.stats) return null;
+      var holes = { holesFilled: 0, holePixels: 0 };
+      if (opts && opts.repairHoles && typeof timing.repairCardFrameHoles === 'function') {
+        var fixed = timing.repairCardFrameHoles({ d: cleaned.d, w: cleaned.w, h: cleaned.h }, { minAlpha: 16 });
+        if (fixed && fixed.d && fixed.w === cleaned.w && fixed.h === cleaned.h && fixed.stats) {
+          cleaned = { d: fixed.d, w: cleaned.w, h: cleaned.h, crop: cleaned.crop, stats: cleaned.stats };
+          holes = fixed.stats;
+        }
+      }
       var stats = Object.assign({}, cleaned.stats, {
         scrimPixels: (scrim.stats && scrim.stats.scrimPixels) || 0,
+        holesFilled: holes.holesFilled || 0,
+        holePixels: holes.holePixels || 0,
       });
-      if (!cleaned.stats.removed && !cleaned.stats.edgeSpecks && !cleaned.stats.whiteSpecks && !stats.scrimPixels) return { skipped: true, stats: stats };
+      // A card whose only change is a cool particle, an overlap repair or a filled rev-3 hole must
+      // be saved with its new blob, never stamped with the current revision untouched.
+      if (!cleaned.stats.removed && !cleaned.stats.edgeSpecks && !cleaned.stats.whiteSpecks && !stats.scrimPixels &&
+          !cleaned.stats.blueSpecks && !cleaned.stats.repairedPixels && !stats.holesFilled) return { skipped: true, stats: stats };
       var out = document.createElement('canvas');
       out.width = cleaned.w;
       out.height = cleaned.h;
@@ -22745,7 +23541,8 @@ const SPECIES = [
       rec.scrubCheckedAt = Date.now();
       if (result.skipped) {
         rec.captureClean = {
-          scrimPixels: 0, edgeSpecks: 0, whiteSpecks: 0, removed: 0, cleanRev: TROPHY_CLEAN_REV, backfilled: true,
+          scrimPixels: 0, edgeSpecks: 0, whiteSpecks: 0, whitePixels: 0, blueSpecks: 0, bluePixels: 0, repairedPixels: 0,
+          holesFilled: 0, holePixels: 0, removed: 0, cleanRev: TROPHY_CLEAN_REV, backfilled: true,
         };
       }
       await withTrophyStore(async function (store, tx) {
@@ -22779,7 +23576,10 @@ const SPECIES = [
       for (var i = 0; i < targets.length; i++) {
         var rec = targets[i];
         showTrophyStatus('cleaning ' + (i + 1) + '/' + targets.length + '…', 0);
-        var result = await cleanTrophyBlob(rec.blob);
+        // Clean from the original capture when a backup exists, so rev-3 erasure in the current
+        // blob is discarded. Hole repair applies only to already-cleaned rev 1..3 blobs.
+        var rev = trophyCleanRev(rec);
+        var result = await cleanTrophyBlob(rec.backupBlob || rec.blob, { repairHoles: !rec.backupBlob && rev > 0 && rev <= 3 });
         if (!result) { failed++; continue; }
         var finished = result;
         if (finished.skipped) {
@@ -24403,6 +25203,13 @@ const SPECIES = [
   function softRepairTick(status, now) {
     if (!softRepair) return false;
     if (!autoRecoverOn()) { cancelSoftRepair(); return false; }
+    // A user pause, a focus hold, idle or cooldown owns the page: a repair queued a moment earlier
+    // must not reload under it (a reload after Pause resumed the run and walked the character).
+    if (!state || state.phase === 'idle' || state.phase === 'cooldown' || state.phase === 'waiting' ||
+      (state.phase === 'paused' && (state.pauseReason === 'user' || state.pauseReason === 'focus'))) {
+      cancelSoftRepair();
+      return false;
+    }
     now = now || Date.now();
     if (now - softRepair.at < SOFT_REPAIR_WAIT_MS) return true;
     var job = softRepair;
@@ -24783,6 +25590,7 @@ const SPECIES = [
       // navigate under it, and an Ask offer must not outlive the choice.
       cancelSoftRepair();
       clearPendingContinue();
+      pausedReturn = null;
       // A new core has a fresh detector. The watchdog starts it without a reducer action, so clear
       // the old pause credit here rather than carrying it across the restart.
       if (window.AutoFishSession && state && window.AutoFishSession.clearBlindPause) {
@@ -24809,10 +25617,21 @@ const SPECIES = [
     stopCore: function () {
       cancelSoftRepair();
       clearPendingContinue();
+      pausedReturn = null;
       try { fish().stop(); } catch (e) {}
     },
-    pauseCore: function () { try { fish().pause(); } catch (e) {} },
-    resumeCore: function () { try { fish().resume(); } catch (e) {} },
+    pauseCore: function () {
+      // A pause is the user's control: a queued repair must not reload under it, and the return
+      // walk stops at once so no held key keeps the character walking.
+      cancelSoftRepair();
+      holdPausedReturn();
+      try { fish().pause(); } catch (e) {}
+    },
+    resumeCore: function () {
+      // Arming the walk must never keep the core paused: a re-arm error is not a resume failure.
+      try { rearmPausedReturn(); } catch (e) {}
+      try { fish().resume(); } catch (e) {}
+    },
     // A seat pause leaves the core running to watch for the prompt. This flag forbids the one act
     // that would destroy what it is watching for: a cast retry that puts a line in the water.
     holdCasts: function (a) { try { fish().holdCasts(!!a.on); } catch (e) {} },
@@ -25131,6 +25950,94 @@ const SPECIES = [
     baseTodayMs = Math.max(baseTodayMs, live.todayMs);
   }
 
+  /** The return walk a pause stopped: armed again on Resume unless the character is seated. */
+  /** @type {{ spotId: string } | null} */
+  var pausedReturn = null;
+
+  /** The scene the page is in now, or null when the page cannot read it. */
+  /** @returns {string | null} */
+  function pageScene() {
+    try {
+      var f = fish();
+      var s = f && f.sceneName ? f.sceneName() : null;
+      return (typeof s === 'string' && s) ? s : null;
+    } catch (e) { return null; }
+  }
+
+  /**
+   * The scene where the character stands when the saved last seat is in another scene that has
+   * no World Map tile (for example Winter Cottage), or null when the route can still reach the
+   * saved seat. The armed route then tries the portable seat where the character stands instead
+   * of failing at once (the sit-here fallback in src/travel.js).
+   * @param {any} seat
+   * @returns {string | null}
+   */
+  function sitHereScene(seat) {
+    if (!seat || typeof seat.scene !== 'string' || !seat.scene) return null;
+    var scene = pageScene();
+    if (!scene || scene === seat.scene) return null;
+    var T = window.AutoFishTravel;
+    if (!T || typeof T.sceneMapLabel !== 'function') return null;
+    return T.sceneMapLabel(seat.scene) ? null : scene;
+  }
+
+  /**
+   * The banner lead for an armed return: where the route goes, or the sit-here fallback when the
+   * saved seat cannot be reached from here.
+   * @param {any} ret
+   * @returns {string}
+   */
+  function returnLead(ret) {
+    if (ret && ret.here) {
+      return 'last seat is in ' + ret.here.away + ' — cannot be reached from here; trying the seat here in ' + ret.here.place;
+    }
+    return 'returning to the ' + ret.spot.label;
+  }
+
+  /**
+   * True when the session phase may step the return walk. A user pause, a focus hold, idle and
+   * cooldown may not: the walk belongs to a live run, never to a paused panel.
+   * @param {any} st
+   * @returns {boolean}
+   */
+  function travelMayStep(st) {
+    if (!st) return false;
+    if (st.phase === 'running' || st.phase === 'waiting') return true;
+    if (st.phase !== 'paused') return false;
+    return st.pauseReason !== 'user' && st.pauseReason !== 'focus';
+  }
+
+  /**
+   * A pause is the user's control: remember an active return walk and stop it before the core
+   * pauses, so no held arrow key keeps the character walking under a paused panel. Resume arms the
+   * same spot again; armReturnSpot checks the seat first.
+   * @returns {boolean}
+   */
+  function holdPausedReturn() {
+    /** @type {any} */
+    var f = null;
+    try { f = fish(); } catch (e) { f = null; }
+    if (!f || typeof f.travelActive !== 'function' || !f.travelActive()) return false;
+    /** @type {any} */
+    var st = null;
+    try { st = f.travelState ? f.travelState() : null; } catch (e2) { st = null; }
+    var spotId = st && typeof st.spot === 'string' && st.spot ? st.spot : '';
+    if (spotId) pausedReturn = { spotId: spotId };
+    try { if (typeof f.travelCancel === 'function') f.travelCancel('paused'); } catch (e3) {}
+    return true;
+  }
+
+  /** Resume re-arms the walk a pause stopped; it stays disarmed when the character is seated. */
+  /** @returns {any} */
+  function rearmPausedReturn() {
+    if (!pausedReturn) return null;
+    var spotId = pausedReturn.spotId;
+    pausedReturn = null;
+    var ret = armReturnSpot({ returnSpot: spotId });
+    if (ret.armed && ret.spot) showTempBanner('resumed — ' + returnLead(ret), '', 12000);
+    return ret;
+  }
+
   /** Resolve and arm the return walk once; the repair and external branches share it. @param {any} live */
   function armReturnSpot(live) {
     var spotId = live && typeof live.returnSpot === 'string' && live.returnSpot ? live.returnSpot : null;
@@ -25161,7 +26068,21 @@ const SPECIES = [
         armed = !!(core && core.returnToSpot && (seat ? core.returnToSpot(spot.id, seat) : core.returnToSpot(spot.id)));
       } catch (e) { armed = false; }
     }
-    return { spotId: spotId, spot: spot, seat: seat, seated: seated, armed: armed };
+    // The saved seat is in another scene that has no World Map tile and the page is in a different
+    // scene (for example a reload at the Fishing Pier while the last seat is in Winter Cottage):
+    // the route cannot reach the saved seat, so the banner says it tries the seat here instead.
+    /** @type {{ scene: string, away: string, place: string } | null} */
+    var here = null;
+    if (spot && !seated && seat) {
+      var hs = sitHereScene(seat);
+      if (hs) {
+        var TT = window.AutoFishTravel;
+        var away = (TT && typeof TT.sceneLabel === 'function') ? TT.sceneLabel(seat.scene) : seat.scene;
+        var place = (TT && typeof TT.sceneLabel === 'function') ? TT.sceneLabel(hs) : hs;
+        here = { scene: hs, away: away, place: place };
+      }
+    }
+    return { spotId: spotId, spot: spot, seat: seat, seated: seated, armed: armed, here: here };
   }
 
   /** The run this tab owns across reload or restore, or null. The tab id is the ownership proof. */
@@ -25260,7 +26181,7 @@ const SPECIES = [
     persistReceiptDraft(Date.now());
     noteExternalReload({ at: ext.at, owned: true, resumed: true, reason: 'resumed' });
     var done = ext.navType === 'reload' ? 'page reloaded externally · run continued' : 'page restored · run continued';
-    if (ret.armed && ret.spot) showTempBanner(done + ' · returning to the ' + ret.spot.label, '', 12000);
+    if (ret.armed && ret.spot) showTempBanner(done + ' · ' + returnLead(ret), '', 12000);
     else if (ret.spot && ret.seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
     else if (ret.spot && !ret.armed) showTempBanner(done + ' · could not arm return to ' + ret.spot.label + ' — not travelling; sit manually', 'warn', 12000);
     else if (ret.spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
@@ -25382,7 +26303,7 @@ const SPECIES = [
               : live.autoReloadWhy === 'manual'
                 ? 'game reloaded manually · run continued'
                 : 'game reloaded after a stuck catch · run continued';
-        if (armed && spot) showTempBanner(done + ' · returning to the ' + spot.label, '', 12000);
+        if (armed && spot) showTempBanner(done + ' · ' + returnLead(ret), '', 12000);
         else if (spot && seated) showTempBanner(done + ' · already seated — not travelling', 'success', 8000);
         else if (spot && !armed) showTempBanner(done + ' · could not arm return to ' + spot.label + ' — not travelling; sit manually', 'warn', 12000);
         else if (spotId === LAST_SEAT_ID) showTempBanner(done + ' · no saved last seat yet — not travelling; sit manually', 'warn', 12000);
@@ -30656,9 +31577,18 @@ const SPECIES = [
     try {
       var f0 = fish();
       var travelBefore = f0 && f0.travelState ? f0.travelState() : null;
-      if (f0 && f0.travelStep) f0.travelStep();
+      // The walk belongs to a live run. A user pause or focus hold cancels a route still armed as a
+      // paused walk (no failure record); idle and cooldown stop it. The bot never walks the
+      // character under a paused or stopped panel.
+      var travelHeld = false;
+      if (travelMayStep(state)) {
+        if (f0 && f0.travelStep) f0.travelStep();
+      } else if (f0 && f0.travelActive && f0.travelActive() && f0.travelCancel) {
+        travelHeld = true;
+        f0.travelCancel(state && state.phase === 'paused' ? 'paused' : 'stopped');
+      }
       var travelAfter = f0 && f0.travelState ? f0.travelState() : null;
-      if (travelAfter && travelBefore && travelAfter.phase !== travelBefore.phase) {
+      if (!travelHeld && travelAfter && travelBefore && travelAfter.phase !== travelBefore.phase) {
         var travelWhere = travelAfter.label || 'seat';
         if (travelAfter.phase === 'done') showTempBanner('back at the ' + travelWhere + ' · fishing', 'success', 8000);
         else if (travelAfter.phase === 'failed') banner = 'return to the ' + travelWhere + ' failed — ' + (travelAfter.reason || 'unknown') + '; sit manually';
