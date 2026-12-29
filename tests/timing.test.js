@@ -30,7 +30,7 @@ function frames(rate, n, opts) {
 }
 
 test('timing core is present and exports the helpers', () => {
-  for (const k of ['wrap180', 'deltaOmega', 'fitOmega', 'fitStable', 'firstPressGate', 'planPress', 'sweepBias', 'omegaBand', 'widthBand', 'cardShapeOk', 'newTriangle', 'pressOutcome', 'castRecovery', 'perfRates', 'firstPressBudget', 'firstPressCanMature', 'markFirstPressForced', 'rearmReady', 'dialFallbackWait', 'dialGhost', 'dialStalled', 'ghostBlocked', 'spinAlive', 'lossDiagnostics', 'stripCardSpecks', 'cardFrameSteady']) {
+  for (const k of ['wrap180', 'deltaOmega', 'fitOmega', 'fitStable', 'firstPressGate', 'planPress', 'sweepBias', 'omegaBand', 'widthBand', 'cardShapeOk', 'newTriangle', 'pressOutcome', 'castRecovery', 'perfRates', 'firstPressBudget', 'firstPressCanMature', 'markFirstPressForced', 'rearmReady', 'dialFallbackWait', 'dialGhost', 'dialStalled', 'ghostBlocked', 'spinAlive', 'lossDiagnostics', 'stripCardSpecks', 'cardFrameRect', 'repairCardFrameHoles', 'cardFrameSteady']) {
     assert.equal(typeof T[k], 'function', k);
   }
 });
@@ -869,6 +869,8 @@ test('capture edge detection and cleanup keep an oversized card and a detached f
     for (let y = y0; y < y0 + h; y++) {
       for (let x = x0; x < x0 + w; x++) {
         const i = (y * finW + x) * 4;
+        // Pale fish colour: the component pass keeps this detached fin (25 px > 1% of the card)
+        // and the rev-4 bright pass protects kept detached components, so it must survive.
         fin[i] = 230; fin[i + 1] = 235; fin[i + 2] = 240; fin[i + 3] = 255;
       }
     }
@@ -1599,7 +1601,7 @@ test('stripCardSpecks keeps the card and large detached art but removes sparkle-
 
   const out = T.stripCardSpecks({ d, w: W, h: H }, { pad: 10, minFrac: 0.01 });
   assert.ok(out, 'a card with specks still produces a clean card');
-  assert.deepEqual(out.stats, { components: 3, kept: 2, removed: 1, largest: 400, maxRemoved: 1, minFrac: 0.01, edgeSpecks: 0, edgePixels: 0, whiteSpecks: 0, whitePixels: 0 });
+  assert.deepEqual(out.stats, { components: 3, kept: 2, removed: 1, largest: 400, maxRemoved: 1, minFrac: 0.01, edgeSpecks: 0, edgePixels: 0, whiteSpecks: 0, whitePixels: 0, blueSpecks: 0, bluePixels: 0, repairedPixels: 0, holesFilled: 0, holePixels: 0 });
   assert.deepEqual([out.w, out.h], [40, 40], 'pad keeps the full painted bounds');
   const alpha = (x, y) => out.d[(y * out.w + x) * 4 + 3];
   assert.equal(alpha(2, 2), 0, 'sparkle component is cleared');
@@ -1694,110 +1696,343 @@ test('stripCardSpecks classifies every warm component before clearing a diagonal
   assert.deepEqual(at(24, 24), [246, 126, 74, 255], 'the whole detail survives');
 });
 
-test('stripCardSpecks removes pure-white snow particles at the frame edge and keeps white art', () => {
-  // Live 3.9.133 card PNGs carried pure-white particles baked outside the frame (re-measured
-  // with this pass: 2-3 specks and 570-774 white pixels per card on the Marlin, Octopus and
-  // Horseshoe Crab cards; 0 on an older card). This synthetic probe uses a 21x21 (441 px) big
-  // dot and a 12x12 (144 px) small dot, both touching the card or transparency. The 8x8 flush
-  // top-edge block stays protected by the tiny-inside-card rule, the 6x6 dot by the same rule,
-  // and the 30x10 trim bar by the card-span guard (see the rev-3 test below).
-  const W = 100, H = 80;
-  const d = new Uint8ClampedArray(W * H * 4);
-  function paint(x0, y0, pw, ph, color) {
-    for (let y = y0; y < y0 + ph; y++) {
-      for (let x = x0; x < x0 + pw; x++) {
-        const i = (y * W + x) * 4;
-        d[i] = color[0]; d[i + 1] = color[1]; d[i + 2] = color[2]; d[i + 3] = 255;
-      }
+// --- rev 4: card-frame protection, bright/cool particles, overlap repair, rev-3 hole repair ---------
+
+function fillRect(d, W, H, x0, y0, w, h, c) {
+  for (let y = y0; y < y0 + h; y++) {
+    for (let x = x0; x < x0 + w; x++) {
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const i = (y * W + x) * 4;
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = c[3] == null ? 255 : c[3];
     }
   }
-  const white = [255, 255, 255], cream = [200, 190, 160];
-  paint(10, 20, 50, 50, cream);          // 50x50 card, x 10..59, y 20..69
-  paint(60, 24, 21, 21, white);          // big 21x21 particle attached to the right edge
-  paint(34, 6, 12, 12, white);           // small 12x12 particle floating above the card
-  paint(20, 30, 6, 6, white);            // 36 px internal white art: under the area floor
-  paint(22, 20, 8, 8, white);            // 64 px white at the top edge: under the side floor
-  paint(12, 60, 30, 10, white);          // 30x10 white trim bar flush at the bottom edge: too wide
+}
 
-  const out = T.stripCardSpecks({ d, w: W, h: H }, { pad: 0, minFrac: 0.01 });
-  assert.ok(out, 'the card still produces a cleaned result');
-  assert.equal(out.stats.removed, 0, 'the detached particle clears the 1% area floor, so component cleanup removes nothing');
-  assert.equal(out.stats.whiteSpecks, 2, 'both pure-white particles are found');
-  assert.equal(out.stats.whitePixels, 585, 'the 441 px and 144 px particles are counted');
-  assert.equal(out.stats.edgeSpecks, 0, 'white particles are not warm sparkles');
-  const at = (x, y) => {
-    if (x < out.crop.x || y < out.crop.y || x >= out.crop.x + out.w || y >= out.crop.y + out.h) return null;
-    return Array.from(out.d.slice(((y - out.crop.y) * out.w + (x - out.crop.x)) * 4, ((y - out.crop.y) * out.w + (x - out.crop.x)) * 4 + 4));
-  };
-  assert.equal(at(70, 34), null, 'the attached big particle is cleared and its column trimmed');
-  assert.equal(at(40, 12), null, 'the floating small particle is cleared and its rows trimmed');
-  assert.deepEqual([out.w, out.h], [50, 50], 'the crop shrinks to the card alone');
-  assert.deepEqual(at(23, 33), [255, 255, 255, 255], 'small internal white art survives');
-  assert.deepEqual(at(25, 23), [255, 255, 255, 255], 'edge white art under the side floor survives');
-  assert.deepEqual(at(20, 65), [255, 255, 255, 255], 'a wide white edge trim bar survives');
-  assert.deepEqual(at(12, 22), [200, 190, 160, 255], 'the card body stays intact');
+function fillDisc(d, W, H, cx, cy, r, c) {
+  for (let y = cy - r; y <= cy + r; y++) {
+    for (let x = cx - r; x <= cx + r; x++) {
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r * r) continue;
+      const i = (y * W + x) * 4;
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+    }
+  }
+}
+
+function paintPlus(d, W, H, px, py, size, arm, c) {
+  const off = Math.floor((size - arm) / 2);
+  fillRect(d, W, H, px + off, py, arm, size, c);
+  fillRect(d, W, H, px, py + off, size, arm, c);
+}
+
+function rgbaFixture(name) {
+  const zlib = require('node:zlib');
+  const dir = join(__dirname, 'fixtures');
+  const meta = JSON.parse(readFileSync(join(dir, name + '.json'), 'utf8'));
+  const w = meta.w || meta.width, h = meta.h || meta.height;
+  const raw = zlib.inflateRawSync(readFileSync(join(dir, name + '.rgba.deflate')));
+  return { d: new Uint8ClampedArray(raw.buffer, raw.byteOffset, raw.byteLength), w: w, h: h };
+}
+
+const R4_WHITE = [255, 255, 255], R4_CREAM = [200, 190, 160], R4_GOLD = [243, 224, 85], R4_BROWN = [94, 72, 41];
+const R4_PINK = [208, 149, 167], R4_PALE = [204, 213, 231], R4_CYAN = [178, 241, 252], R4_CYAN_RIM = [134, 221, 249];
+const R4_CYAN_OUT = [101, 177, 189], R4_DARK = [30, 50, 80];
+const R4_STATS_KEYS = [
+  'components', 'kept', 'removed', 'largest', 'maxRemoved', 'minFrac', 'edgeSpecks', 'edgePixels',
+  'whiteSpecks', 'whitePixels', 'blueSpecks', 'bluePixels', 'repairedPixels', 'holesFilled', 'holePixels',
+];
+
+/** Synthetic Legendary-style card (460x560, frame x 50..409, y 40..504) with white frame art and particles. */
+function rev4GoldCard() {
+  const W = 460, H = 560, x0 = 50, y0 = 40, x1 = 409, y1 = 504;
+  const d = new Uint8ClampedArray(W * H * 4);
+  fillRect(d, W, H, x0, y0, x1 - x0 + 1, y1 - y0 + 1, R4_GOLD);
+  fillRect(d, W, H, x0 + 14, y0 + 14, x1 - x0 - 27, y1 - y0 - 27, R4_CREAM);
+  // White frame art measured in the owner's Legendary and Secret screenshots.
+  fillRect(d, W, H, x0 + 2, 150, 12, 33, R4_WHITE);   // 12x33 pillar band
+  fillRect(d, W, H, x1 - 13, 150, 12, 30, R4_WHITE);  // 12x30 pillar band
+  fillRect(d, W, H, x0 + 2, 190, 12, 9, R4_WHITE);    // 12x9 pillar band
+  fillRect(d, W, H, x0 + 120, y0 + 20, 27, 30, R4_WHITE); // 27x30 block
+  fillRect(d, W, H, x0 + 20, y0 + 20, 33, 24, R4_WHITE);  // 33x24 block
+  fillRect(d, W, H, x0 + 200, y0 + 2, 8, 8, R4_WHITE);    // 8x8 flush inside the top edge
+  // A white frame line inside, fused with a 6x6 sparkle outside the left edge.
+  fillRect(d, W, H, x0 + 100, y0 + 4, 200, 4, R4_WHITE);
+  fillRect(d, W, H, x0 - 6, y0 + 3, 6, 6, R4_WHITE);
+  // Particles attached to the frame edge (a detached particle goes in the component pass).
+  fillRect(d, W, H, x0 - 3, 250, 3, 3, R4_WHITE);      // 3x3 dot flush left of the frame
+  paintPlus(d, W, H, x0 - 9, 300, 9, 3, R4_PALE);      // 9x9 pale-blue plus touching the frame
+  fillRect(d, W, H, x1 + 1, 300, 12, 45, R4_WHITE);    // 12x45 bar outside the right edge
+  fillRect(d, W, H, x1 + 1, 360, 15, 45, R4_WHITE);    // 15x45 bar outside the right edge
+  // Checker blocks of the stamp badge in the bottom-right corner.
+  fillRect(d, W, H, x1 - 5, y1 + 1, 6, 3, R4_WHITE);
+  fillRect(d, W, H, x1 + 1, y1 - 8, 3, 6, R4_WHITE);
+  // Enclosed white fish highlight outside the frame, and a dark fin jutting out left.
+  fillRect(d, W, H, x1 + 1, 80, 30, 30, R4_DARK);
+  fillRect(d, W, H, x1 + 10, 88, 9, 9, R4_WHITE);
+  fillRect(d, W, H, x0 - 20, 400, 20, 40, R4_DARK);
+  return { d: d, w: W, h: H, x0: x0, y0: y0, x1: x1, y1: y1 };
+}
+
+/** Synthetic Secret-style card with the measured cyan circle at the top-right corner (frame is cyan). */
+function rev4CyanCard() {
+  const W = 440, H = 540, x0 = 40, y0 = 40, x1 = 399, y1 = 504;
+  const d = new Uint8ClampedArray(W * H * 4);
+  fillRect(d, W, H, x0, y0, x1 - x0 + 1, y1 - y0 + 1, R4_CYAN);
+  fillRect(d, W, H, x0 + 14, y0 + 14, x1 - x0 - 27, y1 - y0 - 27, R4_CREAM);
+  // Circle replica of the Pupfish measurement: bbox x1-11..x1+9, y0-3..y0+17, centre (x1-1, y0+7).
+  const cx = x1 - 1, cy = y0 + 7;
+  fillDisc(d, W, H, cx, cy, 11, R4_CYAN_OUT);
+  fillDisc(d, W, H, cx, cy, 10, R4_CYAN_RIM);
+  fillDisc(d, W, H, cx, cy, 9, R4_CYAN);
+  fillRect(d, W, H, cx - 2, cy - 1, 5, 4, R4_WHITE); // white glint
+  fillRect(d, W, H, x0 - 3, 250, 3, 3, R4_WHITE);    // 3x3 dot flush left of the frame
+  return { d: d, w: W, h: H, x0: x0, y0: y0, x1: x1, y1: y1 };
+}
+
+/** Synthetic Epic card with the measured 12x12 white plus 3 px over a 3-px brown outline. */
+function rev4WhaleCard() {
+  const W = 420, H = 520, x0 = 30, y0 = 30, x1 = 389, y1 = 494;
+  const d = new Uint8ClampedArray(W * H * 4);
+  fillRect(d, W, H, x0, y0, x1 - x0 + 1, y1 - y0 + 1, R4_PINK);
+  fillRect(d, W, H, x0, y0, 3, y1 - y0 + 1, R4_BROWN);
+  fillRect(d, W, H, x0 + 3, y0 + 3, x1 - x0 - 5, y1 - y0 - 5, R4_CREAM);
+  paintPlus(d, W, H, x0 - 9, 179, 12, 6, R4_WHITE); // x 21..32, y 179..190; 3 px over the outline
+  return { d: d, w: W, h: H, x0: x0, y0: y0, x1: x1, y1: y1 };
+}
+
+/** Synthetic card with the rev-3 pillarband damage: a 15x45 slot, a 3x6 notch, corners and an art gap. */
+function rev4HoleCard() {
+  const W = 460, H = 560, x0 = 50, y0 = 40, x1 = 409, y1 = 504;
+  const d = new Uint8ClampedArray(W * H * 4);
+  fillRect(d, W, H, x0, y0, x1 - x0 + 1, y1 - y0 + 1, R4_GOLD);
+  fillRect(d, W, H, x0 + 14, y0 + 14, x1 - x0 - 27, y1 - y0 - 27, R4_CREAM);
+  const clear = (x, y, w, h) => fillRect(d, W, H, x, y, w, h, [0, 0, 0, 0]);
+  clear(53, 150, 15, 45);  // pillar slot including the outer strip bite
+  clear(50, 125, 3, 6);    // 3x6 outer notch
+  clear(50, 40, 4, 4);     // rounded top-left corner
+  clear(406, 40, 4, 4);    // rounded top-right corner
+  clear(200, 300, 10, 10); // gap inside the parchment interior
+  return { d: d, w: W, h: H };
+}
+
+test('cardFrameRect finds the frame rectangle on the real fixtures and synthetic cards', () => {
+  const m = rgbaFixture('shiny-mackerel');
+  assert.deepEqual(T.cardFrameRect(m, { minAlpha: 16 }), { x0: 11, y0: 31, x1: 346, y1: 420 }, 'mackerel 376x470 frame');
+  const p = rgbaFixture('shiny-puffer');
+  assert.deepEqual(T.cardFrameRect(p, { minAlpha: 16 }), { x0: 0, y0: 0, x1: 379, y1: 404 },
+    'an all-opaque capture has no transparent silhouette, so the whole image is the protected frame');
+  const W = 460, H = 560, d = new Uint8ClampedArray(W * H * 4);
+  fillRect(d, W, H, 50, 40, 360, 465, R4_GOLD);
+  fillRect(d, W, H, 390, 120, 30, 90, R4_DARK);          // fin jutting out to the right
+  fillRect(d, W, H, 50, 40, 6, 6, [0, 0, 0, 0]);         // round top-left corner
+  fillRect(d, W, H, 404, 499, 6, 6, [0, 0, 0, 0]);       // round bottom-right corner
+  assert.deepEqual(T.cardFrameRect({ d: d, w: W, h: H }, { minAlpha: 16 }), { x0: 50, y0: 40, x1: 409, y1: 504 },
+    'a fin and rounded corners do not move the frame');
+  const small = new Uint8ClampedArray(100 * 100 * 4);
+  fillRect(small, 100, 100, 20, 20, 60, 60, R4_GOLD);
+  assert.equal(T.cardFrameRect({ d: small, w: 100, h: 100 }, { minAlpha: 16 }), null, 'a 60x60 blob is not a card');
+  const wide = new Uint8ClampedArray(300 * 120 * 4);
+  fillRect(wide, 300, 120, 10, 10, 280, 100, R4_GOLD);
+  assert.equal(T.cardFrameRect({ d: wide, w: 300, h: 120 }, { minAlpha: 16 }), null, 'a landscape rectangle is not a card');
+  assert.equal(T.cardFrameRect({ d: new Uint8ClampedArray(40 * 40 * 4), w: 40, h: 40 }, { minAlpha: 16 }), null, 'an empty frame returns null');
 });
 
-test('stripCardSpecks removes tiny outside specks, tall edge bars and frame overlap at real card scale', () => {
-  // Measured on the 2026-12-28 screenshots: Shiny Mackerel and Manta Ray had 3x3 pure-white
-  // specks outside the frame; White Lobster had 12x45 and 15x45 bars over the frame edge. The
-  // 360x465 card gives q≈1.1, so these are the real proportions, not a toy 50x50 card.
-  const W = 420, H = 520;
-  const d = new Uint8ClampedArray(W * H * 4);
-  function paint(x0, y0, pw, ph, color) {
-    for (let y = y0; y < y0 + ph; y++) {
-      for (let x = x0; x < x0 + pw; x++) {
-        const i = (y * W + x) * 4;
-        d[i] = color[0]; d[i + 1] = color[1]; d[i + 2] = color[2]; d[i + 3] = 255;
-      }
-    }
-  }
-  const white = [255, 255, 255], cream = [200, 190, 160];
-  paint(30, 30, 360, 465, cream);        // card x 30..389, y 30..494
-  paint(20, 200, 3, 3, white);           // detached 3x3 speck outside the left edge
-  paint(390, 250, 3, 3, white);          // attached 3x3 speck outside the right edge
-  paint(31, 150, 12, 45, white);         // 12x45 bar over the left frame edge
-  paint(377, 120, 12, 45, white);        // 12x45 bar over the right frame edge
-  paint(374, 300, 15, 45, white);        // 15x45 bar over the right frame edge
-  paint(34, 100, 3, 3, white);           // tiny white detail flush inside the card: keep
-  paint(200, 200, 4, 4, white);          // interior white art: keep
-  paint(100, 485, 200, 10, white);       // wide trim bar inside the bottom edge: keep
-
-  const out = T.stripCardSpecks({ d, w: W, h: H }, { pad: 8, minFrac: 0.01 });
+test('stripCardSpecks rev 4 keeps white art inside the frame and clears bright and pale-blue particles outside it', () => {
+  const card = rev4GoldCard();
+  const out = T.stripCardSpecks(card, { pad: 8, minFrac: 0.01 });
   assert.ok(out, 'the card still produces a cleaned result');
-  assert.equal(out.stats.removed, 1, 'the detached 3x3 speck is already cleared by the component pass');
-  assert.equal(out.stats.whiteSpecks, 4, 'the attached 3x3 speck and three tall edge bars are cleared by the white pass');
-  assert.equal(out.stats.whitePixels, 9 + 12 * 45 * 2 + 15 * 45, 'the white-pass particle pixels are counted');
+  assert.deepEqual(Object.keys(out.stats), R4_STATS_KEYS, 'the stats keep the rev-3 keys and add the rev-4 counters');
+  assert.equal(out.stats.removed, 0, 'every particle touches the card, so the component pass removes nothing');
+  assert.equal(out.stats.edgeSpecks, 0, 'gold frame trim is not a warm sparkle');
+  assert.equal(out.stats.whiteSpecks, 5, 'dot, pale plus, two bars and the fused sparkle are cleared');
+  assert.equal(out.stats.whitePixels, 1305, '9 + 45 + 540 + 675 + 36 particle pixels');
+  assert.equal(out.stats.blueSpecks, 1, 'the pale-blue plus is the cool subset');
+  assert.equal(out.stats.bluePixels, 45);
+  assert.equal(out.stats.repairedPixels, 0, 'a sparkle fused with a white frame line is not repaired');
+  assert.equal(out.stats.holesFilled, 0);
+  assert.equal(out.stats.holePixels, 0);
   const at = (x, y) => {
-    if (x < out.crop.x || y < out.crop.y || x >= out.crop.x + out.w || y >= out.crop.y + out.h) return null;
-    return Array.from(out.d.slice(((y - out.crop.y) * out.w + (x - out.crop.x)) * 4, ((y - out.crop.y) * out.w + (x - out.crop.x)) * 4 + 4));
+    const p = ((y - out.crop.y) * out.w + (x - out.crop.x)) * 4;
+    return Array.from(out.d.slice(p, p + 4));
   };
-  assert.equal(at(21, 201), null, 'the detached 3x3 speck is cleared');
-  assert.deepEqual(at(391, 251), [0, 0, 0, 0], 'the attached 3x3 speck is cleared to transparent');
-  assert.deepEqual(at(36, 170), [0, 0, 0, 0], 'the left tall bar is cleared to transparent');
-  assert.deepEqual(at(382, 140), [0, 0, 0, 0], 'the right 12x45 bar is cleared to transparent');
-  assert.deepEqual(at(380, 320), [0, 0, 0, 0], 'the right 15x45 bar is cleared to transparent');
-  assert.deepEqual(at(35, 101), [255, 255, 255, 255], 'tiny white detail flush inside the card survives');
-  assert.deepEqual(at(201, 201), [255, 255, 255, 255], 'interior white art survives');
-  assert.deepEqual(at(150, 490), [255, 255, 255, 255], 'wide bottom trim survives');
-  assert.deepEqual(at(100, 100), [200, 190, 160, 255], 'the card body stays intact');
+  // Particles outside the frame clear.
+  assert.deepEqual(at(card.x0 - 2, 251), [0, 0, 0, 0], '3x3 white dot flush left of the frame is cleared');
+  assert.deepEqual(at(card.x0 - 8, 304), [0, 0, 0, 0], '9x9 pale-blue plus is cleared');
+  assert.deepEqual(at(card.x1 + 6, 320), [0, 0, 0, 0], '12x45 white bar outside the right edge is cleared');
+  assert.deepEqual(at(card.x1 + 8, 380), [0, 0, 0, 0], '15x45 white bar outside the right edge is cleared');
+  assert.deepEqual(at(card.x0 - 3, card.y0 + 5), [0, 0, 0, 0], 'the sparkle outside the frame is cleared');
+  // White art inside the frame is untouched.
+  assert.deepEqual(at(card.x0 + 6, 160), [255, 255, 255, 255], '12x33 pillar band survives');
+  assert.deepEqual(at(card.x1 - 7, 160), [255, 255, 255, 255], '12x30 pillar band survives');
+  assert.deepEqual(at(card.x0 + 6, 194), [255, 255, 255, 255], '12x9 pillar band survives');
+  assert.deepEqual(at(card.x0 + 130, card.y0 + 30), [255, 255, 255, 255], '27x30 white block survives');
+  assert.deepEqual(at(card.x0 + 30, card.y0 + 30), [255, 255, 255, 255], '33x24 white block survives');
+  assert.deepEqual(at(card.x0 + 203, card.y0 + 5), [255, 255, 255, 255], '8x8 white detail flush inside the top edge survives');
+  assert.deepEqual(at(card.x0 + 150, card.y0 + 5), [255, 255, 255, 255], 'the white frame line fused with the outside sparkle stays untouched inside the frame');
+  // Outside art stays.
+  assert.deepEqual(at(card.x1 + 2, card.y1 - 6), [255, 255, 255, 255], 'checker block on the right edge of the stamp badge corner is kept');
+  assert.deepEqual(at(card.x1 - 3, card.y1 + 3), [255, 255, 255, 255], 'checker block under the bottom edge of the stamp badge corner is kept');
+  assert.deepEqual(at(card.x1 + 14, 92), [255, 255, 255, 255], 'enclosed white fish highlight outside the frame is kept');
+  assert.deepEqual(at(card.x0 - 10, 410), [30, 50, 80, 255], 'the fin jutting out left of the frame is kept');
+});
 
-  // Scale-aware gate: at q=2 a 20x80 bar is allowed (area 1600, side 20), while the old fixed
-  // 28px/512px gate would refuse it. q = min(760, 900) / 380 = 2.
-  const W2 = 760, H2 = 900;
-  const d2 = new Uint8ClampedArray(W2 * H2 * 4);
-  function paint2(x0, y0, pw, ph, color) {
-    for (let y = y0; y < y0 + ph; y++) {
-      for (let x = x0; x < x0 + pw; x++) {
-        const i = (y * W2 + x) * 4;
-        d2[i] = color[0]; d2[i + 1] = color[1]; d2[i + 2] = color[2]; d2[i + 3] = 255;
-      }
+test('stripCardSpecks rev 4 clears the measured cyan circle outside the frame and keeps the cyan frame inside', () => {
+  const card = rev4CyanCard();
+  assert.deepEqual(T.cardFrameRect(card, { minAlpha: 16 }), { x0: 40, y0: 40, x1: 399, y1: 504 }, 'cyan frame rectangle');
+  const out = T.stripCardSpecks(card, { pad: 8, minFrac: 0.01 });
+  assert.ok(out, 'the card still produces a cleaned result');
+  assert.equal(out.stats.whiteSpecks, 2, 'the circle outside part and the 3x3 dot are both cleared');
+  assert.equal(out.stats.whitePixels, 189, '180 circle pixels outside the frame plus 9 dot pixels');
+  assert.equal(out.stats.blueSpecks, 1, 'the circle is counted as a cool particle');
+  assert.equal(out.stats.bluePixels, 180);
+  assert.equal(out.stats.repairedPixels, 0, 'a circle merged with the cyan frame covers more than 30 % in-frame, so no repair');
+  assert.equal(out.stats.removed, 0, 'nothing is lost in the component pass');
+  const at = (x, y) => {
+    const p = ((y - out.crop.y) * out.w + (x - out.crop.x)) * 4;
+    return Array.from(out.d.slice(p, p + 4));
+  };
+  assert.deepEqual(at(card.x1 + 4, card.y0 - 1), [0, 0, 0, 0], 'the circle beside the right edge is cleared');
+  assert.deepEqual(at(card.x1 - 1, card.y0 - 3), [0, 0, 0, 0], 'the circle above the top edge is cleared');
+  assert.deepEqual(at(card.x1, card.y0 + 1), [178, 241, 252, 255], 'the in-frame corner under the circle stays cyan');
+  assert.deepEqual(at(card.x1 - 1, card.y0 + 7), [255, 255, 255, 255], 'the white glint inside the frame stays');
+  assert.deepEqual(at(card.x0 + 5, 100), [178, 241, 252, 255], 'the cyan frame stays');
+  assert.deepEqual(at(card.x0 - 2, 251), [0, 0, 0, 0], 'the 3x3 dot flush left of the frame is cleared');
+});
+
+test('stripCardSpecks rev 4 repairs covered outline pixels from neighbours and clears the outside part', () => {
+  const card = rev4WhaleCard();
+  const out = T.stripCardSpecks(card, { pad: 8, minFrac: 0.01 });
+  assert.ok(out, 'the card still produces a cleaned result');
+  assert.equal(out.stats.whiteSpecks, 1);
+  assert.equal(out.stats.whitePixels, 90, 'only the 90 outside pixels of the 108-pixel plus are cleared');
+  assert.equal(out.stats.repairedPixels, 18, 'the 3x6 in-frame arm (17 % of the plus) is repaired');
+  assert.equal(out.stats.blueSpecks, 0);
+  const at = (x, y) => {
+    const p = ((y - out.crop.y) * out.w + (x - out.crop.x)) * 4;
+    return Array.from(out.d.slice(p, p + 4));
+  };
+  assert.deepEqual(at(card.x0 - 5, 184), [0, 0, 0, 0], 'the horizontal arm outside the frame is cleared');
+  assert.deepEqual(at(card.x0 - 3, 180), [0, 0, 0, 0], 'the vertical arm outside the frame is cleared');
+  for (const x of [card.x0, card.x0 + 1, card.x0 + 2]) {
+    for (let y = 182; y <= 187; y++) {
+      assert.deepEqual(at(x, y), [94, 72, 41, 255], 'the brown outline returns under the plus at ' + x + ',' + y);
     }
   }
-  paint2(40, 40, 680, 820, cream);
-  paint2(41, 200, 20, 80, white);
-  const scaled = T.stripCardSpecks({ d: d2, w: W2, h: H2 }, { pad: 8, minFrac: 0.01 });
-  assert.ok(scaled, 'the larger card comes out clean');
-  assert.equal(scaled.stats.whiteSpecks, 1, 'a 20x80 bar at 2x scale is cleared');
-  assert.equal(scaled.stats.whitePixels, 1600);
+  assert.deepEqual(at(card.x0, 181), [94, 72, 41, 255], 'the outline above the plus stays');
+  assert.deepEqual(at(card.x0 + 1, 188), [94, 72, 41, 255], 'the outline below the plus stays');
+  assert.deepEqual(at(card.x0 + 3, 184), [200, 190, 160, 255], 'the body beside the outline stays');
 });
+
+test('stripCardSpecks rev 4 clears only the outside dot on the mackerel fixture and leaves the all-opaque puffer untouched', () => {
+  const m = rgbaFixture('shiny-mackerel');
+  const before = Uint8ClampedArray.from(m.d);
+  const rect = T.cardFrameRect(m, { minAlpha: 16 });
+  const out = T.stripCardSpecks(m, { pad: 8, minFrac: 0.01 });
+  assert.ok(out, 'the fixture still produces a cleaned result');
+  assert.equal(out.stats.removed, 0, 'no detached component is removed');
+  assert.equal(out.stats.whiteSpecks, 1, 'the 3x3 dot outside the frame is cleared by the bright pass');
+  assert.equal(out.stats.whitePixels, 9);
+  assert.equal(out.stats.blueSpecks + out.stats.bluePixels + out.stats.repairedPixels + out.stats.edgeSpecks, 0, 'no other change on the fixture');
+  let changed = 0, inFrameChanged = 0;
+  for (let y = 0; y < m.h; y++) {
+    for (let x = 0; x < m.w; x++) {
+      const i = (y * m.w + x) * 4;
+      const ox = x - out.crop.x, oy = y - out.crop.y;
+      const insideOut = ox >= 0 && oy >= 0 && ox < out.w && oy < out.h;
+      const j = (oy * out.w + ox) * 4;
+      const same = insideOut
+        ? out.d[j] === before[i] && out.d[j + 1] === before[i + 1] && out.d[j + 2] === before[i + 2] && out.d[j + 3] === before[i + 3]
+        : before[i + 3] <= 16;
+      if (same) continue;
+      changed++;
+      if (x >= rect.x0 && x <= rect.x1 && y >= rect.y0 && y <= rect.y1) inFrameChanged++;
+    }
+  }
+  assert.equal(inFrameChanged, 0, 'every pixel inside the frame rectangle is identical after the pass');
+  assert.equal(changed, 9, 'exactly the 3x3 dot at (8..10, 184..186) is cleared');
+
+  const p = rgbaFixture('shiny-puffer');
+  const pBefore = Uint8ClampedArray.from(p.d);
+  const pOut = T.stripCardSpecks(p, { pad: 8, minFrac: 0.01 });
+  assert.ok(pOut, 'the all-opaque fixture still produces a cleaned result');
+  assert.equal(pOut.stats.removed + pOut.stats.edgeSpecks + pOut.stats.whiteSpecks + pOut.stats.blueSpecks + pOut.stats.repairedPixels, 0,
+    'no change on an all-opaque capture');
+  assert.equal(pOut.w, p.w, 'the puffer crop keeps the full width');
+  assert.equal(pOut.h, p.h, 'the puffer crop keeps the full height');
+  let pChanged = 0;
+  for (let i = 0; i < pBefore.length; i++) if (pOut.d[i] !== pBefore[i]) pChanged++;
+  assert.equal(pChanged, 0, 'every puffer pixel is identical');
+  assert.ok(pOut.stats.largest > 150000, 'the single opaque component is kept whole');
+});
+
+test('repairCardFrameHoles fills enclosed rev-3 pillar runs white and leaves corners and art gaps alone', () => {
+  const card = rev4HoleCard();
+  const before = Uint8ClampedArray.from(card.d);
+  const out = T.repairCardFrameHoles({ d: card.d, w: card.w, h: card.h }, { minAlpha: 16 });
+  assert.ok(out, 'the damaged card produces a repaired result');
+  assert.deepEqual(out.stats, { holesFilled: 2, holePixels: 693 }, 'the 15x45 pillar slot and the 3x6 outer notch are filled');
+  let mutated = 0;
+  for (let i = 0; i < before.length; i++) if (card.d[i] !== before[i]) mutated++;
+  assert.equal(mutated, 0, 'the input buffer is not mutated');
+  const at = (x, y) => {
+    const p = (y * out.w + x) * 4;
+    return Array.from(out.d.slice(p, p + 4));
+  };
+  assert.deepEqual(at(60, 170), [255, 255, 255, 255], 'the erased pillar slot is white again');
+  assert.deepEqual(at(54, 152), [255, 255, 255, 255], 'the outer strip inside the slot rows is white');
+  assert.deepEqual(at(51, 127), [255, 255, 255, 255], 'the 3x6 notch is white again');
+  assert.deepEqual(at(51, 41), [0, 0, 0, 0], 'the rounded top-left corner stays transparent');
+  assert.deepEqual(at(407, 41), [0, 0, 0, 0], 'the rounded top-right corner stays transparent');
+  assert.deepEqual(at(205, 305), [0, 0, 0, 0], 'the gap inside the parchment interior stays transparent');
+  assert.deepEqual(at(51, 170), [243, 224, 85, 255], 'the pillar beside the slot stays');
+  assert.deepEqual(at(50, 170), [243, 224, 85, 255], 'the outer frame edge below the slot stays');
+  const again = T.repairCardFrameHoles({ d: out.d, w: out.w, h: out.h }, { minAlpha: 16 });
+  assert.deepEqual(again.stats, { holesFilled: 0, holePixels: 0 }, 'a second repair finds nothing to fill');
+  const clean = new Uint8ClampedArray(card.w * card.h * 4);
+  fillRect(clean, card.w, card.h, 50, 40, 360, 465, R4_GOLD);
+  const none = T.repairCardFrameHoles({ d: clean, w: card.w, h: card.h }, { minAlpha: 16 });
+  assert.deepEqual(none.stats, { holesFilled: 0, holePixels: 0 }, 'an undamaged card has no holes');
+  assert.equal(T.repairCardFrameHoles(null, {}), null, 'a missing frame returns null');
+});
+
+test('stripCardSpecks rev 4 keeps a pale detached fin outside the frame and protects bright pixels when no frame rectangle is found', () => {
+  // Detached pale fin: a separate opaque component of 800 px (1.5 % of the card) that passes
+  // the colour class. The component pass keeps it, so the bright pass must not clear it.
+  const W = 300, H = 300;
+  const d = new Uint8ClampedArray(W * H * 4);
+  fillRect(d, W, H, 10, 20, 200, 260, R4_CREAM);
+  fillRect(d, W, H, 250, 100, 20, 40, [230, 235, 240, 255]);
+  assert.deepEqual(T.cardFrameRect({ d: d, w: W, h: H }, { minAlpha: 16 }), { x0: 10, y0: 20, x1: 209, y1: 279 }, 'card frame');
+  const fin = T.stripCardSpecks({ d: d, w: W, h: H }, { pad: 8, minFrac: 0.01 });
+  assert.ok(fin, 'the card still produces a cleaned result');
+  assert.equal(fin.stats.removed, 0, 'the detached fin passes the component floor');
+  assert.equal(fin.stats.whiteSpecks, 0, 'a kept detached pale fin is not a particle');
+  assert.equal(fin.stats.whitePixels, 0);
+  const finAt = (x, y) => {
+    const p = ((y - fin.crop.y) * fin.w + (x - fin.crop.x)) * 4;
+    return Array.from(fin.d.slice(p, p + 4));
+  };
+  assert.deepEqual(finAt(260, 120), [230, 235, 240, 255], 'the pale detached fin survives');
+
+  // No frame rectangle (a landscape silhouette): protection falls back to the opened opaque
+  // body (erode 2, largest core, dilate 2) instead of clearing bright pixels in free space.
+  // Bright pixels inside the block and flush on its edge stay; nothing is reported as a particle.
+  const L = 340, K = 180;
+  const wide = new Uint8ClampedArray(L * K * 4);
+  fillRect(wide, L, K, 10, 30, 300, 120, R4_DARK);
+  fillRect(wide, L, K, 150, 80, 9, 9, R4_WHITE);
+  fillRect(wide, L, K, 100, 28, 8, 2, R4_WHITE);
+  assert.equal(T.cardFrameRect({ d: wide, w: L, h: K }, { minAlpha: 16 }), null, 'a landscape block has no card frame');
+  const fb = T.stripCardSpecks({ d: wide, w: L, h: K }, { pad: 8, minFrac: 0.01 });
+  assert.ok(fb, 'the fallback still produces a cleaned result');
+  assert.equal(fb.stats.whiteSpecks, 0, 'the opened body protects the bright pixels when no frame is found');
+  assert.equal(fb.stats.whitePixels, 0);
+  assert.equal(fb.stats.removed, 0, 'the single opaque component is kept whole');
+  const fbAt = (x, y) => {
+    const p = ((y - fb.crop.y) * fb.w + (x - fb.crop.x)) * 4;
+    return Array.from(fb.d.slice(p, p + 4));
+  };
+  assert.deepEqual(fbAt(154, 84), [255, 255, 255, 255], 'the white patch inside the protected body stays');
+  assert.deepEqual(fbAt(103, 28), [255, 255, 255, 255], 'the thin white strip flush on the body edge stays');
+});
+

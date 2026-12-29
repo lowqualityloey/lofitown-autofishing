@@ -300,10 +300,10 @@ function freshTrophy(overrides) {
     golden: false,
     blob: new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }),
     captureClipped: false,
-    // Already scrubbed at capture time at the current TROPHY_CLEAN_REV (3), so neither the
+    // Already scrubbed at capture time at the current TROPHY_CLEAN_REV (4), so neither the
     // one-time backfill (which asks jsdom to decode the PNG through Image(), no image loader, never
-    // settles) nor the white-particle Clean prompt claims a fresh card.
-    captureClean: { scrimPixels: 0, edgeSpecks: 0, removed: 0, scrubbedAt: Date.now(), cleanRev: 3 },
+    // settles) nor the particle Clean prompt claims a fresh card.
+    captureClean: { scrimPixels: 0, edgeSpecks: 0, removed: 0, scrubbedAt: Date.now(), cleanRev: 4 },
     captureMeta: {
       source: { x: 10, y: 20, w: 300, h: 420 },
       box: { x: 0, y: 0, w: 340, h: 460 },
@@ -1937,6 +1937,9 @@ test('a starved repair walk names the frame rate in the banner, not the van', as
   try {
     const banner = h.root.querySelector('.banner');
     assert.ok(banner, 'the status banner exists');
+    // A return walk belongs to a live run; a paused or idle panel never steps it.
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
     let phase = 'walkLeft';
     let armed = false;
     // The live 2026-12-07 pass reported exactly this reason at 4.7-4.8 fps.
@@ -1956,6 +1959,103 @@ test('a starved repair walk names the frame rate in the banner, not the van', as
     await tick(2600);
     assert.match(banner.textContent, /return to the Vivid Swamp seat failed — the game is barely rendering \(5 fps\); sit manually/);
     assert.doesNotMatch(banner.textContent, /did not reach the van/, 'a starved page is not blamed on the walk');
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a sit-here fallback names the seat here in the done banner', async () => {
+  const h = await mountPanel();
+  try {
+    const banner = h.root.querySelector('.banner');
+    assert.ok(banner, 'the status banner exists');
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    let phase = 'sitHere';
+    let armed = false;
+    h.window.__fish.travelState = () => ({
+      phase,
+      reason: null,
+      label: 'seat here in Fishing Pier',
+    });
+    h.window.__fish.travelStep = () => { if (armed) phase = 'done'; };
+    // A running core keeps reporting new counters, which is what repaints the panel.
+    const base = h.window.__fish.status();
+    let casts = 0;
+    h.window.__fish.status = () => Object.assign({}, base, { stats: Object.assign({}, base.stats, { casts: casts++ }) });
+    await tick(1300);
+    armed = true;
+    await tick(2600);
+    assert.match(banner.textContent, /back at the seat here in Fishing Pier · fishing/);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('a failed sit-here fallback names the seat here and the reason in the banner', async () => {
+  const h = await mountPanel();
+  try {
+    const banner = h.root.querySelector('.banner');
+    assert.ok(banner, 'the status banner exists');
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    let phase = 'sitHere';
+    let armed = false;
+    h.window.__fish.travelState = () => ({
+      phase,
+      reason: phase === 'failed' ? 'no cast prompt' : null,
+      label: 'seat here in Fishing Pier',
+    });
+    h.window.__fish.travelStep = () => { if (armed) phase = 'failed'; };
+    const base = h.window.__fish.status();
+    let casts = 0;
+    h.window.__fish.status = () => Object.assign({}, base, { stats: Object.assign({}, base.stats, { casts: casts++ }) });
+    await tick(1300);
+    armed = true;
+    await tick(2600);
+    assert.match(banner.textContent, /return to the seat here in Fishing Pier failed — no cast prompt; sit manually/);
+  } finally {
+    closePanel(h);
+  }
+});
+
+test('Pause stops an active return walk at once and Resume arms it again', async () => {
+  const h = await mountPanel();
+  try {
+    h.window.localStorage.setItem('autofish.lastseat.v1:default', JSON.stringify({
+      scene: 'winter-cottage', x: 382.6, y: 609.5, face: 'ArrowDown', at: 1,
+    }));
+    h.panel.dispatch({ type: 'start', at: Date.now() });
+    setRunningStatus(h);
+    const calls = { steps: 0, cancels: [], arms: [] };
+    let active = true;
+    const seated = false;
+    h.window.__fish.travelActive = () => active;
+    h.window.__fish.travelState = () => (active ? { spot: 'last-seat', phase: 'walkSeat', label: 'last seat in Winter Cottage' } : null);
+    h.window.__fish.travelStep = () => { calls.steps++; };
+    h.window.__fish.travelCancel = (reason) => { calls.cancels.push(reason); active = false; return true; };
+    h.window.__fish.returnToSpot = (spotId) => { calls.arms.push(spotId); active = true; return true; };
+    h.window.__fish.seatState = () => (seated ? true : null);
+    h.window.__fish.findBubble = () => false;
+    await tick(1200);
+    assert.ok(calls.steps > 0, 'a running panel steps its return walk');
+
+    const primary = h.root.querySelector('button.primary');
+    assert.ok(primary, 'the Pause/Resume button exists');
+    primary.click();
+    assert.equal(h.panel.state().phase, 'paused');
+    assert.equal(h.panel.state().pauseReason, 'user');
+    assert.deepEqual(calls.cancels, ['paused'], 'Pause cancels the walk at once, which releases its held key');
+    const stepsAtPause = calls.steps;
+    await tick(1500);
+    assert.equal(calls.steps, stepsAtPause, 'a paused panel never steps the return walk again');
+
+    primary.click();
+    assert.equal(h.panel.state().phase, 'running');
+    assert.deepEqual(calls.arms, ['last-seat'], 'Resume arms the same spot again');
+    assert.equal(active, true);
+    h.panel.tick();
+    assert.ok(calls.steps > stepsAtPause, 'the walk steps again after Resume');
   } finally {
     closePanel(h);
   }

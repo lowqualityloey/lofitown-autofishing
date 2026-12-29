@@ -45,6 +45,7 @@ function travelSandbox(over) {
     trySpot: (id) => (id === SPOT.id ? SPOT : null),
     spotOf: (id) => (id === SPOT.id ? SPOT : null),
     start: (id) => ({ step: 'boot', spot: id }),
+    sceneLabel: (scene) => (scene === 'fishing' ? 'Fishing Pier' : scene),
     next: (state, obs, t) => {
       stubs.nextCalls++;
       return plan.length ? plan.shift() : { state: state, action: null };
@@ -130,4 +131,36 @@ test('arming a new route after a finish uses the new spot, not the old record', 
   assert.notEqual(s.F.travel, null);
   assert.equal(s.F.travelState().phase, 'boot');
   assert.equal(s.F.travelState().elapsedMs < 60000, true);
+});
+
+test('a paused cancel leaves no failure record in Diagnostics', () => {
+  const s = travelSandbox({});
+  assert.equal(s.F.travelCancel('paused'), true);
+  assert.equal(s.F.travel, null);
+  assert.equal(s.F.travelState(), null, 'a paused route is not reported as a failed return');
+});
+
+test('a paused core cancels its return walk, and a new run starts without the old walk record', () => {
+  const startFn = CORE.slice(CORE.indexOf('  F.start = function (opts) {'), CORE.indexOf('  F.stop = function () {'));
+  assert.match(startFn, /F\.lastTravel = null;/, 'F.start clears the previous run walk record');
+  const pauseFn = CORE.slice(CORE.indexOf('  F.pause = function () {'), CORE.indexOf('  F.resume = function () {'));
+  assert.match(pauseFn, /if \(F\.travelActive && F\.travelActive\(\)\) F\.travelCancel\('paused'\);/, 'F.pause stops and releases an active return walk');
+});
+
+test('a sit-here fallback relabels the walk record and keeps the label after finishing', () => {
+  const s = travelSandbox({ plan: [
+    { state: { step: 'sitWait', here: true, hereScene: 'fishing' }, action: { kind: 'wait' } },
+    { state: { step: 'done', here: true, hereScene: 'fishing' }, action: { kind: 'done' } },
+  ] });
+  const mid = s.F.travelStep();
+  assert.equal(mid.phase, 'sitWait');
+  assert.equal(mid.label, 'seat here in Fishing Pier', 'the record names the scene where the character sits');
+  assert.equal(s.F.travel.spotLabel, 'seat here in Fishing Pier');
+  assert.ok(s.logs.some((l) => l.ev === 'travel sit here' && l.data.scene === 'fishing'), 'the fallback is logged');
+
+  const out = s.F.travelStep();
+  assert.equal(out.phase, 'done');
+  assert.equal(out.label, 'seat here in Fishing Pier', 'the sit-here label survives the finish');
+  assert.equal(s.F.travel, null);
+  assert.equal(s.logs.filter((l) => l.ev === 'travel sit here').length, 1, 'the fallback is logged once');
 });

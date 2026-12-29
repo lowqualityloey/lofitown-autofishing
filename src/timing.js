@@ -729,6 +729,170 @@
   }
 
   /**
+   * Detect the catch card's outer frame rectangle from the opaque silhouette of a cleaned crop.
+   *
+   * Rev 4 protects card art by never clearing a bright pixel inside this rectangle. The frame
+   * width is the mode of the longest opaque horizontal run over the rows close to the widest run;
+   * the frame height is the mode of the longest opaque vertical run over the card columns. Using
+   * the mode ignores fish art that widens single rows or columns (Whale Shark tail row, fins).
+   * A fully opaque image (no transparent padding) returns the whole image, which keeps every pixel
+   * protected. Returns null when the silhouette does not look like a portrait card (run < 40 px,
+   * frame < 120 px, aspect outside 0.60..1.0), so the caller falls back to the opened opaque body.
+   * @param {{ d?: Uint8Array | Uint8ClampedArray, w?: number, h?: number } | null | undefined} r
+   * @param {{ minAlpha?: number }} [o]
+   * @returns {{ x0: number, y0: number, x1: number, y1: number } | null}
+   */
+  function cardFrameRect(r, o) {
+    if (!r || !r.d || !r.w || !r.h) return null;
+    const w = r.w | 0, h = r.h | 0, n = w * h;
+    if (n <= 0 || r.d.length < n * 4) return null;
+    const minAlpha = o && o.minAlpha != null ? o.minAlpha : 16;
+    const d = r.d;
+    const rowLen = new Int32Array(h), rowX0 = new Int32Array(h), rowX1 = new Int32Array(h);
+    let wMax = 0;
+    for (let y = 0; y < h; y++) {
+      let best = 0, bx0 = 0, bx1 = 0, x = 0;
+      const base = y * w;
+      while (x < w) {
+        if (d[(base + x) * 4 + 3] <= minAlpha) { x++; continue; }
+        const s = x;
+        while (x < w && d[(base + x) * 4 + 3] > minAlpha) x++;
+        if (x - s > best) { best = x - s; bx0 = s; bx1 = x - 1; }
+      }
+      rowLen[y] = best; rowX0[y] = bx0; rowX1[y] = bx1;
+      if (best > wMax) wMax = best;
+    }
+    const colLen = new Int32Array(w), colY0 = new Int32Array(w), colY1 = new Int32Array(w);
+    let hMax = 0;
+    for (let x = 0; x < w; x++) {
+      let best = 0, by0 = 0, by1 = 0, y = 0;
+      while (y < h) {
+        if (d[(y * w + x) * 4 + 3] <= minAlpha) { y++; continue; }
+        const s = y;
+        while (y < h && d[(y * w + x) * 4 + 3] > minAlpha) y++;
+        if (y - s > best) { best = y - s; by0 = s; by1 = y - 1; }
+      }
+      colLen[x] = best; colY0[x] = by0; colY1[x] = by1;
+      if (best > hMax) hMax = best;
+    }
+    if (wMax < 40 || hMax < 40) return null;
+    /** @param {number[]} vals */
+    const modeOf = (vals) => {
+      let best = 0, bestN = 0;
+      const seen = new Map();
+      for (let i = 0; i < vals.length; i++) {
+        const c = (seen.get(vals[i]) || 0) + 1;
+        seen.set(vals[i], c);
+        if (c > bestN) { bestN = c; best = vals[i]; }
+      }
+      return best;
+    };
+    const wideLen = [];
+    for (let y = 0; y < h; y++) if (rowLen[y] >= 0.6 * wMax) wideLen.push(rowLen[y]);
+    if (!wideLen.length) return null;
+    const wCard = modeOf(wideLen);
+    const wideX0 = [], wideX1 = [];
+    for (let y = 0; y < h; y++) {
+      if (rowLen[y] >= 0.6 * wMax && Math.abs(rowLen[y] - wCard) <= 2) { wideX0.push(rowX0[y]); wideX1.push(rowX1[y]); }
+    }
+    if (!wideX0.length) return null;
+    const x0 = modeOf(wideX0), x1 = modeOf(wideX1);
+    const tallLen = [];
+    for (let x = Math.max(0, x0); x <= Math.min(w - 1, x1); x++) if (colLen[x] >= 0.6 * hMax) tallLen.push(colLen[x]);
+    if (!tallLen.length) return null;
+    const hCard = modeOf(tallLen);
+    const tallY0 = [], tallY1 = [];
+    for (let x = Math.max(0, x0); x <= Math.min(w - 1, x1); x++) {
+      if (colLen[x] >= 0.6 * hMax && Math.abs(colLen[x] - hCard) <= 2) { tallY0.push(colY0[x]); tallY1.push(colY1[x]); }
+    }
+    if (!tallY0.length) return null;
+    const y0 = modeOf(tallY0), y1 = modeOf(tallY1);
+    const W = x1 - x0 + 1, H = y1 - y0 + 1;
+    if (W < 120 || H < 120) return null;
+    const aspect = W / H;
+    if (aspect < 0.6 || aspect > 1.0) return null;
+    if (x0 < 0 || y0 < 0 || x1 >= w || y1 >= h) return null;
+    return { x0: x0, y0: y0, x1: x1, y1: y1 };
+  }
+
+  /**
+   * Approximate rev-4 repair for card PNGs already cleaned by rev 1..3 without a backup.
+   *
+   * Rev-3 cleanup erased pure-white frame trim bars (measured 12x45 slots and 3x6 notches) from
+   * Legendary and Secret pillar bands; those pixels are gone from the PNG. Stored evidence (9
+   * cards, 2026-12-29) shows every erased slot is a transparent vertical run inside the left or
+   * right pillar band between the pillar top and bottom: each such run is filled opaque white,
+   * the colour of the erased trim. The scan is limited to the outer t px columns of the card
+   * frame rectangle (t = max(6, round(0.055 * frame width))) and rows between pillar top + t and
+   * pillar bottom - t, so rounded corners, fish-art gaps and the parchment interior are never
+   * touched. Runs longer than max(48, 0.2 * frame height) px are skipped. Returns a new buffer
+   * and stats; holes are 0 when no rectangle is found or no run is enclosed.
+   * @param {{ d?: Uint8Array | Uint8ClampedArray, w?: number, h?: number } | null | undefined} r
+   * @param {{ minAlpha?: number }} [o]
+   */
+  function repairCardFrameHoles(r, o) {
+    if (!r || !r.d || !r.w || !r.h) return null;
+    const w = r.w | 0, h = r.h | 0, n = w * h;
+    if (n <= 0 || r.d.length < n * 4) return null;
+    const minAlpha = o && o.minAlpha != null ? o.minAlpha : 16;
+    const d = new Uint8ClampedArray(n * 4);
+    d.set(r.d.length === n * 4 ? r.d : r.d.subarray(0, n * 4));
+    const stats = { holesFilled: 0, holePixels: 0 };
+    const rect = cardFrameRect({ d: d, w: w, h: h }, { minAlpha: minAlpha });
+    if (!rect) return { d: d, w: w, h: h, stats: stats };
+    const x0 = rect.x0, y0 = rect.y0, x1 = rect.x1, y1 = rect.y1;
+    const W = x1 - x0 + 1, H = y1 - y0 + 1;
+    const t = Math.max(6, Math.round(0.055 * W));
+    /** @param {number} x @param {number} from @param {number} step */
+    const firstOpaque = (x, from, step) => {
+      for (let y = from; y >= y0 && y <= y1; y += step) if (d[(y * w + x) * 4 + 3] > minAlpha) return y;
+      return -1;
+    };
+    const topA = firstOpaque(x0, y0, 1), topB = firstOpaque(x1, y0, 1);
+    const botA = firstOpaque(x0, y1, -1), botB = firstOpaque(x1, y1, -1);
+    if (topA < 0 || topB < 0 || botA < 0 || botB < 0) return { d: d, w: w, h: h, stats: stats };
+    const pTop = Math.max(topA, topB), pBot = Math.min(botA, botB);
+    if (pBot - pTop < 2 * t) return { d: d, w: w, h: h, stats: stats };
+    const maxRun = Math.max(48, Math.round(0.2 * H));
+    const fill = new Uint8Array(n);
+    for (let y = pTop + t; y <= pBot - t; y++) {
+      for (let k = 0; k < t; k++) {
+        for (let c = 0; c < 2; c++) {
+          const x = c === 0 ? x0 + k : x1 - k;
+          if (c === 1 && x0 + k === x) continue;
+          const p = y * w + x;
+          if (fill[p] || d[p * 4 + 3] > minAlpha) continue;
+          let ya = y - 1;
+          while (ya >= pTop && d[(ya * w + x) * 4 + 3] <= minAlpha) ya--;
+          if (ya < pTop) continue;
+          let yb = y + 1;
+          while (yb <= pBot && d[(yb * w + x) * 4 + 3] <= minAlpha) yb++;
+          if (yb > pBot || yb - ya - 1 > maxRun) continue;
+          fill[p] = 1;
+          d[p * 4] = 255; d[p * 4 + 1] = 255; d[p * 4 + 2] = 255; d[p * 4 + 3] = 255;
+          stats.holePixels++;
+        }
+      }
+    }
+    const stack = new Int32Array(n);
+    for (let p0 = 0; p0 < n; p0++) {
+      if (fill[p0] !== 1) continue;
+      stats.holesFilled++;
+      let head = 0, tail = 1;
+      stack[0] = p0; fill[p0] = 2;
+      while (head < tail) {
+        const at = stack[head++];
+        const x = at % w, y = (at - x) / w;
+        if (x > 0) { const q = at - 1; if (fill[q] === 1) { fill[q] = 2; stack[tail++] = q; } }
+        if (x + 1 < w) { const q = at + 1; if (fill[q] === 1) { fill[q] = 2; stack[tail++] = q; } }
+        if (y > 0) { const q = at - w; if (fill[q] === 1) { fill[q] = 2; stack[tail++] = q; } }
+        if (y + 1 < h) { const q = at + w; if (fill[q] === 1) { fill[q] = 2; stack[tail++] = q; } }
+      }
+    }
+    return { d: d, w: w, h: h, stats: stats };
+  }
+
+  /**
    * Remove detached FX from a scrim-stripped catch card.
    *
    * The live 3.9.74 store had 37 PNGs, all carrying detached sparkle components (max 216 px).
@@ -796,6 +960,7 @@
     // solid card by two pixels; what survives as a small, warm, edge-adjacent island is FX,
     // not card art. The threshold is deliberately tiny so fins and card trim stay intact.
     let edgeSpecks = 0, edgePixels = 0, whiteSpecks = 0, whitePixels = 0;
+    let blueSpecks = 0, bluePixels = 0, repairedPixels = 0;
     const coreR = 2;
     const edgeMax = 256;
     const core = new Uint8Array(n);
@@ -899,155 +1064,202 @@
         }
       }
 
-      // Cool white ambient particles (winter snow, sparkles) are drawn behind the card, so they
-      // survive the dark-scrim pass as opaque pure-white blobs near the frame edge. Live cards
-      // carried 3x3 specks outside the frame (Shiny Mackerel, Manta Ray) and tall 12-15x45 bars
-      // over the frame (White Lobster), so the gate is scale-aware and no longer requires a single
-      // compact blob: tiny specks, tall thin bars and frame-overlap particles are matched by shape,
-      // edge proximity and the rebuilt card body. Interior white art, wide card trim and small
-      // detail inside the card rectangle stay protected.
-      const q = Math.max(1, Math.min(w, h) / 380);
-      const whiteMin = 236;
-      const whiteMinSide = Math.max(2, Math.round(2 * q));
-      const whiteMinArea = Math.max(4, Math.round(4 * q * q));
-      const whiteMaxSide = Math.max(28, Math.round(48 * q));
-      const whiteMaxArea = Math.max(512, Math.round(1024 * q * q));
-      const whiteAspect = 4.2;
-      const whiteAt = new Int32Array(n);
-      const white = new Uint8Array(n);
-      let nearWhite = 0;
-      let solidMinX = w, solidMinY = h, solidMaxX = -1, solidMaxY = -1;
-      for (let p = 0; p < n; p++) {
-        if (d[p * 4 + 3] <= minAlpha) continue;
-        if (d[p * 4] >= whiteMin && d[p * 4 + 1] >= whiteMin && d[p * 4 + 2] >= whiteMin) { white[p] = 1; nearWhite++; }
-        else {
-          const x = p % w, y = (p - x) / w;
-          if (x < solidMinX) solidMinX = x;
-          if (x > solidMaxX) solidMaxX = x;
-          if (y < solidMinY) solidMinY = y;
-          if (y > solidMaxY) solidMaxY = y;
-        }
+    }
+
+    // Rev 4: bright and cool ambient particles (white snow sparkles, pale-blue and cyan circles
+    // and pluses) sit outside or across the card frame, while Legendary and Secret cards carry
+    // pure-white trim bars and blocks inside the frame. The pass finds the card frame rectangle
+    // first (cardFrameRect) and never clears a pixel inside it. Candidates are near-white
+    // (r,g,b >= 236) or cool-bright (g >= 190, b >= 200, r >= 120, b >= r + 6) pixels outside the
+    // rectangle; a pale rim (e.g. the cyan circle outline) joins a candidate outside the
+    // rectangle only. Pixels of a kept detached component other than the card itself (area at
+    // least minFrac of the largest, e.g. a pale detached fin) are never candidates. Rev-3 scale gates apply, plus an exposure rule: at least half of the
+    // component's perimeter edges must touch transparency (measured particles 0.67..0.97; sticker
+    // badge blocks and enclosed fish highlights 0.00..0.33), and the bottom-right stamp badge
+    // zone is exempt. When a particle also covers art inside the frame (a 12x12 plus over a 3-px
+    // outline), the in-frame bright part is repaired from opaque neighbours when it is at most
+    // 30 % of the particle; otherwise (sparkle fused with a white frame line) it stays untouched.
+    const q = Math.max(1, Math.min(w, h) / 380);
+    const bright = new Uint8Array(n);
+    const cool = new Uint8Array(n);
+    const rim = new Uint8Array(n);
+    let brightCount = 0;
+    for (let p = 0; p < n; p++) {
+      const i = p * 4;
+      if (d[i + 3] <= minAlpha) continue;
+      const rr = d[i], gg = d[i + 1], bb = d[i + 2];
+      const isWhite = rr >= 236 && gg >= 236 && bb >= 236;
+      const isCool = gg >= 190 && bb >= 200 && rr >= 120 && bb >= rr + 6;
+      if (isWhite || isCool) {
+        bright[p] = 1;
+        brightCount++;
+        if (isCool) cool[p] = 1;
+      } else if (gg >= 150 && bb >= 170 && bb >= rr + 30 && rr < 150) {
+        rim[p] = 1;
       }
-      const solidW = solidMaxX >= solidMinX ? solidMaxX - solidMinX + 1 : w;
-      const solidH = solidMaxY >= solidMinY ? solidMaxY - solidMinY + 1 : h;
-      const edgeBand = Math.max(8, Math.round(14 * q));
-      const tinySide = 10 * q;
-      let whiteCount = 0;
-      const whiteCandidates = [];
-      for (let p0 = 0; p0 < n && nearWhite; p0++) {
-        if (whiteAt[p0] || !white[p0]) continue;
-        const id = ++whiteCount;
-        let area = 0, touches = false, outsideCard = 0;
-        let wMinX = w, wMinY = h, wMaxX = -1, wMaxY = -1;
-        let head = 0, tail = 1;
-        whiteAt[p0] = id;
-        stack[0] = p0;
-        while (head < tail) {
-          const at = stack[head++];
-          const x = at % w, y = (at - x) / w;
-          area++;
-          if (x < wMinX) wMinX = x;
-          if (x > wMaxX) wMaxX = x;
-          if (y < wMinY) wMinY = y;
-          if (y > wMaxY) wMaxY = y;
-          if (x < solidMinX || x > solidMaxX || y < solidMinY || y > solidMaxY) outsideCard++;
-          if (!touches) {
-            if (!x || !y || x + 1 >= w || y + 1 >= h) touches = true;
-            else if (d[(at - 1) * 4 + 3] <= minAlpha || d[(at + 1) * 4 + 3] <= minAlpha ||
-                     d[(at - w) * 4 + 3] <= minAlpha || d[(at + w) * 4 + 3] <= minAlpha) touches = true;
-          }
-          if (x > 0) { const q = at - 1; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
-          if (x + 1 < w) { const q = at + 1; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
-          if (y > 0) { const q = at - w; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
-          if (y + 1 < h) { const q = at + w; if (!whiteAt[q] && white[q]) { whiteAt[q] = id; stack[tail++] = q; } }
-        }
-        const bw = wMaxX - wMinX + 1, bh = wMaxY - wMinY + 1;
-        const sideMin = Math.min(bw, bh), sideMax = Math.max(bw, bh);
-        if (area < whiteMinArea || area > whiteMaxArea) continue;
-        if (sideMin < whiteMinSide || sideMax > whiteMaxSide) continue;
-        if (sideMax > sideMin * whiteAspect) continue;
-        if (area * 100 < bw * bh * 50) continue;
-        // Edge proximity: the component protrudes outside the non-white card rectangle or sits in
-        // the border band. Interior white art is never a snow particle.
-        const gapX = wMinX > solidMaxX ? wMinX - solidMaxX : (solidMinX > wMaxX ? solidMinX - wMaxX : 0);
-        const gapY = wMinY > solidMaxY ? wMinY - solidMaxY : (solidMinY > wMaxY ? solidMinY - wMaxY : 0);
-        const nearEdge = outsideCard > 0 || gapX <= edgeBand || gapY <= edgeBand;
-        if (!nearEdge) continue;
-        // Tiny specks must lie mostly outside the card rectangle: a flush white detail inside the
-        // card (for example an 8x8 top-edge highlight) is card art, not an outside particle.
-        if (sideMin < tinySide && outsideCard * 2 < area) continue;
-        // Wide trim spans much of the card; an edge particle is a small fraction of it. A
-        // component mostly outside the card rectangle is already not trim.
-        if (outsideCard * 2 < area &&
-            (bw * 5 >= solidW || bh * 5 >= solidH)) continue;
-        whiteCandidates.push({ id, area });
-      }
-      if (whiteCandidates.length) {
-        // Card body with near-white pixels left out: erode by coreR, keep the largest core,
-        // dilate by coreR. Only built when a shape candidate exists, so cards without particles
-        // pay one cheap near-white scan.
-        const wCore = new Uint8Array(n), wAt = new Int32Array(n);
-        let wLargest = 0, wLargestArea = 0, wAreas = 0;
+    }
+    if (brightCount) {
+      const rect = cardFrameRect({ d: d, w: w, h: h }, { minAlpha: minAlpha });
+      // protect marks pixels no candidate may touch: the card frame rectangle, or the opened
+      // opaque body (erode 2, largest core, dilate 2) when no rectangle is found (fail safe).
+      const protect = new Uint8Array(n);
+      if (rect) {
+        for (let y = rect.y0; y <= rect.y1; y++) protect.fill(1, y * w + rect.x0, y * w + rect.x1 + 1);
+      } else if (largestCore) {
         for (let y = coreR; y < h - coreR; y++) {
           for (let x = coreR; x < w - coreR; x++) {
-            const p = y * w + x;
-            if (white[p] || d[p * 4 + 3] <= minAlpha) continue;
-            let solid = true;
-            for (let dy = -coreR; dy <= coreR && solid; dy++) {
-              for (let dx = -coreR; dx <= coreR; dx++) {
-                const q = p + dy * w + dx;
-                if (white[q] || d[q * 4 + 3] <= minAlpha) { solid = false; break; }
-              }
+            if (coreAt[y * w + x] !== largestCore) continue;
+            for (let dy = -coreR; dy <= coreR; dy++) {
+              for (let dx = -coreR; dx <= coreR; dx++) protect[(y + dy) * w + x + dx] = 1;
             }
-            if (solid) wCore[p] = 1;
           }
         }
-        for (let p = 0; p < n; p++) {
-          if (wAt[p] || !wCore[p]) continue;
-          const id = ++wAreas;
-          wAt[p] = id;
-          let head = 0, tail = 1, area = 0;
-          stack[0] = p;
+      } else {
+        for (let p = 0; p < n; p++) if (d[p * 4 + 3] > minAlpha) protect[p] = 1;
+      }
+      const cand = new Uint8Array(n);
+      let candCount = 0;
+      for (let p = 0; p < n; p++) {
+        if (bright[p] && !protect[p] && !(comp[p] && comp[p] !== largest && keep[comp[p]])) { cand[p] = 1; candCount++; }
+      }
+      for (let p = 0; p < n && candCount; p++) {
+        if (!rim[p] || protect[p] || cand[p]) continue;
+        const x = p % w, y = (p - x) / w;
+        if ((x > 0 && cand[p - 1]) || (x + 1 < w && cand[p + 1]) || (y > 0 && cand[p - w]) || (y + 1 < h && cand[p + w])) {
+          cand[p] = 1;
+          candCount++;
+        }
+      }
+      if (candCount) {
+        const minSide = Math.max(2, Math.round(2 * q));
+        const minArea = Math.max(4, Math.round(4 * q * q));
+        const maxSide = Math.max(28, Math.round(48 * q));
+        const maxArea = Math.max(512, Math.round(1024 * q * q));
+        const at = new Int32Array(n);
+        const inMark = new Uint8Array(n);
+        const pts = [];
+        let candId = 0;
+        for (let p0 = 0; p0 < n; p0++) {
+          if (at[p0] || !cand[p0]) continue;
+          const id = ++candId;
+          pts.length = 0;
+          let head = 0, tail = 1;
+          at[p0] = id;
+          stack[0] = p0;
+          let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
           while (head < tail) {
-            const at = stack[head++];
-            area++;
-            const x = at % w, y = (at - x) / w;
-            if (x > 0) { const q = at - 1; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
-            if (x + 1 < w) { const q = at + 1; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
-            if (y > 0) { const q = at - w; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
-            if (y + 1 < h) { const q = at + w; if (!wAt[q] && wCore[q]) { wAt[q] = id; stack[tail++] = q; } }
+            const p = stack[head++];
+            pts.push(p);
+            const x = p % w, y = (p - x) / w;
+            if (x < bx0) bx0 = x;
+            if (x > bx1) bx1 = x;
+            if (y < by0) by0 = y;
+            if (y > by1) by1 = y;
+            if (x > 0) { const nx = p - 1; if (!at[nx] && cand[nx]) { at[nx] = id; stack[tail++] = nx; } }
+            if (x + 1 < w) { const nx = p + 1; if (!at[nx] && cand[nx]) { at[nx] = id; stack[tail++] = nx; } }
+            if (y > 0) { const nx = p - w; if (!at[nx] && cand[nx]) { at[nx] = id; stack[tail++] = nx; } }
+            if (y + 1 < h) { const nx = p + w; if (!at[nx] && cand[nx]) { at[nx] = id; stack[tail++] = nx; } }
           }
-          if (area > wLargestArea) { wLargestArea = area; wLargest = id; }
-        }
-        if (wLargest) {
-          const wBody = new Uint8Array(n);
-          for (let y = 0; y < h; y++) {
-            for (let x = 0; x < w; x++) {
-              if (wAt[y * w + x] !== wLargest) continue;
-              for (let dy = -coreR; dy <= coreR; dy++) {
-                for (let dx = -coreR; dx <= coreR; dx++) {
-                  const nx = x + dx, ny = y + dy;
-                  if (nx >= 0 && nx < w && ny >= 0 && ny < h) wBody[ny * w + nx] = 1;
-                }
+          const area = pts.length;
+          const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+          const sideMin = Math.min(bw, bh), sideMax = Math.max(bw, bh);
+          if (area < minArea || area > maxArea) continue;
+          if (sideMin < minSide || sideMax > maxSide) continue;
+          if (sideMax > sideMin * 4.2) continue;
+          if (area * 100 < bw * bh * 40) continue;
+          let per = 0, exposed = 0;
+          for (let k = 0; k < area; k++) {
+            const p = pts[k];
+            const x = p % w, y = (p - x) / w;
+            for (let e = 0; e < 4; e++) {
+              const nx = e === 0 ? (x > 0 ? p - 1 : -1) : e === 1 ? (x + 1 < w ? p + 1 : -1) :
+                e === 2 ? (y > 0 ? p - w : -1) : (y + 1 < h ? p + w : -1);
+              if (nx < 0) { per++; continue; }
+              if (cand[nx]) continue;
+              per++;
+              if (d[nx * 4 + 3] <= minAlpha) exposed++;
+            }
+          }
+          if (!per || exposed * 2 < per) continue;
+          if (rect) {
+            const rw = rect.x1 - rect.x0 + 1, rh = rect.y1 - rect.y0 + 1;
+            if (bx0 >= rect.x1 - Math.round(0.20 * rw) && by0 >= rect.y1 - Math.round(0.20 * rh)) continue;
+          }
+          let coolPx = 0;
+          for (let k = 0; k < area; k++) if (cool[pts[k]]) coolPx++;
+          whiteSpecks++;
+          whitePixels += area;
+          if (coolPx) { blueSpecks++; bluePixels += area; }
+          // In-frame part of the particle: bright pixels inside protect connected to the outside
+          // part. Repair only when it is at most 30 % of the particle (7 * in > 3 * area aborts).
+          if (rect) {
+            const inPart = [];
+            let over = false;
+            for (let k = 0; k < area && !over; k++) {
+              const p = pts[k];
+              const x = p % w, y = (p - x) / w;
+              for (let e = 0; e < 4; e++) {
+                const nx = e === 0 ? (x > 0 ? p - 1 : -1) : e === 1 ? (x + 1 < w ? p + 1 : -1) :
+                  e === 2 ? (y > 0 ? p - w : -1) : (y + 1 < h ? p + w : -1);
+                if (nx < 0 || !protect[nx] || !bright[nx] || inMark[nx]) continue;
+                inMark[nx] = 1;
+                inPart.push(nx);
               }
             }
-          }
-          const whiteClear = new Uint8Array(whiteCount + 1);
-          for (const c of whiteCandidates) {
-            let outside = 0;
-            for (let p = 0; p < n; p++) if (whiteAt[p] === c.id && !wBody[p]) outside++;
-            if (outside * 2 >= c.area) { whiteClear[c.id] = 1; whiteSpecks++; whitePixels += c.area; }
-          }
-          if (whiteSpecks) {
-            for (let p = 0; p < n; p++) {
-              if (!whiteAt[p] || !whiteClear[whiteAt[p]]) continue;
-              const i = p * 4;
-              d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
+            for (let k = 0; k < inPart.length && !over; k++) {
+              if (inPart.length * 7 > area * 3) { over = true; break; }
+              const p = inPart[k];
+              const x = p % w, y = (p - x) / w;
+              for (let e = 0; e < 4; e++) {
+                const nx = e === 0 ? (x > 0 ? p - 1 : -1) : e === 1 ? (x + 1 < w ? p + 1 : -1) :
+                  e === 2 ? (y > 0 ? p - w : -1) : (y + 1 < h ? p + w : -1);
+                if (nx < 0 || !protect[nx] || !bright[nx] || inMark[nx]) continue;
+                inMark[nx] = 1;
+                inPart.push(nx);
+              }
             }
+            if (inPart.length * 7 > area * 3) over = true;
+            if (!over && inPart.length) {
+              const colMode = bh >= bw;
+              for (let k = 0; k < inPart.length; k++) {
+                const p = inPart[k];
+                const x = p % w, y = (p - x) / w;
+                let src = -1;
+                if (colMode) {
+                  for (let yy = y - 1; yy >= rect.y0 && src < 0; yy--) {
+                    const nx = yy * w + x;
+                    if (d[nx * 4 + 3] > minAlpha && !inMark[nx]) src = nx;
+                  }
+                  for (let yy = y + 1; yy <= rect.y1 && src < 0; yy++) {
+                    const nx = yy * w + x;
+                    if (d[nx * 4 + 3] > minAlpha && !inMark[nx]) src = nx;
+                  }
+                } else {
+                  for (let xx = x - 1; xx >= rect.x0 && src < 0; xx--) {
+                    const nx = y * w + xx;
+                    if (d[nx * 4 + 3] > minAlpha && !inMark[nx]) src = nx;
+                  }
+                  for (let xx = x + 1; xx <= rect.x1 && src < 0; xx++) {
+                    const nx = y * w + xx;
+                    if (d[nx * 4 + 3] > minAlpha && !inMark[nx]) src = nx;
+                  }
+                }
+                if (src < 0) continue;
+                d[p * 4] = d[src * 4]; d[p * 4 + 1] = d[src * 4 + 1];
+                d[p * 4 + 2] = d[src * 4 + 2]; d[p * 4 + 3] = d[src * 4 + 3];
+                repairedPixels++;
+              }
+            }
+            for (let k = 0; k < inPart.length; k++) inMark[inPart[k]] = 0;
+          }
+          for (let k = 0; k < area; k++) {
+            const i = pts[k] * 4;
+            d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0;
           }
         }
       }
     }
+
 
     let minX = w, minY = h, maxX = -1, maxY = -1;
     for (let y = 0; y < h; y++) {
@@ -1075,7 +1287,7 @@
     return {
       d: out, w: cw, h: ch,
       crop: { x: cx, y: cy, w: cw, h: ch },
-      stats: { components: areas.length - 1, kept, removed, largest: largestArea, maxRemoved, minFrac, edgeSpecks, edgePixels, whiteSpecks, whitePixels },
+      stats: { components: areas.length - 1, kept, removed, largest: largestArea, maxRemoved, minFrac, edgeSpecks, edgePixels, whiteSpecks, whitePixels, blueSpecks, bluePixels, repairedPixels, holesFilled: 0, holePixels: 0 },
     };
   }
 
@@ -1238,6 +1450,8 @@
     innerCardBox,
     stripCardScrim,
     stripCardSpecks,
+    cardFrameRect,
+    repairCardFrameHoles,
     padCardBox,
     fitCardAspect,
     captureCropTouchesEdge,

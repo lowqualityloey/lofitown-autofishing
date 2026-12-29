@@ -1524,6 +1524,11 @@
   F.seatSnapshot = function () {
     try {
       if (F.seatState() !== true) return null;
+      // Only a fishing seat is worth returning to: the game's fishing raycast must hit water from
+      // the seat, or the CAST prompt must be up. A dry seat (live 2026-12-29 Fishing Pier: the
+      // failed return sat on the portable chair at (500.8, 685.9) facing left, in front of a
+      // stool, with no water in the ray) must never overwrite the last fishing seat.
+      if (seatWater() !== true && facePrompt() !== true) return null;
       var pp = F.playerPos();
       if (!pp || typeof pp.x !== 'number' || typeof pp.y !== 'number' || !isFinite(pp.x) || !isFinite(pp.y)) return null;
       var seatId = typeof pp.seat === 'string' && pp.seat ? pp.seat : null;
@@ -1769,7 +1774,7 @@
 
   /** Fresh observations for the planner. A throwing read must not end the route. */
   function travelObserve() {
-    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, visible: fishingVisible(), fps: null };
+    if (!Travel || !F.travel) return { playVisible: false, hud: false, mapOpen: false, scene: null, cameraLeft: null, playerX: null, playerY: null, seated: false, prompt: false, visible: fishingVisible(), fps: null, canRoute: false, route: null, seatObject: false };
     const spot = travelSpot() || Travel.spotOf(F.travel.spot);
     const zoneLabel = spot.zoneLabel;
     const tile = spot.scene && typeof travelTile === 'function' ? travelTile(spot.scene) : null;
@@ -1789,6 +1794,25 @@
     } catch (e) { playerX = null; playerY = null; }
     let scene = null;
     try { scene = F.sceneName ? F.sceneName() : null; } catch (e) { scene = null; }
+    // A collision-aware route is planned only when the planner asks for one (the straight walk hit
+    // walls), so a normal walk pays nothing: the adapter reads the game's own collision resolve.
+    let canRoute = false;
+    try { canRoute = !!(F.walkRouteReady && F.walkRouteReady()); } catch (e) { canRoute = false; }
+    let route = null;
+    try {
+      const st = F.travel && F.travel.state;
+      if (canRoute && spot.dynamic && st && Travel.wantsRoute && Travel.wantsRoute(st)) {
+        // A saved seat is the centre of a stool collider: the body cannot stand on it, so the
+        // route may end at the nearest standable cell within the spot's seat-try reach.
+        const reach = (typeof spot.seatTryPx === 'number' && spot.seatTryPx > 0) ? spot.seatTryPx : undefined;
+        route = F.walkRoute(spot.targetX, spot.targetY, reach ? { goalReach: reach } : undefined);
+      }
+    } catch (e) { route = null; }
+    // A saved seat that is a registered seat object is sat on with the game's interact key. The
+    // planner skips the face-key nudge hold for it: on open ground that hold would walk the
+    // character off the seat before a retried interact press.
+    let seatObject = false;
+    try { seatObject = !!(typeof travelSeatAt === 'function' && travelSeatAt(spot)); } catch (e) { seatObject = false; }
     return {
       playVisible: !!travelButton('Play'),
       hud: !!travelButton('World Map'),
@@ -1801,6 +1825,9 @@
       prompt: prompt,
       visible: fishingVisible(),
       fps: travelFps(),
+      canRoute: canRoute,
+      route: route,
+      seatObject: seatObject,
     };
   }
 
@@ -1883,8 +1910,135 @@
     F.travel.state.reason = reason || 'cancelled';
     L('travel cancelled', { reason: reason || 'cancelled' });
     travelFinish();
+    // A pause is not a failed walk: the panel re-arms the same spot on Resume, and Diagnostics
+    // must not keep a failure line for a route the player paused.
+    if (reason === 'paused') F.lastTravel = null;
     return true;
   };
+
+  /** True when the game's own collision data can be read to plan a route around obstacles. */
+  F.walkRouteReady = function () {
+    try {
+      const game = castGame();
+      const lp = game && game.localPlayer;
+      const cw = game && game.collisionWorld;
+      const pos = lp && (lp.currentPos || lp.serverPos);
+      return !!(lp && cw && typeof cw.resolveMovement === 'function' && typeof lp.getCollisionBody === 'function' &&
+        pos && typeof pos.x === 'number' && typeof pos.y === 'number' && isFinite(pos.x) && isFinite(pos.y));
+    } catch (e) { return false; }
+  };
+
+  /**
+   * Plan a walking route from the character to (targetX, targetY) around the scene's walls with the
+   * game's own collision resolve (the call the game makes for each player step). The bot still walks
+   * with the game's arrow keys: this only chooses the direction. The whole scene map bounds are
+   * passed as the fallback search area, and `goalReach` lets a seat the body cannot stand on (the
+   * saved seat is the centre of a stool collider, live 2026-12-29 Fishing Pier) end at the nearest
+   * reachable cell. Returns Travel.planRoute's { points, cells }, or null when the collision data
+   * cannot be read or no route exists.
+   * @param {number} targetX @param {number} targetY
+   * @param {{goalReach?: number}} [opts]
+   */
+  F.walkRoute = function (targetX, targetY, opts) {
+    if (!Travel || typeof Travel.planRoute !== 'function') return null;
+    if (typeof targetX !== 'number' || typeof targetY !== 'number' || !isFinite(targetX) || !isFinite(targetY)) return null;
+    try {
+      if (!F.walkRouteReady()) return null;
+      const game = castGame();
+      const lp = game.localPlayer;
+      const cw = game.collisionWorld;
+      const pos = lp.currentPos || lp.serverPos;
+      const body = lp.getCollisionBody();
+      if (!body) return null;
+      const level = typeof lp.level === 'number' ? lp.level : 1;
+      const mode = typeof lp.getGoKartCollisionMode === 'function' ? lp.getGoKartCollisionMode() : 'default';
+      const from = { x: pos.x, y: pos.y };
+      const to = { x: targetX, y: targetY };
+      const want = opts || {};
+      const mb = /** @type {any} */ (cw.mapBounds);
+      const bounds = (mb && typeof mb.width === 'number' && typeof mb.height === 'number' && mb.width > 0 && mb.height > 0)
+        ? { x: typeof mb.x === 'number' ? mb.x : 0, y: typeof mb.y === 'number' ? mb.y : 0, width: mb.width, height: mb.height }
+        : undefined;
+      const route = Travel.planRoute(from, to, function (x, y, dx, dy) {
+        try { return cw.resolveMovement(body, { x: x, y: y }, { x: dx, y: dy }, level, mode); } catch (e) { return null; }
+      }, { goalReach: want.goalReach, bounds: bounds });
+      if (!route) { L('travel route none', { from: from, to: to }); return null; }
+      const end = route.points[route.points.length - 1];
+      L('travel route', { points: route.points.length, cells: route.cells, end: { x: end.x, y: end.y }, near: Math.round(Math.hypot(end.x - to.x, end.y - to.y) * 10) / 10 });
+      return route;
+    } catch (e) { return null; }
+  };
+
+  /** The registered seat whose seat point matches the saved seat target, or null. A seat object
+   * (a stool placed in the map) registers itself in game.seats as { object, seat, occupied } and
+   * sits the character on the seat's own anchor through its interact prompt; the portable chair
+   * only ever sits the character where it stands. Live 2026-12-29 Fishing Pier: the saved seat
+   * (536.5, 733) facing down is the stool seat
+   * { position: { x: 7, y: 4 }, direction: 'down', xPlayerOffset: 0.45, yPlayerOffset: 5 },
+   * whose seated position is 536.45, 733.0. A seat within 2 px of the target that faces the saved
+   * facing is picked first when one exists; a seat another player occupies is skipped. The local
+   * player's own seat still matches, by seat id or by sitting on the seat's anchor with the seat's
+   * facing, so a seated retry still finds it. A seat in another scene never matches the saved
+   * seat (the sit-here fallback must keep the portable chair button). */
+  function travelSeatAt(spot) {
+    try {
+      if (!spot || typeof spot.targetX !== 'number' || typeof spot.targetY !== 'number') return null;
+      if (spot.scene) {
+        var cur = (typeof F.sceneName === 'function') ? F.sceneName() : null;
+        if (cur && cur !== spot.scene) return null;
+      }
+      const game = castGame();
+      const seats = game && game.seats;
+      if (!seats || typeof seats !== 'object') return null;
+      const lp = game && game.localPlayer;
+      const mine = lp && typeof lp.currentSeatId === 'string' && lp.currentSeatId ? lp.currentSeatId : null;
+      const anim = lp && typeof lp.animationState === 'string' ? lp.animationState : '';
+      const sitDir = anim === 'sit_up' ? 'up' : anim === 'sit_down' ? 'down' : anim === 'sit_left' ? 'left' : anim === 'sit_right' ? 'right' : null;
+      const ppos = lp && (lp.currentPos || lp.serverPos);
+      const ppx = ppos && typeof ppos.x === 'number' && isFinite(ppos.x) ? ppos.x : null;
+      const ppy = ppos && typeof ppos.y === 'number' && isFinite(ppos.y) ? ppos.y : null;
+      const fk = spot.faceKey;
+      const wantDir = fk === 'ArrowUp' ? 'up' : fk === 'ArrowDown' ? 'down' : fk === 'ArrowLeft' ? 'left' : fk === 'ArrowRight' ? 'right' : null;
+      const ids = Object.keys(seats);
+      /** @type {any} */
+      let fallback = null;
+      for (var i = 0; i < ids.length; i++) {
+        const t = seats[ids[i]];
+        const seat = t && t.seat, obj = t && t.object;
+        if (!seat || !seat.position || !obj || typeof obj.getWorldPointInMasterContainer !== 'function') continue;
+        const w = obj.getWorldPointInMasterContainer({ x: seat.position.x, y: seat.position.y });
+        if (!w || typeof w.x !== 'number' || typeof w.y !== 'number' || !isFinite(w.x) || !isFinite(w.y)) continue;
+        const ax = w.x + (typeof seat.xPlayerOffset === 'number' ? seat.xPlayerOffset : 0);
+        const ay = w.y + (typeof seat.yPlayerOffset === 'number' ? seat.yPlayerOffset : 0);
+        if (Math.abs(ax - spot.targetX) > 2 || Math.abs(ay - spot.targetY) > 2) continue;
+        const onSeat = !!mine && sitDir != null && seat.direction === sitDir && ppx != null && ppy != null && Math.abs(ppx - ax) <= 2 && Math.abs(ppy - ay) <= 2;
+        if (t.occupied && ids[i] !== mine && !onSeat) continue;
+        if (wantDir && seat.direction === wantDir) return t;
+        if (!fallback) fallback = t;
+      }
+      return fallback;
+    } catch (e) {}
+    return null;
+  }
+
+  /** Press the game's interact key once (default keybind `e`: keydown then keyup, the same
+   * synthetic key events the arrow holds use). The game runs player.interact() on keyup, which
+   * sits the character on the seat object it faces. */
+  function travelInteract() {
+    try {
+      var init = { key: 'e', code: 'KeyE', keyCode: 69, which: 69, bubbles: true, cancelable: true, composed: true };
+      var types = ['keydown', 'keyup'];
+      for (var i = 0; i < types.length; i++) {
+        var ev = new KeyboardEvent(types[i], init);
+        try {
+          Object.defineProperty(ev, 'keyCode', { get: function () { return 69; } });
+          Object.defineProperty(ev, 'which', { get: function () { return 69; } });
+        } catch (e) { /* the init already carried both where the browser accepts them */ }
+        window.dispatchEvent(ev);
+      }
+      return true;
+    } catch (e) { return false; }
+  }
 
   /** One planning tick. The panel calls this from its timer; actions are synchronous except holds. */
   F.travelStep = function () {
@@ -1900,6 +2054,16 @@
     const before = st.step;
     F.travel.state = res.state;
     if (res.state.step !== before) L('travel', { step: res.state.step, from: before });
+    // The sit-here fallback (the saved seat is in another zone that cannot be reached from here)
+    // sits in the current scene: name the place the character actually sits, so the panel banner
+    // and Diagnostics do not claim the saved zone.
+    if (res.state.here && res.state.hereScene) {
+      const hereLabel = 'seat here in ' + ((Travel && typeof Travel.sceneLabel === 'function') ? Travel.sceneLabel(res.state.hereScene) : res.state.hereScene);
+      if (F.travel.spotLabel !== hereLabel) {
+        F.travel.spotLabel = hereLabel;
+        L('travel sit here', { scene: res.state.hereScene });
+      }
+    }
     const a = res.action;
     if (!a || a.kind === 'wait') return F.travelState();
     let ok = true;
@@ -1908,9 +2072,20 @@
       F.travel.holdUntil = t + a.ms + 40;
       L('travel hold', { key: a.key, ms: a.ms, cameraLeft: obs.cameraLeft == null ? null : Math.round(obs.cameraLeft) });
     } else if (a.kind === 'clickPlay' || a.kind === 'clickMap' || a.kind === 'sit') {
-      const name = a.kind === 'clickPlay' ? 'Play' : a.kind === 'clickMap' ? 'World Map' : spot.seatLabel;
-      const el = travelButton(name);
-      ok = !!(el && F.clickElement(el));
+      // A saved seat that is a seat object (a stool in the map) is sat on with the game's own
+      // interact prompt: the game seats the character on the seat's own anchor and the fishing
+      // ray sees the water. The portable chair button sits the character only where it stands,
+      // in front of the stool, where the fishing ray hits the stool and no CAST prompt comes
+      // (live 2026-12-29 Fishing Pier, saved seat 536.5, 733 facing down).
+      const seatObj = a.kind === 'sit' ? travelSeatAt(spot) : null;
+      if (seatObj) {
+        ok = travelInteract();
+        L('travel sit seat', { x: spot.targetX, y: spot.targetY, dir: seatObj.seat && seatObj.seat.direction || null });
+      } else {
+        const name = a.kind === 'clickPlay' ? 'Play' : a.kind === 'clickMap' ? 'World Map' : spot.seatLabel;
+        const el = travelButton(name);
+        ok = !!(el && F.clickElement(el));
+      }
     } else if (a.kind === 'clickZone') {
       // Prefer the stable scene-id hotspot; the aria-label match is the fallback. A dynamic seat
       // never guesses a coordinate: that offset was calibrated for Vivid Swamp only and would
@@ -3027,6 +3202,11 @@
             edgeSpecks: (cleaned.stats && cleaned.stats.edgeSpecks) || 0,
             whiteSpecks: (cleaned.stats && cleaned.stats.whiteSpecks) || 0,
             whitePixels: (cleaned.stats && cleaned.stats.whitePixels) || 0,
+            blueSpecks: (cleaned.stats && cleaned.stats.blueSpecks) || 0,
+            bluePixels: (cleaned.stats && cleaned.stats.bluePixels) || 0,
+            repairedPixels: (cleaned.stats && cleaned.stats.repairedPixels) || 0,
+            holesFilled: (cleaned.stats && cleaned.stats.holesFilled) || 0,
+            holePixels: (cleaned.stats && cleaned.stats.holePixels) || 0,
             removed: (cleaned.stats && cleaned.stats.removed) || 0
           }
         ), 'image/png');
@@ -5033,6 +5213,7 @@
     // Opt-in only. A userscript has no local server, and a hardcoded localhost POST turns every
     // catch into a failed request. The panel passes a URL only when the user turned POST catches on.
     F.geo = null; F.ghostGeo = null; F.catches = []; F.logUrl = (opts && opts.logUrl) ? String(opts.logUrl) : null;
+    F.lastTravel = null;   // a new run has no walk record; the last run's route must not read as current
     clearResultMissing('start');
     F.resultMissingAt = 0; F.resultMissingWallAt = 0; F.resultMissingAttempt = null;
     // A fresh start has no prompt to learn the widget from: prefer the circle the last run locked
@@ -5118,6 +5299,10 @@
   /** Hold the loop where it is without ending the session: no presses until resume(). */
   F.pause = function () {
     F.paused = true;
+    // A paused core never walks: stop any return route and release its held key at once, so a
+    // pause leaves the character under the player's control (live 2026-12-29: Pause during the
+    // reload return walk left arrow keys held and the character kept walking).
+    if (F.travelActive && F.travelActive()) F.travelCancel('paused');
     faceCancel();
     F.faceHoldUntil = 0;
     cancelPend();

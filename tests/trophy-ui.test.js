@@ -380,6 +380,12 @@ test('capture-time scrubbing is recorded and never counts as legacy cleanup', ()
   assert.match(src, /scrimPixels: Number\(meta\.scrimPixels\) \|\| 0/, 'the marker keeps the real scrim count');
   assert.match(src, /edgeSpecks: Number\(meta\.edgeSpecks\) \|\| 0/, 'the marker keeps the real speck count');
   assert.match(src, /whiteSpecks: Number\(meta\.whiteSpecks\) \|\| 0/, 'the marker keeps the real white-particle count');
+  assert.match(src, /whitePixels: Number\(meta\.whitePixels\) \|\| 0/, 'the marker keeps the white-particle pixel count');
+  assert.match(src, /blueSpecks: Number\(meta\.blueSpecks\) \|\| 0/, 'the marker keeps the cool-particle count');
+  assert.match(src, /bluePixels: Number\(meta\.bluePixels\) \|\| 0/, 'the marker keeps the cool-particle pixel count');
+  assert.match(src, /repairedPixels: Number\(meta\.repairedPixels\) \|\| 0/, 'the marker keeps the overlap repair count');
+  assert.match(src, /holesFilled: Number\(meta\.holesFilled\) \|\| 0/, 'the marker keeps the hole fill count');
+  assert.match(src, /holePixels: Number\(meta\.holePixels\) \|\| 0/, 'the marker keeps the hole pixel count');
   assert.match(src, /cleanRev: TROPHY_CLEAN_REV/, 'the marker names the cleanup revision that produced it');
   assert.ok(src.includes('if (!rec || !rec.blob) return false;'), 'the footer skips blob-less records');
   assert.ok(src.includes('return trophyCleanRev(rec) < TROPHY_CLEAN_REV;'), 'the footer offers cards cleaned before the newest pass');
@@ -440,7 +446,10 @@ test('the scrub backfill clears only cards a clean pass would leave untouched', 
   assert.equal(unreadable.captureClean, undefined, 'a card that could not be read is not vouched for');
   assert.equal(unreadable.scrubCheckedAt, undefined, 'and is not filed as checked');
   assert.equal(api.needsTrophyClean(unreadable), true, 'so Clean still offers it');
-  assert.equal(fresh.captureClean.cleanRev, 3, 'the backfill names the cleanup revision');
+  assert.equal(fresh.captureClean.cleanRev, 4, 'the backfill names the cleanup revision');
+  assert.equal(fresh.captureClean.blueSpecks, 0, 'the backfill zeroes the cool-particle counter');
+  assert.equal(fresh.captureClean.repairedPixels, 0, 'the backfill zeroes the repair counter');
+  assert.equal(fresh.captureClean.holePixels, 0, 'the backfill zeroes the hole counter');
   assert.equal(api.needsTrophyClean(cleaned), true, 'a card cleaned by an older build is offered the new pass once');
   assert.equal(api.needsTrophyClean(clipped), false, 'a record without a blob has nothing to clean');
 
@@ -489,10 +498,104 @@ test('a saved-card pass that cannot report its work is not reported as already c
   const untouched = await cleanTrophyBlob({ size: 1 });
   assert.equal(untouched.skipped, true, 'a pass that changes nothing reports the card as already clean');
 
+  specks = { d: new Uint8ClampedArray(4), w: 1, h: 1, stats: { removed: 0, edgeSpecks: 0, whiteSpecks: 0, blueSpecks: 1 } };
+  const cool = await cleanTrophyBlob({ size: 1 });
+  assert.ok(cool.blob && cool.stats.blueSpecks === 1, 'a card whose only change is a cool particle is saved, not skipped');
+
+  specks = { d: new Uint8ClampedArray(4), w: 1, h: 1, stats: { removed: 0, edgeSpecks: 0, repairedPixels: 3 } };
+  const repaired = await cleanTrophyBlob({ size: 1 });
+  assert.ok(repaired.blob && repaired.stats.repairedPixels === 3, 'a card whose only change is an overlap repair is saved');
+
+  let repairCalls = 0;
+  specks = { d: new Uint8ClampedArray(4), w: 1, h: 1, stats: { removed: 0, edgeSpecks: 0 } };
+  const holeHelpers = cleanBlobHelpers({
+    stripCardScrim: () => ({ d: new Uint8ClampedArray(4), w: 1, h: 1, stats: { scrimPixels: 0 } }),
+    stripCardSpecks: () => specks,
+    repairCardFrameHoles: (input) => { repairCalls++; return { d: new Uint8ClampedArray(input.d), w: input.w, h: input.h, stats: { holesFilled: 1, holePixels: 12 } }; },
+  });
+  const plain = await holeHelpers.cleanTrophyBlob({ size: 1 });
+  assert.equal(plain.skipped, true, 'hole repair does not run unless asked');
+  assert.equal(repairCalls, 0, 'no repair call without the flag');
+  const filled = await holeHelpers.cleanTrophyBlob({ size: 1 }, { repairHoles: true });
+  assert.equal(repairCalls, 1, 'the flag runs the frame hole repair');
+  assert.ok(filled.blob, 'a card whose only change is a filled hole is saved');
+  assert.equal(filled.stats.holesFilled, 1, 'the filled hole count is kept');
+  assert.equal(filled.stats.holePixels, 12, 'the filled hole pixels are kept');
+  assert.equal(filled.stats.scrimPixels, 0, 'the scrim count is still folded in');
+
   specks = { d: new Uint8ClampedArray(4), w: 1, h: 1, stats: { removed: 2, edgeSpecks: 0 } };
   const changed = await cleanTrophyBlob({ size: 1 });
   assert.ok(changed.blob && changed.stats.removed === 2, 'a real change returns the cleaned PNG');
   assert.equal(changed.stats.scrimPixels, 0, 'the scrim count is folded into the stats');
+});
+
+function cleanSavedSandbox(rows, clean) {
+  const writes = [];
+  const calls = [];
+  const sandbox = {
+    ui: { trophyClean: { disabled: false }, trophyRestore: { disabled: false } },
+    trophyCleanBusy: false,
+    trophyPopOpen: false,
+    resetCleanConfirm: () => {},
+    showTrophyStatus: () => {},
+    refreshTrophyCounts: async () => {},
+    renderTrophyPop: async () => {},
+    listTrophyCards: async () => rows.slice(),
+    listKeptTrophyCards: async () => [],
+    cleanTrophyBlob: async (blob, opts) => { calls.push({ blob: blob, opts: opts }); return clean(blob, opts); },
+    withTrophyStore: async (fn) => {
+      const tx = {};
+      const run = fn({ put(rec) { writes.push(rec); } }, tx);
+      if (tx.oncomplete) tx.oncomplete();
+      return run;
+    },
+  };
+  vm.runInNewContext(
+    src.slice(src.indexOf('var TROPHY_CLEAN_REV'), src.indexOf('async function saveTrophyCard(')) +
+      '\n' + src.slice(src.indexOf('function needsTrophyClean('), src.indexOf('async function restoreTrophyOriginals(')) +
+      '\nthis.api = { cleanSavedTrophies, needsTrophyClean, TROPHY_CLEAN_REV };',
+    sandbox
+  );
+  return { api: sandbox.api, writes: writes, calls: calls };
+}
+
+test('saved-card cleanup rev 4 cleans from the backup, keeps it, and flags hole repair only for rev 1..3 cards without one', async () => {
+  const backed = { id: 'backed', blob: { name: 'cleaned-3' }, backupBlob: { name: 'original' }, cleanRev: 3, cleanStats: { removed: 2 } };
+  const old = { id: 'old', blob: { name: 'rev3-blob' }, captureClean: { cleanRev: 3, whiteSpecks: 2 } };
+  const fresh = { id: 'fresh', blob: { name: 'rev0-blob' } };
+  const current = { id: 'current', blob: { name: 'rev4-blob' }, cleanRev: 4 };
+  const { api, writes, calls } = cleanSavedSandbox([backed, old, fresh, current], (blob) => ({
+    blob: { size: 64 },
+    stats: { removed: 0, edgeSpecks: 0, whiteSpecks: 0, blueSpecks: 1, repairedPixels: 0, holesFilled: blob.name === 'rev3-blob' ? 1 : 0, holePixels: blob.name === 'rev3-blob' ? 60 : 0 },
+    w: 10,
+    h: 10,
+  }));
+  assert.equal(api.TROPHY_CLEAN_REV, 4, 'the cleanup revision is 4');
+  assert.equal(api.needsTrophyClean(backed), true, 'a rev-3 clean is offered the rev-4 pass once');
+  assert.equal(api.needsTrophyClean(current), false, 'a rev-4 clean is not offered again');
+  await api.cleanSavedTrophies();
+  assert.deepEqual(calls.map((c) => c.blob.name), ['original', 'rev3-blob', 'rev0-blob'], 'only cards below rev 4 are cleaned, from the backup when one exists');
+  assert.equal(calls[0].opts.repairHoles, false, 'a card with a backup never gets hole repair');
+  assert.equal(calls[1].opts.repairHoles, true, 'a rev-3 card without a backup gets hole repair');
+  assert.equal(calls[2].opts.repairHoles, false, 'a never-cleaned rev-0 capture never gets hole repair');
+  assert.equal(writes.length, 3, 'all three older cards are saved with their new blob');
+  assert.equal(writes[0].backupBlob.name, 'original', 'the existing backup is kept unchanged');
+  assert.equal(writes[0].blob.size, 64, 'the rev-4 blob replaces the rev-3 blob');
+  assert.equal(writes[0].cleanRev, 4, 'the rev-4 marker is stored');
+  assert.equal(writes[1].backupBlob.name, 'rev3-blob', 'the rev-3 blob becomes the backup of the new clean');
+  assert.equal(writes[1].cleanStats.holesFilled, 1, 'the hole repair stats are stored');
+  assert.equal(writes[1].cleanStats.holePixels, 60);
+  assert.equal(writes[2].backupBlob.name, 'rev0-blob', 'a first clean backs up the capture');
+  assert.equal(writes[2].blob.size, 64);
+
+  // A skipped result stamps rev 4 and keeps the backup and blob in place.
+  const skip = cleanSavedSandbox([{ id: 's', blob: { name: 'b' }, backupBlob: { name: 'orig' }, cleanRev: 3 }], () => ({ skipped: true, stats: { removed: 0 } }));
+  await skip.api.cleanSavedTrophies();
+  assert.equal(skip.writes.length, 1, 'a skipped rev-3 card is stamped');
+  assert.equal(skip.writes[0].blob.name, 'b', 'a skipped result leaves the current blob in place');
+  assert.equal(skip.writes[0].backupBlob.name, 'orig', 'a skipped result leaves the backup in place');
+  assert.equal(skip.writes[0].cleanRev, 4, 'a skipped result is stamped with the rev-4 marker');
+  assert.equal(skip.api.needsTrophyClean(skip.writes[0]), false, 'the stamped card is no longer offered to Clean');
 });
 
 test('saved-card cleanup is opt-in, backed up and reversible', () => {
@@ -513,6 +616,9 @@ test('saved-card cleanup is opt-in, backed up and reversible', () => {
   assert.match(imageFn, /stripCardScrim\(\{ d: frame\.data, w: w, h: h \}, \{ pad: 8 \}\)/, 'the saved-card pass clears enclosed scrim pockets first');
   assert.match(imageFn, /stripCardSpecks\(\{ d: scrim\.d, w: scrim\.w, h: scrim\.h \}, \{ pad: 8, minFrac: 0\.01 \}\)/, 'the saved-card pass uses the capture cleanup');
   assert.match(imageFn, /!cleaned\.stats\.removed && !cleaned\.stats\.edgeSpecks && !cleaned\.stats\.whiteSpecks && !stats\.scrimPixels/, 'a white-particle cleanup and a scrim-only cleanup still save the new PNG');
+  assert.match(imageFn, /!cleaned\.stats\.blueSpecks && !cleaned\.stats\.repairedPixels && !stats\.holesFilled/, 'a cool-particle, overlap-repair or hole-fill change also saves the new PNG');
+  assert.ok(fn.includes('cleanTrophyBlob(rec.backupBlob || rec.blob, { repairHoles: !rec.backupBlob && rev > 0 && rev <= 3 })'), 'the clean pass reads the original backup and flags hole repair only for rev 1..3 cards without one');
+  assert.ok(imageFn.includes('timing.repairCardFrameHoles('), 'the saved-card pass runs the rev-3 hole repair when asked');
   assert.ok(fn.includes('already clean'), 'clean cards are reported separately');
   const restore = src.slice(src.indexOf('async function restoreTrophyOriginals'), src.indexOf('async function refreshTrophyCounts'));
   assert.ok(restore.includes('r.backupBlob'), 'restore selects only backed-up cards');

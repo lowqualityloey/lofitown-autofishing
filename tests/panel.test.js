@@ -1808,6 +1808,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     LIVE_KEY: 'autofish.live',
     returnSpotPref: 'vivid-swamp-marlins-rear',
     seated: false,
+    scene: (opts && opts.scene) || null,
     travelSpots: function () {
       return {
         'vivid-swamp-marlins-rear': {
@@ -1857,6 +1858,9 @@ function autoReloadHarness(mode, durationMs, opts) {
       AutoFishTravel: {
         sceneLabel: function (scene) {
           return scene === 'winter-cottage' ? 'Winter Cottage' : scene === 'fishing' ? 'Fishing Pier' : scene;
+        },
+        sceneMapLabel: function (scene) {
+          return scene === 'winter-cottage' ? null : scene === 'fishing' ? 'Fishing Pier' : null;
         }
       },
       __fish: {
@@ -1870,6 +1874,7 @@ function autoReloadHarness(mode, durationMs, opts) {
         seatState: function () { return sandbox.seated ? true : null; },
         seatSnapshot: function () { return lastSeatSnapshot; },
         findBubble: function () { return null; },
+        sceneName: function () { return sandbox.scene; },
         recalibrateDial: function () { return (opts && opts.recalResult) || { ok: false }; }
       },
       AutoFishSession: {
@@ -1942,6 +1947,7 @@ function autoReloadHarness(mode, durationMs, opts) {
     setAutoRecover: function (on) { sandbox.window.__panel.autoRecover = !!on; },
     setSeatSnapshot: function (snap) { lastSeatSnapshot = snap; },
     setSeated: function (on) { sandbox.seated = !!on; },
+    setScene: function (s) { sandbox.scene = s || null; },
     setResume: function (on) { sandbox.continueMode = on ? 'ask' : 'off'; },
     setContinue: function (mode) { sandbox.continueMode = mode; },
     lastExternal: function () { return sandbox.lastExternalReload; },
@@ -3411,6 +3417,63 @@ test('an external reload carries lastSeat and arms the last seat even without a 
     { type: 'start', spot: 'last-seat', seat: { scene: 'fishing', x: 140, y: 300, face: 'ArrowLeft', at: 222 } }
   ]);
   assert.match(run.banners[0].msg, /returning to the last seat in Fishing Pier/);
+});
+
+test('Continue Flow at another zone tries the seat here when the saved last seat cannot be reached from the map', () => {
+  const seat = { scene: 'winter-cottage', x: 382.6, y: 609.5, face: 'ArrowDown', seat: 'portable-down', at: 111 };
+  const armedSeat = { scene: 'winter-cottage', x: 382.6, y: 609.5, face: 'ArrowDown', at: 111 };
+  const run = autoReloadHarness('flow', 600_000, { navType: 'reload' });
+  run.setScene('fishing');
+  run.store.set('autofish.live', externalHeartbeat(run, { returnSpot: 'last-seat', lastSeat: seat }));
+  run.reset();
+  assert.equal(run.check(), 'reload interrupted — continue or start fresh', 'an external reload with Ask offers Continue Flow');
+  assert.equal(run.prompts.length, 1, 'the owner chooses');
+  assert.equal(run.travel.length, 0, 'nothing is armed before the owner chooses');
+  run.prompts[0].onOk();
+  assert.deepEqual(JSON.parse(JSON.stringify(run.travel)), [{ type: 'start', spot: 'last-seat', seat: armedSeat }],
+    'the saved seat is still the spot the route starts with');
+  assert.equal(run.banners[0].msg,
+    'page reloaded externally · run continued · last seat is in Winter Cottage — cannot be reached from here; trying the seat here in Fishing Pier');
+  assert.equal(run.state.phase, 'running', 'the run continues and the route sits where the character stands');
+});
+
+test('the sit-here banner only shows for an unreachable saved scene; reachable and same-scene returns keep the returning banner', () => {
+  const winterSeat = { scene: 'winter-cottage', x: 382.6, y: 609.5, face: 'ArrowDown', seat: 'portable-down', at: 111 };
+  const pierSeat = { scene: 'fishing', x: 576.5, y: 733, face: 'ArrowDown', seat: 'x576/728', at: 222 };
+  function external(scene, seat) {
+    const run = autoReloadHarness('timed', 600_000, { navType: 'reload' });
+    run.setContinue('auto');
+    run.setScene(scene);
+    run.store.set('autofish.live', externalHeartbeat(run, { mode: 'timed', returnSpot: 'last-seat', lastSeat: seat }));
+    run.reset();
+    assert.equal(run.check(), 'page reloaded externally · run continued');
+    return run;
+  }
+  const same = external('winter-cottage', winterSeat);
+  assert.match(same.banners[0].msg, /run continued · returning to the last seat in Winter Cottage$/,
+    'the saved scene keeps the returning banner');
+  const reachable = external('main', pierSeat);
+  assert.match(reachable.banners[0].msg, /run continued · returning to the last seat in Fishing Pier$/,
+    'a saved scene with a World Map tile keeps the returning banner even from another zone');
+  const unknown = external(null, winterSeat);
+  assert.match(unknown.banners[0].msg, /run continued · returning to the last seat in Winter Cottage$/,
+    'an unreadable scene keeps the generic banner; the route decides later');
+
+  // The auto-reload repair path uses the same lead.
+  const repair = autoReloadHarness();
+  repair.setSeatSnapshot(winterSeat);
+  repair.setReturnSpot('last-seat');
+  repair.heartbeat();
+  const live = JSON.parse(repair.store.get('autofish.live'));
+  live.autoReload = true;
+  live.autoReloadWhy = 'result-missing';
+  repair.store.set('autofish.live', JSON.stringify(live));
+  repair.setScene('fishing');
+  repair.reset();
+  assert.equal(repair.check(), 'game reloaded after a stuck catch · run continued');
+  assert.equal(repair.travel.length, 1, 'the saved seat is still armed');
+  assert.equal(repair.banners[0].msg,
+    'game reloaded after a stuck catch · run continued · last seat is in Winter Cottage — cannot be reached from here; trying the seat here in Fishing Pier');
 });
 
 test('Last seat with no saved seat arms no walk and shows the honest banner', () => {
